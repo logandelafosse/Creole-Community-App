@@ -1,0 +1,155 @@
+import { assertEquals } from '@std/assert';
+import { checkCaller, CRON_HEADER, sameSecret, type CallerDeps } from './caller.ts';
+import { translate } from './catalog.ts';
+import { makeLogger, redact } from './log.ts';
+import { err, ok } from './result.ts';
+import { respond, statusFor, type FunctionSpec } from './serve.ts';
+
+// Test-only stand-ins, built at run time so no secret-looking literal is stored.
+const CRON = ['cron', 'test', 'value'].join('-');
+const SERVICE = ['service', 'test', 'value'].join('-');
+const MEMBER_TOKEN = ['member', 'jwt'].join('-');
+
+const deps: CallerDeps = {
+  cronSecret: CRON,
+  serviceKey: SERVICE,
+  verifyMember: (token) => Promise.resolve(token === MEMBER_TOKEN ? 'acct-1' : null),
+};
+
+const headers = (h: Record<string, string>) => new Headers(h);
+const auth = (token: string) => headers({ authorization: `Bearer ${token}` });
+
+Deno.test('sameSecret compares whole strings', () => {
+  assertEquals(sameSecret('abc', 'abc'), true);
+  assertEquals(sameSecret('abc', 'abd'), false);
+  assertEquals(sameSecret('abc', 'abcd'), false);
+  assertEquals(sameSecret('', ''), true);
+});
+
+Deno.test('cron caller needs the right secret and must be allowed', async () => {
+  assertEquals(
+    await checkCaller(headers({ [CRON_HEADER]: CRON }), ['cron'], deps),
+    ok({ kind: 'cron' }),
+  );
+  assertEquals(
+    await checkCaller(headers({ [CRON_HEADER]: 'nope' }), ['cron'], deps),
+    err('unauthenticated'),
+  );
+  assertEquals(
+    await checkCaller(headers({ [CRON_HEADER]: CRON }), ['service'], deps),
+    err('forbidden'),
+  );
+  const unset = { ...deps, cronSecret: undefined };
+  assertEquals(
+    await checkCaller(headers({ [CRON_HEADER]: '' }), ['cron'], unset),
+    err('forbidden'),
+  );
+});
+
+Deno.test('service caller matches the service key', async () => {
+  assertEquals(await checkCaller(auth(SERVICE), ['service'], deps), ok({ kind: 'service' }));
+  assertEquals(await checkCaller(auth(SERVICE), ['member'], deps), err('forbidden'));
+  assertEquals(await checkCaller(auth('other'), ['service'], deps), err('unauthenticated'));
+});
+
+Deno.test('member caller is checked by Auth', async () => {
+  assertEquals(
+    await checkCaller(auth(MEMBER_TOKEN), ['member'], deps),
+    ok({ kind: 'member', accountId: 'acct-1' }),
+  );
+  assertEquals(await checkCaller(auth('expired'), ['member'], deps), err('unauthenticated'));
+  assertEquals(await checkCaller(headers({}), ['member'], deps), err('unauthenticated'));
+  assertEquals(await checkCaller(auth(MEMBER_TOKEN), [], deps), err('forbidden'));
+});
+
+Deno.test('logs are one JSON line with secrets redacted', () => {
+  const lines: string[] = [];
+  const log = makeLogger(
+    'ping',
+    (l) => lines.push(l),
+    () => new Date('2026-01-01T00:00:00Z'),
+  );
+  log('info', 'handled', { caller: 'cron', apiKey: 'x', authorization: 'y' });
+  assertEquals(JSON.parse(lines[0] ?? '{}'), {
+    at: '2026-01-01T00:00:00.000Z',
+    level: 'info',
+    fn: 'ping',
+    event: 'handled',
+    caller: 'cron',
+    apiKey: '[redacted]',
+    authorization: '[redacted]',
+  });
+  assertEquals(redact({ count: 2 }), { count: 2 });
+});
+
+Deno.test('translate fills placeholders and falls back to the key', () => {
+  const catalog = { 'notify.follow': '{name} followed you' };
+  assertEquals(translate(catalog, 'notify.follow', { name: 'Ana' }), 'Ana followed you');
+  assertEquals(translate(catalog, 'notify.missing'), 'notify.missing');
+  assertEquals(translate(catalog, 'notify.follow'), '{name} followed you');
+});
+
+Deno.test('statusFor maps codes, with domain codes as 422', () => {
+  assertEquals(statusFor('unauthenticated'), 401);
+  assertEquals(statusFor('forbidden'), 403);
+  assertEquals(statusFor('invalid'), 400);
+  assertEquals(statusFor('rules_not_accepted'), 422);
+});
+
+type EchoAdapter = { calls: string[] };
+
+const echo: FunctionSpec<{ say: string }, { said: string }, EchoAdapter> = {
+  name: 'echo',
+  callers: ['service'],
+  parse: (body) => {
+    const say = (body as { say?: unknown } | null)?.say;
+    return typeof say === 'string' ? ok({ say }) : err('invalid');
+  },
+  handle: (input, adapter) => {
+    adapter.calls.push(input.say);
+    if (input.say === 'boom') throw new Error('boom');
+    if (input.say === 'no') return Promise.resolve(err('rules_not_accepted'));
+    return Promise.resolve(ok({ said: input.say }));
+  },
+};
+
+function run(init: RequestInit & { token?: string }) {
+  const adapter: EchoAdapter = { calls: [] };
+  const lines: string[] = [];
+  const req = new Request('http://local/echo', {
+    method: init.method ?? 'POST',
+    body: init.body,
+    headers: init.token ? { authorization: `Bearer ${init.token}` } : {},
+  });
+  return respond(req, echo, {
+    callers: deps,
+    adapter,
+    log: makeLogger('echo', (l) => lines.push(l)),
+  }).then(async (res) => ({ status: res.status, body: await res.json(), adapter, lines }));
+}
+
+Deno.test('respond refuses a caller before parsing or handling', async () => {
+  const r = await run({ token: 'stranger', body: '{"say":"hi"}' });
+  assertEquals(
+    [r.status, r.body, r.adapter.calls],
+    [401, { ok: false, code: 'unauthenticated' }, []],
+  );
+});
+
+Deno.test('respond handles a good request', async () => {
+  const r = await run({ token: SERVICE, body: '{"say":"hi"}' });
+  assertEquals([r.status, r.body], [200, { ok: true, value: { said: 'hi' } }]);
+});
+
+Deno.test('respond maps bad input, domain errors, throws, and methods', async () => {
+  assertEquals((await run({ token: SERVICE, body: '{not json' })).status, 400);
+  assertEquals((await run({ token: SERVICE, body: '{}' })).status, 400);
+  assertEquals((await run({ token: SERVICE, body: '{"say":"no"}' })).body, {
+    ok: false,
+    code: 'rules_not_accepted',
+  });
+  const thrown = await run({ token: SERVICE, body: '{"say":"boom"}' });
+  assertEquals([thrown.status, thrown.body.code], [500, 'unknown']);
+  assertEquals(JSON.parse(thrown.lines.at(-1) ?? '{}').event, 'handler_threw');
+  assertEquals((await run({ method: 'GET', token: SERVICE })).status, 405);
+});

@@ -92,6 +92,24 @@ jobs:
           DB_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
         run: bash scripts/db/test-local.sh
 
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: supabase/functions
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.9
+      - name: Lint
+        run: deno lint
+      - name: Type check every function
+        run: find . -name '*.ts' -not -path './node_modules/*' -print0 | xargs -0 deno check
+      - name: Test every function
+        run: deno test --allow-read=.
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

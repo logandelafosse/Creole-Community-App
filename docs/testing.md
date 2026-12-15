@@ -10,10 +10,11 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Jest (app, packages, tools) | `npm test` | `test` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
 | Migrations from zero, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
+| Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 
-All seven jobs (`lint`, `typecheck`, `test`, `build`, `db`, `secrets`, `pr-gates`) are required to merge.
+All eight jobs (`lint`, `typecheck`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
 ## Database tests
@@ -26,6 +27,14 @@ All seven jobs (`lint`, `typecheck`, `test`, `build`, `db`, `secrets`, `pr-gates
 - After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
 - Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()`, `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
 - Storage policies and Realtime are outside pgTAP; cover them in Edge Function or app tests.
+
+## Edge Function tests
+
+Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLint or Jest. See `docs/agents/functions.md` for the layout.
+
+- `deno lint` and `deno check` cover every `.ts` file; `deno test` runs every `*_test.ts`.
+- `_shared/functions_test.ts` fails if any function lacks a caller check, an `adapter.ts`, or the `serve(spec, ...)` entry, or if its `handler.ts` makes outside calls.
+- Handler tests pass a fake adapter. Nothing in a Deno test touches the network or a hosted project.
 
 ## Test rules
 

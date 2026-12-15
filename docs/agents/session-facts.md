@@ -47,8 +47,8 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 ## Server-only secrets (Supabase function secrets)
 
-- Service role key
+- Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL`, in every function)
 - Screening provider key
 - Expo access token
 - Apple sign-in revocation credentials
-- Cron caller secret
+- Cron caller secret (`KV_CRON_SECRET`; the cron job sends it in the `x-kv-cron-secret` header)
