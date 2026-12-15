@@ -38,6 +38,14 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"my_profile": {
+                  Row: {
+                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[],"place": string | null,"setup_done": boolean | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Functions: {
@@ -117,6 +125,9 @@ export type Database = {
                            },
 "touch_active_day":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"update_my_profile":
+{ Args: { "patch": Json }; Returns: undefined
                            }
           }
           Enums: {

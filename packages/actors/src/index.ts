@@ -3,9 +3,11 @@
 // reads the api views and shapes their rows.
 import { err, ok, type Client, type Database, type Result } from '@kv/kernel';
 
+import { KV_LEVELS, type KvLevel } from './levels';
+
+export { KV_LEVELS, type KvLevel } from './levels';
+
 export type ActorKind = 'member' | 'page';
-export const KV_LEVELS = ['learning', 'conversational', 'fluent', 'native'] as const;
-export type KvLevel = (typeof KV_LEVELS)[number];
 
 export type Actor = {
   id: string;
@@ -81,3 +83,19 @@ export async function listMyActors(client: Client): Promise<Result<MyActor[]>> {
   );
   return ok(actors);
 }
+
+export {
+  draftOf,
+  getMyProfile,
+  PROFILE_LIMITS,
+  profilePatch,
+  skipProfileSetup,
+  SPOKEN_LANGUAGES,
+  updateMyProfile,
+  validateProfile,
+  type MyProfile,
+  type ProfileDraft,
+  type ProfileErrors,
+  type ProfileField,
+  type SpokenLanguage,
+} from './profile';
