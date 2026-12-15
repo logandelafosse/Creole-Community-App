@@ -1,2 +1,54 @@
-// Media: React Native entry (module-owned components).
-export {};
+// Media: React Native entry. Resizes a photo on the device into the stored
+// sizes and uploads it; uploadPhoto removes the metadata before anything leaves.
+import type { Client, Result } from '@kv/kernel';
+import { err, ok } from '@kv/kernel';
+import * as Crypto from 'expo-crypto';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+import {
+  decodeBase64,
+  fitWithin,
+  MEDIA_SIZES,
+  sizesFor,
+  uploadPhoto,
+  type MediaPurpose,
+  type PreparedImage,
+  type PreparedPhoto,
+} from './index';
+
+const QUALITY = 0.82;
+
+async function render(uri: string, width: number, height: number): Promise<PreparedImage> {
+  const image = await ImageManipulator.manipulate(uri).resize({ width, height }).renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: QUALITY, base64: true });
+  return { bytes: decodeBase64(saved.base64 ?? ''), width: saved.width, height: saved.height };
+}
+
+/** Re-encodes a picked photo as JPEG in each size the purpose needs. */
+export async function preparePhoto(
+  uri: string,
+  purpose: MediaPurpose,
+): Promise<Result<PreparedPhoto>> {
+  try {
+    const original = await ImageManipulator.manipulate(uri).renderAsync();
+    const photo: Partial<PreparedPhoto> = {};
+    for (const size of sizesFor(purpose)) {
+      const fit = fitWithin(original.width, original.height, MEDIA_SIZES[size]);
+      photo[size] = await render(uri, fit.width, fit.height);
+    }
+    return photo.full ? ok(photo as PreparedPhoto) : err('invalid');
+  } catch {
+    return err('unreadable_image');
+  }
+}
+
+/** Prepares and uploads a photo from the device. Returns the new media id. */
+export async function uploadFromDevice(
+  client: Client,
+  uri: string,
+  purpose: MediaPurpose,
+): Promise<Result<string>> {
+  const prepared = await preparePhoto(uri, purpose);
+  if (!prepared.ok) return prepared;
+  return uploadPhoto(client, purpose, prepared.value, () => Crypto.randomUUID());
+}

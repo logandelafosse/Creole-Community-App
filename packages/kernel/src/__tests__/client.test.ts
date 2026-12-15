@@ -1,4 +1,4 @@
-import { createClient, errorCode, type StorageAdapter } from '../index';
+import { createClient, errorCode, storageErrorCode, type StorageAdapter } from '../index';
 
 // A small fake api schema, so the typed helpers can be exercised before real views exist.
 type FakeDb = {
@@ -100,5 +100,61 @@ describe('errorCode', () => {
     [null, 'unknown'],
   ])('%j -> %s', (error, code) => {
     expect(errorCode(error)).toBe(code);
+  });
+});
+
+describe('kernel storage', () => {
+  it('uploads without overwriting and reports success', async () => {
+    const f = fakeFetch(200, { Key: 'media/a/b/full.jpg' });
+    const res = await client(f as unknown as typeof fetch).storage.upload(
+      'media',
+      'a/b/full.jpg',
+      new Uint8Array([0xff, 0xd8]),
+      'image/jpeg',
+    );
+    expect(res).toEqual({ ok: true, value: null });
+    const { url, headers } = requestOf(f);
+    expect(url).toBe('https://example.supabase.co/storage/v1/object/media/a/b/full.jpg');
+    expect(headers.get('x-upsert')).toBe('false');
+  });
+
+  it('maps a refused upload to a code', async () => {
+    const f = fakeFetch(403, { statusCode: '403', error: 'Unauthorized', message: 'denied' });
+    const res = await client(f as unknown as typeof fetch).storage.upload(
+      'media',
+      'someone-else/x/full.jpg',
+      new Uint8Array([1]),
+      'image/jpeg',
+    );
+    expect(res.ok).toBe(false);
+  });
+
+  it('builds public links without a network call', () => {
+    const f = fakeFetch(200, null);
+    const link = client(f as unknown as typeof fetch).storage.publicUrl('media', 'a/b/feed.jpg');
+    expect(link).toBe('https://example.supabase.co/storage/v1/object/public/media/a/b/feed.jpg');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('asks for a signed link to a private file', async () => {
+    const f = fakeFetch(200, { signedURL: '/object/sign/claims/a/b/full.jpg?token=t' });
+    const res = await client(f as unknown as typeof fetch).storage.signedUrl(
+      'claims',
+      'a/b/full.jpg',
+      60,
+    );
+    expect(res.ok && res.value).toContain('/storage/v1/object/sign/claims/a/b/full.jpg?token=t');
+  });
+
+  it.each([
+    [{ statusCode: '403' }, 'forbidden'],
+    [{ statusCode: 409 }, 'conflict'],
+    [{ status: 413 }, 'too_large'],
+    [{ statusCode: '404' }, 'not_found'],
+    [{ message: 'TypeError: Network request failed' }, 'network'],
+    [{ statusCode: '500' }, 'upload_failed'],
+    [null, 'unknown'],
+  ])('maps %j to %s', (error, code) => {
+    expect(storageErrorCode(error)).toBe(code);
   });
 });

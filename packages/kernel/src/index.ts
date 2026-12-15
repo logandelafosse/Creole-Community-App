@@ -17,10 +17,11 @@ export type {
 export { err, errorCode, ok, thrownCode } from './result';
 export type { DbError, Result } from './result';
 export type { Page, SubjectRef } from './types';
-export { createClient } from './supabase';
+export { createClient, storageErrorCode } from './supabase';
 export type {
   Client,
   ClientOptions,
+  FileStorage,
   RpcArgs,
   RpcName,
   RpcReturns,
