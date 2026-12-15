@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { Age } from '@/gate/Age';
+import { appGate } from '@/gate/appGate';
 import { getAgeSignalReader, getClient } from '@/session';
 
 export default function AgeScreen() {
@@ -8,7 +9,7 @@ export default function AgeScreen() {
     <Age
       client={getClient()}
       readSignal={getAgeSignalReader()}
-      onDone={() => router.replace('/')}
+      onDone={() => void appGate.refresh()}
       onIneligible={() => router.replace('/closed')}
     />
   );

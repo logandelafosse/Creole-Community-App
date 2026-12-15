@@ -1,6 +1,8 @@
 // Where an account stands at the gate. The database owns every transition
-// (identity.advance); the client only reads the state and records active days.
+// (identity.advance); the client reads the state, decides which screen shows
+// it, and saves the UI language to the account.
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { isUiLanguage, type UiLanguage } from '@kv/localization';
 
 export const ACCESS_STATES = [
   'pending_age',
@@ -19,6 +21,8 @@ export type Gate = {
   state: AccessState;
   /** The rules version still to accept, or null when nothing is due. */
   rulesVersionDue: number | null;
+  /** The UI language saved to the account, or null when none is saved yet. */
+  uiLanguage: UiLanguage | null;
 };
 
 export function isAccessState(value: unknown): value is AccessState {
@@ -26,7 +30,7 @@ export function isAccessState(value: unknown): value is AccessState {
 }
 
 /** True when the account may post, comment and message: active, with the current rules accepted. */
-export function isParticipant(gate: Gate): boolean {
+export function isParticipant(gate: Pick<Gate, 'state' | 'rulesVersionDue'>): boolean {
   return gate.state === 'active' && gate.rulesVersionDue === null;
 }
 
@@ -36,10 +40,77 @@ export async function getGate(client: Client): Promise<Result<Gate>> {
   const row = res.value[0];
   if (!row) return err('not_found');
   if (!isAccessState(row.state)) return err('unknown');
-  return ok({ state: row.state, rulesVersionDue: row.rules_version_due ?? null });
+  return ok({
+    state: row.state,
+    rulesVersionDue: row.rules_version_due ?? null,
+    uiLanguage: isUiLanguage(row.ui_language) ? row.ui_language : null,
+  });
+}
+
+/** Saves the UI language to the account, so another phone restores it at sign-in. */
+export async function saveUiLanguage(client: Client, lang: UiLanguage): Promise<Result<null>> {
+  const res = await client.rpc('save_ui_language', { lang });
+  return res.ok ? ok(null) : res;
 }
 
 /** Records today as an active day. Call when the session refreshes; true when today was new. */
 export async function touchActiveDay(client: Client): Promise<Result<boolean>> {
   return client.rpc('touch_active_day', {});
+}
+
+// ── Which screen the gate shows ───────────────────────────────────────────────
+
+/** A gate screen. `/rules?again=1` asks a member to accept a new rules version. */
+export type GateStep =
+  | '/language'
+  | '/sign-in'
+  | '/age'
+  | '/invite'
+  | '/approval'
+  | '/rules'
+  | '/rules?again=1'
+  | '/closed';
+
+export type GateInput = {
+  /** A language has been chosen on this device (the first screen). */
+  languageChosen: boolean;
+  /** The gate of the signed-in account, or null when signed out. */
+  gate: Gate | null;
+};
+
+/**
+ * The gate screen an account has to see next, or 'app' when it may use the
+ * app. Order: language, sign-in, age, invite or approval, rules, then the app.
+ * Suspended and deletion_pending accounts may still read the app; what they
+ * may do there is decided by the server (can_participate) and by Settings.
+ */
+export function nextGateStep({ languageChosen, gate }: GateInput): GateStep | 'app' {
+  if (!gate) return languageChosen ? '/sign-in' : '/language';
+  switch (gate.state) {
+    case 'pending_age':
+      return '/age';
+    case 'pending_invite':
+      return '/invite';
+    case 'pending_approval':
+      return '/approval';
+    case 'pending_rules':
+      return '/rules';
+    case 'age_ineligible':
+      return '/closed';
+    case 'active':
+    case 'suspended':
+    case 'deletion_pending':
+      return gate.rulesVersionDue === null ? 'app' : '/rules?again=1';
+  }
+}
+
+/** Gate screens anyone signed out may visit, whatever step is next. */
+export const SIGNED_OUT_STEPS: readonly GateStep[] = ['/language', '/sign-in', '/closed'];
+
+// ── Session changes ─────────────────────────────────────────────────────────────
+
+/** Calls `listener` with true or false each time this phone signs in or out. Returns the unsubscribe. */
+export function watchSession(client: Client, listener: (signedIn: boolean) => void): () => void {
+  const { data } = client.auth.onAuthStateChange((_event, session) => listener(session !== null));
+  return () => data.subscription.unsubscribe();
 }

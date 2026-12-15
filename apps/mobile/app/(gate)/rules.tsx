@@ -1,9 +1,9 @@
-import { router, useLocalSearchParams } from 'expo-router';
-
+import { appGate, useGateDecision } from '@/gate/appGate';
 import { Rules } from '@/gate/Rules';
 import { getClient } from '@/session';
 
 export default function RulesScreen() {
-  const { again } = useLocalSearchParams<{ again?: string }>();
-  return <Rules client={getClient()} again={again === '1'} onDone={() => router.replace('/')} />;
+  const decision = useGateDecision();
+  const again = decision.kind === 'step' && decision.step === '/rules?again=1';
+  return <Rules client={getClient()} again={again} onDone={() => void appGate.refresh()} />;
 }

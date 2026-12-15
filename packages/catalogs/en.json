@@ -37,7 +37,8 @@
     },
     "gate": {
       "language": {
-        "title": "Language"
+        "title": "Language",
+        "continue": "Continue"
       },
       "signIn": {
         "title": "Sign in",

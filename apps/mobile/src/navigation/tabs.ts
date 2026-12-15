@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** Every top-level section. Each has a route file in app/(tabs)/. */
+/** Every top-level section. Each has a route file in app/(app)/(tabs)/. */
 export const SECTIONS = ['home', 'news', 'events', 'community', 'library', 'messages'] as const;
 export type Section = (typeof SECTIONS)[number];
 

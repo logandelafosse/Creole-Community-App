@@ -4,7 +4,7 @@ import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
-import TabsLayout from '../app/(tabs)/_layout';
+import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { ErrorBoundary } from '../app/_layout';
 import { TabsFromConfig } from '@/navigation/TabsFromConfig';
 import { SECTIONS } from '@/navigation/tabs';
@@ -13,9 +13,13 @@ const routes = Object.fromEntries(
   SECTIONS.map((s) => [`(tabs)/${s}`, () => <Text>{s} screen</Text>]),
 );
 
-// The screens here render plain text, so every button on screen is a tab.
+// The screens here render plain text, so every button on screen but the
+// settings button is a tab.
 function tabLabels() {
-  return screen.getAllByRole('button').map((t) => t.props.accessibilityLabel);
+  return screen
+    .getAllByRole('button')
+    .map((t) => t.props.accessibilityLabel)
+    .filter((label) => !String(label).startsWith('Settings'));
 }
 
 describe('tab bar', () => {
@@ -36,6 +40,11 @@ describe('tab bar', () => {
     await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
     expect(tabLabels()).toEqual(['Home', 'Events']);
   });
+});
+
+test('every tab has a settings button, so the language is two taps away', async () => {
+  await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/news' });
+  expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
 });
 
 describe('UI language', () => {

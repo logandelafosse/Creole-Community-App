@@ -1,0 +1,75 @@
+// Gate test fakes: an account client with a settable gate, and an in-memory language store.
+import type { Client } from '@kv/kernel';
+import { ok } from '@kv/kernel';
+import type { LanguageStore, UiLanguage } from '@kv/localization';
+
+export type FakeAccount = {
+  signedIn: boolean;
+  state: string;
+  rulesVersionDue: number | null;
+  uiLanguage: UiLanguage | null;
+};
+
+export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
+  const account: FakeAccount = {
+    signedIn: true,
+    state: 'active',
+    rulesVersionDue: null,
+    uiLanguage: null,
+    ...start,
+  };
+  let emit: (event: string, session: object | null) => void = () => undefined;
+  const calls: [string, Record<string, unknown>][] = [];
+  const rpc = async (name: string, args: Record<string, unknown>) => {
+    calls.push([name, args]);
+    if (name === 'get_gate') {
+      return ok([
+        {
+          state: account.state,
+          rules_version_due: account.rulesVersionDue,
+          ui_language: account.uiLanguage,
+        },
+      ]);
+    }
+    if (name === 'save_ui_language') {
+      account.uiLanguage = args.lang as UiLanguage;
+      return ok(null);
+    }
+    return ok(null);
+  };
+  const client = {
+    rpc,
+    view: async () => ok([]),
+    auth: {
+      getSession: async () => ({
+        data: { session: account.signedIn ? {} : null },
+        error: null,
+      }),
+      onAuthStateChange: (cb: typeof emit) => {
+        emit = cb;
+        return { data: { subscription: { unsubscribe: () => undefined } } };
+      },
+    },
+  } as unknown as Client;
+  return {
+    client,
+    calls,
+    account,
+    /** Signs this phone in or out, as the auth library would report it. */
+    setSignedIn(now: boolean) {
+      account.signedIn = now;
+      emit(now ? 'SIGNED_IN' : 'SIGNED_OUT', now ? {} : null);
+    },
+  };
+}
+
+export function memoryLanguageStore(saved: string | null = null) {
+  let value = saved;
+  const store: LanguageStore = {
+    load: async () => value,
+    save: async (lang) => {
+      value = lang;
+    },
+  };
+  return { store, saved: () => value };
+}

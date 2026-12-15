@@ -1,0 +1,97 @@
+import { act, waitFor } from '@testing-library/react-native';
+import { Slot } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
+import { Text } from 'react-native';
+
+import { createGateController, type GateController } from '@/gate/controller';
+
+import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
+
+// The layouts read the app's gate; each test gives them one over a fake account.
+let mockGate: GateController;
+jest.mock('@/gate/appGate', () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
+  return {
+    get appGate() {
+      return mockGate;
+    },
+    useGateDecision: () =>
+      useSyncExternalStore(mockGate.subscribe, mockGate.decision, mockGate.decision),
+  };
+});
+
+/* eslint-disable import/first -- the layouts load after the mock above */
+import AppLayout from '../app/(app)/_layout';
+import GateLayout from '../app/(gate)/_layout';
+import Index from '../app/index';
+/* eslint-enable import/first */
+
+function screenText(name: string) {
+  return function Screen() {
+    return <Text>{name} screen</Text>;
+  };
+}
+
+const routes = {
+  _layout: () => <Slot />,
+  index: Index,
+  '(app)/_layout': AppLayout,
+  '(app)/home': screenText('home'),
+  '(app)/post/[id]': screenText('post'),
+  '(gate)/_layout': GateLayout,
+  '(gate)/language': screenText('language'),
+  '(gate)/sign-in': screenText('sign-in'),
+  '(gate)/age': screenText('age'),
+  '(gate)/invite': screenText('invite'),
+  '(gate)/rules': screenText('rules'),
+  '(gate)/closed': screenText('closed'),
+};
+
+async function open(url: string, account: Parameters<typeof fakeAccountClient>[0], lang = 'en') {
+  const fake = fakeAccountClient(account);
+  mockGate = createGateController({
+    client: fake.client,
+    languageStore: memoryLanguageStore(lang).store,
+  });
+  mockGate.start();
+  await renderRouter(routes, { initialUrl: url });
+  return fake;
+}
+
+describe('gate routing', () => {
+  test('no app screen renders for an account that is not active', async () => {
+    await open('/home', { state: 'pending_age' });
+    expect(await screen.findByText('age screen')).toBeTruthy();
+    expect(screen.queryByText('home screen')).toBeNull();
+    expect(screen).toHavePathname('/age');
+  });
+
+  test('an active account opens the app', async () => {
+    await open('/', { state: 'active' });
+    expect(await screen.findByText('home screen')).toBeTruthy();
+  });
+
+  test('a visitor starts with the language screen', async () => {
+    await open('/age', { signedIn: false }, '');
+    expect(await screen.findByText('language screen')).toBeTruthy();
+  });
+
+  test('a signed-in account sees only its own step', async () => {
+    await open('/rules', { state: 'pending_invite' });
+    expect(await screen.findByText('invite screen')).toBeTruthy();
+  });
+
+  test('a member with new rules due is asked before the app', async () => {
+    await open('/home', { state: 'active', rulesVersionDue: 2 });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+  });
+
+  test('a link opened during the gate opens once the account is through', async () => {
+    const fake = await open('/post/7', { state: 'pending_rules' });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    fake.account.state = 'active';
+    await act(() => mockGate.refresh());
+    await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
+    expect(screen).toHavePathname('/post/7');
+  });
+});

@@ -1,0 +1,105 @@
+import { setUiLanguage, uiLanguage } from '@kv/localization';
+import { waitFor } from '@testing-library/react-native';
+
+import { createGateController } from '@/gate/controller';
+
+import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
+
+afterEach(() => setUiLanguage('en'));
+
+describe('gate controller', () => {
+  test('a build without a backend is open', () => {
+    const gate = createGateController({ client: null, languageStore: memoryLanguageStore().store });
+    gate.start();
+    expect(gate.decision()).toEqual({ kind: 'open' });
+  });
+
+  test('a first visit starts with the language, then sign-in', async () => {
+    const fake = fakeAccountClient({ signedIn: false });
+    const lang = memoryLanguageStore();
+    const gate = createGateController({ client: fake.client, languageStore: lang.store });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/language' }));
+    setUiLanguage('fr');
+    gate.chooseLanguage();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' });
+    expect(lang.saved()).toBe('fr');
+  });
+
+  test('the language chosen before sign-up is saved to the account', async () => {
+    const fake = fakeAccountClient({ signedIn: false, state: 'pending_age' });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('lou').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    expect(uiLanguage()).toBe('lou');
+    fake.setSignedIn(true);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/age' }));
+    await waitFor(() => expect(fake.account.uiLanguage).toBe('lou'));
+  });
+
+  test('signing in on a new phone restores the saved language', async () => {
+    const fake = fakeAccountClient({ signedIn: false, uiLanguage: 'fr' });
+    const lang = memoryLanguageStore('en');
+    const gate = createGateController({ client: fake.client, languageStore: lang.store });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    fake.setSignedIn(true);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    await waitFor(() => expect(uiLanguage()).toBe('fr'));
+    expect(lang.saved()).toBe('fr');
+    expect(fake.calls.filter(([name]) => name === 'save_ui_language')).toEqual([]);
+  });
+
+  test('changing the language later saves it to the account', async () => {
+    const fake = fakeAccountClient({ uiLanguage: 'en' });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    setUiLanguage('lou');
+    await waitFor(() => expect(fake.account.uiLanguage).toBe('lou'));
+  });
+
+  test('a restarted app resumes at the step the account is on', async () => {
+    const fake = fakeAccountClient({ state: 'pending_invite' });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/invite' }));
+  });
+
+  test('each step moves on after a refresh, and a new rules version asks again', async () => {
+    const fake = fakeAccountClient({ state: 'pending_rules' });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/rules' }));
+    fake.account.state = 'active';
+    await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'app' });
+    fake.account.rulesVersionDue = 2;
+    await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/rules?again=1' });
+  });
+
+  test('signing out goes back to sign-in', async () => {
+    const fake = fakeAccountClient();
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    fake.setSignedIn(false);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+  });
+});

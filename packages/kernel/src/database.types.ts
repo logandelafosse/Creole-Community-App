@@ -22,7 +22,7 @@ export type Database = {
                            },
 "get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
-              "rules_version_due": number,"state": string
+              "rules_version_due": number,"state": string,"ui_language": string
             }[]
                            },
 "get_rules":
@@ -64,6 +64,9 @@ export type Database = {
 { Args: { "code": string }; Returns: {
               "error": string,"state": string
             }[]
+                           },
+"save_ui_language":
+{ Args: { "lang": string }; Returns: undefined
                            },
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
