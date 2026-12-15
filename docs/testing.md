@@ -9,11 +9,22 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
+| Migrations from zero, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 
-All six jobs (`lint`, `typecheck`, `test`, `build`, `secrets`, `pr-gates`) are required to merge.
+All seven jobs (`lint`, `typecheck`, `test`, `build`, `db`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
+
+## Database tests
+
+`npm run db:test` (`scripts/db/test-local.sh`) starts a throwaway `supabase/postgres` container (pinned by digest), applies every file in `supabase/migrations/` in order, loads `supabase/tests/_helpers.sql`, and runs every `supabase/tests/*.test.sql` file. A file fails on `not ok`, on any `ERROR:`, or when the tests run differ from its plan.
+
+- Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles and `auth` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
+- Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change).
+- With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The job log prints the generated file; commit it as is.
+- Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()`, `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
+- Storage policies and Realtime are outside pgTAP; cover them in Edge Function or app tests.
 
 ## Test rules
 
