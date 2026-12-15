@@ -1,0 +1,121 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { PortalHost } from '@kv/ui/native';
+import { useState } from 'react';
+
+import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { NO_RELATIONSHIP, type Relationship } from '../../index';
+import { ActorMenu, BlockedList, FollowButton } from '../../native';
+
+describe('FollowButton', () => {
+  test('follows, follows back and unfollows', async () => {
+    const onFollow = jest.fn();
+    const onUnfollow = jest.fn();
+    const view = await render(
+      <FollowButton relationship={NO_RELATIONSHIP} onFollow={onFollow} onUnfollow={onUnfollow} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Follow' }));
+    expect(onFollow).toHaveBeenCalled();
+
+    await view.rerender(
+      <FollowButton
+        relationship={{ ...NO_RELATIONSHIP, followedBy: true }}
+        onFollow={onFollow}
+        onUnfollow={onUnfollow}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Follow back' })).toBeTruthy();
+
+    await view.rerender(
+      <FollowButton
+        relationship={{ ...NO_RELATIONSHIP, following: true }}
+        onFollow={onFollow}
+        onUnfollow={onUnfollow}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Following' }));
+    expect(onUnfollow).toHaveBeenCalled();
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+  });
+
+  test('shows nothing while blocking', async () => {
+    const view = await render(
+      <FollowButton
+        relationship={{ ...NO_RELATIONSHIP, blocking: true }}
+        onFollow={jest.fn()}
+        onUnfollow={jest.fn()}
+      />,
+    );
+    expect(view.toJSON()).toBeNull();
+  });
+});
+
+function MenuHarness({ start, onBlock }: { start: Relationship; onBlock: () => void }) {
+  const [rel, setRel] = useState(start);
+  return (
+    <>
+      <ActorMenu
+        open
+        onOpenChange={jest.fn()}
+        name="Rosa"
+        relationship={rel}
+        onMute={() => setRel({ ...rel, muting: true })}
+        onUnmute={() => setRel({ ...rel, muting: false })}
+        onBlock={() => {
+          onBlock();
+          setRel({ ...rel, blocking: true });
+        }}
+        onUnblock={() => setRel({ ...rel, blocking: false })}
+      />
+      <PortalHost />
+    </>
+  );
+}
+
+describe('ActorMenu', () => {
+  test('mutes and unmutes', async () => {
+    await render(<MenuHarness start={NO_RELATIONSHIP} onBlock={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Mute' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Unmute' }));
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
+  });
+
+  test('asks once more before blocking, and can be cancelled', async () => {
+    const onBlock = jest.fn();
+    const view = await render(<MenuHarness start={NO_RELATIONSHIP} onBlock={onBlock} />);
+    await fireEvent.press(screen.getByTestId('actor-menu-block'));
+    expect(screen.getByText('Block Rosa?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onBlock).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('actor-menu-block'));
+    await fireEvent.press(screen.getByTestId('actor-menu-block-confirm'));
+    expect(onBlock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Unblock' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
+    expect(unlabeledControls(view.toJSON())).toEqual([]);
+  });
+});
+
+describe('BlockedList', () => {
+  test('shows an empty state', async () => {
+    await render(<BlockedList items={[]} onUnblock={jest.fn()} />);
+    expect(screen.getByText("You haven't blocked anyone")).toBeTruthy();
+  });
+
+  test('unblocks by name', async () => {
+    const onUnblock = jest.fn();
+    await render(
+      <BlockedList
+        items={[
+          { id: 'a', kind: 'member', name: 'Rosa', avatarMediaId: null, since: 't' },
+          { id: 'b', kind: 'page', name: null, avatarMediaId: null, since: 't' },
+        ]}
+        onUnblock={onUnblock}
+        busyId="b"
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
+    expect(onUnblock).toHaveBeenCalledWith('a');
+    expect(screen.getByText('No name')).toBeTruthy();
+  });
+});
