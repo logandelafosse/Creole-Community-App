@@ -55,8 +55,24 @@ export type Database = {
 "approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
+"block":
+{ Args: { "actor": string }; Returns: undefined
+                           },
 "create_invite_codes":
 { Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
+                           },
+"follow":
+{ Args: { "actor": string }; Returns: undefined
+                           },
+"followers":
+{ Args: { "actor": string,"cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"followed_at": string,"kind": string,"name": string
+            }[]
+                           },
+"following":
+{ Args: { "actor": string,"cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"followed_at": string,"kind": string,"name": string
+            }[]
                            },
 "get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -87,6 +103,14 @@ export type Database = {
               "bucket": string,"media_id": string,"path": string
             }[]
                            },
+"mute":
+{ Args: { "actor": string }; Returns: undefined
+                           },
+"my_blocked":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "actor_id": string,"avatar_media_id": string,"blocked_at": string,"kind": string,"name": string
+            }[]
+                           },
 "outbox_claim":
 { Args: { "n"?: number }; Returns: {
               "attempts": number,"created_at": string,"event_type": string,"id": number,"payload": Json
@@ -114,6 +138,11 @@ export type Database = {
 "register_media":
 { Args: { "bytes": number,"height": number,"media_id": string,"purpose": string,"width": number }; Returns: string
                            },
+"relationship":
+{ Args: { "actor": string }; Returns: {
+              "blocking": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
+            }[]
+                           },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
                            },
@@ -125,6 +154,15 @@ export type Database = {
                            },
 "touch_active_day":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"unblock":
+{ Args: { "actor": string }; Returns: undefined
+                           },
+"unfollow":
+{ Args: { "actor": string }; Returns: undefined
+                           },
+"unmute":
+{ Args: { "actor": string }; Returns: undefined
                            },
 "update_my_profile":
 { Args: { "patch": Json }; Returns: undefined
