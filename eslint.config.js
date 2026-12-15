@@ -2,6 +2,7 @@
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 const globals = require('globals');
+const a11y = require('eslint-plugin-react-native-a11y');
 const layers = require('./tools/eslint-plugin-layers');
 
 const NATIVE_TREES = [
@@ -50,6 +51,8 @@ module.exports = defineConfig([
   },
   {
     files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
+    // Build config (Babel, Metro, Tailwind, Jest) is not app code.
+    ignores: ['**/*.config.js'],
     plugins: { layers },
     rules: {
       'layers/imports': 'error',
@@ -104,5 +107,20 @@ module.exports = defineConfig([
       'packages/identity/src/components/**',
     ],
     rules: restricted([expoLinking]),
+  },
+  // Accessibility: every screen and component tree, native and web.
+  {
+    files: [
+      'apps/**/*.{ts,tsx}',
+      'packages/ui/**/*.{ts,tsx}',
+      ...NATIVE_TREES.map((p) => (p.endsWith('**') ? `${p}/*.{ts,tsx}` : p)),
+    ],
+    plugins: { 'react-native-a11y': a11y },
+    rules: {
+      ...a11y.configs.ios.rules,
+      ...a11y.configs.android.rules,
+      // Hints are optional: a clear label is enough for most controls.
+      'react-native-a11y/has-accessibility-hint': 'off',
+    },
   },
 ]);

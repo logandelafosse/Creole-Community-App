@@ -1,2 +1,17 @@
-// Ui: React Native entry (module-owned components).
-export {};
+// Ui: React Native entry. Components take already-translated strings as props;
+// the kit holds no user-facing text of its own.
+export { PortalHost } from '@rn-primitives/portal';
+export { Avatar, initials, type AvatarProps } from './components/Avatar';
+export { Button, type ButtonProps } from './components/Button';
+export { Card, type CardProps } from './components/Card';
+export { Input, type InputProps } from './components/Input';
+export { ListRow, type ListRowProps } from './components/ListRow';
+export { Sheet, type SheetProps } from './components/Sheet';
+export {
+  EmptyState,
+  ErrorState,
+  type EmptyStateProps,
+  type ErrorStateProps,
+} from './components/States';
+export { Tabs, TabsContent, type TabItem, type TabsProps } from './components/Tabs';
+export { Text, type TextProps } from './components/Text';
