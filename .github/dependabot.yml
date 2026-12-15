@@ -1,0 +1,49 @@
+# Weekly, grouped dependency PRs. Expo SDK packages move together and only
+# within the SDK; SDK upgrades are their own issue, so major bumps are ignored.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Chicago
+    open-pull-requests-limit: 5
+    groups:
+      expo-sdk:
+        patterns:
+          [
+            'expo',
+            'expo-*',
+            '@expo/*',
+            'react-native',
+            'react-native-*',
+            '@react-native/*',
+            'react',
+            'react-dom',
+            'jest-expo',
+          ]
+      dev-tooling:
+        dependency-type: development
+      production:
+        dependency-type: production
+    ignore:
+      - dependency-name: 'expo'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react-native'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react-dom'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Chicago
+    groups:
+      actions:
+        patterns: ['*']

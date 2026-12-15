@@ -1,0 +1,4 @@
+# Changes here need the owner's review once branch protection requires it.
+/supabase/migrations/ @logandelafosse
+/.github/workflows/ @logandelafosse
+# The Kouri-Vini term list gets an owner when localized strings are added (K-later).
