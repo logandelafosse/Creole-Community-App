@@ -105,7 +105,10 @@
     "forbidden": "You can't do that.",
     "not_found": "We couldn't find that. It may have been removed.",
     "conflict": "That already exists.",
-    "invalid": "Something in the form isn't right. Please check it and try again."
+    "invalid": "Something in the form isn't right. Please check it and try again.",
+    "not_active": "Your account can't do this yet.",
+    "rules_not_accepted": "Accept the community rules to continue.",
+    "invalid_transition": "That step isn't available right now."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
