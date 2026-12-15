@@ -1,33 +1,72 @@
 import type { ExpoConfig } from 'expo/config';
 
-const config: ExpoConfig = {
-  name: 'Creole Community',
-  slug: 'creole-community-app',
-  scheme: 'creolecommunity',
-  version: '0.1.0',
-  orientation: 'portrait',
-  icon: './assets/icon.png',
-  userInterfaceStyle: 'automatic',
-  ios: {
-    supportsTablet: true,
+// Which app this build is. EAS build profiles set APP_VARIANT (see eas.json);
+// local runs default to development. Bundle identifiers are placeholders
+// until Logan confirms them (docs/agents/session-facts.md).
+export const VARIANTS = {
+  development: {
+    name: 'Creole Community (Dev)',
+    bundleId: 'org.creolecommunity.app.dev',
+    scheme: 'creolecommunity-dev',
+    icon: './assets/icon-dev.png',
+    androidForeground: './assets/android-icon-foreground-dev.png',
   },
-  android: {
-    adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
-      foregroundImage: './assets/android-icon-foreground.png',
-      backgroundImage: './assets/android-icon-background.png',
-      monochromeImage: './assets/android-icon-monochrome.png',
-    },
-    predictiveBackGestureEnabled: false,
+  production: {
+    name: 'Creole Community',
+    bundleId: 'org.creolecommunity.app',
+    scheme: 'creolecommunity',
+    icon: './assets/icon.png',
+    androidForeground: './assets/android-icon-foreground.png',
   },
-  web: {
-    favicon: './assets/favicon.png',
-    output: 'single',
-  },
-  plugins: ['expo-router'],
-  experiments: {
-    typedRoutes: true,
-  },
-};
+} as const;
 
-export default config;
+export type Variant = keyof typeof VARIANTS;
+
+export function variantOf(value: string | undefined): Variant {
+  const v = value ?? 'development';
+  if (v in VARIANTS) return v as Variant;
+  throw new Error(`Unknown APP_VARIANT "${v}". Use one of: ${Object.keys(VARIANTS).join(', ')}.`);
+}
+
+export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig {
+  const v = VARIANTS[variant];
+  return {
+    name: v.name,
+    slug: 'creole-community-app',
+    scheme: v.scheme,
+    version: '0.1.0',
+    orientation: 'portrait',
+    icon: v.icon,
+    userInterfaceStyle: 'automatic',
+    ios: {
+      supportsTablet: true,
+      bundleIdentifier: v.bundleId,
+    },
+    android: {
+      package: v.bundleId,
+      adaptiveIcon: {
+        backgroundColor: '#E6F4FE',
+        foregroundImage: v.androidForeground,
+        backgroundImage: './assets/android-icon-background.png',
+        monochromeImage: './assets/android-icon-monochrome.png',
+      },
+      predictiveBackGestureEnabled: false,
+    },
+    web: {
+      favicon: './assets/favicon.png',
+      output: 'single',
+    },
+    plugins: ['expo-router'],
+    experiments: {
+      typedRoutes: true,
+    },
+    // Public values only. Client settings (EXPO_PUBLIC_*) come from EAS
+    // environments at build time, never from this file.
+    extra: {
+      variant,
+      ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
+    },
+  };
+}
+
+export default makeConfig(variantOf(process.env.APP_VARIANT), process.env.EAS_PROJECT_ID);
