@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { preparePhoto, uploadFromDevice } from '../native';
+import { pickPhoto, preparePhoto, uploadFromDevice } from '../native';
 
 const mockManipulate = jest.fn();
 jest.mock('expo-image-manipulator', () => ({
@@ -8,6 +8,10 @@ jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
+const mockLaunch = jest.fn();
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: (options: unknown) => mockLaunch(options),
+}));
 
 // A tiny JPEG (start and end markers only) as the image tools return it.
 const TINY = '/9j/2Q==';
@@ -85,5 +89,33 @@ describe('uploadFromDevice', () => {
       'register_media',
       expect.objectContaining({ media_id: 'uuid-1' }),
     );
+  });
+});
+
+describe('pickPhoto', () => {
+  beforeEach(() => mockLaunch.mockReset());
+
+  it('offers a square crop for an avatar and never asks for location data', async () => {
+    mockLaunch.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.jpg' }] });
+    await expect(pickPhoto('avatar')).resolves.toEqual(ok('file:///a.jpg'));
+    expect(mockLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({ allowsEditing: true, aspect: [1, 1], exif: false }),
+    );
+  });
+
+  it('crops nothing for a post photo', async () => {
+    mockLaunch.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///p.jpg' }] });
+    await pickPhoto('post');
+    expect(mockLaunch).toHaveBeenCalledWith(expect.objectContaining({ allowsEditing: false }));
+  });
+
+  it('is null when the picker is closed', async () => {
+    mockLaunch.mockResolvedValue({ canceled: true, assets: null });
+    await expect(pickPhoto('avatar')).resolves.toEqual(ok(null));
+  });
+
+  it('reports a picker failure as an unreadable image', async () => {
+    mockLaunch.mockRejectedValue(new Error('boom'));
+    await expect(pickPhoto('avatar')).resolves.toEqual(err('unreadable_image'));
   });
 });

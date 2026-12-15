@@ -60,7 +60,22 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       favicon: './assets/favicon.png',
       output: 'single',
     },
-    plugins: ['expo-router', 'expo-apple-authentication', 'expo-secure-store', 'expo-web-browser'],
+    plugins: [
+      'expo-router',
+      'expo-apple-authentication',
+      'expo-secure-store',
+      'expo-web-browser',
+      // Photos are picked with the system picker; no camera or microphone.
+      [
+        'expo-image-picker',
+        {
+          photosPermission:
+            'Creole Community opens your photos only when you choose one for your profile or a post.',
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
+    ],
     experiments: {
       typedRoutes: true,
     },

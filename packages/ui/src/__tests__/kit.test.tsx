@@ -15,7 +15,11 @@ import {
   TabsContent,
   Text,
 } from '../native';
-import { clippingRisks, smallTouchTargets, unlabeledControls } from './a11y-helpers';
+import {
+  clippingRisks,
+  smallTouchTargets,
+  unlabeledControls,
+} from '../../../../tools/jest/a11y-helpers';
 
 // Labels here are placeholder English test strings; the kit itself holds no text.
 const kit = {
