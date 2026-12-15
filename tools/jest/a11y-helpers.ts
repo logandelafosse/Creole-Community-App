@@ -41,7 +41,7 @@ export function unlabeledControls(tree: JsonElement | JsonElement[] | null): Jso
   });
 }
 
-const MIN_H = /(^|\s)(min-h-(1[1-9]|[2-9]\d)|min-h-touch)(\s|$)/;
+const MIN_H = /(^|\s)(min-h-(1[1-9]|[2-9]\d)|min-h-touch|min-h-button)(\s|$)/;
 const MIN_W = /(^|\s)(min-w-(1[1-9]|[2-9]\d)|min-w-touch)(\s|$)/;
 
 /** Pressables smaller than 44 points (min-h-11/min-w-11, or a hitSlop that makes up the rest). */

@@ -26,7 +26,7 @@ export function Input({ label, error, className, ...props }: InputProps) {
         accessibilityLabelledBy={id}
         aria-invalid={error ? true : undefined}
         className={cn(
-          'min-h-11 rounded-lg border px-3 py-2.5 text-base',
+          'min-h-button rounded-3xl border-[1.5px] px-4 py-2.5 font-body text-body',
           'bg-input text-input-foreground dark:bg-input-dark dark:text-input-foreground-dark',
           error
             ? 'border-destructive dark:border-destructive-dark'

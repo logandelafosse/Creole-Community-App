@@ -4,6 +4,7 @@ export { PortalHost } from '@rn-primitives/portal';
 export { Avatar, initials, type AvatarProps } from './components/Avatar';
 export { Button, type ButtonProps } from './components/Button';
 export { Card, type CardProps } from './components/Card';
+export { Chip, type ChipProps } from './components/Chip';
 export { Input, type InputProps } from './components/Input';
 export { ListRow, type ListRowProps } from './components/ListRow';
 export { Sheet, type SheetProps } from './components/Sheet';

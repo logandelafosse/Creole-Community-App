@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { cn } from '../cn';
+import { softShadow } from '../tokens';
 import { Text } from './Text';
 
 export type ListRowProps = {
@@ -12,6 +13,8 @@ export type ListRowProps = {
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
+  /** plain inside a card (default); card for a free-standing white row in a list. */
+  variant?: 'plain' | 'card';
   /** Overrides the accessible name; defaults to title and subtitle. */
   accessibilityLabel?: string;
   className?: string;
@@ -23,6 +26,7 @@ export function ListRow({
   leading,
   trailing,
   onPress,
+  variant = 'plain',
   accessibilityLabel,
   className,
 }: ListRowProps) {
@@ -30,7 +34,7 @@ export function ListRow({
     <>
       {leading}
       <View className="flex-1 gap-0.5">
-        <Text>
+        <Text variant="label">
           <ShownText value={title} />
         </Text>
         {subtitle ? (
@@ -42,7 +46,13 @@ export function ListRow({
       {trailing}
     </>
   );
-  const classes = cn('min-h-11 w-full flex-row items-center gap-3 px-4 py-3', className);
+  const card = variant === 'card';
+  const classes = cn(
+    'min-h-11 w-full flex-row items-center gap-3 rounded-row px-4 py-3',
+    card && 'min-h-16 bg-card dark:bg-card-dark',
+    className,
+  );
+  const style = card ? softShadow : undefined;
   const name =
     accessibilityLabel ??
     [title, subtitle]
@@ -51,7 +61,7 @@ export function ListRow({
       .join(', ');
   if (!onPress) {
     return (
-      <View className={classes} accessible accessibilityLabel={name}>
+      <View className={classes} style={style} accessible accessibilityLabel={name}>
         {body}
       </View>
     );
@@ -61,6 +71,7 @@ export function ListRow({
       accessibilityRole="button"
       accessibilityLabel={name}
       onPress={onPress}
+      style={style}
       className={cn(classes, 'active:bg-muted dark:active:bg-muted-dark')}
     >
       {body}

@@ -23,7 +23,7 @@ export function Tabs({ value, onValueChange, tabs, children, className }: TabsPr
       onValueChange={onValueChange}
       className={cn('gap-3', className)}
     >
-      <TabsPrimitive.List className="flex-row rounded-lg bg-muted p-1 dark:bg-muted-dark">
+      <TabsPrimitive.List className="flex-row gap-1 rounded-full bg-muted p-1 dark:bg-muted-dark">
         {tabs.map((tab) => {
           const selected = tab.value === value;
           return (
@@ -34,8 +34,8 @@ export function Tabs({ value, onValueChange, tabs, children, className }: TabsPr
               accessibilityLabel={shownLabel(tab.label)}
               accessibilityState={{ selected }}
               className={cn(
-                'min-h-11 min-w-11 flex-1 items-center justify-center rounded-md px-3 py-2',
-                selected && 'bg-background dark:bg-background-dark',
+                'min-h-11 min-w-11 flex-1 items-center justify-center rounded-full px-3 py-2',
+                selected && 'bg-card dark:bg-card-dark',
               )}
             >
               <Text variant="label" tone={selected ? 'default' : 'muted'}>

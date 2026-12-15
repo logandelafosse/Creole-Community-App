@@ -58,6 +58,15 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) 
 
 `docs/testing.md` lists every check and its CI job.
 
+## Design
+
+Every screen and component follows the approved design in `docs/design/README.md`: rounded white cards on a warm ground, pill controls, the flag colours as small accents, Atkinson Hyperlegible and Bricolage Grotesque.
+
+- Build screens from the `@kv/ui` kit and the token classes (`bg-card`, `text-foreground`, `rounded-card`, `font-heading`). Where a class can't go, such as navigation options, use `color()`, `fonts` and `softShadow` from `@kv/ui`.
+- No hex colours, font names, font weights or one-off radii in screens. Lint fails on a raw colour.
+- If a screen needs something the kit doesn't have, add or change the kit component, not the screen.
+- A UI PR's description names the part of the design it follows and any place it couldn't.
+
 ## Kouri-Vini and French text
 
 The interface ships in English only until a qualified speaker supplies checked strings. Choosing French or Kouri-Vini shows English with a marker. Never machine-translate, guess, or complete a Kouri-Vini or French label. Content names supplied by Jou Jòrdi or Nouzòt are data and are shown as supplied.

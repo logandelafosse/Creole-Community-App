@@ -47,6 +47,13 @@ test('every tab has a settings button, so the language is two taps away', async 
   expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
 });
 
+test('every tab has the design header: the app name and the language switch', async () => {
+  await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+  expect(screen.getByRole('header', { name: t('app.name') })).toBeTruthy();
+  expect(screen.getByLabelText(t('language.label'))).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+});
+
 describe('UI language', () => {
   afterEach(() => act(() => setUiLanguage('en')));
 

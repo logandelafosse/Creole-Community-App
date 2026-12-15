@@ -1,5 +1,12 @@
 import type { ExpoConfig } from 'expo/config';
 
+// The design's colour tokens (docs/design/README.md). The config runs in Node,
+// outside the app's bundler, so it reads the Tailwind config file directly.
+// eslint-disable-next-line @typescript-eslint/no-require-imports, layers/imports
+const { colors } = require('../../packages/ui/tailwind.config.js') as {
+  colors: Record<string, string>;
+};
+
 // Which app this build is. EAS build profiles set APP_VARIANT (see eas.json);
 // local runs default to development. Bundle identifiers are placeholders
 // until Logan confirms them (docs/agents/session-facts.md).
@@ -49,7 +56,7 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
     android: {
       package: v.bundleId,
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: colors.background,
         foregroundImage: v.androidForeground,
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',

@@ -1,0 +1,137 @@
+# App design
+
+The look of the app comes from one approved design: the softer PRD redesign on
+Logan's design canvas ("Louisiana Creole community app: PRD redesign", the
+version with rounded cards on a warm background). Every screen and component
+follows it. This page turns that design into rules for React Native.
+
+If a screen needs something this page doesn't cover, build it from the tokens
+and kit components below and note the gap in the PR. Don't invent a new look.
+
+## The feel
+
+Soft and friendly, not boxy software. Rounded white cards float on a warm sand
+background. Every control is a pill. There are no hard borders, except on text
+inputs. The Creole flag colours (green, gold, red) and a strong blue appear as
+small accents, never as large blocks. Headings are friendly and a little bold.
+Photos sit in round or very rounded frames. There are no drawn illustrations.
+
+## Tokens
+
+All colours, fonts, radii and shadows live in `packages/ui/tailwind.config.js`
+and nowhere else. Never write a hex colour, a font name or a pixel radius in a
+component or screen: use the class names below. Every text and background pair
+is tested for 4.5:1 contrast in light and dark (`contrast.test.ts`); add any new
+pair you use to `contrastPairs`.
+
+| Role | Class | Light | Used for |
+| --- | --- | --- | --- |
+| Ground | `bg-background` | warm sand `#FBF3E2` | screen background |
+| Ink | `text-foreground` | `#1B2444` | body text, headings |
+| Card | `bg-card` | white | cards, rows, sheets, tab bar, inputs |
+| Sand | `bg-muted` | `#F3E7CD` | segmented controls, notes, buttons inside cards |
+| Soft text | `text-muted-foreground` | `#4A5064` | meta lines, captions |
+| Blue | `bg-primary` | `#2447A8` | the main action on a screen, my chat bubbles, links |
+| Gold | `bg-accent` | `#F7C233` | active tab, selected language, the compose button |
+| Gold tint | `bg-accent-soft` | `#FDECB4` | Jou Jòrdi badge, Kouri-Vini notes, event dates |
+| Green | `bg-success`, `bg-success-soft` | `#1B6B43`, `#DBEEDF` | on toggles, Nouzòt badge, language pills |
+| Blue tint | `bg-info-soft` | `#E1E8FA` | language tags on posts |
+| Red | `text-destructive`, `bg-destructive-soft` | `#A8201A`, `#FBE1DA` | liked heart, report, block, delete |
+| Selected | `bg-selected` | ink | selected chip, selected header language |
+
+Dark mode: the design was drawn in light only. The `-dark` values are ours,
+made to keep the same feel (deep navy ground, raised cards, the same gold) and
+to pass the contrast test. Pair every colour class with its `dark:` class, as
+the kit does.
+
+Type: Atkinson Hyperlegible for body text (chosen for older readers), Bricolage
+Grotesque for headings. Use `Text` variants, never a raw font family:
+
+| Variant | Size | Font |
+| --- | --- | --- |
+| `display` | 32 | Bricolage Grotesque Bold |
+| `heading` | 21 | Bricolage Grotesque Bold |
+| `title` | 19 | Bricolage Grotesque Bold |
+| `body` | 17 | Atkinson Hyperlegible |
+| `label` | 16 | Atkinson Hyperlegible Bold |
+| `caption` | 15 | Atkinson Hyperlegible |
+
+Body text is 17, larger than the usual 16, on purpose. Text always follows the
+phone's text size setting.
+
+Radius: `rounded-card` (26) for cards and coloured rows, `rounded-row` (22)
+for list rows and photo frames, `rounded-sheet` (30) for the top of sheets,
+`rounded-full` for buttons, chips, toggles, inputs' ends and avatars.
+
+Shadow: `shadow-soft` on cards, rows, the tab bar and secondary buttons. Inside
+a card, buttons drop the shadow and use `bg-muted`.
+
+Spacing: screens have 16 points of side padding; cards sit 12 from the edge;
+stacks use a gap of 10 to 14.
+
+## Kit components
+
+Use `@kv/ui/native` for every control. Restyle the kit, not a screen, when the
+look needs to change.
+
+- `Button`: a pill, at least 48 tall. `primary` (blue) for the one main action
+  on a screen, `secondary` (white with a soft shadow) for the rest, `accent`
+  (gold) for language choices and compose, `destructive` (red tint, red text)
+  for block, report and delete, `ghost` for quiet text actions. Pressed
+  buttons shrink slightly (97%).
+- `Chip`: a pill toggle for filters and multiple choice. Selected chips are
+  ink with white text; others are white with a soft shadow.
+- `Card`: white, `rounded-card`, soft shadow, no border, 16 padding.
+- `ListRow`: plain inside a card; use `variant="card"` for a free-standing
+  white row in a list.
+- `Input`: white, fully rounded, a 1.5 point sand-brown border (the one border
+  the design keeps, so fields read as fields).
+- `Tabs`: a sand pill track with the selected tab as a white pill.
+- `Sheet`: white, `rounded-sheet` top corners, a small grab handle.
+- `Avatar`: round. With no photo it shows initials on sand.
+- `EmptyState`, `ErrorState`: text and one action, no pictures.
+
+## Screen patterns
+
+- Header: on the main tabs, the app's name in the heading font with three
+  small flag-colour dots before it, then the language switch, then the icon
+  buttons. Each screen's own title sits under it in the display size.
+- Language switch: EN, FR and KV as a white pill with the current one in ink,
+  in the header of every main screen. On the welcome and settings screens it is
+  three equal pill buttons, the current one gold.
+- Tab bar: white, rounded top corners, a soft shadow above it. The active tab's
+  icon sits in a small gold pill, and its label is ink.
+- Feed: a greeting at the top, then a rounded "write a post" bar with a gold
+  pencil button, then cards. Source badges are small tinted pills (gold for
+  Jou Jòrdi, green for Nouzòt).
+- Messages: other people's bubbles are white with a shadow; mine are blue.
+- Photos: show members' and groups' photos in round frames or `rounded-row`
+  frames. With no photo, show a sand placeholder, never a drawing.
+- Toasts: an ink pill above the tab bar with a small gold dot.
+
+## Motion
+
+Small and optional: content rises 8 points as it appears, sheets slide up,
+pressed buttons shrink to 97%, a liked heart pops once. All motion stops when
+the phone's Reduce Motion setting is on.
+
+## What doesn't carry over from the web mockup
+
+The design was drawn as a web page. These parts change in the app:
+
+- The striped, dashed photo placeholders use a CSS gradient React Native can't
+  draw. The app uses a plain sand fill with a dashed border instead.
+- The mockup's shadow is two layered CSS shadows. The app uses one soft shadow
+  (`boxShadow`, which React Native draws on iOS, Android and web with the new
+  architecture). Older Android shadows may look flatter.
+- Fonts can't follow `font-weight`: each weight is its own font file, so the
+  kit picks the bold file by name. Don't use `font-bold` on body text; use the
+  `label` variant or `font-body-bold`.
+- `text-wrap: balance` on headings has no React Native equivalent; long
+  headings wrap normally.
+- Hover colours have no meaning on a phone; pressed states replace them.
+- The mockup's header has a notifications bell. Until notifications are built,
+  the header keeps the Settings button there. The app's name is a working name
+  until the name decision is made.
+- The mockup's Kouri-Vini words came from Nouzòt and Jou Jòrdi. In the app all
+  Kouri-Vini text still comes only from checked catalog entries (ADR 0007).

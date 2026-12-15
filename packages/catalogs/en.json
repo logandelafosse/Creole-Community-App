@@ -1,5 +1,6 @@
 {
   "app": {
+    "name": "Creole Community",
     "error": {
       "title": "Something went wrong",
       "body": "This screen could not be shown.",

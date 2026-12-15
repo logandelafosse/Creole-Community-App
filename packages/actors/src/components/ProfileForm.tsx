@@ -1,10 +1,10 @@
 // The member profile form (K36), shared by the sign-up step and the edit
 // screen. It only edits a draft; the screen saves it. Photos come from the
 // app (actors may not use media), as an address to show and two callbacks.
-import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
+import { errorText, t, term, type Shown } from '@kv/localization';
 import { Term } from '@kv/localization/native';
-import { Avatar, Button, Input, Text } from '@kv/ui/native';
-import { Pressable, View } from 'react-native';
+import { Avatar, Button, Chip, Input, Text } from '@kv/ui/native';
+import { View } from 'react-native';
 
 import { KV_LEVELS, type KvLevel } from '../levels';
 import {
@@ -52,12 +52,6 @@ function fieldError(errors: ProfileErrors | undefined, field: Exclude<ProfileFie
 
 const levelKey = (level: KvLevel | null) =>
   level ? (`profile.levels.${level}` as const) : ('profile.levelNone' as const);
-
-const chip = (selected: boolean) =>
-  'min-h-11 min-w-11 flex-row items-center rounded-full border px-4 py-2 ' +
-  (selected
-    ? 'border-primary bg-muted dark:border-primary-dark dark:bg-muted-dark'
-    : 'border-border bg-background dark:border-border-dark dark:bg-background-dark');
 
 export function ProfileForm({
   draft,
@@ -161,20 +155,13 @@ export function ProfileForm({
           {SPOKEN_LANGUAGES.map((code) => {
             const selected = draft.languages.includes(code);
             return (
-              <Pressable
+              <Chip
                 key={code}
                 testID={`profile-language-${code}`}
-                accessibilityRole="checkbox"
-                accessibilityLabel={shownLabel(term(`profile.spoken.${code}`))}
-                accessibilityState={{ checked: selected }}
+                label={term(`profile.spoken.${code}`)}
+                selected={selected}
                 onPress={() => toggleLanguage(code)}
-                className={chip(selected)}
-              >
-                <Term
-                  k={`profile.spoken.${code}`}
-                  className="text-foreground dark:text-foreground-dark text-base"
-                />
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -193,17 +180,14 @@ export function ProfileForm({
             const selected = draft.kvLevel === level;
             const k = levelKey(level);
             return (
-              <Pressable
+              <Chip
                 key={level ?? 'none'}
                 testID={`profile-level-${level ?? 'none'}`}
-                accessibilityRole="radio"
-                accessibilityLabel={shownLabel(term(k))}
-                accessibilityState={{ checked: selected }}
+                role="radio"
+                label={term(k)}
+                selected={selected}
                 onPress={() => set('kvLevel', level)}
-                className={chip(selected)}
-              >
-                <Term k={k} className="text-foreground dark:text-foreground-dark text-base" />
-              </Pressable>
+              />
             );
           })}
         </View>
