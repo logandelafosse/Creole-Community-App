@@ -1,0 +1,50 @@
+# REVIEW.md
+
+How a change is reviewed, by a person or an agent.
+
+## Invariants
+
+<!-- invariants:start -->
+
+1. **Layers.** A package imports only lower layers, through `@kv/<name>` or `@kv/<name>/native`, as `docs/architecture/layers.json` says. A lower module learns about a higher one only through a registry row or a `domain_events` row.
+2. **`content.visible_to`.** Every read of posts goes through `content.posts_visible`, which applies `content.visible_to`. No screen, view, or module re-implements visibility.
+3. **`moderation.admit`.** Every write RPC calls `moderation.admit` first, unless `kernel.invariant_exemptions` lists it with a reason.
+4. **`domain_events`.** A state change that another module may care about writes a `domain_events` row through `kernel.emit` in the same transaction. Payloads carry IDs, never text content.
+5. **Kouri-Vini rule.** Never write, complete, or invent Kouri-Vini or French text: not in catalogs, seed data, notification templates, store listings, or tests. Add the key in English only and leave `fr` and `lou` empty.
+
+<!-- invariants:end -->
+
+## Severity
+
+- **Blocking**: must be fixed before merge. Any broken invariant, and every item in the list below.
+- **Major**: a real defect or a missing test for new behavior. Fix before merge unless the PR says why not.
+- **Minor**: clarity, naming, small duplication. Fix or leave a follow-up.
+- **Nit**: taste. Never blocks.
+
+## Always blocking
+
+- Content visible that `content.visible_to` would exclude.
+- A write that bypasses `moderation.admit`.
+- A state change with no `domain_events` row.
+- An upward, same-layer, or deep import.
+- An invented Kouri-Vini or French string.
+- A subject type or scope used but not registered.
+- A secret in the bundle, in logs, or in error reports.
+- Post text, message text, email addresses, or tokens in logs, events, or error reports.
+
+## Always check
+
+- RLS is on for every new table; new definer functions pin `search_path` and are not executable by `anon` or `public`.
+- New `api` views are `security_invoker` and filter inactive actors.
+- New write RPCs have pgTAP tests for the allowed path and each refused path.
+- Screens call one module function and never import `@supabase/*`.
+- Every control has a role and a label; touch targets are at least 44 points.
+- No literal UI text outside the English catalog.
+
+## Proof
+
+A claim in a PR is backed by a test, a command output, or a screenshot. "Works on my machine" is not proof. UI changes by agents include a screenshot or a test that renders the screen.
+
+## Paths that need a person
+
+`supabase/migrations/` (existing files), RLS policies, auth configuration, `.github/workflows/`, `kernel.invariant_exemptions`, and `CODEOWNERS`.

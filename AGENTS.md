@@ -1,0 +1,71 @@
+# AGENTS.md
+
+The rules for people and agents working in this repo. `CLAUDE.md` points here. Vocabulary is in `CONTEXT.md`; product intent is in `PRODUCT.md`; review standards are in `REVIEW.md`.
+
+## What this is
+
+A community app for Louisiana Creole people and Kouri-Vini learners: Expo SDK 58 (iOS, Android, web), Expo Router, React Native Reusables on NativeWind, and Supabase (Postgres, Auth, Storage, Edge Functions).
+
+## Invariants
+
+These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup. A test fails if they drift.
+
+<!-- invariants:start -->
+
+1. **Layers.** A package imports only lower layers, through `@kv/<name>` or `@kv/<name>/native`, as `docs/architecture/layers.json` says. A lower module learns about a higher one only through a registry row or a `domain_events` row.
+2. **`content.visible_to`.** Every read of posts goes through `content.posts_visible`, which applies `content.visible_to`. No screen, view, or module re-implements visibility.
+3. **`moderation.admit`.** Every write RPC calls `moderation.admit` first, unless `kernel.invariant_exemptions` lists it with a reason.
+4. **`domain_events`.** A state change that another module may care about writes a `domain_events` row through `kernel.emit` in the same transaction. Payloads carry IDs, never text content.
+5. **Kouri-Vini rule.** Never write, complete, or invent Kouri-Vini or French text: not in catalogs, seed data, notification templates, store listings, or tests. Add the key in English only and leave `fr` and `lou` empty.
+
+<!-- invariants:end -->
+
+## Layout
+
+- `apps/mobile/app/`: Expo Router routes. Screens are shallow: validate input, call one module function, navigate. Screens never import `@supabase/*`.
+- `packages/<module>/src/index.ts`: platform-neutral API client, hooks, and types. No `react-native` import.
+- `packages/<module>/src/native.ts` and `src/components/`: the module's React Native components.
+- `packages/ui`: the UI kit. `packages/catalogs`: string catalogs (English source).
+- `supabase/migrations/`, `supabase/tests/` (pgTAP), `supabase/functions/` (Edge Functions).
+- `docs/adr/`: decisions. `docs/agents/`: domain rules, tracker rules, session facts. `docs/architecture/layers.json`: the layer map.
+
+## Read and write paths
+
+- Reads go through views in the `api` schema. Read views over module tables are `security_invoker`, so RLS applies to the caller.
+- Writes go through RPCs in the `api` schema that call a module function: `security definer`, `set search_path = ''`, executable by `authenticated` only. The function reads the caller from `auth.uid()` and never takes an account ID from the client.
+- Client code never calls `.insert`, `.update`, `.upsert`, or `.delete` on a table.
+- Thresholds live in `kernel.config` under the owning module's namespace, not in code.
+- Edge Functions exist only where a secret or an outside call is needed. Each one calls one RPC; rules stay in the database.
+
+## Workflow
+
+1. Pick the next issue in build order (K-codes in the plan). One PR per issue.
+2. Branch, build, and add tests next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
+3. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI.
+4. PR description follows `.github/pull_request_template.md`.
+5. Merge only when every check is green.
+
+Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) are limited to 1,000 per PR; over 250 gets a warning.
+
+## Checks
+
+| Command | What it runs |
+| --- | --- |
+| `npm run lint` | ESLint (layer rules included), cycle check |
+| `npm run typecheck` | `tsc --noEmit` in every workspace |
+| `npm test` | Jest in every project |
+| `npm run format:check` | Prettier |
+
+`docs/testing.md` lists every check and its CI job.
+
+## Kouri-Vini and French text
+
+The interface ships in English only until a qualified speaker supplies checked strings. Choosing French or Kouri-Vini shows English with a marker. Never machine-translate, guess, or complete a Kouri-Vini or French label. Content names supplied by Jou Jòrdi or Nouzòt are data and are shown as supplied.
+
+## Things that need a person
+
+Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, and anything that touches a hosted Supabase project, an Expo/EAS account, an app store console, or a paid service. Agents do not create or change hosted resources or add secrets.
+
+## Planning
+
+Work is planned in Linear (team Bioready, project "Louisiana Creole community app"). Bugs go to GitHub Issues. See `docs/agents/issue-tracker.md`.
