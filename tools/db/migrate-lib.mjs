@@ -1,0 +1,124 @@
+// Pure helpers for scripts/db/migrate.mjs (tested in tools/__tests__).
+import { createHash } from 'node:crypto';
+
+export const ENVS = ['dev', 'prod', 'local'];
+
+/** Env var names the runner reads for one environment. */
+export function envNames(env) {
+  const up = env.toUpperCase();
+  return {
+    ref: `SUPABASE_${up}_REF`,
+    dbUrl: `SUPABASE_${up}_DB_URL`,
+    apiUrl: `SUPABASE_${up}_URL`,
+    publishableKey: `SUPABASE_${up}_PUBLISHABLE_KEY`,
+  };
+}
+
+/** Hide the password in a connection URL. */
+export function redact(text) {
+  return String(text).replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)[^@\s]+@/gi, '$1***@');
+}
+
+/** Project ref from a direct (db.<ref>.supabase.co) or pooler (postgres.<ref>@...) URL. */
+export function refFromUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!/^postgres(ql)?:$/.test(u.protocol)) return null;
+  const host = /^db\.([a-z0-9]{20})\.supabase\.co$/.exec(u.hostname);
+  if (host) return host[1];
+  const user = /^[a-z_]+\.([a-z0-9]{20})$/.exec(decodeURIComponent(u.username));
+  if (user && /\.pooler\.supabase\.com$/.test(u.hostname)) return user[1];
+  return null;
+}
+
+/** True for a URL on this machine: localhost, 127.0.0.1, or a Unix socket. */
+export function isLocalUrl(url) {
+  return /^postgres(ql)?:\/\/([^@/?]*@)?(localhost|127\.0\.0\.1)?(:\d+)?(\/|\?|$)/.test(
+    String(url),
+  );
+}
+
+/** Problems with the env/URL pair; empty when the URL points at that env's project. */
+export function checkTarget(env, expectedRef, url) {
+  if (!ENVS.includes(env)) return [`Unknown env "${env}". Use --env dev or --env prod.`];
+  const names = envNames(env);
+  if (env === 'local') {
+    if (!url) return [`${names.dbUrl} is not set.`];
+    return isLocalUrl(url) ? [] : [`${names.dbUrl} must point at this machine for --env local.`];
+  }
+  if (!expectedRef) return [`${names.ref} is not set.`];
+  if (!url) return [`${names.dbUrl} is not set.`];
+  const ref = refFromUrl(url);
+  if (!ref) return [`${names.dbUrl} is not a Supabase database URL.`];
+  if (ref !== expectedRef) {
+    return [`${names.dbUrl} points at project ${ref}, but ${names.ref} is ${expectedRef}.`];
+  }
+  return [];
+}
+
+export function checksum(sql) {
+  return createHash('sha256').update(sql).digest('hex');
+}
+
+/**
+ * files: [{ version, name, sql }] sorted; applied: [{ version, sql }].
+ * Returns what would run and what is wrong with the history.
+ */
+export function planMigrations(files, applied) {
+  const byVersion = new Map(applied.map((a) => [a.version, a]));
+  const local = new Set(files.map((f) => f.version));
+  const pending = [];
+  const changed = [];
+  for (const f of files) {
+    const a = byVersion.get(f.version);
+    if (!a) pending.push(f);
+    else if (checksum(a.sql) !== checksum(f.sql)) changed.push(f.version);
+  }
+  const missing = applied.map((a) => a.version).filter((v) => !local.has(v));
+  const lastApplied = applied
+    .map((a) => a.version)
+    .sort()
+    .at(-1);
+  const outOfOrder = lastApplied
+    ? pending.filter((f) => f.version < lastApplied).map((f) => f.version)
+    : [];
+  const problems = [
+    ...changed.map((v) => `Migration ${v} changed after it was applied.`),
+    ...missing.map((v) => `Migration ${v} is applied but its file is missing.`),
+    ...outOfOrder.map((v) => `Migration ${v} is older than the last applied one (${lastApplied}).`),
+  ];
+  return { pending, problems };
+}
+
+/**
+ * For local runs without the Supabase image: pg_cron and pg_net are usually
+ * missing, so stand in their empty schemas. Never used for dev or prod.
+ */
+export function withStandins(sql) {
+  return sql
+    .replace(/^create extension if not exists pg_cron[^;]*;/gm, 'create schema if not exists cron;')
+    .replace(/^create extension if not exists pg_net[^;]*;/gm, 'create schema if not exists net;');
+}
+
+/** Parse "0001_kernel.sql" into { version, name }. */
+export function parseFileName(file) {
+  const m = /^(\d{4})_([a-z0-9_]+)\.sql$/.exec(file);
+  return m ? { version: m[1], name: m[2] } : null;
+}
+
+/** Schemas PostgREST exposes, read from its error for an unknown profile. */
+export function exposedFromError(body) {
+  const msg =
+    typeof body === 'object' && body ? `${body.message ?? ''} ${body.hint ?? ''}` : String(body);
+  const m = /(?:following|exposed):\s*([a-z0-9_,\s]+)/i.exec(msg);
+  return m
+    ? m[1]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : null;
+}

@@ -49,6 +49,8 @@ module.exports = defineConfig([
       '*.{js,cjs,mjs}',
     ],
     languageOptions: { globals: { ...globals.node, ...globals.jest } },
+    // Node scripts read env vars by name; the Expo inlining rule is for app code.
+    rules: { 'expo/no-dynamic-env-var': 'off' },
   },
   {
     files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
