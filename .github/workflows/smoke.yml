@@ -104,9 +104,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # avdmanager and the emulator look in different default places; name one.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           yes | "$tools/sdkmanager" --install "$ANDROID_IMAGE" emulator platform-tools > /dev/null
           echo no | "$tools/avdmanager" create avd -n smoke -k "$ANDROID_IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx smoke \
+            || { echo "::error::avdmanager did not create the smoke AVD."; exit 1; }
           "$ANDROID_HOME/emulator/emulator" -accel-check
           nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-metrics \
             -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
@@ -141,7 +147,7 @@ jobs:
         if: failure() && steps.quiet.outputs.skip != 'true'
         run: |
           mkdir -p smoke-output
-          adb logcat -d > smoke-output/logcat.txt 2>/dev/null || true
+          timeout 30 adb logcat -d > smoke-output/logcat.txt 2>/dev/null || true
           cp emulator.log smoke-output/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
