@@ -1,10 +1,12 @@
+import { shownLabel, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import * as TabsPrimitive from '@rn-primitives/tabs';
 import type { ReactNode } from 'react';
 
 import { cn } from '../cn';
 import { Text } from './Text';
 
-export type TabItem = { value: string; label: string };
+export type TabItem = { value: string; label: Shown };
 
 export type TabsProps = {
   value: string;
@@ -29,7 +31,7 @@ export function Tabs({ value, onValueChange, tabs, children, className }: TabsPr
               key={tab.value}
               value={tab.value}
               accessibilityRole="tab"
-              accessibilityLabel={tab.label}
+              accessibilityLabel={shownLabel(tab.label)}
               accessibilityState={{ selected }}
               className={cn(
                 'min-h-11 min-w-11 flex-1 items-center justify-center rounded-md px-3 py-2',
@@ -37,7 +39,7 @@ export function Tabs({ value, onValueChange, tabs, children, className }: TabsPr
               )}
             >
               <Text variant="label" tone={selected ? 'default' : 'muted'}>
-                {tab.label}
+                <ShownText value={tab.label} />
               </Text>
             </TabsPrimitive.Trigger>
           );

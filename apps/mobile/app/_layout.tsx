@@ -1,7 +1,7 @@
 import '../global.css';
 
 import { report } from '@kv/kernel';
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { ErrorState, PortalHost } from '@kv/ui/native';
 import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
@@ -31,9 +31,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <SafeAreaView className="flex-1 justify-center bg-background dark:bg-background-dark">
       <ErrorState
-        title={t('app.error.title')}
-        body={t('app.error.body')}
-        retryLabel={t('app.error.retry')}
+        title={term('app.error.title')}
+        body={term('app.error.body')}
+        retryLabel={term('app.error.retry')}
         onRetry={() => void retry()}
       />
     </SafeAreaView>

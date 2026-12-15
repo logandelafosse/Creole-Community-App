@@ -39,7 +39,7 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 
 ## UI strings
 
-Shown text comes from `packages/catalogs/en.json` through `t()` from `@kv/localization`; see the `i18n-strings` skill.
+Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or `t()` from `@kv/localization`; see the `i18n-strings` skill. With French or Kouri-Vini selected and a key not in `checked.json`, text shows in English with a marker (ADR 0007).
 
 - ESLint (`i18next/no-literal-string`) fails on literal text in JSX in apps and module components: text children and props such as `title`, `label`, `body`, `placeholder` and `*Label`. Tests are exempt.
 - `t()` only takes keys that exist in `en.json`, so a wrong key fails `tsc`.

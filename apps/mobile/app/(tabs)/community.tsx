@@ -1,4 +1,4 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
@@ -6,9 +6,9 @@ import { Placeholder } from '@/components/Placeholder';
 
 export default function CommunityScreen() {
   return (
-    <Placeholder title={t('screens.community.title')}>
+    <Placeholder title={term('screens.community.title')}>
       <Button
-        label={t('screens.community.openEvents')}
+        label={term('screens.community.openEvents')}
         variant="secondary"
         onPress={() => router.push('/events')}
       />

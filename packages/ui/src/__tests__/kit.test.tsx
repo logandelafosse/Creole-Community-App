@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { setUiLanguage, t, term } from '@kv/localization';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable, Text as RNText } from 'react-native';
 
 import {
@@ -142,5 +143,22 @@ describe('the checks catch bad controls', () => {
     expect(clippingRisks(toJSON() as never)).toEqual(
       expect.arrayContaining(['font scaling turned off', 'fixed height "h-6"']),
     );
+  });
+});
+
+describe('catalog text in the kit', () => {
+  afterEach(() => act(() => setUiLanguage('en')));
+
+  test('a term label shows English with the marker when no checked term exists', async () => {
+    setUiLanguage('lou');
+    await render(<Button label={term('app.error.retry')} onPress={() => {}} />);
+    expect(screen.getByRole('button', { name: `Try again. ${t('term.unchecked')}` })).toBeTruthy();
+    expect(screen.getAllByTestId('term-marker', { includeHiddenElements: true })).toHaveLength(1);
+  });
+
+  test('in English the same label has no marker', async () => {
+    await render(<Button label={term('app.error.retry')} onPress={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryAllByTestId('term-marker', { includeHiddenElements: true })).toHaveLength(0);
   });
 });

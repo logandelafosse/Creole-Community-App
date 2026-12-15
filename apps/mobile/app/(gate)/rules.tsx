@@ -1,6 +1,6 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function RulesScreen() {
-  return <Placeholder title={t('screens.gate.rules.title')} />;
+  return <Placeholder title={term('screens.gate.rules.title')} />;
 }

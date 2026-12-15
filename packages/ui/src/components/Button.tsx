@@ -1,3 +1,5 @@
+import { shownLabel, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Pressable, type PressableProps } from 'react-native';
 
@@ -35,8 +37,8 @@ const label = cva('text-center text-base font-semibold', {
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'disabled'> &
   Omit<VariantProps<typeof button>, 'disabled'> & {
-    /** Visible text, already translated. Also the accessible name. */
-    label: string;
+    /** Visible text: term('key') for catalog text, or a string made from data. Also the accessible name. */
+    label: Shown;
     disabled?: boolean;
     className?: string;
   };
@@ -51,14 +53,14 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? text}
+      accessibilityLabel={props.accessibilityLabel ?? shownLabel(text)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       className={cn(button({ variant, disabled }), className)}
       {...props}
     >
       <Text tone="inherit" className={label({ variant })}>
-        {text}
+        <ShownText value={text} />
       </Text>
     </Pressable>
   );

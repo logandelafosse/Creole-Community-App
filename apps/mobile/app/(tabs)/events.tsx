@@ -1,6 +1,6 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function EventsScreen() {
-  return <Placeholder title={t('screens.events.title')} />;
+  return <Placeholder title={term('screens.events.title')} />;
 }

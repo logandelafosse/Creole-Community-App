@@ -50,6 +50,12 @@ describe('no literal strings in JSX', () => {
     expect(await lint(screen, code)).not.toContain(RULE);
   });
 
+  test('a key passed to term() passes', async () => {
+    const code =
+      "import { term } from '@kv/localization';\ndeclare const Card: any;\nexport const Greeting = () => <Card title={term('tabs.home')} />;\n";
+    expect(await lint(screen, code)).not.toContain(RULE);
+  });
+
   test('tests may use literal text', async () => {
     const code =
       "import { Text } from 'react-native';\nexport const Greeting = () => <Text>Hi</Text>;\n";
