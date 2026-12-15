@@ -1,6 +1,9 @@
 // The gate's state on this phone: is a language chosen, is someone signed in,
 // and what the server says about their account. Layouts read one Decision
-// from it; gate screens call refresh() after each step.
+// from it; gate screens call refresh() after each step. After identity lets an
+// active account in, the profile step (K36) shows once, until it is saved or
+// skipped; identity does not know about profiles, so the app adds that step.
+import { getMyProfile } from '@kv/actors';
 import type { Client } from '@kv/kernel';
 import {
   getGate,
@@ -20,13 +23,16 @@ import {
   type LanguageStore,
 } from '@kv/localization';
 
+/** A gate screen: identity's steps, then the app's own profile step. */
+export type AppStep = GateStep | '/profile';
+
 export type Decision =
   /** Still reading the device and the account. */
   | { kind: 'loading' }
   /** This build has no backend settings, so there is no account to guard. */
   | { kind: 'open' }
   | { kind: 'error'; code: string }
-  | { kind: 'step'; step: GateStep }
+  | { kind: 'step'; step: AppStep }
   | { kind: 'app' };
 
 export type GateController = {
@@ -36,6 +42,8 @@ export type GateController = {
   refresh(): Promise<void>;
   /** Keeps the language shown now as this phone's choice (the first screen). */
   chooseLanguage(): void;
+  /** The profile step was saved or skipped; the app opens. */
+  finishProfile(): void;
   decision(): Decision;
   subscribe(listener: () => void): () => void;
   /** A screen opened before the gate let the account in, to open after it. */
@@ -52,6 +60,8 @@ export function createGateController({ client, languageStore }: Deps): GateContr
   let languageChosen = false;
   let signedIn: boolean | null = null;
   let gate: Gate | null = null;
+  /** Null until read for an active account. A failed read never holds the app back. */
+  let profileDue: boolean | null = null;
   let error: string | null = null;
   let reads = 0;
   let resumePath: string | null = null;
@@ -62,7 +72,17 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     if (signedIn === null) return { kind: 'loading' };
     if (signedIn && !gate) return error ? { kind: 'error', code: error } : { kind: 'loading' };
     const step = nextGateStep({ languageChosen, gate: signedIn ? gate : null });
-    return step === 'app' ? { kind: 'app' } : { kind: 'step', step };
+    if (step !== 'app') return { kind: 'step', step };
+    if (gate?.state !== 'active') return { kind: 'app' };
+    if (profileDue === null) return { kind: 'loading' };
+    return profileDue ? { kind: 'step', step: '/profile' } : { kind: 'app' };
+  }
+
+  async function readProfile(c: Client, mine: number) {
+    const res = await getMyProfile(c);
+    if (mine !== reads) return;
+    profileDue = res.ok ? !res.value.setupDone : false;
+    update();
   }
 
   function update() {
@@ -99,6 +119,7 @@ export function createGateController({ client, languageStore }: Deps): GateContr
       gate = res.value;
       error = null;
       update();
+      if (res.value.state === 'active' && profileDue === null) await readProfile(client, mine);
       await syncLanguage(client, res.value);
     } else {
       error = res.code;
@@ -112,6 +133,7 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     signedIn = now;
     if (!now) {
       gate = null;
+      profileDue = null;
       error = null;
       reads += 1;
       update();
@@ -152,6 +174,10 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     chooseLanguage() {
       setUiLanguage(uiLanguage());
       languageChosen = true;
+      update();
+    },
+    finishProfile() {
+      profileDue = false;
       update();
     },
     decision: () => current,
