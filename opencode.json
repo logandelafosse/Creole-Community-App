@@ -9,6 +9,9 @@
     },
     "general": {
       "permission": { "edit": "deny", "bash": "ask", "webfetch": "ask" }
+    },
+    "reviewer": {
+      "permission": { "edit": "deny", "bash": "ask", "webfetch": "deny" }
     }
   }
 }

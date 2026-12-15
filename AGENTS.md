@@ -40,10 +40,19 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 ## Workflow
 
 1. Pick the next issue in build order (K-codes in the plan). One PR per issue.
-2. Branch, build, and add tests next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
-3. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI.
-4. PR description follows `.github/pull_request_template.md`.
-5. Merge only when every check is green.
+2. The build session coordinates and does not implement. For each issue it starts a `coding-specialist` agent with a short brief: the K-code, the issue text, the spec sections it needs (by path and line), the files to touch, and the tests to add.
+3. The coding agent reads what the brief names first and searches only for what the brief leaves out. It reads several files or ranges in one command, not one per turn.
+4. Tests first: the coding agent writes the tests from the issue's acceptance criteria before the code and shows them failing once. Tests go next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
+5. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI. The coding agent reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
+6. PR description follows `.github/pull_request_template.md`.
+7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go back to the coding agent.
+8. Merge only when the reviewer passes the PR and every check is green.
+
+### Waiting on CI
+
+- Subscribe to the PR's activity and end the turn, or run one blocking command that waits for every check and prints the results. Never sleep and poll across several turns.
+- While CI runs, prepare the next issue's brief.
+- When a check fails, read only the failing job's log lines, not the whole log.
 
 Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) are limited to 1,000 per PR; over 250 gets a warning.
 
