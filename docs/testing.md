@@ -36,9 +36,9 @@ It also prints each platform's JS size and fails when one grows more than `maxGr
 
 ## UI screenshots
 
-After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). A page error on any route fails the job. Add a route there when a PR adds a screen.
+After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). It also prints each screen's visible text as a check annotation. A page error, a screen with no text, or a screen wider than the phone fails the job. Add a route there when a PR adds a screen.
 
-Agent PRs that change UI download that artifact, look at every image, and write a line `UI screenshots: <what they show>` under `## Verification`. To capture locally: `npx playwright install chromium`, `npm run build`, then `node tools/ui-evidence/capture.js`.
+Agent PRs that change UI review the screenshots, or the per-screen annotations when the artifact can't be downloaded, and write a line `UI screenshots: <what they show and how it was checked>` under `## Verification`. To capture locally: `npx playwright install chromium`, `npm run build`, then `node tools/ui-evidence/capture.js`.
 
 ## Dependencies
 

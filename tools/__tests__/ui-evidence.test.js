@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { resolveFile, serve } = require('../ui-evidence/serve');
-const { fileName } = require('../ui-evidence/capture');
+const { fileName, describe: describeScreen } = require('../ui-evidence/capture');
 const routes = require('../ui-evidence/routes.json');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -33,6 +33,20 @@ describe('UI evidence screenshots', () => {
     expect(fileName('/post/1', 'dark')).toBe('post-1.dark.png');
     const names = routes.routes.flatMap((r) => routes.colorSchemes.map((s) => fileName(r, s)));
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  test('each screen is summarised in one line, as an annotation in CI', () => {
+    const prev = process.env.GITHUB_ACTIONS;
+    delete process.env.GITHUB_ACTIONS;
+    expect(describeScreen('/home', 'dark', 'Home\n\n Events', false)).toBe(
+      '/home (dark): Home Events',
+    );
+    process.env.GITHUB_ACTIONS = 'true';
+    expect(describeScreen('/news', 'light', 'News', true)).toBe(
+      '::notice title=UI /news light::/news (light) [overflows horizontally]: News',
+    );
+    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = prev;
   });
 
   test('CI captures and uploads the screenshots', () => {
