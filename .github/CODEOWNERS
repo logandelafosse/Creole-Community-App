@@ -2,3 +2,4 @@
 /supabase/migrations/ @logandelafosse
 /.github/workflows/ @logandelafosse
 # The Kouri-Vini term list gets an owner when localized strings are added (K-later).
+/supabase/invariant_exemptions.sql @logandelafosse

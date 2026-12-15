@@ -68,6 +68,9 @@ for file in supabase/migrations/*.sql; do
   fi
 done
 
+echo "Applying supabase/invariant_exemptions.sql ..."
+psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/invariant_exemptions.sql >/dev/null
+
 echo "Running pgTAP ..."
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap with schema extensions' >/dev/null
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/_helpers.sql >/dev/null

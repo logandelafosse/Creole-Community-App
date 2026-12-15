@@ -55,3 +55,105 @@ begin
 end $$;
 
 grant execute on all functions in schema tests to anon, authenticated, service_role;
+
+-- Structural invariants ----------------------------------------------------
+-- Module schemas: every schema except platform, extension and test ones.
+create or replace function tests.module_schemas() returns setof name
+language sql stable as $$
+  select n.nspname
+  from pg_namespace n
+  where n.nspname not like 'pg\_%'
+    and n.nspname not like '\_%'
+    and n.nspname not in (
+      'information_schema', 'public', 'api', 'tests', 'extensions', 'auth', 'storage',
+      'realtime', 'graphql', 'graphql_public', 'vault', 'net', 'cron', 'pgsodium',
+      'pgsodium_masks', 'supabase_functions', 'supabase_migrations', 'pgbouncer', 'pgtle',
+      'topology', 'tiger', 'tiger_data'
+    )
+    and not exists (
+      select from pg_depend d
+      where d.classid = 'pg_namespace'::regclass and d.objid = n.oid and d.deptype = 'e'
+    )
+$$;
+
+-- Functions written by migrations (not by extensions) in module schemas and api.
+create or replace function tests.own_functions()
+returns table (oid oid, object text, schema name, name name, definer boolean, def text)
+language sql stable as $$
+  select p.oid, p.oid::regprocedure::text, n.nspname, p.proname, p.prosecdef,
+         case when p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) else '' end
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where (n.nspname in (select tests.module_schemas()) or n.nspname = 'api')
+    and p.prokind in ('f', 'p')
+    and not exists (
+      select from pg_depend d
+      where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
+    )
+$$;
+
+-- Every rule broken, minus reviewed exemptions. Empty means all good.
+create or replace function tests.invariant_violations()
+returns table (rule text, object text)
+language sql stable as $$
+  with fns as (select * from tests.own_functions()),
+  writes as (
+    select f.* from fns f
+    where f.name ~ '^(create|add|send|update|edit|set)_'
+       or f.object in (select w.object from kernel.write_rpcs w)
+  ),
+  -- A thin api wrapper passes when it calls a module function of the same name.
+  wrapper_ok as (
+    select a.object, m.def
+    from writes a
+    join writes m on m.name = a.name and m.schema <> 'api'
+    where a.schema = 'api' and a.def ~ (m.schema || '\.' || m.name || '\s*\(')
+  ),
+  found as (
+    select 'rls'::text, format('%I.%I', n.nspname, c.relname)
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in (select tests.module_schemas())
+      and c.relkind in ('r', 'p') and not c.relrowsecurity
+    union all
+    select 'definer_search_path', f.object from fns f
+    where f.definer and not exists (
+      select from pg_proc p, unnest(coalesce(p.proconfig, '{}')) cfg
+      where p.oid = f.oid and cfg like 'search_path=%'
+    )
+    union all
+    select 'definer_execute', f.object from fns f
+    where f.definer and (
+      has_function_privilege('anon', f.oid, 'execute')
+      or exists (
+        select from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        where p.oid = f.oid and a.grantee = 0 and a.privilege_type = 'EXECUTE'
+      )
+    )
+    union all
+    select 'security_invoker', format('%I.%I', n.nspname, c.relname)
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'api' and c.relkind = 'v'
+      and not coalesce(c.reloptions @> '{security_invoker=true}'
+                       or c.reloptions @> '{security_invoker=on}', false)
+    union all
+    select 'admit', w.object from writes w
+    where to_regprocedure('moderation.admit(text,text)') is not null
+      and coalesce((select x.def from wrapper_ok x where x.object = w.object), w.def)
+          !~ 'moderation\.admit\s*\('
+    union all
+    select 'emit', w.object from writes w
+    where coalesce((select x.def from wrapper_ok x where x.object = w.object), w.def)
+          !~ 'kernel\.emit\s*\('
+    union all
+    select 'posts_visible', format('%I.%I', n.nspname, c.relname)
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'api' and c.relkind = 'v'
+      and to_regclass('content.posts') is not null
+      and pg_get_viewdef(c.oid) ~ 'content\.posts\M'
+      and pg_get_viewdef(c.oid) !~ 'posts_visible'
+  )
+  select f.* from found f (rule, object)
+  where not exists (
+    select from kernel.invariant_exemptions e where e.object = f.object and e.rule = f.rule
+  )
+$$;
