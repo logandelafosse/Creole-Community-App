@@ -65,10 +65,10 @@ describe('getActor', () => {
 });
 
 describe('toActor', () => {
-  it('drops an unknown Kouri-Vini level and a row with no kind', () => {
+  it('drops an unknown Kouri-Vini level and a row of an unknown kind', () => {
     expect(toActor({ ...pageRow, kind: 'member', kv_level: 'expert' })?.kvLevel).toBeNull();
     expect(toActor({ ...pageRow, kv_level: 'fluent' })?.kvLevel).toBe('fluent');
-    expect(toActor({ ...pageRow, kind: null })).toBeNull();
+    expect(toActor({ ...pageRow, kind: 'group' })).toBeNull();
   });
 });
 
