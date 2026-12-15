@@ -15,10 +15,20 @@ const config = require('./routes.json');
 
 // One line per screen that agents can read through the GitHub API (check-run
 // annotations), since they may not be able to download the image artifact.
+// GitHub keeps only 10 notices per step, so CI gets one notice per colour
+// scheme with a line for each screen; locally each line prints as it comes.
 function describe(route, scheme, text, overflow) {
   const flat = text.replace(/\s+/g, ' ').trim().slice(0, 300);
-  const line = `${route} (${scheme})${overflow ? ' [overflows horizontally]' : ''}: ${flat}`;
-  return process.env.GITHUB_ACTIONS ? `::notice title=UI ${route} ${scheme}::${line}` : line;
+  return `${route} (${scheme})${overflow ? ' [overflows horizontally]' : ''}: ${flat}`;
+}
+
+// Workflow commands need %, CR and LF escaped.
+function escapeData(s) {
+  return s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
+function notice(scheme, lines) {
+  return `::notice title=UI screens ${scheme}::${escapeData(lines.join('\n'))}`;
 }
 
 function fileName(route, scheme) {
@@ -46,6 +56,7 @@ async function main() {
       });
       const page = await context.newPage();
       const errors = [];
+      const lines = [];
       page.on('pageerror', (e) => errors.push(e.message));
       for (const route of config.routes) {
         errors.length = 0;
@@ -56,11 +67,14 @@ async function main() {
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth,
         );
-        console.log(describe(route, scheme, text, overflow));
+        const line = describe(route, scheme, text, overflow);
+        lines.push(line);
+        if (!process.env.GITHUB_ACTIONS) console.log(line);
         if (!text.trim()) errors.push('page shows no text');
         if (overflow) errors.push('page is wider than the screen');
         if (errors.length) failures.push(`${route} (${scheme}): ${errors.join('; ')}`);
       }
+      if (process.env.GITHUB_ACTIONS) console.log(notice(scheme, lines));
       await context.close();
     }
   } finally {
@@ -81,4 +95,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { fileName, describe };
+module.exports = { fileName, describe, notice };

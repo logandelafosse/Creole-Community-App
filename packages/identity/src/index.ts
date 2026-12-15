@@ -10,6 +10,14 @@ export {
   resendWaitSeconds,
   verifyEmailCode,
 } from './emailCode';
+export {
+  approveAccount,
+  createInviteCodes,
+  redeemInvite,
+  setSignupMode,
+  SIGNUP_MODES,
+} from './invite';
+export type { SignupMode } from './invite';
 export { ACCESS_STATES, getGate, isAccessState, isParticipant, touchActiveDay } from './gate';
 export type { AccessState, Gate } from './gate';
 export { hasSession, listSignInMethods, PROVIDERS, readRedirect, signIn, signOut } from './signIn';
