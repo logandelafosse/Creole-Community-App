@@ -40,7 +40,7 @@ export type Database = {
                   ]
                 },"my_profile": {
                   Row: {
-                    "actor_id": string | null,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[] | null,"place": string | null,"setup_done": boolean | null
+                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[],"place": string | null,"setup_done": boolean | null
                   }
                   ComputedFields: never
                   Relationships: [
