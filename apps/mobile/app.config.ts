@@ -41,6 +41,8 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
     ios: {
       supportsTablet: true,
       bundleIdentifier: v.bundleId,
+      // Sign in with Apple uses the system sheet on iOS (K27).
+      usesAppleSignIn: true,
     },
     android: {
       package: v.bundleId,
@@ -56,7 +58,7 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       favicon: './assets/favicon.png',
       output: 'single',
     },
-    plugins: ['expo-router'],
+    plugins: ['expo-router', 'expo-apple-authentication', 'expo-secure-store', 'expo-web-browser'],
     experiments: {
       typedRoutes: true,
     },

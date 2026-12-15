@@ -54,6 +54,8 @@ export type ClientOptions = {
   storage: StorageAdapter;
   /** Tests pass a fake fetch; the app leaves it out. */
   fetch?: typeof fetch;
+  /** Web only: finish an OAuth redirect from the page URL (`?code=`). Phones leave it off. */
+  detectSessionInUrl?: boolean;
 };
 
 export type Client<DB extends ApiShape = Database> = {
@@ -84,7 +86,9 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
       storage: opts.storage,
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: false,
+      detectSessionInUrl: opts.detectSessionInUrl ?? false,
+      // Browser sign-in returns a one-time code that the app exchanges for a session.
+      flowType: 'pkce',
     },
     global: opts.fetch ? { fetch: opts.fetch } : undefined,
   });

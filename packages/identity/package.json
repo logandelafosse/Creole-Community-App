@@ -12,6 +12,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@kv/kernel": "*"
+    "@kv/kernel": "*",
+    "expo-apple-authentication": "~58.0.3",
+    "expo-crypto": "~58.0.9",
+    "expo-web-browser": "~58.0.8"
   }
 }
