@@ -61,17 +61,24 @@ Deno.test('the spec runs from cron or the server only', () => {
 });
 
 Deno.test('a photo has three sizes; claim proof has one', () => {
-  assertEquals(filesOf(orphan('m1')), ['acct/m1/thumb.jpg', 'acct/m1/feed.jpg', 'acct/m1/full.jpg']);
+  assertEquals(filesOf(orphan('m1')), [
+    'acct/m1/thumb.jpg',
+    'acct/m1/feed.jpg',
+    'acct/m1/full.jpg',
+  ]);
   assertEquals(filesOf(orphan('c1', 'claims')), ['acct/c1/full.jpg']);
 });
 
 Deno.test('a run deletes the files of every orphan, then forgets them', async () => {
   const f = fake({ orphans: ok([orphan('m1'), orphan('c1', 'claims'), orphan('m2')]) });
   assertEquals(await handle({}, f), ok({ found: 3, removed: 3, failed: 0 }));
-  assertEquals(f.removed.map(([bucket, files]) => [bucket, files.length]), [
-    ['media', 6],
-    ['claims', 1],
-  ]);
+  assertEquals(
+    f.removed.map(([bucket, files]) => [bucket, files.length]),
+    [
+      ['media', 6],
+      ['claims', 1],
+    ],
+  );
   assertEquals(f.forgotten, [['m1', 'm2', 'c1']]);
   assertEquals(f.finished, [['ok', { found: 3, removed: 3, failed: 0 }, undefined]]);
 });
@@ -125,7 +132,11 @@ Deno.test('the adapter calls the media RPCs and Storage', async () => {
     return Promise.resolve({ error: failNext ? { message: 'denied' } : null });
   };
   const lines: string[] = [];
-  const a = makeAdapter(call, remove, makeLogger('media-cleanup', (l) => lines.push(l)));
+  const a = makeAdapter(
+    call,
+    remove,
+    makeLogger('media-cleanup', (l) => lines.push(l)),
+  );
 
   assertEquals(await a.startRun(), ok(3));
   assertEquals(await a.orphans(), ok([]));
@@ -135,10 +146,16 @@ Deno.test('the adapter calls the media RPCs and Storage', async () => {
   assertEquals(await a.forget(['m1', 'm2']), ok(2));
   assertEquals(await a.finishRun(3, 'ok', { found: 0, removed: 0, failed: 0 }), ok(null));
 
-  assertEquals(calls.map(([fn]) => fn), ['job_start', 'media_orphans', 'media_forget', 'job_finish']);
+  assertEquals(
+    calls.map(([fn]) => fn),
+    ['job_start', 'media_orphans', 'media_forget', 'job_finish'],
+  );
   assertEquals(calls[0]?.[1], { job: 'media-cleanup' });
   assertEquals(calls[2]?.[1], { ids: ['m1', 'm2'] });
-  assertEquals(removals, [['media', ['acct/m1/full.jpg']], ['claims', ['acct/c1/full.jpg']]]);
+  assertEquals(removals, [
+    ['media', ['acct/m1/full.jpg']],
+    ['claims', ['acct/c1/full.jpg']],
+  ]);
   const warned = JSON.parse(lines[0] ?? '{}');
   assertEquals([warned.event, warned.bucket, warned.count], ['media_remove_failed', 'claims', 1]);
 });
