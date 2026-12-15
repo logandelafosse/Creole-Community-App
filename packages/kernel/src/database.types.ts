@@ -11,7 +11,28 @@ export type Database = {
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "job_finish":
+{ Args: { "error"?: string,"run_id": number,"stats"?: Json,"status": string }; Returns: undefined
+                           },
+"job_start":
+{ Args: { "job": string }; Returns: number
+                           },
+"outbox_claim":
+{ Args: { "n"?: number }; Returns: {
+              "attempts": number,"created_at": string,"event_type": string,"id": number,"payload": Json
+            }[]
+                           },
+"outbox_delivered":
+{ Args: { "ids": (number)[] }; Returns: number
+                           },
+"outbox_failed":
+{ Args: { "error": string,"event_id": number }; Returns: string
+                           },
+"outbox_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
+            }[]
+                           }
           }
           Enums: {
             [_ in never]: never
