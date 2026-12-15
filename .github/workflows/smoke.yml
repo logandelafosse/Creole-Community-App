@@ -107,14 +107,23 @@ jobs:
           yes | "$tools/sdkmanager" --install "$ANDROID_IMAGE" emulator platform-tools > /dev/null
           echo no | "$tools/avdmanager" create avd -n smoke -k "$ANDROID_IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio \
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-metrics \
             -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" wait-for-device
-          for _ in $(seq 1 90); do
-            [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && break
+          booted=false
+          for _ in $(seq 1 120); do
+            if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
             sleep 5
           done
+          if [ "$booted" != true ]; then
+            echo "::error::The emulator did not boot in 10 minutes."
+            tail -n 80 emulator.log
+            exit 1
+          fi
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do
             "$adb" shell settings put global "$s" 0
           done
