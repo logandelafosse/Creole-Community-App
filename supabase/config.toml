@@ -1,0 +1,71 @@
+# Local Supabase stack for trying the app on your own machine. Hosted dev and
+# prod projects are set up by hand (docs/setup/auth.md); this file is not
+# pushed to them. Start it with `npm run local:start` (docs/setup/local.md).
+project_id = "creole-community-app"
+
+[api]
+enabled = true
+port = 54321
+# Only `api` is reachable from the app, as on the hosted projects.
+schemas = ["api"]
+extra_search_path = ["extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+
+# Catches every email the local stack sends: open http://127.0.0.1:54324
+# to read sign-in codes.
+[inbucket]
+enabled = true
+port = 54324
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:8081"
+additional_redirect_urls = [
+  "http://localhost:8081",
+  "creolecommunity-dev://auth/callback",
+  "creolecommunity://auth/callback",
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.rate_limit]
+email_sent = 60
+
+# Same settings as the hosted projects (docs/setup/auth.md, K28).
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "1s"
+
+[auth.email.template.magic_link]
+subject = "Your Creole Community sign-in code"
+content_path = "./supabase/templates/email-code.html"
+
+[auth.email.template.confirmation]
+subject = "Your Creole Community sign-in code"
+content_path = "./supabase/templates/email-code.html"

@@ -10,9 +10,10 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Jest (app, packages, tools) | `npm test` | `test` |
 | UI string catalogs: key parity, `{{variables}}`, unused keys | `npm run i18n:check` | `i18n` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
-| Migrations from zero, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
+| Migrations from zero, seed applies, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
+| Local Supabase stack starts and signs up end to end (when config, seed, migrations or `tools/local/` change) | `npm run local:start`, then `LOCAL_PUBLISHABLE_KEY=<key> node tools/local/e2e.mjs` | `local-stack` (own workflow), not required |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 | Sign-up flow on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
 
