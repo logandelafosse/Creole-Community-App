@@ -11,8 +11,9 @@ function invariants(file) {
   return match[1].trim();
 }
 
-test('AGENTS.md and REVIEW.md state the same invariants in the same words', () => {
+test('AGENTS.md, REVIEW.md, and the pstack setup state the same invariants in the same words', () => {
   expect(invariants('REVIEW.md')).toBe(invariants('AGENTS.md'));
+  expect(invariants('docs/agents/pstack.md')).toBe(invariants('AGENTS.md'));
   expect(invariants('AGENTS.md').match(/^\d\. /gm)).toHaveLength(5);
 });
 
