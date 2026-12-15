@@ -15,7 +15,7 @@ export type Database = {
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
 "create_invite_codes":
-{ Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: string[]
+{ Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
                            },
 "get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
