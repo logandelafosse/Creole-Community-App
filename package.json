@@ -14,12 +14,14 @@
     "test": "jest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint:cycles": "depcruise apps packages --config .dependency-cruiser.cjs"
+    "lint:cycles": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "test:changed": "jest --changedSince=origin/main"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.2",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
     "@types/react": "~19.3.0",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^9.39.5",
