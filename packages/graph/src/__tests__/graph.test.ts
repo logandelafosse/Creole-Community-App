@@ -3,6 +3,7 @@ import { err, ok, type Client } from '@kv/kernel';
 import {
   block,
   follow,
+  getFollowCounts,
   getRelationship,
   listBlocked,
   listFollowers,
@@ -105,5 +106,18 @@ describe('getRelationship', () => {
   it('gives no relationship for no row', async () => {
     const { client } = fakeClient(ok([]));
     await expect(getRelationship(client, 'x')).resolves.toEqual(ok(NO_RELATIONSHIP));
+  });
+});
+
+describe('follow counts', () => {
+  it('reads both counts', async () => {
+    const { client, rpc } = fakeClient(ok([{ followers: 3, following: 1 }]));
+    await expect(getFollowCounts(client, 'x')).resolves.toEqual(ok({ followers: 3, following: 1 }));
+    expect(rpc).toHaveBeenCalledWith('follow_counts', { actor: 'x' });
+  });
+
+  it('is not_found when the profile is unavailable', async () => {
+    const { client } = fakeClient(ok([]));
+    await expect(getFollowCounts(client, 'x')).resolves.toEqual(err('not_found'));
   });
 });

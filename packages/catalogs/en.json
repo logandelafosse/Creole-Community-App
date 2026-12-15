@@ -212,7 +212,8 @@
     "fieldErrors": {
       "required": "Enter your name.",
       "too_long": "This is too long. Keep it to {{max}} characters."
-    }
+    },
+    "noName": "No name"
   },
   "graph": {
     "follow": "Follow",
@@ -230,6 +231,11 @@
     "close": "Close",
     "noName": "No name",
     "blockedEmptyTitle": "You haven't blocked anyone",
-    "blockedEmptyBody": "People and pages you block show up here, and you can unblock them any time."
+    "blockedEmptyBody": "People and pages you block show up here, and you can unblock them any time.",
+    "followers": "Followers",
+    "followingList": "Following",
+    "followersCount": "Followers: {{count}}",
+    "followingCount": "Following: {{count}}",
+    "showMore": "Show more"
   }
 }

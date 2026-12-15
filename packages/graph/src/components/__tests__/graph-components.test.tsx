@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { NO_RELATIONSHIP, type Relationship } from '../../index';
-import { ActorMenu, BlockedList, FollowButton } from '../../native';
+import { ActorMenu, BlockedList, FollowButton, FollowCounts, FollowList } from '../../native';
 
 describe('FollowButton', () => {
   test('follows, follows back and unfollows', async () => {
@@ -117,5 +117,58 @@ describe('BlockedList', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
     expect(onUnblock).toHaveBeenCalledWith('a');
     expect(screen.getByText('No name')).toBeTruthy();
+  });
+});
+
+describe('FollowCounts', () => {
+  test('shows both counts and opens each list', async () => {
+    const onFollowers = jest.fn();
+    const onFollowing = jest.fn();
+    const view = await render(
+      <FollowCounts
+        counts={{ followers: 12, following: 3 }}
+        onFollowers={onFollowers}
+        onFollowing={onFollowing}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Followers: 12' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Following: 3' }));
+    expect(onFollowers).toHaveBeenCalled();
+    expect(onFollowing).toHaveBeenCalled();
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    expect(unlabeledControls(view.toJSON())).toEqual([]);
+  });
+});
+
+describe('FollowList', () => {
+  const people = [
+    { id: 'a', kind: 'member' as const, name: 'Rosa', avatarMediaId: null, since: '2026-12-02' },
+    { id: 'b', kind: 'page' as const, name: null, avatarMediaId: 'm1', since: '2026-12-01' },
+  ];
+
+  test('opens a profile and asks for more', async () => {
+    const onOpen = jest.fn();
+    const onMore = jest.fn();
+    await render(
+      <FollowList
+        items={people}
+        emptyTitle="Nobody"
+        onOpen={onOpen}
+        onMore={onMore}
+        avatarUri={() => 'https://cdn/m1'}
+      />,
+    );
+    await fireEvent.press(screen.getByText('Rosa'));
+    expect(onOpen).toHaveBeenCalledWith('a');
+    expect(screen.getByText('No name')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('follow-list-more'));
+    expect(onMore).toHaveBeenCalled();
+  });
+
+  test('has no Show more at the end, and an empty state', async () => {
+    const view = await render(<FollowList items={people} emptyTitle="Nobody" onOpen={jest.fn()} />);
+    expect(screen.queryByTestId('follow-list-more')).toBeNull();
+    await view.rerender(<FollowList items={[]} emptyTitle="Nobody" onOpen={jest.fn()} />);
+    expect(screen.getByText('Nobody')).toBeTruthy();
   });
 });
