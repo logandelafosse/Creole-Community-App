@@ -1,6 +1,32 @@
-// ESLint flat config. Layer and boundary rules are added from docs/architecture/layers.json.
+// ESLint flat config. Layer rules come from docs/architecture/layers.json (tools/eslint-plugin-layers).
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
+const globals = require('globals');
+const layers = require('./tools/eslint-plugin-layers');
+
+const NATIVE_TREES = [
+  'packages/*/src/native.ts',
+  'packages/*/src/native.tsx',
+  'packages/*/src/components/**',
+];
+
+const restricted = (paths) => ({
+  'no-restricted-imports': ['error', { paths, patterns: [] }],
+});
+
+const reactNative = {
+  name: 'react-native',
+  message:
+    'React Native belongs in apps/*, packages/ui, and a module native tree (src/native.ts, src/components/).',
+};
+const expoLinking = {
+  name: 'expo-linking',
+  message: 'Only kernel opens links (kernel.openExternal).',
+};
+const webBrowser = {
+  name: 'expo-web-browser',
+  message: 'Only identity uses expo-web-browser (sign-in).',
+};
 
 module.exports = defineConfig([
   expoConfig,
@@ -12,5 +38,71 @@ module.exports = defineConfig([
       '**/coverage/**',
       '**/expo-env.d.ts',
     ],
+  },
+  {
+    files: [
+      'tools/**/*.{js,mjs,cjs}',
+      'scripts/**/*.{js,mjs,cjs}',
+      '.agents/**/*.{js,mjs,cjs}',
+      '*.{js,cjs,mjs}',
+    ],
+    languageOptions: { globals: { ...globals.node, ...globals.jest } },
+  },
+  {
+    files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
+    plugins: { layers },
+    rules: {
+      'layers/imports': 'error',
+      'layers/known-package': 'error',
+    },
+  },
+  // Platform split: module index trees are platform-neutral.
+  {
+    files: ['packages/**/*.{ts,tsx}'],
+    ignores: ['packages/ui/**', ...NATIVE_TREES],
+    rules: restricted([reactNative, expoLinking, webBrowser]),
+  },
+  {
+    files: NATIVE_TREES,
+    rules: restricted([expoLinking, webBrowser]),
+  },
+  // Device APIs have one owner each.
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],
+    rules: restricted([expoLinking, webBrowser]),
+  },
+  {
+    files: ['packages/kernel/**/*.{ts,tsx}'],
+    ignores: [
+      'packages/kernel/src/native.ts',
+      'packages/kernel/src/native.tsx',
+      'packages/kernel/src/components/**',
+    ],
+    rules: restricted([reactNative, webBrowser]),
+  },
+  {
+    files: [
+      'packages/kernel/src/native.ts',
+      'packages/kernel/src/native.tsx',
+      'packages/kernel/src/components/**',
+    ],
+    rules: restricted([webBrowser]),
+  },
+  {
+    files: ['packages/identity/**/*.{ts,tsx}'],
+    ignores: [
+      'packages/identity/src/native.ts',
+      'packages/identity/src/native.tsx',
+      'packages/identity/src/components/**',
+    ],
+    rules: restricted([reactNative, expoLinking]),
+  },
+  {
+    files: [
+      'packages/identity/src/native.ts',
+      'packages/identity/src/native.tsx',
+      'packages/identity/src/components/**',
+    ],
+    rules: restricted([expoLinking]),
   },
 ]);

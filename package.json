@@ -9,19 +9,22 @@
     "node": ">=22.12.0 <23"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint . && npm run lint:cycles",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "jest",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "lint:cycles": "depcruise apps packages --config .dependency-cruiser.cjs"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.2",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.16",
     "prettier": "^3.10.3",
