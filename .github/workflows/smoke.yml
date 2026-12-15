@@ -87,6 +87,15 @@ jobs:
           cd android
           ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
 
+      # The build fills most of the runner's disk; the system image needs room.
+      - name: Keep the APK and free disk space
+        if: steps.quiet.outputs.skip != 'true'
+        run: |
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/"
+          rm -rf apps/mobile/android node_modules ~/.gradle ~/.npm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$ANDROID_HOME/ndk"
+          df -h /
+
       - name: Start the Android emulator
         if: steps.quiet.outputs.skip != 'true'
         run: |
@@ -113,7 +122,7 @@ jobs:
       - name: Run the gate flow
         if: steps.quiet.outputs.skip != 'true'
         run: |
-          adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          adb install -r "$RUNNER_TEMP/app-release.apk"
           mkdir -p smoke-output
           cd smoke-output
           maestro test ../.maestro/gate.yaml --format junit --output report.xml \
