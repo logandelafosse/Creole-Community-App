@@ -29,8 +29,8 @@ concurrency:
 
 env:
   MAESTRO_VERSION: 2.13.0
-  # sha256 of maestro.zip for MAESTRO_VERSION, from the release on GitHub.
-  MAESTRO_SHA256: unpinned
+  # sha256 of maestro.zip for MAESTRO_VERSION, recorded from its GitHub release download.
+  MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
   ANDROID_IMAGE: system-images;android-35;google_apis;x86_64
 
 jobs:
