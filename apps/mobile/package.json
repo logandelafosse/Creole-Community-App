@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
+    "@expo/vector-icons": "^15.1.1",
     "@kv/ui": "*",
     "expo": "~58.1.3",
     "expo-constants": "~58.0.16",

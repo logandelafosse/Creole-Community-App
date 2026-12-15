@@ -3,4 +3,8 @@ module.exports = {
   displayName: 'mobile',
   setupFilesAfterEnv: ['<rootDir>/../../tools/jest/setup.js'],
   transformIgnorePatterns: require('../../tools/jest/transform-ignore.js'),
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+    '\\.css$': '<rootDir>/../../tools/jest/style-stub.js',
+  },
 };

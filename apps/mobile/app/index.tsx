@@ -1,19 +1,6 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 
+// The gate decides between sign-up and Home once identity exists; for now, Home.
 export default function Index() {
-  return (
-    <View style={styles.container}>
-      <Text accessibilityRole="header">Placeholder</Text>
-      <StatusBar style="auto" />
-    </View>
-  );
+  return <Redirect href="/home" />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

@@ -22,4 +22,4 @@
 
 ## Verification
 
-<!-- Commands you ran and their results. Agent PRs that change UI add a screenshot or recording, or a line "No UI change: <reason>". -->
+<!-- Commands you ran and their results. Agent PRs that change UI add a screenshot or recording, a line "UI screenshots: <what the CI ui-screenshots artifact shows>" after reviewing it, or a line "No UI change: <reason>". -->

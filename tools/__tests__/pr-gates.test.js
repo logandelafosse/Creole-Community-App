@@ -86,6 +86,10 @@ describe('UI evidence', () => {
     expect(call('checkUiEvidence', withShot, ui, { isAgent: true }).level).toBe('ok');
     const noChange = fullBody + '\nNo UI change: only a test id was added.';
     expect(call('checkUiEvidence', noChange, ui, { isAgent: true }).level).toBe('ok');
+    const reviewed = fullBody + '\nUI screenshots: five tabs show their titles in light and dark.';
+    expect(call('checkUiEvidence', reviewed, ui, { isAgent: true }).level).toBe('ok');
+    const empty = fullBody + '\nUI screenshots:';
+    expect(call('checkUiEvidence', empty, ui, { isAgent: true }).level).toBe('error');
   });
 
   test('human PRs and non-UI changes need none', () => {

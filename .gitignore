@@ -13,3 +13,4 @@ android/
 *.tsbuildinfo
 .turbo/
 expo-env.d.ts
+ui-screenshots/

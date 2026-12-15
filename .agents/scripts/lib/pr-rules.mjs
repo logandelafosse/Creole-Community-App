@@ -73,6 +73,8 @@ const EVIDENCE = [
   /https?:\/\/\S+\.(png|jpe?g|gif|webp|mp4|mov|webm)\b/i,
   /https?:\/\/github\.com\/user-attachments\/\S+/i,
   /^no ui change:\s*\S/im,
+  // The agent downloaded the CI `ui-screenshots` artifact and says what it saw.
+  /^ui screenshots:\s*\S/im,
 ];
 
 export function checkUiEvidence(body, files, { isAgent }) {
@@ -86,7 +88,8 @@ export function checkUiEvidence(body, files, { isAgent }) {
     level: 'error',
     message:
       `UI files changed (${ui.map((f) => f.path).join(', ')}). Add a screenshot or recording ` +
-      'under "## Verification", or a line "No UI change: <reason>".',
+      'under "## Verification", a line "UI screenshots: <what the CI screenshots show>" ' +
+      'after reviewing the ui-screenshots artifact, or a line "No UI change: <reason>".',
   };
 }
 

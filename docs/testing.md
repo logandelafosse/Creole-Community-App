@@ -34,6 +34,12 @@ After the export, `tools/release/check-export.js` fails the build when a bundle 
 
 It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR.
 
+## UI screenshots
+
+After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). A page error on any route fails the job. Add a route there when a PR adds a screen.
+
+Agent PRs that change UI download that artifact, look at every image, and write a line `UI screenshots: <what they show>` under `## Verification`. To capture locally: `npx playwright install chromium`, `npm run build`, then `node tools/ui-evidence/capture.js`.
+
 ## Dependencies
 
 Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
