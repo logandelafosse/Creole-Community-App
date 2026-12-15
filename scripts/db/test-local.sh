@@ -37,7 +37,7 @@ else
   echo "Starting $IMAGE ..."
   docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$IMAGE" >/dev/null
   PORT=$(docker port "$CONTAINER" 5432/tcp | head -1 | sed 's/.*://')
-  URL="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres"
+  URL="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres?sslmode=disable"
   for _ in $(seq 1 60); do
     if psql "$URL" -X -q -c 'select 1' >/dev/null 2>&1; then break; fi
     sleep 1
