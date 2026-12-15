@@ -1,0 +1,107 @@
+// The one way modules talk to the database: views for reads, RPCs for writes,
+// both in the `api` schema. Nothing here throws; every call returns a Result.
+// The raw client is not exported, so `.from(...).insert(...)` can't be written
+// against it (and lint rejects table writes anywhere).
+import { createClient as createSupabase } from '@supabase/supabase-js';
+
+import type { Database } from './database.types';
+import { err, errorCode, ok, thrownCode, type DbError, type Result } from './result';
+
+type ApiShape = {
+  api: {
+    Views: Record<string, { Row: unknown }>;
+    Functions: Record<string, { Args: unknown; Returns: unknown }>;
+  };
+};
+
+export type ViewName<DB extends ApiShape> = keyof DB['api']['Views'] & string;
+export type ViewRow<DB extends ApiShape, V extends ViewName<DB>> = DB['api']['Views'][V]['Row'];
+export type RpcName<DB extends ApiShape> = keyof DB['api']['Functions'] & string;
+export type RpcArgs<DB extends ApiShape, F extends RpcName<DB>> = DB['api']['Functions'][F]['Args'];
+export type RpcReturns<
+  DB extends ApiShape,
+  F extends RpcName<DB>,
+> = DB['api']['Functions'][F]['Returns'];
+
+/** Where the session lives: SecureStore on phones, localStorage on web. The app passes it in. */
+export type StorageAdapter = {
+  getItem(key: string): string | null | Promise<string | null>;
+  setItem(key: string, value: string): void | Promise<void>;
+  removeItem(key: string): void | Promise<void>;
+};
+
+type Scalar = string | number | boolean | null;
+
+/** The filters a read may add to a view query. Each returns the query for chaining. */
+export type ViewQuery = {
+  eq(column: string, value: Scalar): ViewQuery;
+  neq(column: string, value: Scalar): ViewQuery;
+  gt(column: string, value: Scalar): ViewQuery;
+  gte(column: string, value: Scalar): ViewQuery;
+  lt(column: string, value: Scalar): ViewQuery;
+  lte(column: string, value: Scalar): ViewQuery;
+  in(column: string, values: readonly Scalar[]): ViewQuery;
+  is(column: string, value: boolean | null): ViewQuery;
+  ilike(column: string, pattern: string): ViewQuery;
+  order(column: string, options?: { ascending?: boolean; nullsFirst?: boolean }): ViewQuery;
+  limit(count: number): ViewQuery;
+  range(from: number, to: number): ViewQuery;
+};
+
+export type ClientOptions = {
+  url: string;
+  publishableKey: string;
+  storage: StorageAdapter;
+  /** Tests pass a fake fetch; the app leaves it out. */
+  fetch?: typeof fetch;
+};
+
+export type Client<DB extends ApiShape = Database> = {
+  rpc<F extends RpcName<DB>>(name: F, args: RpcArgs<DB, F>): Promise<Result<RpcReturns<DB, F>>>;
+  view<V extends ViewName<DB>>(
+    name: V,
+    query?: (q: ViewQuery) => ViewQuery,
+  ): Promise<Result<ViewRow<DB, V>[]>>;
+  /** Sign-in and session calls (used by the identity module). */
+  auth: ReturnType<typeof createSupabase>['auth'];
+};
+
+type Settled = { data: unknown; error: DbError | null };
+
+async function settle<T>(run: () => PromiseLike<Settled>): Promise<Result<T>> {
+  try {
+    const { data, error } = await run();
+    return error ? err(errorCode(error)) : ok(data as T);
+  } catch (thrown) {
+    return err(thrownCode(thrown));
+  }
+}
+
+export function createClient<DB extends ApiShape = Database>(opts: ClientOptions): Client<DB> {
+  const supabase = createSupabase(opts.url, opts.publishableKey, {
+    db: { schema: 'api' },
+    auth: {
+      storage: opts.storage,
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
+    global: opts.fetch ? { fetch: opts.fetch } : undefined,
+  });
+
+  // Loose view of the client: the typed surface is Client<DB> above.
+  const db = supabase as unknown as {
+    rpc(name: string, args: unknown): PromiseLike<Settled>;
+    from(name: string): { select(columns: string): ViewQuery & PromiseLike<Settled> };
+  };
+
+  return {
+    rpc: (name, args) => settle(() => db.rpc(name, args)),
+    view: (name, query) =>
+      settle(() => {
+        const base = db.from(name).select('*');
+        return (query ? query(base) : base) as unknown as PromiseLike<Settled>;
+      }),
+    auth: supabase.auth,
+  };
+}

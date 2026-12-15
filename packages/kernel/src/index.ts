@@ -14,3 +14,19 @@ export type {
   ReportTags,
   SafeContext,
 } from './report';
+export { err, errorCode, ok, thrownCode } from './result';
+export type { DbError, Result } from './result';
+export type { Page, SubjectRef } from './types';
+export { createClient } from './supabase';
+export type {
+  Client,
+  ClientOptions,
+  RpcArgs,
+  RpcName,
+  RpcReturns,
+  StorageAdapter,
+  ViewName,
+  ViewQuery,
+  ViewRow,
+} from './supabase';
+export type { Database, Json } from './database.types';

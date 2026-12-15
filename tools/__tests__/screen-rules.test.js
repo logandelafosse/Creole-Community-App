@@ -29,3 +29,21 @@ describe('screen rules', () => {
     );
   });
 });
+
+describe('table write rule', () => {
+  test.each(['insert({ a: 1 })', 'update({ a: 1 })', 'upsert({ a: 1 })', 'delete()'])(
+    '.from(...).%s is an error in modules',
+    async (call) => {
+      const code = `declare const db: any;\nexport const run = () => db.from('things').${call};\n`;
+      expect(await lint('packages/kernel/src/example.ts', code)).toContain('no-restricted-syntax');
+    },
+  );
+
+  test('a view read and an RPC are fine', async () => {
+    const code =
+      "declare const db: any;\nexport const a = () => db.from('feed').select('*');\nexport const b = () => db.rpc('create_post', {});\n";
+    expect(await lint('packages/kernel/src/example.ts', code)).not.toContain(
+      'no-restricted-syntax',
+    );
+  });
+});
