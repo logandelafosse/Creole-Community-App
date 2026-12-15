@@ -11,7 +11,10 @@ export type Database = {
             [_ in never]: never
           }
           Functions: {
-            "approve_account":
+            "accept_rules":
+{ Args: { "version": number }; Returns: string
+                           },
+"approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
 "create_invite_codes":
@@ -20,6 +23,11 @@ export type Database = {
 "get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
               "rules_version_due": number,"state": string
+            }[]
+                           },
+"get_rules":
+{ Args: { "lang"?: string }; Returns: {
+              "accepted": boolean,"body": string,"body_lang": string,"version": number
             }[]
                            },
 "job_finish":
@@ -48,6 +56,9 @@ export type Database = {
 { Args: Record<PropertyKey, never>; Returns: {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
+                           },
+"publish_rules":
+{ Args: { "body_en": string,"body_fr"?: string,"body_lou"?: string }; Returns: number
                            },
 "redeem_invite":
 { Args: { "code": string }; Returns: {

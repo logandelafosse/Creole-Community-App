@@ -82,7 +82,11 @@
         "waiting": "It's not approved yet. Please check back later."
       },
       "rules": {
-        "title": "Rules"
+        "title": "Community rules",
+        "intro": "Please read the rules. Everyone here agrees to them before posting, commenting or sending messages.",
+        "updated": "The rules have changed since you last agreed to them. Please read them again.",
+        "inEnglish": "These rules are shown in English because they are not yet available in your language.",
+        "accept": "I agree"
       },
       "profile": {
         "title": "Profile"
@@ -150,7 +154,8 @@
     "invalid_birth_date": "Enter your birth month as a number from 1 to 12 and your birth year as four digits.",
     "invite_invalid": "That code doesn't match an invite. Check it and try again.",
     "invite_used_up": "That code has been used as many times as it allows. Ask for a new one.",
-    "invite_expired": "That code has expired. Ask for a new one."
+    "invite_expired": "That code has expired. Ask for a new one.",
+    "rules_outdated": "The rules were just updated. Please read the new version."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
