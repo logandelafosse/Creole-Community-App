@@ -43,6 +43,8 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       bundleIdentifier: v.bundleId,
       // Sign in with Apple uses the system sheet on iOS (K27).
       usesAppleSignIn: true,
+      // The App Store age signal for the age gate (K29).
+      entitlements: { 'com.apple.developer.declared-age-range': true },
     },
     android: {
       package: v.bundleId,

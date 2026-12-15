@@ -30,6 +30,16 @@ prod). Nothing here is applied by CI.
 4. Production: set up custom SMTP (Supabase's built-in sender is limited to a
    few emails an hour and is not for real users).
 
+## Store age signals (K29)
+
+1. Apple Developer account: turn on the Declared Age Range capability for both
+   bundle IDs (the app config already asks for the
+   `com.apple.developer.declared-age-range` entitlement). Needs Xcode 26 or
+   later on the EAS build image.
+2. Google Play Console: check whether the app needs to be enrolled for the
+   Play Age Signals API. Debug builds can fake signals for testing.
+3. K109 checks both signals on production builds.
+
 ## Redirect URLs (K27)
 
 Authentication > URL Configuration > Redirect URLs:

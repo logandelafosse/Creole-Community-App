@@ -1,6 +1,15 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { router } from 'expo-router';
+
+import { Age } from '@/gate/Age';
+import { getAgeSignalReader, getClient } from '@/session';
 
 export default function AgeScreen() {
-  return <Placeholder title={term('screens.gate.age.title')} />;
+  return (
+    <Age
+      client={getClient()}
+      readSignal={getAgeSignalReader()}
+      onDone={() => router.replace('/')}
+      onIneligible={() => router.replace('/closed')}
+    />
+  );
 }
