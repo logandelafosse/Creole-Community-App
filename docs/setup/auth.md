@@ -1,0 +1,49 @@
+# Sign-in setup on a hosted Supabase project
+
+Agents build and test sign-in against fakes and a local database. These steps
+need the owner's accounts and are done by hand on each hosted project (dev and
+prod). Nothing here is applied by CI.
+
+## Google (K27)
+
+1. In Google Cloud, create OAuth clients: one Web client, plus iOS and Android
+   clients for the bundle IDs in `apps/mobile/app.config.ts`.
+2. In Supabase, Authentication > Providers > Google: turn it on and paste the
+   Web client's ID and secret.
+
+## Apple (K27)
+
+1. In the Apple Developer account, turn on Sign in with Apple for both bundle
+   IDs and create a Services ID and a key for the web and Android flow.
+2. In Supabase, Authentication > Providers > Apple: turn it on, add the bundle
+   IDs and the Services ID as client IDs, and paste the key.
+
+## Email code (K28)
+
+1. Authentication > Providers > Email: turn it on, leave "Confirm email" on.
+2. Set the email OTP expiry to 3600 seconds and the OTP length to 6. The app
+   tells an expired code from a wrong one by that one-hour lifetime
+   (`EMAIL_CODE_TTL_SECONDS` in `packages/identity/src/emailCode.ts`).
+3. Authentication > Email Templates: put `supabase/templates/email-code.html`
+   in both "Magic Link" and "Confirm signup", with the subject
+   "Your Creole Community sign-in code".
+4. Production: set up custom SMTP (Supabase's built-in sender is limited to a
+   few emails an hour and is not for real users).
+
+## Redirect URLs (K27)
+
+Authentication > URL Configuration > Redirect URLs:
+
+- `creolecommunity://auth/callback`
+- `creolecommunity-dev://auth/callback`
+- the web app's origin
+
+## App keys
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in
+each EAS environment. A build without them shows "Sign-in isn't set up in this
+build yet."
+
+## Turning a method off
+
+`identity.sign_in_methods.enabled` hides a method's button without a release.
