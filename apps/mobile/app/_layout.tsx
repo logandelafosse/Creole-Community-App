@@ -7,9 +7,11 @@ import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
 
 startReporting();
+appGate.start();
 
 export default function RootLayout() {
   return (

@@ -14,23 +14,33 @@ const ROUTES = [
   ...['language', 'sign-in', 'age', 'invite', 'approval', 'rules', 'profile', 'suggestions'].map(
     (r) => `(gate)/${r}`,
   ),
-  '(tabs)/_layout',
-  ...SECTIONS.map((s) => `(tabs)/${s}`),
-  'compose',
-  'post/[id]',
-  'actor/[id]',
-  'group/[id]',
-  'event/[id]',
-  'settings',
-  'notifications',
-  'moderation/queue',
-  'moderation/case/[id]',
-  'moderation/claims',
-  'admin/index',
+  '(app)/_layout',
+  '(app)/(tabs)/_layout',
+  ...SECTIONS.map((s) => `(app)/(tabs)/${s}`),
+  ...[
+    'compose',
+    'post/[id]',
+    'actor/[id]',
+    'group/[id]',
+    'event/[id]',
+    'settings',
+    'notifications',
+    'moderation/queue',
+    'moderation/case/[id]',
+    'moderation/claims',
+    'admin/index',
+  ].map((r) => `(app)/${r}`),
 ];
 
 test.each(ROUTES)('route %s exists', (route) => {
   expect(fs.existsSync(path.join(app, `${route}.tsx`))).toBe(true);
+});
+
+// Only the gate and the entry point live outside the (app) group, whose layout
+// keeps every other screen from showing until the account is allowed in.
+test('every screen outside the gate is inside the guarded (app) group', () => {
+  const top = fs.readdirSync(app).sort();
+  expect(top).toEqual(['(app)', '(gate)', '_layout.tsx', 'index.tsx']);
 });
 
 test('the tab bar has five tabs at most, each a known section', () => {

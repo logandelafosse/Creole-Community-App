@@ -2,6 +2,7 @@
 // keychain/keystore; web keeps it in localStorage. The kernel client takes it
 // as its StorageAdapter.
 import type { StorageAdapter } from '@kv/kernel';
+import type { LanguageStore } from '@kv/localization';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -64,4 +65,16 @@ const webStorage: StorageAdapter = {
 
 export function deviceStorage(): StorageAdapter {
   return Platform.OS === 'web' ? webStorage : chunkedStorage(SecureStore);
+}
+
+const LANGUAGE_KEY = 'kv.ui_language';
+
+/** Where this phone keeps the UI language chosen on the first screen. */
+export function deviceLanguageStore(storage: StorageAdapter = deviceStorage()): LanguageStore {
+  return {
+    load: async () => storage.getItem(LANGUAGE_KEY),
+    save: async (lang) => {
+      await storage.setItem(LANGUAGE_KEY, lang);
+    },
+  };
 }

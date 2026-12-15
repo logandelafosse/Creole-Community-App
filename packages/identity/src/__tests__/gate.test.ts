@@ -10,16 +10,22 @@ function fakeClient(result: Result<unknown>) {
 
 describe('identity gate client', () => {
   it('reads the caller gate', async () => {
-    const { client, rpc } = fakeClient(ok([{ state: 'pending_rules', rules_version_due: 2 }]));
+    const { client, rpc } = fakeClient(
+      ok([{ state: 'pending_rules', rules_version_due: 2, ui_language: 'lou' }]),
+    );
     await expect(getGate(client)).resolves.toEqual(
-      ok({ state: 'pending_rules', rulesVersionDue: 2 }),
+      ok({ state: 'pending_rules', rulesVersionDue: 2, uiLanguage: 'lou' }),
     );
     expect(rpc).toHaveBeenCalledWith('get_gate', {});
   });
 
-  it('maps a missing due version to null', async () => {
-    const { client } = fakeClient(ok([{ state: 'active', rules_version_due: null }]));
-    await expect(getGate(client)).resolves.toEqual(ok({ state: 'active', rulesVersionDue: null }));
+  it('maps a missing due version and an unknown language to null', async () => {
+    const { client } = fakeClient(
+      ok([{ state: 'active', rules_version_due: null, ui_language: 'de' }]),
+    );
+    await expect(getGate(client)).resolves.toEqual(
+      ok({ state: 'active', rulesVersionDue: null, uiLanguage: null }),
+    );
   });
 
   it('reports no row as not_found', async () => {

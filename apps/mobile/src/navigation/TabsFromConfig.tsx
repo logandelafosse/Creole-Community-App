@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { shownLabel, t, useUiLanguage } from '@kv/localization';
+import { shownLabel, t, term, useUiLanguage } from '@kv/localization';
 import { Term } from '@kv/localization/native';
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
+import { Pressable } from 'react-native';
 
 import { SECTIONS, type TabItem } from './tabs';
 
@@ -14,7 +15,16 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
   useUiLanguage();
   const shown = new Set(tabs.map((tab) => tab.name));
   return (
-    <Tabs screenOptions={{ headerShown: false }}>
+    <Tabs
+      screenOptions={{
+        headerShown: true,
+        headerTitle: () => null,
+        headerShadowVisible: false,
+        headerRight: ({ tintColor }) => (
+          <SettingsButton color={tintColor ? String(tintColor) : undefined} />
+        ),
+      }}
+    >
       {tabs.map((tab) => (
         <Tabs.Screen
           key={tab.name}
@@ -38,5 +48,20 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
         <Tabs.Screen key={name} name={name} options={{ href: null }} />
       ))}
     </Tabs>
+  );
+}
+
+/** Settings (and the language control in it) is one tap from every tab. */
+function SettingsButton({ color }: { color?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shownLabel(term('screens.settings.title'))}
+      hitSlop={8}
+      className="mr-4 min-h-11 min-w-11 items-center justify-center"
+      onPress={() => router.push('/settings')}
+    >
+      <Ionicons name="settings-outline" size={24} color={color} />
+    </Pressable>
   );
 }
