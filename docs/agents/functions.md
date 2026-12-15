@@ -39,3 +39,9 @@ The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` 
 - A failure retries after `kernel.dispatch_backoff_seconds` × 2^(attempts − 1), at most an hour. After `kernel.dispatch_max_attempts` the row is parked and logged as `event_parked`. Batch size is `kernel.dispatch_batch`, the lease `kernel.dispatch_lease_seconds`.
 - Outbox health in one query: `select * from api.outbox_status()` (lag in seconds, pending, parked).
 - The tick does nothing until two Vault secrets exist in the project: `kv_functions_url` (the project's functions base URL) and `kv_cron_secret` (same value as the `KV_CRON_SECRET` function secret). See `docs/agents/session-facts.md`.
+
+## Media cleanup (`media-cleanup`)
+
+Each day at 09:30 UTC pg_cron runs `media.cleanup_tick()`, which posts to `media-cleanup` with the cron secret (same Vault secrets as the dispatcher). The function lists uploads older than `media.orphan_grace_hours` that no column in `media.referrers` refers to (`api.media_orphans`), deletes their files from Storage, then forgets those records (`api.media_forget`). A failed delete keeps the record for the next run.
+
+- A module that stores media ids adds its column to `media.referrers` in its migration, or cleanup deletes photos it still shows.

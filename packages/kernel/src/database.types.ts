@@ -16,6 +16,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"media_view": {
+                  Row: {
+                    "bucket": string,"height": number,"media_id": string,"path": string,"purpose": string,"width": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "bucket"?: string | null,"height"?: number | null,"media_id"?: string | null,"path"?: string | null,"purpose"?: string | null,"width"?: number | null
+                         }
+                        Update: {
+                           "bucket"?: string | null,"height"?: number | null,"media_id"?: string | null,"path"?: string | null,"purpose"?: string | null,"width"?: number | null
+                         }
+                        Relationships: [
+                    
+                  ]
                 },"my_actors": {
                   Row: {
                     "actor_id": string,"avatar_media_id": string | null,"kind": string,"name": string | null
@@ -57,6 +71,14 @@ export type Database = {
               "id": string
             }[]
                            },
+"media_forget":
+{ Args: { "ids": (string)[] }; Returns: number
+                           },
+"media_orphans":
+{ Args: { "n"?: number }; Returns: {
+              "bucket": string,"media_id": string,"path": string
+            }[]
+                           },
 "outbox_claim":
 { Args: { "n"?: number }; Returns: {
               "attempts": number,"created_at": string,"event_type": string,"id": number,"payload": Json
@@ -80,6 +102,9 @@ export type Database = {
 { Args: { "code": string }; Returns: {
               "error": string,"state": string
             }[]
+                           },
+"register_media":
+{ Args: { "bytes": number,"height": number,"media_id": string,"purpose": string,"width": number }; Returns: string
                            },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
