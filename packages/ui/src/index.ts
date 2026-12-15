@@ -1,2 +1,2 @@
-// Ui: platform-neutral entry (API client, hooks, types). No react-native imports here.
-export {};
+// Ui: platform-neutral entry. No react-native imports here; components are in ./native.
+export { cn } from './cn';
