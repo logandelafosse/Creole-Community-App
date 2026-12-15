@@ -18,7 +18,8 @@
     "test:changed": "jest --changedSince=origin/main",
     "build": "npm run export -w @kv/mobile && node tools/release/check-export.js",
     "pr-ready": "node .agents/scripts/pr-ready.mjs",
-    "pr-gates": "node .agents/scripts/pr-gates.mjs"
+    "pr-gates": "node .agents/scripts/pr-gates.mjs",
+    "db:test": "bash scripts/db/test-local.sh"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.2",

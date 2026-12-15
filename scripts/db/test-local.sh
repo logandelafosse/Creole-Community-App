@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Tests the database from zero: start a throwaway Postgres, apply every
+# migration in order, then run every pgTAP file in supabase/tests/.
+#
+#   npm run db:test                 # Docker: supabase/postgres container
+#   DATABASE_URL=... npm run db:test   # no Docker: use a server you already run
+#                                      # (a fresh database is created on it)
+#   DB_TYPES_CHECK=1 npm run db:test   # also regenerate api types and fail on drift
+#
+# CI runs it with DB_TYPES_CHECK=1 (job `db`).
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+ROOT=$(pwd)
+IMAGE="${DB_IMAGE:-supabase/postgres:17.12.0.009@sha256:284152f16ba3f38a86092f53e7b9b7a42a32d01ef9f1f23d430413a1af3b22a5}"
+TYPES_FILE=packages/kernel/src/database.types.ts
+CONTAINER=""
+TEMP_DB=""
+ADMIN_URL=""
+
+cleanup() {
+  if [ -n "$CONTAINER" ]; then docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; fi
+  if [ -n "$TEMP_DB" ]; then psql "$ADMIN_URL" -X -q -c "drop database if exists $TEMP_DB" >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
+
+if [ -n "${DATABASE_URL:-}" ]; then
+  ADMIN_URL="$DATABASE_URL"
+  TEMP_DB="kv_test_$$"
+  psql "$ADMIN_URL" -X -q -c "create database $TEMP_DB" >/dev/null
+  # Same server, new database name (keeps any ?host=... query).
+  URL=$(printf '%s' "$ADMIN_URL" | sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?#\\1/$TEMP_DB#")
+  echo "Using $TEMP_DB on the server in DATABASE_URL (Supabase roles and auth stubbed)."
+  psql "$URL" -X -q -v ON_ERROR_STOP=1 -f scripts/db/local-shim.sql >/dev/null
+else
+  CONTAINER="kv-pgtap-$$"
+  echo "Starting $IMAGE ..."
+  docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$IMAGE" >/dev/null
+  PORT=$(docker port "$CONTAINER" 5432/tcp | head -1 | sed 's/.*://')
+  URL="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres"
+  for _ in $(seq 1 60); do
+    if psql "$URL" -X -q -c 'select 1' >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  psql "$URL" -X -q -c 'select 1' >/dev/null
+fi
+
+BASE_REF="${DB_BASE_REF:-origin/main}"
+if git rev-parse --verify --quiet "$BASE_REF" >/dev/null; then
+  node tools/db/check-migrations.mjs "$BASE_REF"
+else
+  echo "Skipping the changed-migration check: $BASE_REF not found (CI always runs it)."
+fi
+
+echo "Applying migrations ..."
+shopt -s nullglob
+for file in supabase/migrations/*.sql; do
+  echo "  $file"
+  psql "$URL" -X -q -v ON_ERROR_STOP=1 -f "$file" >/dev/null
+done
+
+echo "Running pgTAP ..."
+psql "$URL" -X -q -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap with schema extensions' >/dev/null
+psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/_helpers.sql >/dev/null
+node tools/db/run-tap.mjs "$URL" supabase/tests/*.test.sql
+
+if [ "${DB_TYPES_CHECK:-0}" = "1" ]; then
+  echo "Checking $TYPES_FILE ..."
+  GENERATED=$(mktemp)
+  supabase gen types typescript --db-url "$URL" --schema api > "$GENERATED"
+  if ! diff -u "$TYPES_FILE" "$GENERATED"; then
+    echo "::error file=$TYPES_FILE::Generated types differ from the committed file. Commit the generated file printed below."
+    echo "----- generated $TYPES_FILE -----"
+    cat "$GENERATED"
+    exit 1
+  fi
+  echo "Types match."
+fi
+echo "Database tests passed."

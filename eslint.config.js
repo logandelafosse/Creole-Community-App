@@ -38,6 +38,7 @@ module.exports = defineConfig([
       '**/dist/**',
       '**/coverage/**',
       '**/expo-env.d.ts',
+      'packages/kernel/src/database.types.ts',
     ],
   },
   {
