@@ -170,7 +170,11 @@
     "not_jpeg": "That photo couldn't be read. Try another one.",
     "unreadable_image": "That photo couldn't be read. Try another one.",
     "too_large": "That photo is too large. Try a smaller one.",
-    "upload_failed": "The photo didn't upload. Please try again."
+    "upload_failed": "The photo didn't upload. Please try again.",
+    "suspended": "Your account is paused for now, so you can't post, write or follow. You can still read and block.",
+    "blocked_term": "That includes a word the community doesn't allow. Please change it and try again.",
+    "held_term": "Thanks. A moderator will look at this before others see it.",
+    "held_for_review": "Thanks. A moderator will look at this before others see it."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
