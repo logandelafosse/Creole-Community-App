@@ -12,3 +12,4 @@ ios/
 android/
 *.tsbuildinfo
 .turbo/
+expo-env.d.ts
