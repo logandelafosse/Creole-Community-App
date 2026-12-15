@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { t } from '@kv/localization';
 import { Tabs } from 'expo-router';
 
 import { SECTIONS, type TabItem } from './tabs';
@@ -16,8 +17,8 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
           key={tab.name}
           name={tab.name}
           options={{
-            title: tab.title,
-            tabBarAccessibilityLabel: tab.title,
+            title: t(tab.title),
+            tabBarAccessibilityLabel: t(tab.title),
             tabBarIcon: ({ color, size }) => (
               <Ionicons name={tab.icon} color={String(color)} size={size} />
             ),

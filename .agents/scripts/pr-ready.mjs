@@ -7,6 +7,7 @@ const steps = [
   ['lint', ['npm', 'run', 'lint']],
   ['format', ['npm', 'run', 'format:check']],
   ['typecheck', ['npm', 'run', 'typecheck']],
+  ['i18n', ['npm', 'run', 'i18n:check']],
   ['test', ['npm', 'test', '--', '--ci']],
   ['pr-gates', ['node', '.agents/scripts/pr-gates.mjs', ...process.argv.slice(2)]],
 ];

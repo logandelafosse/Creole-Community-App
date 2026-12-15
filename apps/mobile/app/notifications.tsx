@@ -1,5 +1,6 @@
+import { t } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function NotificationsScreen() {
-  return <Placeholder title="Notifications" />;
+  return <Placeholder title={t('screens.notifications.title')} />;
 }

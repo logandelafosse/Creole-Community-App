@@ -26,8 +26,8 @@ describe('tab bar', () => {
     const Layout = () => (
       <TabsFromConfig
         tabs={[
-          { name: 'home', title: 'Home', icon: 'home-outline' },
-          { name: 'events', title: 'Events', icon: 'calendar-outline' },
+          { name: 'home', title: 'tabs.home', icon: 'home-outline' },
+          { name: 'events', title: 'screens.events.title', icon: 'calendar-outline' },
         ]}
       />
     );

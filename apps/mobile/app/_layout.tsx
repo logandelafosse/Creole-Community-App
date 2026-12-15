@@ -1,6 +1,7 @@
 import '../global.css';
 
 import { report } from '@kv/kernel';
+import { t } from '@kv/localization';
 import { ErrorState, PortalHost } from '@kv/ui/native';
 import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
@@ -20,7 +21,6 @@ export default function RootLayout() {
 }
 
 // Any render error below the root shows this screen instead of a blank page.
-// English copy until the localization catalogs land.
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   // The route pattern (such as "post/[id]"), never the filled-in URL.
   const route = '/' + useSegments().join('/');
@@ -31,9 +31,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <SafeAreaView className="flex-1 justify-center bg-background dark:bg-background-dark">
       <ErrorState
-        title="Something went wrong"
-        body="This screen could not be shown."
-        retryLabel="Try again"
+        title={t('app.error.title')}
+        body={t('app.error.body')}
+        retryLabel={t('app.error.retry')}
         onRetry={() => void retry()}
       />
     </SafeAreaView>

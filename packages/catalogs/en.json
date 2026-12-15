@@ -1,0 +1,110 @@
+{
+  "app": {
+    "error": {
+      "title": "Something went wrong",
+      "body": "This screen could not be shown.",
+      "retry": "Try again"
+    }
+  },
+  "tabs": {
+    "home": "Home",
+    "news": "News",
+    "community": "Community",
+    "library": "Library",
+    "messages": "Messages"
+  },
+  "screens": {
+    "home": {
+      "title": "Home",
+      "openEvents": "Events"
+    },
+    "news": {
+      "title": "News"
+    },
+    "events": {
+      "title": "Events"
+    },
+    "community": {
+      "title": "Community",
+      "openEvents": "Events"
+    },
+    "library": {
+      "title": "Library"
+    },
+    "messages": {
+      "title": "Messages"
+    },
+    "gate": {
+      "language": {
+        "title": "Language"
+      },
+      "signIn": {
+        "title": "Sign in"
+      },
+      "age": {
+        "title": "Age"
+      },
+      "invite": {
+        "title": "Invite"
+      },
+      "approval": {
+        "title": "Approval"
+      },
+      "rules": {
+        "title": "Rules"
+      },
+      "profile": {
+        "title": "Profile"
+      },
+      "suggestions": {
+        "title": "Suggestions"
+      }
+    },
+    "actor": {
+      "title": "Profile"
+    },
+    "admin": {
+      "title": "Admin"
+    },
+    "compose": {
+      "title": "New post"
+    },
+    "event": {
+      "title": "Event"
+    },
+    "group": {
+      "title": "Group"
+    },
+    "moderation": {
+      "case": {
+        "title": "Moderation case"
+      },
+      "claims": {
+        "title": "Claims"
+      },
+      "queue": {
+        "title": "Moderation queue"
+      }
+    },
+    "notifications": {
+      "title": "Notifications"
+    },
+    "post": {
+      "title": "Post"
+    },
+    "settings": {
+      "title": "Settings"
+    }
+  },
+  "errors": {
+    "unknown": "Something went wrong. Please try again.",
+    "network": "You seem to be offline. Check your connection and try again.",
+    "timeout": "This is taking too long. Please try again.",
+    "retry": "That didn't go through. Please try again.",
+    "unauthenticated": "Please sign in again.",
+    "forbidden": "You can't do that.",
+    "not_found": "We couldn't find that. It may have been removed.",
+    "conflict": "That already exists.",
+    "invalid": "Something in the form isn't right. Please check it and try again."
+  }
+}

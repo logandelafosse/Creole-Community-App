@@ -10,5 +10,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kv/catalogs": "*",
+    "i18next": "27.2.12"
   }
 }

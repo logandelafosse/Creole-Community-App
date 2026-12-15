@@ -3,12 +3,30 @@ const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 const globals = require('globals');
 const a11y = require('eslint-plugin-react-native-a11y');
+// The plugin's index loads its rules with requireindex, which finds none under Jest
+// (the rule tests lint through this config). Load the one rule directly.
+const i18next = {
+  rules: { 'no-literal-string': require('eslint-plugin-i18next/lib/rules/no-literal-string') },
+};
 const layers = require('./tools/eslint-plugin-layers');
 
 const NATIVE_TREES = [
   'packages/*/src/native.ts',
   'packages/*/src/native.tsx',
   'packages/*/src/components/**',
+];
+
+/** JSX props that hold text people read (full-match patterns). */
+const TEXT_PROPS = [
+  'title',
+  'body',
+  'text',
+  'label',
+  '[a-z]+Label',
+  'description',
+  'message',
+  'placeholder',
+  'accessibilityHint',
 ];
 
 const restricted = (paths) => ({
@@ -151,6 +169,22 @@ module.exports = defineConfig([
               message: 'Screens never call Supabase. Call one module function from @kv/<module>.',
             },
           ],
+        },
+      ],
+    },
+  },
+  // Text shown to people comes from the catalog (t() or <Term/>), never a literal.
+  {
+    files: ['apps/**/*.tsx', 'packages/*/src/**/*.tsx'],
+    ignores: ['**/__tests__/**', '**/*.test.tsx'],
+    plugins: { i18next },
+    rules: {
+      'i18next/no-literal-string': [
+        'error',
+        {
+          mode: 'jsx-only',
+          'jsx-attributes': { include: TEXT_PROPS },
+          message: 'Shown text comes from the catalog: use t() from @kv/localization.',
         },
       ],
     },

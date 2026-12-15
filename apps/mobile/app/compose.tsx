@@ -1,5 +1,6 @@
+import { t } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function NewpostScreen() {
-  return <Placeholder title="New post" />;
+  return <Placeholder title={t('screens.compose.title')} />;
 }
