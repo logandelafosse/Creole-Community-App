@@ -23,6 +23,7 @@ All seven jobs (`lint`, `typecheck`, `test`, `build`, `db`, `secrets`, `pr-gates
 - Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles and `auth` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
 - Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change).
 - With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The job log prints the generated file; commit it as is.
+- After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
 - Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()`, `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
 - Storage policies and Realtime are outside pgTAP; cover them in Edge Function or app tests.
 

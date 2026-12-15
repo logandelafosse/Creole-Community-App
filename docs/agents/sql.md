@@ -4,6 +4,7 @@
 - Each module owns a private schema. `api` is the only exposed schema: `security_invoker` views for reads, thin RPC wrappers for writes.
 - Every table has RLS on. `kernel` tables are service role only.
 - Thresholds: `kernel.config('module.key')`. Events: `kernel.emit('module.event', '{"id": ...}')` in the same transaction; ids only, no text.
+- `supabase/tests/000_invariants.test.sql` fails on: a module table without RLS; a security definer function without a pinned `search_path` or executable by `anon`/`public`; an `api` view that isn't `security_invoker`; a write RPC (name starts `create_`, `add_`, `send_`, `update_`, `edit_`, `set_`, or listed in `kernel.write_rpcs`) that doesn't call `kernel.emit` and, once it exists, `moderation.admit`; an `api` view over `content.posts` that skips `posts_visible`. A thin `api` wrapper passes when it calls the module function of the same name. Reviewed exceptions go in `supabase/invariant_exemptions.sql` (owner review).
 - Search: index `kernel.normalize(col)` with `extensions.gin_trgm_ops`; full text uses `kernel.search`.
 
 Write RPC template:
