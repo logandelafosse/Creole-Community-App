@@ -47,6 +47,16 @@ const webBrowser = {
   message: 'Only identity uses expo-web-browser (sign-in).',
 };
 
+const tableWrites = {
+  selector:
+    "CallExpression[callee.property.name=/^(insert|update|upsert|delete)$/][callee.object.type='CallExpression'][callee.object.callee.property.name='from']",
+  message: 'No table writes from the client. Call a write RPC in the api schema.',
+};
+const storageUse = {
+  selector: "MemberExpression[property.name='storage'][parent.type='MemberExpression']",
+  message: 'Only @kv/media uses Storage. Upload and link photos through @kv/media.',
+};
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -144,16 +154,13 @@ module.exports = defineConfig([
   // Writes go through api RPCs: `.from(x).insert/update/upsert/delete` is an error.
   {
     files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.property.name=/^(insert|update|upsert|delete)$/][callee.object.type='CallExpression'][callee.object.callee.property.name='from']",
-          message: 'No table writes from the client. Call a write RPC in the api schema.',
-        },
-      ],
-    },
+    rules: { 'no-restricted-syntax': ['error', tableWrites] },
+  },
+  // Storage has one owner: media (kernel provides it). Others keep a media id.
+  {
+    files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
+    ignores: ['packages/media/**', 'packages/kernel/**'],
+    rules: { 'no-restricted-syntax': ['error', tableWrites, storageUse] },
   },
   // Screen rule: a route file calls modules and ui, never Supabase directly.
   {

@@ -66,7 +66,40 @@ export type Client<DB extends ApiShape = Database> = {
   ): Promise<Result<ViewRow<DB, V>[]>>;
   /** Sign-in and session calls (used by the identity module). */
   auth: ReturnType<typeof createSupabase>['auth'];
+  /** File storage. Only the media module uses it (lint enforces this). */
+  storage: FileStorage;
 };
+
+/** Upload and link to files in a Storage bucket. Uploads never overwrite. */
+export type FileStorage = {
+  upload(
+    bucket: string,
+    path: string,
+    body: Uint8Array,
+    contentType: string,
+  ): Promise<Result<null>>;
+  /** Link to a file in a public bucket. */
+  publicUrl(bucket: string, path: string): string;
+  /** Link to a file in a private bucket, good for `seconds`. */
+  signedUrl(bucket: string, path: string, seconds: number): Promise<Result<string>>;
+};
+
+type StorageError = { message?: string; statusCode?: string | number; status?: number } | null;
+
+/** Storage reports HTTP-style statuses; map them to the same stable codes. */
+export function storageErrorCode(error: StorageError): string {
+  if (!error) return 'unknown';
+  const status = Number(error.statusCode ?? error.status);
+  if (status === 400) return 'invalid';
+  if (status === 401) return 'unauthenticated';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
+  if (status === 413) return 'too_large';
+  if (status === 415) return 'invalid';
+  if (/^(TypeError|FetchError):/.test(error.message ?? '')) return 'network';
+  return 'upload_failed';
+}
 
 type Settled = { data: unknown; error: DbError | null };
 
@@ -107,5 +140,28 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
         return (query ? query(base) : base) as unknown as PromiseLike<Settled>;
       }),
     auth: supabase.auth,
+    storage: {
+      upload: async (bucket, path, body, contentType) => {
+        try {
+          const { error } = await supabase.storage
+            .from(bucket)
+            .upload(path, body, { contentType, upsert: false });
+          return error ? err(storageErrorCode(error as StorageError)) : ok(null);
+        } catch (thrown) {
+          return err(thrownCode(thrown));
+        }
+      },
+      publicUrl: (bucket, path) => supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl,
+      signedUrl: async (bucket, path, seconds) => {
+        try {
+          const { data, error } = await supabase.storage
+            .from(bucket)
+            .createSignedUrl(path, seconds);
+          return error || !data ? err(storageErrorCode(error as StorageError)) : ok(data.signedUrl);
+        } catch (thrown) {
+          return err(thrownCode(thrown));
+        }
+      },
+    },
   };
 }

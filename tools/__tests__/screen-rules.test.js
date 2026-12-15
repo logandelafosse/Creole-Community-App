@@ -47,3 +47,27 @@ describe('table write rule', () => {
     );
   });
 });
+
+describe('storage rule', () => {
+  const code =
+    "declare const client: any;\nexport const up = () => client.storage.upload('media', 'a', null, 'image/jpeg');\n";
+
+  test.each(['packages/actors/src/example.ts', 'apps/mobile/src/example.ts'])(
+    'only media touches Storage (%s)',
+    async (file) => {
+      expect(await lint(file, code)).toContain('no-restricted-syntax');
+    },
+  );
+
+  test('media and kernel may', async () => {
+    expect(await lint('packages/media/src/example.ts', code)).not.toContain('no-restricted-syntax');
+    expect(await lint('packages/kernel/src/example.ts', code)).not.toContain(
+      'no-restricted-syntax',
+    );
+  });
+
+  test('the table write rule still applies alongside it', async () => {
+    const write = "declare const db: any;\nexport const run = () => db.from('t').insert({});\n";
+    expect(await lint('packages/actors/src/example.ts', write)).toContain('no-restricted-syntax');
+  });
+});
