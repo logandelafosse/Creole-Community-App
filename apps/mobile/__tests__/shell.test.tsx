@@ -1,3 +1,5 @@
+import { setUiLanguage, t } from '@kv/localization';
+import { act } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
@@ -33,6 +35,20 @@ describe('tab bar', () => {
     );
     await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
     expect(tabLabels()).toEqual(['Home', 'Events']);
+  });
+});
+
+describe('UI language', () => {
+  afterEach(() => act(() => setUiLanguage('en')));
+
+  test('switching to Kouri-Vini relabels the tab bar at once, with the marker', async () => {
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    await act(() => setUiLanguage('lou'));
+    const note = t('term.unchecked');
+    expect(tabLabels()).toEqual(
+      ['Home', 'News', 'Community', 'Library', 'Messages'].map((name) => `${name}. ${note}`),
+    );
+    expect(screen.getByText('home screen')).toBeTruthy();
   });
 });
 

@@ -1,6 +1,6 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function PostScreen() {
-  return <Placeholder title={t('screens.post.title')} />;
+  return <Placeholder title={term('screens.post.title')} />;
 }

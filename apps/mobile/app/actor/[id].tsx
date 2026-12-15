@@ -1,6 +1,6 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function ProfileScreen() {
-  return <Placeholder title={t('screens.actor.title')} />;
+  return <Placeholder title={term('screens.actor.title')} />;
 }

@@ -1,3 +1,5 @@
+import { shownLabel, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -5,8 +7,8 @@ import { cn } from '../cn';
 import { Text } from './Text';
 
 export type ListRowProps = {
-  title: string;
-  subtitle?: string;
+  title: Shown;
+  subtitle?: Shown;
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
@@ -28,10 +30,12 @@ export function ListRow({
     <>
       {leading}
       <View className="flex-1 gap-0.5">
-        <Text>{title}</Text>
+        <Text>
+          <ShownText value={title} />
+        </Text>
         {subtitle ? (
           <Text variant="caption" tone="muted">
-            {subtitle}
+            <ShownText value={subtitle} />
           </Text>
         ) : null}
       </View>
@@ -39,7 +43,12 @@ export function ListRow({
     </>
   );
   const classes = cn('min-h-11 w-full flex-row items-center gap-3 px-4 py-3', className);
-  const name = accessibilityLabel ?? [title, subtitle].filter(Boolean).join(', ');
+  const name =
+    accessibilityLabel ??
+    [title, subtitle]
+      .filter((part): part is Shown => Boolean(part))
+      .map(shownLabel)
+      .join(', ');
   if (!onPress) {
     return (
       <View className={classes} accessible accessibilityLabel={name}>

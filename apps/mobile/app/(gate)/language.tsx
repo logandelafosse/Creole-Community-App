@@ -1,6 +1,12 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
+import { LanguageSwitch } from '@kv/localization/native';
+
 import { Placeholder } from '@/components/Placeholder';
 
 export default function LanguageScreen() {
-  return <Placeholder title={t('screens.gate.language.title')} />;
+  return (
+    <Placeholder title={term('screens.gate.language.title')}>
+      <LanguageSwitch />
+    </Placeholder>
+  );
 }

@@ -1,3 +1,5 @@
+import { shownLabel, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import { useId } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
@@ -5,10 +7,10 @@ import { cn } from '../cn';
 import { Text } from './Text';
 
 export type InputProps = Omit<TextInputProps, 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
-  /** Visible label, already translated. Also the accessible name. */
-  label: string;
-  /** Error message, already translated. Announced to screen readers. */
-  error?: string;
+  /** Visible label: term('key'), or text made from data. Also the accessible name. */
+  label: Shown;
+  /** Error message: term('key') or errorText(code). Announced to screen readers. */
+  error?: Shown;
   className?: string;
 };
 
@@ -17,10 +19,10 @@ export function Input({ label, error, className, ...props }: InputProps) {
   return (
     <View className="gap-1.5">
       <Text nativeID={id} variant="label">
-        {label}
+        <ShownText value={label} />
       </Text>
       <TextInput
-        accessibilityLabel={props.accessibilityLabel ?? label}
+        accessibilityLabel={props.accessibilityLabel ?? shownLabel(label)}
         accessibilityLabelledBy={id}
         aria-invalid={error ? true : undefined}
         className={cn(
@@ -41,7 +43,7 @@ export function Input({ label, error, className, ...props }: InputProps) {
           variant="caption"
           tone="destructive"
         >
-          {error}
+          <ShownText value={error} />
         </Text>
       ) : null}
     </View>

@@ -1,3 +1,5 @@
+import { shownLabel, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import * as DialogPrimitive from '@rn-primitives/dialog';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -8,9 +10,9 @@ import { Text } from './Text';
 export type SheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Heading, already translated. Also names the sheet for screen readers. */
-  title: string;
-  description?: string;
+  /** Heading: term('key') or text made from data. Also names the sheet for screen readers. */
+  title: Shown;
+  description?: Shown;
   children?: ReactNode;
   className?: string;
 };
@@ -30,13 +32,19 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
             )}
           >
             <DialogPrimitive.Title asChild>
-              <Text variant="title" accessibilityRole="header">
-                {title}
+              <Text
+                variant="title"
+                accessibilityRole="header"
+                accessibilityLabel={shownLabel(title)}
+              >
+                <ShownText value={title} />
               </Text>
             </DialogPrimitive.Title>
             {description ? (
               <DialogPrimitive.Description asChild>
-                <Text tone="muted">{description}</Text>
+                <Text tone="muted" accessibilityLabel={shownLabel(description)}>
+                  <ShownText value={description} />
+                </Text>
               </DialogPrimitive.Description>
             ) : null}
             <View className="gap-3">{children}</View>

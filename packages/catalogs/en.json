@@ -106,5 +106,14 @@
     "not_found": "We couldn't find that. It may have been removed.",
     "conflict": "That already exists.",
     "invalid": "Something in the form isn't right. Please check it and try again."
+  },
+  "term": {
+    "unchecked": "No checked term yet, shown in English."
+  },
+  "language": {
+    "label": "App language",
+    "en": "English",
+    "fr": "French",
+    "lou": "Kouri-Vini"
   }
 }

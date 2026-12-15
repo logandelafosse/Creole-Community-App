@@ -1,4 +1,4 @@
-import { t } from '@kv/localization';
+import { term } from '@kv/localization';
 import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
@@ -6,9 +6,9 @@ import { Placeholder } from '@/components/Placeholder';
 
 export default function HomeScreen() {
   return (
-    <Placeholder title={t('screens.home.title')}>
+    <Placeholder title={term('screens.home.title')}>
       <Button
-        label={t('screens.home.openEvents')}
+        label={term('screens.home.openEvents')}
         variant="secondary"
         onPress={() => router.push('/events')}
       />
