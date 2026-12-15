@@ -161,7 +161,7 @@
     "email_code_failed": "We couldn't send the code. Please try again.",
     "code_wrong": "That code isn't right. Check it and try again.",
     "code_expired": "That code has expired. Send a new one and use it within an hour.",
-    "rate_limited": "Too many tries. Please wait a minute and try again.",
+    "rate_limited": "You've done that too many times for now. Please wait a while and try again.",
     "invalid_birth_date": "Enter your birth month as a number from 1 to 12 and your birth year as four digits.",
     "invite_invalid": "That code doesn't match an invite. Check it and try again.",
     "invite_used_up": "That code has been used as many times as it allows. Ask for a new one.",
