@@ -1,4 +1,5 @@
-/** Root Jest config: one project per workspace that has tests. */
+/** Root Jest config: one project per area. Shared setup lives in tools/jest/. */
 module.exports = {
-  projects: ['<rootDir>/apps/mobile', '<rootDir>/tools'],
+  globalSetup: '<rootDir>/tools/jest/globalSetup.js',
+  projects: ['<rootDir>/apps/mobile', '<rootDir>/packages', '<rootDir>/tools'],
 };
