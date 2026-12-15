@@ -1,0 +1,17 @@
+# gitleaks config: the default rules plus Supabase server keys.
+title = "Creole Community App"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "Supabase service role key assigned to a variable"
+regex = '''(?i)service[_-]?role[_-]?key\s*[:=]\s*['"]?(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|sb_secret_[A-Za-z0-9_-]{20,})'''
+keywords = ["service_role", "service-role", "servicerole"]
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret API key"
+regex = '''sb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]

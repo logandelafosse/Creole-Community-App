@@ -8,10 +8,11 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Prettier formatting | `npm run format:check` | `lint` |
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
-| Export Android, iOS and web bundles | `npm run build` | `build` |
+| Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
+| Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 
-All five jobs (`lint`, `typecheck`, `test`, `build`, `pr-gates`) are required to merge.
+All six jobs (`lint`, `typecheck`, `test`, `build`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
 ## Test rules
@@ -27,4 +28,14 @@ All five jobs (`lint`, `typecheck`, `test`, `build`, `pr-gates`) are required to
 `npm run pr-ready` runs lint, format, typecheck, tests and the PR gates in one go. Run it before `gh pr create`.
 The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files excluded), with a warning over 250. Change it in `.agents/scripts/lib/pr-rules.mjs`.
 
-Later issues add jobs here: `db`, `functions`, `i18n`, `secrets`, `smoke`.
+## Export checks
+
+After the export, `tools/release/check-export.js` fails the build when a bundle contains `service_role`, an `sk-` or `sb_secret_` key, a server-only variable name (any name in `.env.example` without `EXPO_PUBLIC_`, plus a fixed list), or the fake account client marker `__kv_fake_account_client__`.
+
+It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR.
+
+## Dependencies
+
+Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
+
+Later issues add jobs here: `db`, `functions`, `i18n`, `smoke`.
