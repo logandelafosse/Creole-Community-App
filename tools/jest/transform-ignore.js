@@ -14,6 +14,7 @@ const transpile = [
   '@rn-primitives/.*',
   'nativewind',
   'react-native-css-interop',
+  'standard-navigation',
 ];
 
 module.exports = [`node_modules/(?!(${transpile.join('|')}))`];

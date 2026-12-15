@@ -108,6 +108,34 @@ module.exports = defineConfig([
     ],
     rules: restricted([expoLinking]),
   },
+  // The app's "@/..." alias (apps/mobile/tsconfig.json paths).
+  {
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    settings: {
+      'import/resolver': {
+        typescript: { project: 'apps/mobile/tsconfig.json' },
+        node: { extensions: ['.js', '.jsx', '.ts', '.tsx', '.d.ts'] },
+      },
+    },
+  },
+  // Screen rule: a route file calls modules and ui, never Supabase directly.
+  {
+    files: ['apps/mobile/app/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [expoLinking, webBrowser],
+          patterns: [
+            {
+              group: ['@supabase/*', '**/supabase', '**/supabase/*'],
+              message: 'Screens never call Supabase. Call one module function from @kv/<module>.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Accessibility: every screen and component tree, native and web.
   {
     files: [

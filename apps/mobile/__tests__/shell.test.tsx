@@ -1,0 +1,53 @@
+import { Slot } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
+import { Text } from 'react-native';
+
+import TabsLayout from '../app/(tabs)/_layout';
+import { ErrorBoundary } from '../app/_layout';
+import { TabsFromConfig } from '@/navigation/TabsFromConfig';
+import { SECTIONS } from '@/navigation/tabs';
+
+const routes = Object.fromEntries(
+  SECTIONS.map((s) => [`(tabs)/${s}`, () => <Text>{s} screen</Text>]),
+);
+
+// The screens here render plain text, so every button on screen is a tab.
+function tabLabels() {
+  return screen.getAllByRole('button').map((t) => t.props.accessibilityLabel);
+}
+
+describe('tab bar', () => {
+  test('shows the tabs from the config, in order, and gives Events no tab', async () => {
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    expect(tabLabels()).toEqual(['Home', 'News', 'Community', 'Library', 'Messages']);
+  });
+
+  test('a different config gives a different tab bar, with no screen touched', async () => {
+    const Layout = () => (
+      <TabsFromConfig
+        tabs={[
+          { name: 'home', title: 'Home', icon: 'home-outline' },
+          { name: 'events', title: 'Events', icon: 'calendar-outline' },
+        ]}
+      />
+    );
+    await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
+    expect(tabLabels()).toEqual(['Home', 'Events']);
+  });
+});
+
+describe('root error boundary', () => {
+  function Boom(): never {
+    throw new Error('render failed');
+  }
+
+  test('a thrown render error shows the error screen with a retry button', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderRouter(
+      { _layout: { default: () => <Slot />, ErrorBoundary }, index: Boom },
+      { initialUrl: '/' },
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});

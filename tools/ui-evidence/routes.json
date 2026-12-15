@@ -1,0 +1,5 @@
+{
+  "viewport": { "width": 390, "height": 844 },
+  "colorSchemes": ["light", "dark"],
+  "routes": ["/home", "/news", "/community", "/library", "/messages", "/events"]
+}
