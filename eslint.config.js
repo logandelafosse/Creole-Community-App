@@ -39,6 +39,8 @@ module.exports = defineConfig([
       '**/coverage/**',
       '**/expo-env.d.ts',
       'packages/kernel/src/database.types.ts',
+      // Deno code: deno lint runs in the functions CI job.
+      'supabase/functions/**',
     ],
   },
   {
