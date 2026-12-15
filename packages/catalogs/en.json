@@ -4,7 +4,8 @@
       "title": "Something went wrong",
       "body": "This screen could not be shown.",
       "retry": "Try again"
-    }
+    },
+    "loading": "Loading"
   },
   "tabs": {
     "home": "Home",
@@ -39,7 +40,10 @@
         "title": "Language"
       },
       "signIn": {
-        "title": "Sign in"
+        "title": "Sign in",
+        "intro": "Sign in to join the Creole community.",
+        "google": "Continue with Google",
+        "apple": "Continue with Apple"
       },
       "age": {
         "title": "Age"
@@ -108,7 +112,9 @@
     "invalid": "Something in the form isn't right. Please check it and try again.",
     "not_active": "Your account can't do this yet.",
     "rules_not_accepted": "Accept the community rules to continue.",
-    "invalid_transition": "That step isn't available right now."
+    "invalid_transition": "That step isn't available right now.",
+    "sign_in_failed": "Sign-in didn't work. Please try again.",
+    "unavailable": "Sign-in isn't set up in this build yet."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

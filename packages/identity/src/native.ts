@@ -1,2 +1,66 @@
-// Identity: React Native entry (module-owned components).
-export {};
+// Identity: React Native entry (module-owned components and device sign-in).
+import type { Client } from '@kv/kernel';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+
+import { readRedirect, type Provider, type ProviderAdapter, type ProviderResult } from './index';
+
+/**
+ * The real provider step. Apple on iOS uses the system sheet (an ID token
+ * with a nonce); everything else opens the provider in a browser window and
+ * comes back to `redirectTo` with a one-time code. On web the page itself
+ * goes to the provider and the kernel client finishes the sign-in on return.
+ */
+export function createProviderAdapter(client: Client, redirectTo: string): ProviderAdapter {
+  return async (provider) => {
+    if (
+      provider === 'apple' &&
+      Platform.OS === 'ios' &&
+      (await AppleAuthentication.isAvailableAsync())
+    ) {
+      return appleSheet();
+    }
+    return browser(client, provider, redirectTo);
+  };
+}
+
+async function appleSheet(): Promise<ProviderResult> {
+  // Apple gets the hash; Supabase gets the raw nonce and checks they match.
+  const nonce = Crypto.randomUUID();
+  const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
+  try {
+    const credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+      nonce: hashed,
+    });
+    if (!credential.identityToken) return { kind: 'failed' };
+    return { kind: 'id_token', provider: 'apple', token: credential.identityToken, nonce };
+  } catch (thrown) {
+    const code = (thrown as { code?: unknown } | null)?.code;
+    return code === 'ERR_REQUEST_CANCELED' ? { kind: 'cancelled' } : { kind: 'failed' };
+  }
+}
+
+async function browser(
+  client: Client,
+  provider: Provider,
+  redirectTo: string,
+): Promise<ProviderResult> {
+  const onWeb = Platform.OS === 'web';
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, skipBrowserRedirect: !onWeb },
+  });
+  if (error) return { kind: 'failed' };
+  if (onWeb) return { kind: 'redirected' };
+  if (!data.url) return { kind: 'failed' };
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type === 'success') return readRedirect(result.url);
+  if (result.type === 'cancel' || result.type === 'dismiss') return { kind: 'cancelled' };
+  return { kind: 'failed' };
+}

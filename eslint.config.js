@@ -185,7 +185,7 @@ module.exports = defineConfig([
           mode: 'jsx-only',
           'jsx-attributes': { include: TEXT_PROPS },
           // Keys passed to these are catalog keys, not shown text.
-          callees: { exclude: ['i18n(ext)?', 't', 'term', 'require'] },
+          callees: { exclude: ['i18n(ext)?', 't', 'term', 'errorText', 'require'] },
           message:
             'Shown text comes from the catalog: use term(), <Term> or t() from @kv/localization.',
         },

@@ -22,6 +22,11 @@ export type Database = {
 "job_start":
 { Args: { "job": string }; Returns: number
                            },
+"list_sign_in_methods":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": string
+            }[]
+                           },
 "outbox_claim":
 { Args: { "n"?: number }; Returns: {
               "attempts": number,"created_at": string,"event_type": string,"id": number,"payload": Json

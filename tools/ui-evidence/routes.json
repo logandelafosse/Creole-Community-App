@@ -12,6 +12,7 @@
     "/messages",
     "/events",
     "/language",
-    "/settings"
+    "/settings",
+    "/sign-in"
   ]
 }

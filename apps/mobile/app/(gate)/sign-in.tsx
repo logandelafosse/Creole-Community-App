@@ -1,6 +1,15 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { useRouter } from 'expo-router';
+
+import { SignIn } from '@/gate/SignIn';
+import { getClient, getProviderAdapter } from '@/session';
 
 export default function SigninScreen() {
-  return <Placeholder title={term('screens.gate.signIn.title')} />;
+  const router = useRouter();
+  return (
+    <SignIn
+      client={getClient()}
+      adapter={getProviderAdapter()}
+      onSignedIn={() => router.replace('/')}
+    />
+  );
 }

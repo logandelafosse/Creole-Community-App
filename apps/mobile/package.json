@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
     "@expo/vector-icons": "^15.1.1",
+    "@kv/identity": "*",
     "@kv/kernel": "*",
     "@kv/localization": "*",
     "@kv/ui": "*",
@@ -13,6 +14,7 @@
     "expo-dev-client": "~58.0.23",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.0",
+    "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "nativewind": "^4.2.7",
     "react": "19.3.0",

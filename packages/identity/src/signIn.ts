@@ -1,0 +1,120 @@
+// Sign-in and sign-out. The provider step (Apple's sheet, a browser window,
+// a web redirect) sits behind a ProviderAdapter so it can be faked in tests
+// and in the fake-account build; this file only turns its result into a session.
+import { err, ok, type Client, type Result } from '@kv/kernel';
+
+/** Every method the database can list. The screen shows the ones this build supports. */
+export type SignInMethod = 'google' | 'apple' | 'email';
+export type Provider = 'google' | 'apple';
+
+export const PROVIDERS: readonly Provider[] = ['google', 'apple'];
+
+/** What a provider step returned. */
+export type ProviderResult =
+  /** A native sheet returned an ID token (Apple on iOS). `nonce` is the raw nonce. */
+  | { kind: 'id_token'; provider: Provider; token: string; nonce?: string }
+  /** A browser window came back with a one-time code. */
+  | { kind: 'code'; code: string }
+  /** Web: the page is leaving for the provider and comes back signed in. */
+  | { kind: 'redirected' }
+  | { kind: 'cancelled' }
+  | { kind: 'failed'; code?: string };
+
+export type ProviderAdapter = (provider: Provider) => Promise<ProviderResult>;
+
+export type SignInOutcome = 'signed_in' | 'cancelled' | 'redirected';
+
+const KNOWN: readonly SignInMethod[] = ['google', 'apple', 'email'];
+
+function isSignInMethod(value: unknown): value is SignInMethod {
+  return typeof value === 'string' && (KNOWN as readonly string[]).includes(value);
+}
+
+/** The enabled sign-in methods, in the order the database gives. Unknown ids are skipped. */
+export async function listSignInMethods(client: Client): Promise<Result<SignInMethod[]>> {
+  const res = await client.rpc('list_sign_in_methods', {});
+  if (!res.ok) return res;
+  return ok(res.value.map((row) => row.id).filter(isSignInMethod));
+}
+
+/**
+ * Signs in with Google or Apple. Cancelling the provider sheet is not an
+ * error: it returns `cancelled` and the screen stays as it was.
+ */
+export async function signIn(
+  client: Client,
+  provider: Provider,
+  adapter: ProviderAdapter,
+): Promise<Result<SignInOutcome>> {
+  let step: ProviderResult;
+  try {
+    step = await adapter(provider);
+  } catch {
+    return err('sign_in_failed');
+  }
+  switch (step.kind) {
+    case 'cancelled':
+      return ok('cancelled');
+    case 'redirected':
+      return ok('redirected');
+    case 'failed':
+      return err(step.code ?? 'sign_in_failed');
+    case 'id_token':
+      return settle(() =>
+        client.auth.signInWithIdToken({
+          provider: step.provider,
+          token: step.token,
+          ...(step.nonce ? { nonce: step.nonce } : {}),
+        }),
+      );
+    case 'code':
+      return settle(() => client.auth.exchangeCodeForSession(step.code));
+  }
+}
+
+async function settle(
+  run: () => Promise<{ error: { message?: string } | null }>,
+): Promise<Result<SignInOutcome>> {
+  try {
+    const { error } = await run();
+    return error ? err('sign_in_failed') : ok('signed_in');
+  } catch {
+    return err('network');
+  }
+}
+
+/** True when a session was restored from this phone's storage. */
+export async function hasSession(client: Client): Promise<Result<boolean>> {
+  try {
+    const { data, error } = await client.auth.getSession();
+    return error ? err('unauthenticated') : ok(data.session !== null);
+  } catch {
+    return err('network');
+  }
+}
+
+/** Ends the session on this phone only; other phones stay signed in. */
+export async function signOut(client: Client): Promise<Result<null>> {
+  try {
+    const { error } = await client.auth.signOut({ scope: 'local' });
+    return error ? err('unknown') : ok(null);
+  } catch {
+    return err('network');
+  }
+}
+
+/** The one-time code from a browser sign-in's return URL, or the error it reports. */
+export function readRedirect(url: string): ProviderResult {
+  let params: URLSearchParams;
+  try {
+    const parsed = new URL(url);
+    params = new URLSearchParams(parsed.search || parsed.hash.replace(/^#/, ''));
+  } catch {
+    return { kind: 'failed' };
+  }
+  const code = params.get('code');
+  if (code) return { kind: 'code', code };
+  const error = params.get('error');
+  if (error === 'access_denied') return { kind: 'cancelled' };
+  return { kind: 'failed' };
+}
