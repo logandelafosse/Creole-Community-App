@@ -156,7 +156,11 @@
     "invite_invalid": "That code doesn't match an invite. Check it and try again.",
     "invite_used_up": "That code has been used as many times as it allows. Ask for a new one.",
     "invite_expired": "That code has expired. Ask for a new one.",
-    "rules_outdated": "The rules were just updated. Please read the new version."
+    "rules_outdated": "The rules were just updated. Please read the new version.",
+    "not_jpeg": "That photo couldn't be read. Try another one.",
+    "unreadable_image": "That photo couldn't be read. Try another one.",
+    "too_large": "That photo is too large. Try a smaller one.",
+    "upload_failed": "The photo didn't upload. Please try again."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
@@ -166,5 +170,34 @@
     "en": "English",
     "fr": "French",
     "lou": "Kouri-Vini"
+  },
+  "profile": {
+    "name": "Name",
+    "bio": "A few words about you",
+    "place": "Parish or city",
+    "languages": "Languages you speak",
+    "level": "How well you know Kouri-Vini",
+    "levelNone": "Rather not say",
+    "photo": "Profile photo",
+    "addPhoto": "Add a photo",
+    "changePhoto": "Change photo",
+    "removePhoto": "Remove photo",
+    "uploading": "Adding your photo",
+    "spoken": {
+      "lou": "Kouri-Vini",
+      "fr": "French",
+      "en": "English",
+      "es": "Spanish"
+    },
+    "levels": {
+      "learning": "Learning",
+      "conversational": "I can hold a conversation",
+      "fluent": "Fluent",
+      "native": "First language"
+    },
+    "fieldErrors": {
+      "required": "Enter your name.",
+      "too_long": "This is too long. Keep it to {{max}} characters."
+    }
   }
 }

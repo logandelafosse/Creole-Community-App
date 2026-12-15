@@ -1,2 +1,2 @@
 // Actors: React Native entry (module-owned components).
-export {};
+export { ProfileForm, type ProfileFormProps } from './components/ProfileForm';

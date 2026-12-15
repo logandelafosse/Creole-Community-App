@@ -4,6 +4,7 @@ import type { Client, Result } from '@kv/kernel';
 import { err, ok } from '@kv/kernel';
 import * as Crypto from 'expo-crypto';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 
 import {
   decodeBase64,
@@ -51,4 +52,25 @@ export async function uploadFromDevice(
   const prepared = await preparePhoto(uri, purpose);
   if (!prepared.ok) return prepared;
   return uploadPhoto(client, purpose, prepared.value, () => Crypto.randomUUID());
+}
+
+/**
+ * Opens the system photo picker for one photo. Returns its local address, or
+ * null when the person closed the picker. A square crop is offered for avatars.
+ */
+export async function pickPhoto(purpose: MediaPurpose): Promise<Result<string | null>> {
+  try {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: purpose === 'avatar',
+      aspect: purpose === 'avatar' ? [1, 1] : undefined,
+      quality: 1,
+      exif: false,
+    });
+    if (picked.canceled) return ok(null);
+    const uri = picked.assets[0]?.uri;
+    return uri ? ok(uri) : ok(null);
+  } catch {
+    return err('unreadable_image');
+  }
 }
