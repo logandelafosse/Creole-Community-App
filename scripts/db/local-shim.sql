@@ -35,4 +35,5 @@ grant execute on all functions in schema auth to anon, authenticated, service_ro
 do $$
 begin
   execute format('alter database %I set search_path = "$user", public, extensions', current_database());
+  execute format('alter database %I set kv.local_shim = on', current_database());
 end $$;
