@@ -8,7 +8,23 @@ export type Database = {
             [_ in never]: never
           }
           Views: {
-            [_ in never]: never
+            "actor_view": {
+                  Row: {
+                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"claimed": boolean | null,"contact": Json | null,"description": string | null,"hours": Json | null,"kind": string,"kv_level": string | null,"languages": (string)[] | null,"links": (string)[] | null,"name": string | null,"organization_type": string | null,"place": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"my_actors": {
+                  Row: {
+                    "actor_id": string,"avatar_media_id": string | null,"kind": string,"name": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "accept_rules":
