@@ -1,6 +1,8 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { router } from 'expo-router';
+
+import { Invite } from '@/gate/Invite';
+import { getClient } from '@/session';
 
 export default function InviteScreen() {
-  return <Placeholder title={term('screens.gate.invite.title')} />;
+  return <Invite client={getClient()} onDone={() => router.replace('/')} />;
 }

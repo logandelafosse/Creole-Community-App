@@ -11,7 +11,13 @@ export type Database = {
             [_ in never]: never
           }
           Functions: {
-            "get_gate":
+            "approve_account":
+{ Args: { "account": string,"approve": boolean }; Returns: string
+                           },
+"create_invite_codes":
+{ Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: string[]
+                           },
+"get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
               "rules_version_due": number,"state": string
             }[]
@@ -42,6 +48,14 @@ export type Database = {
 { Args: Record<PropertyKey, never>; Returns: {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
+                           },
+"redeem_invite":
+{ Args: { "code": string }; Returns: {
+              "error": string,"state": string
+            }[]
+                           },
+"set_signup_mode":
+{ Args: { "mode": string }; Returns: undefined
                            },
 "submit_age_check":
 { Args: { "birth_month": number,"birth_year": number,"store_signal"?: string }; Returns: string

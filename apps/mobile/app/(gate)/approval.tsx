@@ -1,6 +1,8 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { router } from 'expo-router';
+
+import { Approval } from '@/gate/Approval';
+import { getClient } from '@/session';
 
 export default function ApprovalScreen() {
-  return <Placeholder title={term('screens.gate.approval.title')} />;
+  return <Approval client={getClient()} onMoved={() => router.replace('/')} />;
 }
