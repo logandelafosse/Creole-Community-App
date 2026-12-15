@@ -1,7 +1,7 @@
 // Graph: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // Follows, blocks and mutes (K37). The server decides who is hidden from whom;
 // this file calls the api functions and shapes their rows.
-import { ok, type Client, type Result } from '@kv/kernel';
+import { err, ok, type Client, type Result } from '@kv/kernel';
 
 export type ActorKind = 'member' | 'page';
 
@@ -156,4 +156,23 @@ export async function getRelationship(
         }
       : NO_RELATIONSHIP,
   );
+}
+
+export type FollowCounts = { followers: number; following: number };
+
+/**
+ * How many follow `actorId` and how many it follows, as the caller's lists
+ * show them. `not_found` when the profile is unavailable: a block either way,
+ * or the actor left.
+ */
+export async function getFollowCounts(
+  client: Client,
+  actorId: string,
+): Promise<Result<FollowCounts>> {
+  const res = await client.rpc('follow_counts', { actor: actorId });
+  if (!res.ok) return res;
+  const row = res.value[0];
+  return row
+    ? ok({ followers: row.followers ?? 0, following: row.following ?? 0 })
+    : err('not_found');
 }

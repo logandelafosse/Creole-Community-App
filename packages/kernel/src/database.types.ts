@@ -64,6 +64,11 @@ export type Database = {
 "follow":
 { Args: { "actor": string }; Returns: undefined
                            },
+"follow_counts":
+{ Args: { "actor": string }; Returns: {
+              "followers": number,"following": number
+            }[]
+                           },
 "followers":
 { Args: { "actor": string,"cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"followed_at": string,"kind": string,"name": string
