@@ -30,6 +30,10 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `EXPO_PUBLIC_LINK_DOMAIN`
 
+## Error reporting
+
+`kernel.report(error, context)` sends only the route pattern, module and `Result` code, scrubbed of emails, tokens and keys (`packages/kernel/src/report.ts`). The provider is set in `apps/mobile/src/reporting.ts`; none is connected yet, so reports go nowhere. Reporting is off in Jest and local development. Connecting Sentry (assumed by the tech spec) needs a Sentry project, its DSN as a client setting in EAS environments, and a Sentry auth token as an EAS secret for source map upload.
+
 ## Server-only secrets (Supabase function secrets)
 
 - Service role key
