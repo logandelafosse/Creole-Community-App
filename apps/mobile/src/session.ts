@@ -2,8 +2,8 @@
 // EAS environment at build time (EXPO_PUBLIC_*). A build without them has no
 // client: sign-in shows that it is not set up instead of failing later.
 import { createClient, type Client } from '@kv/kernel';
-import type { ProviderAdapter } from '@kv/identity';
-import { createProviderAdapter } from '@kv/identity/native';
+import type { AgeSignalReader, ProviderAdapter } from '@kv/identity';
+import { createProviderAdapter, readStoreAgeSignal } from '@kv/identity/native';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -45,4 +45,9 @@ export function getClient(): Client | null {
 export function getProviderAdapter(): ProviderAdapter | null {
   if (!made) make();
   return adapter;
+}
+
+/** The app store's age signal for the age gate ('unknown' on web). */
+export function getAgeSignalReader(): AgeSignalReader {
+  return readStoreAgeSignal;
 }

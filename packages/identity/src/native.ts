@@ -1,11 +1,19 @@
 // Identity: React Native entry (module-owned components and device sign-in).
 import type { Client } from '@kv/kernel';
+import * as AgeRange from 'expo-age-range';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
-import { readRedirect, type Provider, type ProviderAdapter, type ProviderResult } from './index';
+import {
+  readRedirect,
+  signalFromRange,
+  type AgeSignalReader,
+  type Provider,
+  type ProviderAdapter,
+  type ProviderResult,
+} from './index';
 
 /**
  * The real provider step. Apple on iOS uses the system sheet (an ID token
@@ -64,3 +72,22 @@ async function browser(
   if (result.type === 'cancel' || result.type === 'dismiss') return { kind: 'cancelled' };
   return { kind: 'failed' };
 }
+
+/**
+ * The App Store or Google Play age signal. On Android the person is first
+ * asked to share it; on iOS the system sheet asks. Declining, an error, an
+ * old OS or web all give 'unknown', and the declared date decides alone.
+ */
+export const readStoreAgeSignal: AgeSignalReader = async () => {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'unknown';
+  try {
+    if (Platform.OS === 'android') {
+      const status = await AgeRange.requestAgeSignalsAccessAsync();
+      if (status !== 'SHARED') return 'unknown';
+    }
+    const range = await AgeRange.requestAgeRangeAsync({ threshold1: 18 });
+    return signalFromRange(range);
+  } catch {
+    return 'unknown';
+  }
+};

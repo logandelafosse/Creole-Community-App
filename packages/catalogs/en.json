@@ -58,7 +58,16 @@
         "changeEmail": "Use a different email"
       },
       "age": {
-        "title": "Age"
+        "title": "About you",
+        "question": "When were you born?",
+        "month": "Month (1 to 12)",
+        "year": "Year",
+        "note": "You can't change this later, so check it before you continue.",
+        "continue": "Continue"
+      },
+      "closed": {
+        "title": "Thanks for your interest",
+        "body": "This account can't join Creole Community. You've been signed out."
       },
       "invite": {
         "title": "Invite"
@@ -131,7 +140,8 @@
     "email_code_failed": "We couldn't send the code. Please try again.",
     "code_wrong": "That code isn't right. Check it and try again.",
     "code_expired": "That code has expired. Send a new one and use it within an hour.",
-    "rate_limited": "Too many tries. Please wait a minute and try again."
+    "rate_limited": "Too many tries. Please wait a minute and try again.",
+    "invalid_birth_date": "Enter your birth month as a number from 1 to 12 and your birth year as four digits."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

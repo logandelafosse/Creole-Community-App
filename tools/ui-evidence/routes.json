@@ -13,6 +13,8 @@
     "/events",
     "/language",
     "/settings",
-    "/sign-in"
+    "/sign-in",
+    "/age",
+    "/closed"
   ]
 }

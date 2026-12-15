@@ -43,6 +43,9 @@ export type Database = {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
                            },
+"submit_age_check":
+{ Args: { "birth_month": number,"birth_year": number,"store_signal"?: string }; Returns: string
+                           },
 "touch_active_day":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            }
