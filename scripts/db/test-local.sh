@@ -52,21 +52,11 @@ else
   echo "Skipping the changed-migration check: $BASE_REF not found (CI always runs it)."
 fi
 
-echo "Applying migrations ..."
-shopt -s nullglob
-for file in supabase/migrations/*.sql; do
-  echo "  $file"
-  if [ -n "$TEMP_DB" ]; then
-    # Without the Supabase image, pg_cron and pg_net are usually missing:
-    # stand in with their empty schemas. CI uses the real extensions.
-    sed -E \
-      -e 's/^create extension if not exists pg_cron[^;]*;/create schema if not exists cron;/' \
-      -e 's/^create extension if not exists pg_net[^;]*;/create schema if not exists net;/' \
-      "$file" | psql "$URL" -X -q -v ON_ERROR_STOP=1 >/dev/null
-  else
-    psql "$URL" -X -q -v ON_ERROR_STOP=1 -f "$file" >/dev/null
-  fi
-done
+echo "Applying migrations with the migration runner ..."
+if [ -n "$TEMP_DB" ]; then export KV_DB_STANDINS=1; fi
+SUPABASE_LOCAL_DB_URL="$URL" node scripts/db/migrate.mjs apply --env local
+SUPABASE_LOCAL_DB_URL="$URL" node scripts/db/migrate.mjs status --env local
+SUPABASE_LOCAL_DB_URL="$URL" node scripts/db/migrate.mjs verify --env local
 
 echo "Applying supabase/invariant_exemptions.sql ..."
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/invariant_exemptions.sql >/dev/null

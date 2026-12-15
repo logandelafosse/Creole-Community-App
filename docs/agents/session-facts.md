@@ -10,6 +10,17 @@ Names, not values. Secret values never go in the repo.
 | dev | Hosted dev project (not created yet) | Dev variant |
 | prod | Hosted prod project (not created yet) | Prod variant |
 
+## Applying migrations to hosted projects
+
+`node scripts/db/migrate.mjs status|plan|apply|verify --env dev|prod` (needs `psql`). It reads `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuses a URL whose project ref differs, never prints the password, and stops a prod apply unless the prod ref is typed back (or given with `--confirm`). History is kept in `supabase_migrations.schema_migrations`; a changed or missing applied file stops the run. `verify` runs `scripts/db/verify.sql` and, with `SUPABASE_<ENV>_URL` and `SUPABASE_<ENV>_PUBLISHABLE_KEY`, checks that only `api` is exposed.
+
+| Project | Ref variable | Status |
+| --- | --- | --- |
+| dev | `SUPABASE_DEV_REF` | Not created yet (owner step) |
+| prod | `SUPABASE_PROD_REF` | Not created yet (owner step) |
+
+The owner runs these against hosted projects. Agents don't, and they don't use write tools of any Supabase connector.
+
 ## App variants and builds
 
 `apps/mobile/app.config.ts` reads `APP_VARIANT`; local runs default to `development`. Build profiles live in `apps/mobile/eas.json`.

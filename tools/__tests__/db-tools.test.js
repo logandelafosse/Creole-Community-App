@@ -67,3 +67,105 @@ describe('migrationProblems', () => {
     expect(migrations('M\tsupabase/tests/001_harness.test.sql')).toEqual([]);
   });
 });
+
+const lib = (fn, ...args) => call('migrate-lib.mjs', fn, ...args);
+const REF = 'abcdefghijklmnopqrst';
+const OTHER = 'zzzzzzzzzzzzzzzzzzzz';
+const direct = (ref) => `postgresql://postgres:s3cret@db.${ref}.supabase.co:5432/postgres`;
+const pooler = (ref) =>
+  `postgresql://postgres.${ref}:s3cret@aws-0-us-east-1.pooler.supabase.com:6543/postgres`;
+
+describe('migration runner helpers', () => {
+  it('reads the project ref from direct and pooler URLs', () => {
+    expect(lib('refFromUrl', direct(REF))).toBe(REF);
+    expect(lib('refFromUrl', pooler(REF))).toBe(REF);
+    expect(lib('refFromUrl', 'postgresql://postgres:x@example.com/postgres')).toBeNull();
+  });
+
+  it('refuses a URL for another project or env', () => {
+    expect(lib('checkTarget', 'dev', REF, direct(REF))).toEqual([]);
+    expect(lib('checkTarget', 'dev', REF, direct(OTHER))[0]).toMatch(/points at project/);
+    expect(lib('checkTarget', 'staging', REF, direct(REF))[0]).toMatch(/Unknown env/);
+    expect(lib('checkTarget', 'prod', undefined, direct(REF))[0]).toMatch(/SUPABASE_PROD_REF/);
+  });
+
+  it('allows --env local only on this machine', () => {
+    expect(
+      lib('checkTarget', 'local', undefined, 'postgresql://postgres@127.0.0.1:5432/x'),
+    ).toEqual([]);
+    expect(lib('checkTarget', 'local', undefined, 'postgresql://postgres@/x?host=/tmp')).toEqual(
+      [],
+    );
+    expect(lib('checkTarget', 'local', undefined, direct(REF))).toHaveLength(1);
+  });
+
+  it('redacts passwords', () => {
+    expect(lib('redact', `failed: ${direct(REF)}`)).not.toContain('s3cret');
+    expect(lib('redact', pooler(REF))).toContain(`postgres.${REF}:***@`);
+  });
+
+  it('plans pending migrations and flags a changed history', () => {
+    const files = [
+      { version: '0001', name: 'a', sql: 'select 1;' },
+      { version: '0002', name: 'b', sql: 'select 2;' },
+    ];
+    const ok = lib('planMigrations', files, [{ version: '0001', sql: 'select 1;' }]);
+    expect(ok.pending.map((f) => f.version)).toEqual(['0002']);
+    expect(ok.problems).toEqual([]);
+    const changed = lib('planMigrations', files, [{ version: '0001', sql: 'select 9;' }]);
+    expect(changed.problems[0]).toMatch(/changed after it was applied/);
+    const missing = lib('planMigrations', files.slice(1), [{ version: '0001', sql: 'x' }]);
+    expect(missing.problems.join()).toMatch(/file is missing/);
+  });
+
+  it('stands in pg_cron and pg_net only through withStandins', () => {
+    const sql = 'create extension if not exists pg_cron with schema pg_catalog;\nselect 1;';
+    expect(lib('withStandins', sql)).toBe('create schema if not exists cron;\nselect 1;');
+  });
+
+  it('reads exposed schemas from the PostgREST error', () => {
+    expect(
+      lib('exposedFromError', {
+        message: 'Invalid schema: x',
+        hint: 'Only the following schemas are exposed: api',
+      }),
+    ).toEqual(['api']);
+  });
+});
+
+describe('migrate.mjs', () => {
+  const run = (args, env) =>
+    spawnSync(process.execPath, [path.join(root, 'scripts/db/migrate.mjs'), ...args], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env },
+      input: '',
+    });
+
+  it('stops a prod apply without the confirmation, before connecting', () => {
+    const res = run(['apply', '--env', 'prod'], {
+      SUPABASE_PROD_REF: REF,
+      SUPABASE_PROD_DB_URL: direct(REF),
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/Stopped: prod needs the prod project ref/);
+    expect(res.stdout + res.stderr).not.toContain('s3cret');
+  });
+
+  it('stops a prod apply with the wrong confirmation', () => {
+    const res = run(['apply', '--env', 'prod', '--confirm', OTHER], {
+      SUPABASE_PROD_REF: REF,
+      SUPABASE_PROD_DB_URL: direct(REF),
+    });
+    expect(res.status).toBe(1);
+  });
+
+  it('refuses a dev URL that points at the prod project', () => {
+    const res = run(['plan', '--env', 'dev'], {
+      SUPABASE_DEV_REF: REF,
+      SUPABASE_DEV_DB_URL: direct(OTHER),
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/points at project/);
+    expect(res.stderr).not.toContain('s3cret');
+  });
+});
