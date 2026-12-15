@@ -1,0 +1,245 @@
+// A member's or page's profile (K42): who they are, follow counts, Follow or
+// Edit, Message (waiting for messaging) and the mute and block menu.
+import { getActor, type Actor } from '@kv/actors';
+import { ActorHeader } from '@kv/actors/native';
+import {
+  block,
+  follow,
+  getFollowCounts,
+  getRelationship,
+  mute,
+  NO_RELATIONSHIP,
+  unblock,
+  unfollow,
+  unmute,
+  type FollowCounts as Counts,
+  type Relationship,
+} from '@kv/graph';
+import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
+import type { Client, Result } from '@kv/kernel';
+import { errorText, t, term } from '@kv/localization';
+import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { useAvatarUrls } from '@/media/avatars';
+import { loadMyProfile, myProfile, useMyProfile } from '@/profile/store';
+
+type Props = {
+  client: Client | null;
+  actorId: string;
+  onFollowers: () => void;
+  onFollowing: () => void;
+  onEdit: () => void;
+};
+
+type Loaded = { actor: Actor; counts: Counts; relationship: Relationship };
+
+type State =
+  | { kind: 'loading' }
+  | { kind: 'unavailable' }
+  | { kind: 'error'; code: string }
+  | ({ kind: 'ready' } & Loaded);
+
+async function load(client: Client, actorId: string): Promise<State> {
+  const [actor, counts, relationship] = await Promise.all([
+    getActor(client, actorId),
+    getFollowCounts(client, actorId),
+    getRelationship(client, actorId),
+  ]);
+  for (const res of [actor, counts, relationship] as Result<unknown>[]) {
+    if (!res.ok)
+      return res.code === 'not_found' ? { kind: 'unavailable' } : { kind: 'error', code: res.code };
+  }
+  if (!actor.ok || !counts.ok || !relationship.ok) return { kind: 'error', code: 'unavailable' };
+  return {
+    kind: 'ready',
+    actor: actor.value,
+    counts: counts.value,
+    relationship: relationship.value,
+  };
+}
+
+export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit }: Props) {
+  const [state, setState] = useState<State>({ kind: 'loading' });
+  // Set when the caller blocks from this screen, so they can undo it here.
+  const [blockedHere, setBlockedHere] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const me = useMyProfile();
+  const photo = useAvatarUrls(client, state.kind === 'ready' ? [state.actor.avatarMediaId] : []);
+
+  // Bumped to read the profile again (retry, unblock).
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => {
+    setState({ kind: 'loading' });
+    setAttempt((a) => a + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    void load(client, actorId).then((next) => {
+      if (live) setState(next);
+    });
+    if (myProfile() === null) void loadMyProfile(client);
+    return () => {
+      live = false;
+    };
+  }, [client, actorId, attempt]);
+
+  if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
+
+  // Applies a change at once, sends it, and puts it back if the server says no.
+  const act = async (
+    send: (c: Client, id: string) => Promise<Result<null>>,
+    change: (s: Loaded) => Loaded,
+  ) => {
+    if (state.kind !== 'ready') return;
+    const before = state;
+    setBusy(true);
+    setActionError(null);
+    setState({ ...before, ...change(before) });
+    const res = await send(client, actorId);
+    setBusy(false);
+    if (!res.ok) {
+      setState(before);
+      setActionError(errorText(res.code));
+    }
+    return res.ok;
+  };
+
+  const doUnblock = async () => {
+    setBusy(true);
+    setActionError(null);
+    const res = await unblock(client, actorId);
+    setBusy(false);
+    if (!res.ok) return setActionError(errorText(res.code));
+    setBlockedHere(false);
+    reload();
+  };
+
+  if (blockedHere) {
+    return (
+      <View className="gap-3">
+        <EmptyState title={term('screens.actor.unavailableTitle')} />
+        <Button
+          testID="profile-unblock"
+          variant="secondary"
+          label={term('graph.unblock')}
+          disabled={busy}
+          onPress={() => void doUnblock()}
+        />
+        {actionError ? (
+          <Text tone="destructive" accessibilityRole="alert">
+            {actionError}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
+  if (state.kind === 'loading') return <ActivityIndicator accessibilityLabel={t('app.loading')} />;
+  if (state.kind === 'unavailable') {
+    return (
+      <EmptyState
+        title={term('screens.actor.unavailableTitle')}
+        body={term('screens.actor.unavailableBody')}
+      />
+    );
+  }
+  if (state.kind === 'error') {
+    return (
+      <ErrorState
+        title={errorText(state.code)}
+        retryLabel={term('app.error.retry')}
+        onRetry={reload}
+      />
+    );
+  }
+
+  const { actor, counts, relationship } = state;
+  const name = actor.name ?? t('profile.noName');
+  const mine = me?.actorId === actor.id;
+
+  return (
+    <View className="gap-4">
+      <ActorHeader
+        actor={actor}
+        avatarUri={actor.avatarMediaId ? photo(actor.avatarMediaId) : null}
+      >
+        <FollowCounts counts={counts} onFollowers={onFollowers} onFollowing={onFollowing} />
+      </ActorHeader>
+      {mine ? (
+        <Button testID="profile-edit" label={term('screens.actor.edit')} onPress={onEdit} />
+      ) : (
+        <View className="gap-2">
+          <FollowButton
+            relationship={relationship}
+            busy={busy}
+            onFollow={() =>
+              void act(follow, (s) => ({
+                ...s,
+                relationship: { ...s.relationship, following: true },
+                counts: { ...s.counts, followers: s.counts.followers + 1 },
+              }))
+            }
+            onUnfollow={() =>
+              void act(unfollow, (s) => ({
+                ...s,
+                relationship: { ...s.relationship, following: false },
+                counts: { ...s.counts, followers: Math.max(0, s.counts.followers - 1) },
+              }))
+            }
+          />
+          <Button
+            testID="profile-message"
+            variant="secondary"
+            label={term('screens.actor.message')}
+            disabled
+            onPress={() => undefined}
+          />
+          <Text variant="caption" tone="muted" className="text-center">
+            {t('screens.actor.messageSoon')}
+          </Text>
+          <Button
+            testID="profile-more"
+            variant="ghost"
+            label={term('screens.actor.moreShort')}
+            accessibilityLabel={t('screens.actor.more', { name })}
+            onPress={() => setMenuOpen(true)}
+          />
+        </View>
+      )}
+      {actionError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {actionError}
+        </Text>
+      ) : null}
+      <ActorMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        name={name}
+        relationship={relationship}
+        busy={busy}
+        onMute={() =>
+          void act(mute, (s) => ({ ...s, relationship: { ...s.relationship, muting: true } }))
+        }
+        onUnmute={() =>
+          void act(unmute, (s) => ({ ...s, relationship: { ...s.relationship, muting: false } }))
+        }
+        onBlock={() => {
+          setMenuOpen(false);
+          void act(block, (s) => ({
+            ...s,
+            relationship: { ...NO_RELATIONSHIP, blocking: true },
+          })).then((done) => {
+            if (done) setBlockedHere(true);
+          });
+        }}
+        onUnblock={() => void doUnblock()}
+      />
+    </View>
+  );
+}
