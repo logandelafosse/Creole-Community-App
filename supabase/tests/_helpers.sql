@@ -157,3 +157,26 @@ language sql stable as $$
     select from kernel.invariant_exemptions e where e.object = f.object and e.rule = f.rule
   )
 $$;
+
+-- Make an account and walk it through the gate to `active`, accepting the
+-- current rules version if one exists. Call before switching role.
+create or replace function tests.make_member(email text default null) returns uuid
+language plpgsql as $$
+declare
+  new_id uuid := tests.make_account(email);
+  current_version integer := identity.current_rules_version();
+begin
+  perform identity.advance(new_id, 'age_adult');
+  if (select access_state from identity.accounts where account_id = new_id) = 'pending_invite' then
+    perform identity.advance(new_id, 'invite_redeemed');
+  elsif (select access_state from identity.accounts where account_id = new_id) = 'pending_approval' then
+    perform identity.advance(new_id, 'approved');
+  end if;
+  if current_version is not null then
+    insert into identity.rules_acceptances (account_id, version) values (new_id, current_version);
+  end if;
+  perform identity.advance(new_id, 'rules_accepted');
+  return new_id;
+end $$;
+
+grant execute on function tests.make_member(text) to anon, authenticated, service_role;

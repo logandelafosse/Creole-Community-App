@@ -11,7 +11,12 @@ export type Database = {
             [_ in never]: never
           }
           Functions: {
-            "job_finish":
+            "get_gate":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "rules_version_due": number,"state": string
+            }[]
+                           },
+"job_finish":
 { Args: { "error"?: string,"run_id": number,"stats"?: Json,"status": string }; Returns: undefined
                            },
 "job_start":
@@ -32,6 +37,9 @@ export type Database = {
 { Args: Record<PropertyKey, never>; Returns: {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
+                           },
+"touch_active_day":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            }
           }
           Enums: {

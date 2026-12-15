@@ -1,2 +1,3 @@
 // Identity: platform-neutral entry (API client, hooks, types). No react-native imports here.
-export {};
+export { ACCESS_STATES, getGate, isAccessState, isParticipant, touchActiveDay } from './gate';
+export type { AccessState, Gate } from './gate';
