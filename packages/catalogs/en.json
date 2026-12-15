@@ -43,7 +43,19 @@
         "title": "Sign in",
         "intro": "Sign in to join the Creole community.",
         "google": "Continue with Google",
-        "apple": "Continue with Apple"
+        "apple": "Continue with Apple",
+        "email": "Continue with email"
+      },
+      "emailCode": {
+        "emailLabel": "Email address",
+        "send": "Send code",
+        "back": "Other ways to sign in",
+        "sentTo": "We sent a code to {{email}}. Enter it below.",
+        "codeLabel": "Code",
+        "verify": "Continue",
+        "resend": "Send a new code",
+        "resendIn": "You can ask for a new code in {{seconds}} seconds.",
+        "changeEmail": "Use a different email"
       },
       "age": {
         "title": "Age"
@@ -114,7 +126,12 @@
     "rules_not_accepted": "Accept the community rules to continue.",
     "invalid_transition": "That step isn't available right now.",
     "sign_in_failed": "Sign-in didn't work. Please try again.",
-    "unavailable": "Sign-in isn't set up in this build yet."
+    "unavailable": "Sign-in isn't set up in this build yet.",
+    "invalid_email": "Enter a full email address, like name@example.com.",
+    "email_code_failed": "We couldn't send the code. Please try again.",
+    "code_wrong": "That code isn't right. Check it and try again.",
+    "code_expired": "That code has expired. Send a new one and use it within an hour.",
+    "rate_limited": "Too many tries. Please wait a minute and try again."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

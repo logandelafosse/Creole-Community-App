@@ -1,4 +1,13 @@
 // Identity: platform-neutral entry (API client, hooks, types). No react-native imports here.
+export {
+  EMAIL_CODE_RESEND_SECONDS,
+  EMAIL_CODE_TTL_SECONDS,
+  normalizeCode,
+  normalizeEmail,
+  requestEmailCode,
+  resendWaitSeconds,
+  verifyEmailCode,
+} from './emailCode';
 export { ACCESS_STATES, getGate, isAccessState, isParticipant, touchActiveDay } from './gate';
 export type { AccessState, Gate } from './gate';
 export { hasSession, listSignInMethods, PROVIDERS, readRedirect, signIn, signOut } from './signIn';

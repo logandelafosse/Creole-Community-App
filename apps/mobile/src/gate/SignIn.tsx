@@ -14,6 +14,8 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
 
+import { EmailCode } from './EmailCode';
+
 const INTRO = term('screens.gate.signIn.intro');
 
 const LABELS: Record<Provider, TermRef> = {
@@ -23,6 +25,8 @@ const LABELS: Record<Provider, TermRef> = {
 
 const isProvider = (m: string): m is Provider => (PROVIDERS as readonly string[]).includes(m);
 
+type Listed = { providers: Provider[]; email: boolean };
+
 type Props = {
   client: Client | null;
   adapter: ProviderAdapter | null;
@@ -30,9 +34,13 @@ type Props = {
   onSignedIn: () => void;
 };
 
-/** The sign-in methods the database lists and this build supports, one button each. */
+/**
+ * The sign-in methods the database lists and this build supports, one button
+ * each. Email opens the two-step code form in place of the buttons.
+ */
 export function SignIn({ client, adapter, onSignedIn }: Props) {
-  const [methods, setMethods] = useState<Provider[] | null>(null);
+  const [methods, setMethods] = useState<Listed | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Provider | null>(null);
@@ -44,7 +52,8 @@ export function SignIn({ client, adapter, onSignedIn }: Props) {
     let live = true;
     void listSignInMethods(client).then((res) => {
       if (!live) return;
-      if (res.ok) setMethods(res.value.filter(isProvider));
+      if (res.ok)
+        setMethods({ providers: res.value.filter(isProvider), email: res.value.includes('email') });
       else setLoadError(res.code);
     });
     return () => {
@@ -80,12 +89,14 @@ export function SignIn({ client, adapter, onSignedIn }: Props) {
         />
       ) : methods === null ? (
         <ActivityIndicator accessibilityLabel={t('app.loading')} />
+      ) : emailOpen ? (
+        <EmailCode client={client} onSignedIn={onSignedIn} onBack={() => setEmailOpen(false)} />
       ) : (
         <View className="gap-3">
           <Text tone="muted" accessibilityLabel={shownLabel(INTRO)}>
             <ShownText value={INTRO} />
           </Text>
-          {methods.map((m) => (
+          {methods.providers.map((m) => (
             <Button
               key={m}
               label={LABELS[m]}
@@ -93,6 +104,14 @@ export function SignIn({ client, adapter, onSignedIn }: Props) {
               onPress={() => void press(m)}
             />
           ))}
+          {methods.email ? (
+            <Button
+              label={term('screens.gate.signIn.email')}
+              variant="secondary"
+              disabled={busy !== null}
+              onPress={() => setEmailOpen(true)}
+            />
+          ) : null}
           {signInError ? (
             <Text tone="destructive" accessibilityRole="alert">
               {errorText(signInError)}

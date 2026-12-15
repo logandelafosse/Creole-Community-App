@@ -27,7 +27,8 @@ describe('sign-in screen', () => {
     );
     expect(await screen.findByLabelText('Continue with Google')).toBeTruthy();
     expect(screen.getByLabelText('Continue with Apple')).toBeTruthy();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByLabelText('Continue with email')).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
   test('a method turned off in the database has no button', async () => {
