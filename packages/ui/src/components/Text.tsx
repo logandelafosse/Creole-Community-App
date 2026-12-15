@@ -3,14 +3,17 @@ import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
 
 import { cn } from '../cn';
 
+// Headings use the heading font, everything else the body font. Each weight is
+// its own font file, so pick bold with font-body-bold, never font-bold.
 const text = cva('', {
   variants: {
     variant: {
-      body: 'text-base leading-6',
-      title: 'text-xl font-semibold leading-7',
-      heading: 'text-2xl font-bold leading-8',
-      label: 'text-sm font-medium leading-5',
-      caption: 'text-sm leading-5',
+      body: 'font-body text-body',
+      display: 'font-heading text-display',
+      heading: 'font-heading text-heading',
+      title: 'font-heading text-title',
+      label: 'font-body-bold text-label',
+      caption: 'font-body text-caption',
     },
     tone: {
       default: 'text-foreground dark:text-foreground-dark',

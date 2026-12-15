@@ -1,28 +1,38 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { shownLabel, t, term, useUiLanguage } from '@kv/localization';
+import { shownLabel, t, useUiLanguage } from '@kv/localization';
 import { Term } from '@kv/localization/native';
-import { router, Tabs } from 'expo-router';
-import { Pressable } from 'react-native';
+import { color, fonts } from '@kv/ui';
+import { Tabs } from 'expo-router';
+import { useColorScheme, View } from 'react-native';
 
+import { AppHeader } from './AppHeader';
 import { SECTIONS, type TabItem } from './tabs';
 
 /**
  * Renders the tab bar from a config array. Sections left out of `tabs` keep
- * their route but get no tab (href: null).
+ * their route but get no tab (href: null). Styled as in docs/design/README.md:
+ * a white bar with rounded top corners and a gold pill behind the current tab.
  */
 export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
   // Re-render the tab bar's names when the UI language changes.
   useUiLanguage();
+  const scheme = useColorScheme();
   const shown = new Set(tabs.map((tab) => tab.name));
   return (
     <Tabs
       screenOptions={{
-        headerShown: true,
-        headerTitle: () => null,
-        headerShadowVisible: false,
-        headerRight: ({ tintColor }) => (
-          <SettingsButton color={tintColor ? String(tintColor) : undefined} />
-        ),
+        sceneStyle: { backgroundColor: color('background', scheme) },
+        tabBarActiveTintColor: color('foreground', scheme),
+        tabBarInactiveTintColor: color('muted-foreground', scheme),
+        tabBarStyle: {
+          backgroundColor: color('card', scheme),
+          borderTopWidth: 0,
+          borderTopLeftRadius: 28,
+          borderTopRightRadius: 28,
+          paddingTop: 8,
+          boxShadow: '0px -4px 18px rgba(74, 54, 20, 0.10)',
+        },
+        header: () => <AppHeader />,
       }}
     >
       {tabs.map((tab) => (
@@ -31,15 +41,32 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
           name={tab.name}
           options={{
             title: t(tab.title),
-            tabBarLabel: ({ color }) => (
+            tabBarLabel: ({ color: tint }) => (
               <Term
                 k={tab.title}
-                style={{ color: String(color), fontSize: 10, textAlign: 'center' }}
+                style={{
+                  color: String(tint),
+                  fontFamily: fonts.bodyBold,
+                  fontSize: 13,
+                  textAlign: 'center',
+                }}
               />
             ),
             tabBarAccessibilityLabel: shownLabel({ k: tab.title }),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={tab.icon} color={String(color)} size={size} />
+            tabBarIcon: ({ color: tint, focused }) => (
+              <View
+                className={
+                  'h-8 w-[54px] items-center justify-center rounded-full ' +
+                  (focused ? 'bg-accent dark:bg-accent-dark' : '')
+                }
+              >
+                <Ionicons
+                  name={tab.icon}
+                  // The gold pill keeps ink in both schemes.
+                  color={focused ? color('accent-foreground', scheme) : String(tint)}
+                  size={25}
+                />
+              </View>
             ),
           }}
         />
@@ -48,20 +75,5 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
         <Tabs.Screen key={name} name={name} options={{ href: null }} />
       ))}
     </Tabs>
-  );
-}
-
-/** Settings (and the language control in it) is one tap from every tab. */
-function SettingsButton({ color }: { color?: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={shownLabel(term('screens.settings.title'))}
-      hitSlop={8}
-      className="mr-4 min-h-11 min-w-11 items-center justify-center"
-      onPress={() => router.push('/settings')}
-    >
-      <Ionicons name="settings-outline" size={24} color={color} />
-    </Pressable>
   );
 }

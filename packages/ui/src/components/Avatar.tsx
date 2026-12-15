@@ -8,11 +8,11 @@ export type AvatarProps = {
   /** The person's or group's display name. Used as the accessible name and for initials. */
   name: string;
   uri?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 };
 
-const sizes = { sm: 'h-8 w-8', md: 'h-11 w-11', lg: 'h-16 w-16' } as const;
+const sizes = { sm: 'h-8 w-8', md: 'h-12 w-12', lg: 'h-16 w-16', xl: 'h-28 w-28' } as const;
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

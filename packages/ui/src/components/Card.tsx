@@ -1,16 +1,16 @@
 import { View, type ViewProps } from 'react-native';
 
 import { cn } from '../cn';
+import { softShadow } from '../tokens';
 
 export type CardProps = ViewProps & { className?: string };
 
-export function Card({ className, ...props }: CardProps) {
+// White, rounded, a soft shadow and no border (docs/design/README.md).
+export function Card({ className, style, ...props }: CardProps) {
   return (
     <View
-      className={cn(
-        'gap-2 rounded-xl border border-border bg-card p-4 dark:border-border-dark dark:bg-card-dark',
-        className,
-      )}
+      className={cn('gap-3 rounded-card bg-card p-4 dark:bg-card-dark', className)}
+      style={[softShadow, style]}
       {...props}
     />
   );

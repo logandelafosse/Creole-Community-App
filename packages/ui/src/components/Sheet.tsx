@@ -23,14 +23,19 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="absolute inset-0 justify-end bg-black/50">
+        <DialogPrimitive.Overlay className="absolute inset-0 justify-end bg-selected/50">
           <DialogPrimitive.Content
             accessibilityViewIsModal
             className={cn(
-              'gap-3 rounded-t-2xl bg-background p-6 pb-10 dark:bg-background-dark',
+              'gap-3 rounded-t-sheet bg-card px-4 pb-10 pt-2.5 dark:bg-card-dark',
               className,
             )}
           >
+            <View
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              className="mb-1.5 h-1.5 w-11 self-center rounded-full bg-muted dark:bg-muted-dark"
+            />
             <DialogPrimitive.Title asChild>
               <Text
                 variant="title"

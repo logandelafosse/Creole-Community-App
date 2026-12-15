@@ -10,7 +10,7 @@ export function Placeholder({ title, children }: { title: Shown; children?: Reac
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
       <ScrollView contentContainerClassName="gap-4 p-6">
-        <Text variant="heading" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
+        <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
           <ShownText value={title} />
         </Text>
         {children}

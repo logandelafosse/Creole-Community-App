@@ -56,6 +56,11 @@ const storageUse = {
   selector: "MemberExpression[property.name='storage'][parent.type='MemberExpression']",
   message: 'Only @kv/media uses Storage. Upload and link photos through @kv/media.',
 };
+const rawColour = {
+  selector: 'Literal[value=/#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?(?:[0-9A-Fa-f]{2})?\\b/]',
+  message:
+    'No raw colours. Use a token class (bg-card, text-foreground) or color() from @kv/ui; see docs/design/README.md.',
+};
 
 module.exports = defineConfig([
   expoConfig,
@@ -161,6 +166,18 @@ module.exports = defineConfig([
     files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
     ignores: ['packages/media/**', 'packages/kernel/**'],
     rules: { 'no-restricted-syntax': ['error', tableWrites, storageUse] },
+  },
+  // Colours come from the design tokens (docs/design/README.md), not hex
+  // literals. Tests may use any value.
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**', 'packages/media/**', 'packages/kernel/**'],
+    rules: { 'no-restricted-syntax': ['error', tableWrites, storageUse, rawColour] },
+  },
+  {
+    files: ['packages/media/src/**/*.{ts,tsx}', 'packages/kernel/src/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**'],
+    rules: { 'no-restricted-syntax': ['error', tableWrites, rawColour] },
   },
   // Screen rule: a route file calls modules and ui, never Supabase directly.
   {

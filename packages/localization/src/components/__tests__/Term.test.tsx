@@ -71,6 +71,16 @@ describe('Term', () => {
 });
 
 describe('LanguageSwitch', () => {
+  test('the compact header form shows codes, named by the full language name', async () => {
+    await render(<LanguageSwitch compact />);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: 'English' })).toHaveTextContent('EN');
+    expect(screen.getByRole('radio', { name: 'Kouri-Vini' })).toHaveTextContent('KV');
+    await fireEvent.press(screen.getByRole('radio', { name: 'French' }));
+    expect(uiLanguage()).toBe('fr');
+    await act(() => setUiLanguage('en'));
+  });
+
   test('offers English, French and Kouri-Vini, with the current one checked', async () => {
     await render(<LanguageSwitch />);
     const radios = screen.getAllByRole('radio');

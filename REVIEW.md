@@ -40,6 +40,7 @@ How a change is reviewed, by a person or an agent.
 - Screens call one module function and never import `@supabase/*`.
 - Every control has a role and a label; touch targets are at least 44 points.
 - No literal UI text outside the English catalog.
+- UI follows `docs/design/README.md`: kit components and token classes only, no raw colours, fonts or radii, and the PR names the design part it follows.
 
 ## Proof
 

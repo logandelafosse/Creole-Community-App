@@ -6,6 +6,7 @@ import {
   Avatar,
   Button,
   Card,
+  Chip,
   EmptyState,
   ErrorState,
   initials,
@@ -31,7 +32,11 @@ const kit = {
     </Card>
   ),
   Avatar: <Avatar name="Ada Lovelace" />,
+  'Avatar xl': <Avatar name="Ada Lovelace" size="xl" />,
   ListRow: <ListRow title="Notifications" subtitle="On" onPress={() => {}} />,
+  'ListRow card': <ListRow variant="card" title="Notifications" subtitle="On" onPress={() => {}} />,
+  Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
+  'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
   Tabs: (
     <Tabs
       value="a"
@@ -106,6 +111,20 @@ describe('queries by role and label', () => {
       </Tabs>,
     );
     expect(screen.getByRole('tab', { name: 'Second', selected: true })).toBeTruthy();
+  });
+
+  test('Chip is a checkbox that says whether it is on', async () => {
+    const onPress = jest.fn();
+    await render(<Chip label="Gardening" selected onPress={onPress} />);
+    const chip = screen.getByRole('checkbox', { name: 'Gardening' });
+    expect(chip).toBeChecked();
+    fireEvent.press(chip);
+    expect(onPress).toHaveBeenCalled();
+  });
+
+  test('a radio Chip is a radio', async () => {
+    await render(<Chip role="radio" label="Fluent" selected={false} onPress={() => {}} />);
+    expect(screen.getByRole('radio', { name: 'Fluent' })).not.toBeChecked();
   });
 
   test('Avatar is an image named after the person', async () => {

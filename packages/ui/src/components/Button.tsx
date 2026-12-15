@@ -4,17 +4,19 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Pressable, type PressableProps } from 'react-native';
 
 import { cn } from '../cn';
+import { softShadow } from '../tokens';
 import { Text } from './Text';
 
+// A pill. Pressed buttons shrink a little (docs/design/README.md).
 const button = cva(
-  'min-h-11 min-w-11 flex-row items-center justify-center rounded-lg px-4 py-2.5 active:opacity-80',
+  'min-h-button min-w-11 flex-row items-center justify-center gap-2 rounded-full px-5 py-2 active:scale-[0.97]',
   {
     variants: {
       variant: {
         primary: 'bg-primary dark:bg-primary-dark',
-        secondary:
-          'border border-border bg-background dark:border-border-dark dark:bg-background-dark',
-        destructive: 'bg-destructive dark:bg-destructive-dark',
+        secondary: 'bg-card dark:bg-card-dark',
+        accent: 'bg-accent dark:bg-accent-dark',
+        destructive: 'bg-destructive-soft dark:bg-destructive-soft-dark',
         ghost: 'bg-transparent',
       },
       disabled: { true: 'opacity-50', false: '' },
@@ -23,12 +25,13 @@ const button = cva(
   },
 );
 
-const label = cva('text-center text-base font-semibold', {
+const label = cva('text-center font-body-bold text-label', {
   variants: {
     variant: {
       primary: 'text-primary-foreground dark:text-primary-foreground-dark',
       secondary: 'text-foreground dark:text-foreground-dark',
-      destructive: 'text-destructive-foreground dark:text-destructive-foreground-dark',
+      accent: 'text-accent-foreground dark:text-accent-foreground-dark',
+      destructive: 'text-destructive dark:text-destructive-dark',
       ghost: 'text-primary dark:text-primary-dark',
     },
   },
@@ -57,6 +60,7 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       className={cn(button({ variant, disabled }), className)}
+      style={variant === 'secondary' ? softShadow : undefined}
       {...props}
     >
       <Text tone="inherit" className={label({ variant })}>

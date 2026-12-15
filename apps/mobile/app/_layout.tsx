@@ -7,6 +7,7 @@ import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAppFonts } from '@/fonts';
 import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
 
@@ -14,6 +15,8 @@ startReporting();
 appGate.start();
 
 export default function RootLayout() {
+  // A blank frame for the moment the fonts load, rather than text that jumps.
+  if (!useAppFonts()) return null;
   return (
     <>
       <Stack screenOptions={{ headerShown: false }} />
