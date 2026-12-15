@@ -143,6 +143,9 @@ export type Database = {
               "blocking": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
             }[]
                            },
+"report":
+{ Args: { "note"?: string,"reason": string,"subject_id": string,"subject_type": string }; Returns: undefined
+                           },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
                            },
