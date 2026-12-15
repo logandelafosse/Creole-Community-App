@@ -28,9 +28,10 @@ test('the Kouri-Vini rule says to leave the key in English', () => {
   expect(invariants('AGENTS.md')).toMatch(/Add the key in English only/);
 });
 
-test('there are eight ADRs, each under 15 lines', () => {
+test('the ADRs are numbered in order, each under 15 lines', () => {
   const adrs = fs.readdirSync(path.join(root, 'docs/adr')).filter((f) => /^\d{4}-.*\.md$/.test(f));
-  expect(adrs).toHaveLength(8);
+  expect(adrs.length).toBeGreaterThanOrEqual(8);
+  expect(adrs.map((f) => Number(f.slice(0, 4)))).toEqual(adrs.map((_, i) => i + 1));
   for (const adr of adrs) {
     expect(read(`docs/adr/${adr}`).trimEnd().split('\n').length).toBeLessThan(15);
   }
