@@ -64,6 +64,7 @@ export function EmailCode({ client, onSignedIn, onBack }: Props) {
     return (
       <View className="gap-3">
         <Input
+          testID="email-address"
           label={term('screens.gate.emailCode.emailLabel')}
           value={email}
           onChangeText={setEmail}
@@ -99,6 +100,7 @@ export function EmailCode({ client, onSignedIn, onBack }: Props) {
         <ShownText value={sentTo} />
       </Text>
       <Input
+        testID="email-code"
         label={term('screens.gate.emailCode.codeLabel')}
         value={code}
         onChangeText={setCode}

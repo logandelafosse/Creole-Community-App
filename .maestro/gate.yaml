@@ -1,0 +1,63 @@
+# The sign-up path on a fake-account build (K33): language, sign-in by email
+# code, age, invite code, rules, then the tabs. Build with
+# EXPO_PUBLIC_FAKE_ACCOUNT=1 (docs/testing.md); the fake accepts the email
+# code 000000 and the invite code TEST-INVITE. The profile step comes with K36.
+appId: org.creolecommunity.app.dev
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 30000
+- takeScreenshot: 01-language
+- tapOn: 'Continue'
+
+- tapOn: 'Continue with email'
+- tapOn:
+    id: 'email-address'
+- inputText: 'tester@example.com'
+- hideKeyboard
+- tapOn: 'Send code'
+- tapOn:
+    id: 'email-code'
+- inputText: '000000'
+- hideKeyboard
+- takeScreenshot: 02-email-code
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible: 'When were you born?'
+    timeout: 10000
+- tapOn:
+    id: 'age-month'
+- inputText: '4'
+- tapOn:
+    id: 'age-year'
+- inputText: '1990'
+- hideKeyboard
+- takeScreenshot: 03-age
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible:
+      id: 'invite-code'
+    timeout: 10000
+- tapOn:
+    id: 'invite-code'
+- inputText: 'TEST-INVITE'
+- hideKeyboard
+- takeScreenshot: 04-invite
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible: 'Community rules'
+    timeout: 10000
+- scrollUntilVisible:
+    element: 'I agree'
+- takeScreenshot: 05-rules
+- tapOn: 'I agree'
+
+- extendedWaitUntil:
+    visible: 'Home'
+    timeout: 10000
+- takeScreenshot: 06-tabs

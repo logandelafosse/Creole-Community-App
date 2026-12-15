@@ -1,0 +1,159 @@
+name: Smoke
+
+# The sign-up flow on an Android emulator (K33): a release APK built with the
+# fake account client, driven by Maestro (.maestro/). Not a required check.
+# Runs nightly when main changed in the last day, by hand, and on PRs that
+# change native config, the fake client or the flows. iOS is tested by hand
+# (docs/testing.md).
+
+on:
+  schedule:
+    - cron: '0 8 * * *' # 2 AM in Louisiana (CST)
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/smoke.yml
+      - .maestro/**
+      - apps/mobile/app.config.ts
+      - apps/mobile/eas.json
+      - apps/mobile/package.json
+      - apps/mobile/src/fakeAccount.ts
+      - apps/mobile/src/session.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAESTRO_VERSION: 2.13.0
+  # sha256 of maestro.zip for MAESTRO_VERSION, recorded from its GitHub release download.
+  MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
+  ANDROID_IMAGE: system-images;android-35;google_apis;x86_64
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Nightly runs only spend emulator minutes when main changed since the last one.
+      - name: Skip a quiet night
+        id: quiet
+        if: github.event_name == 'schedule'
+        run: |
+          if [ -z "$(git log --since='25 hours ago' --format=%H -1)" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "No commits on main in the last day; nothing to test."
+          fi
+
+      - name: Install Maestro (pinned version, checksum verified)
+        if: steps.quiet.outputs.skip != 'true'
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          actual="$(sha256sum "$RUNNER_TEMP/maestro.zip" | cut -d' ' -f1)"
+          if [ "$actual" != "$MAESTRO_SHA256" ]; then
+            echo "::error::maestro.zip sha256 is $actual; MAESTRO_SHA256 is $MAESTRO_SHA256."
+            exit 1
+          fi
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.quiet.outputs.skip != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.quiet.outputs.skip != 'true'
+        run: npm ci
+
+      - name: Build a release APK with the fake account client
+        if: steps.quiet.outputs.skip != 'true'
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: development
+          EXPO_PUBLIC_FAKE_ACCOUNT: '1'
+          EXPO_NO_TELEMETRY: '1'
+          NODE_ENV: production
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+
+      # The build fills most of the runner's disk; the system image needs room.
+      - name: Keep the APK and free disk space
+        if: steps.quiet.outputs.skip != 'true'
+        run: |
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/"
+          rm -rf apps/mobile/android node_modules ~/.gradle ~/.npm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$ANDROID_HOME/ndk"
+          df -h /
+
+      - name: Start the Android emulator
+        if: steps.quiet.outputs.skip != 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # avdmanager and the emulator look in different default places; name one.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          yes | "$tools/sdkmanager" --install "$ANDROID_IMAGE" emulator platform-tools > /dev/null
+          echo no | "$tools/avdmanager" create avd -n smoke -k "$ANDROID_IMAGE" -d pixel_6
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx smoke \
+            || { echo "::error::avdmanager did not create the smoke AVD."; exit 1; }
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-metrics \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          booted=false
+          for _ in $(seq 1 120); do
+            if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            echo "::error::The emulator did not boot in 10 minutes."
+            tail -n 80 emulator.log
+            exit 1
+          fi
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do
+            "$adb" shell settings put global "$s" 0
+          done
+
+      - name: Run the gate flow
+        if: steps.quiet.outputs.skip != 'true'
+        run: |
+          adb install -r "$RUNNER_TEMP/app-release.apk"
+          mkdir -p smoke-output
+          cd smoke-output
+          maestro test ../.maestro/gate.yaml --format junit --output report.xml \
+            --test-output-dir .
+
+      - name: Device log on failure
+        if: failure() && steps.quiet.outputs.skip != 'true'
+        run: |
+          mkdir -p smoke-output
+          timeout 30 adb logcat -d > smoke-output/logcat.txt 2>/dev/null || true
+          cp emulator.log smoke-output/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.quiet.outputs.skip != 'true'
+        with:
+          name: smoke-screenshots
+          path: smoke-output/
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,6 +1,7 @@
 // The app's one database client and sign-in adapter. Values come from the
 // EAS environment at build time (EXPO_PUBLIC_*). A build without them has no
-// client: sign-in shows that it is not set up instead of failing later.
+// client: sign-in shows that it is not set up instead of failing later. A
+// device-test build (EXPO_PUBLIC_FAKE_ACCOUNT=1) uses the fake account client.
 import { createClient, type Client } from '@kv/kernel';
 import type { AgeSignalReader, ProviderAdapter } from '@kv/identity';
 import { createProviderAdapter, readStoreAgeSignal } from '@kv/identity/native';
@@ -23,6 +24,14 @@ export function redirectUrl(): string {
 
 function make() {
   made = true;
+  // Device tests only (K33). Without the flag the bundler drops this branch,
+  // and the export scan fails if the fake ever reaches a bundle.
+  if (process.env.EXPO_PUBLIC_FAKE_ACCOUNT === '1') {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fake = require('./fakeAccount') as typeof import('./fakeAccount');
+    client = fake.createFakeAccountClient();
+    return;
+  }
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !publishableKey) return;

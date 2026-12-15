@@ -14,6 +14,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| Sign-up flow on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
 
 All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
@@ -65,6 +66,28 @@ After the export, `tools/release/check-export.js` fails the build when a bundle 
 
 It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR.
 
+## Device tests
+
+The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs the Maestro flows in `.maestro/` on an Android emulator. It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required. Screenshots, a JUnit report and, on failure, the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days).
+
+- The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps one account in memory, so the flow needs no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle.
+- `.maestro/gate.yaml` walks language, email sign-in, age, invite code and rules, and ends on the tabs. The profile step joins it with K36.
+- Run it locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro/gate.yaml` from the repo root.
+- Maestro's version and checksum are pinned in the workflow; change both together.
+
+### iOS, by hand
+
+CI does not test iOS. Before a beta build, and after a change to sign-in, the gate or native config, run these steps on an iPhone simulator and on one real iPhone:
+
+1. Build with the fake client: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:ios --configuration Release`.
+2. On the first screen, pick a language and press Continue.
+3. Press Continue with email, enter any address, press Send code, enter `000000`, press Continue.
+4. Enter a birth month and a year at least 18 years back, press Continue.
+5. Enter `TEST-INVITE`, press Continue.
+6. Scroll the rules, press I agree, and check that the tabs show.
+7. Repeat with the largest text size (Settings, Accessibility, Larger Text) and with VoiceOver on, and check that every control is reachable and named.
+8. On a build with real keys, check Continue with Apple once; the fake client can't stand in for Apple's sheet.
+
 ## UI screenshots
 
 After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). It also prints each screen's visible text as a check annotation. A page error, a screen with no text, or a screen wider than the phone fails the job. Add a route there when a PR adds a screen.
@@ -75,4 +98,3 @@ Agent PRs that change UI review the screenshots, or the per-screen annotations w
 
 Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
 
-Later issues add jobs here: `smoke`.
