@@ -110,7 +110,11 @@
       "unavailableBody": "The account may have been closed, or you can't see it.",
       "followersTitle": "Followers",
       "followingTitle": "Following",
-      "moreShort": "More"
+      "moreShort": "More",
+      "postsTitle": "Posts",
+      "postsSoon": "Posts will show here later.",
+      "groupsTitle": "Groups",
+      "groupsSoon": "Groups will show here later."
     },
     "admin": {
       "title": "Admin"

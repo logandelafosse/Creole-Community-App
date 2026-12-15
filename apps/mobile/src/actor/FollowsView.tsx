@@ -5,7 +5,7 @@ import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { useAvatarUrls } from '@/media/avatars';
 
@@ -23,6 +23,8 @@ type State =
 
 export function FollowsView({ client, actorId, list, onOpen }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  // Why the last Show more failed; the list stays as it was.
+  const [moreError, setMoreError] = useState<string | null>(null);
   const photo = useAvatarUrls(
     client,
     state.kind === 'ready' ? state.items.map((i) => i.avatarMediaId) : [],
@@ -33,6 +35,7 @@ export function FollowsView({ client, actorId, list, onOpen }: Props) {
   const [attempt, setAttempt] = useState(0);
   const first = useCallback(() => {
     setState({ kind: 'loading' });
+    setMoreError(null);
     setAttempt((a) => a + 1);
   }, []);
 
@@ -67,7 +70,9 @@ export function FollowsView({ client, actorId, list, onOpen }: Props) {
   const more = async () => {
     if (!state.next) return;
     setState({ ...state, more: true });
+    setMoreError(null);
     const res = await fetchPage(client, actorId, state.next);
+    if (!res.ok) setMoreError(errorText(res.code));
     setState(
       res.ok
         ? {
@@ -81,13 +86,20 @@ export function FollowsView({ client, actorId, list, onOpen }: Props) {
   };
 
   return (
-    <FollowList
-      items={state.items}
-      emptyTitle={term(list === 'followers' ? 'graph.followersEmpty' : 'graph.followingEmpty')}
-      onOpen={onOpen}
-      onMore={state.next ? () => void more() : undefined}
-      loadingMore={state.more}
-      avatarUri={photo}
-    />
+    <View className="gap-3">
+      <FollowList
+        items={state.items}
+        emptyTitle={term(list === 'followers' ? 'graph.followersEmpty' : 'graph.followingEmpty')}
+        onOpen={onOpen}
+        onMore={state.next ? () => void more() : undefined}
+        loadingMore={state.more}
+        avatarUri={photo}
+      />
+      {moreError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {moreError}
+        </Text>
+      ) : null}
+    </View>
   );
 }

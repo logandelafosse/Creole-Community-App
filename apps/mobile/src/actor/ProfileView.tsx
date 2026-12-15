@@ -1,5 +1,7 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
-// Edit, Message (waiting for messaging) and the mute and block menu.
+// Edit, Message (waiting for messaging), the mute and block menu, and posts
+// and groups sections that wait for those modules. The action buttons wait
+// until the caller's own profile is known, so their own page never offers Follow.
 import { getActor, type Actor } from '@kv/actors';
 import { ActorHeader } from '@kv/actors/native';
 import {
@@ -17,8 +19,9 @@ import {
 } from '@kv/graph';
 import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
 import type { Client, Result } from '@kv/kernel';
-import { errorText, t, term } from '@kv/localization';
-import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
+import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import { Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -40,6 +43,20 @@ type State =
   | { kind: 'unavailable' }
   | { kind: 'error'; code: string }
   | ({ kind: 'ready' } & Loaded);
+
+/** A section of the profile whose module doesn't exist yet. */
+function Soon({ title, body }: { title: TermRef; body: TermRef }) {
+  return (
+    <Card className="gap-1">
+      <Text variant="title" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
+        <ShownText value={title} />
+      </Text>
+      <Text tone="muted" accessibilityLabel={shownLabel(body)}>
+        <ShownText value={body} />
+      </Text>
+    </Card>
+  );
+}
 
 async function load(client: Client, actorId: string): Promise<State> {
   const [actor, counts, relationship] = await Promise.all([
@@ -68,12 +85,15 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const me = useMyProfile();
+  // Set when reading the caller's own profile fails; the actions stay hidden.
+  const [meError, setMeError] = useState<string | null>(null);
   const photo = useAvatarUrls(client, state.kind === 'ready' ? [state.actor.avatarMediaId] : []);
 
   // Bumped to read the profile again (retry, unblock).
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => {
     setState({ kind: 'loading' });
+    setMeError(null);
     setAttempt((a) => a + 1);
   }, []);
 
@@ -83,7 +103,11 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
     void load(client, actorId).then((next) => {
       if (live) setState(next);
     });
-    if (myProfile() === null) void loadMyProfile(client);
+    if (myProfile() === null) {
+      void loadMyProfile(client).then((code) => {
+        if (live && code) setMeError(code);
+      });
+    }
     return () => {
       live = false;
     };
@@ -161,7 +185,7 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
 
   const { actor, counts, relationship } = state;
   const name = actor.name ?? t('profile.noName');
-  const mine = me?.actorId === actor.id;
+  const mine = me !== null && me.actorId === actor.id;
 
   return (
     <View className="gap-4">
@@ -171,7 +195,21 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
       >
         <FollowCounts counts={counts} onFollowers={onFollowers} onFollowing={onFollowing} />
       </ActorHeader>
-      {mine ? (
+      {me === null ? (
+        meError ? (
+          <View className="gap-2">
+            <Text tone="destructive" accessibilityRole="alert">
+              {errorText(meError)}
+            </Text>
+            <Button
+              testID="profile-retry"
+              variant="secondary"
+              label={term('app.error.retry')}
+              onPress={reload}
+            />
+          </View>
+        ) : null
+      ) : mine ? (
         <Button testID="profile-edit" label={term('screens.actor.edit')} onPress={onEdit} />
       ) : (
         <View className="gap-2">
@@ -200,8 +238,13 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
             disabled
             onPress={() => undefined}
           />
-          <Text variant="caption" tone="muted" className="text-center">
-            {t('screens.actor.messageSoon')}
+          <Text
+            variant="caption"
+            tone="muted"
+            className="text-center"
+            accessibilityLabel={shownLabel(term('screens.actor.messageSoon'))}
+          >
+            <ShownText value={term('screens.actor.messageSoon')} />
           </Text>
           <Button
             testID="profile-more"
@@ -217,6 +260,8 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
           {actionError}
         </Text>
       ) : null}
+      <Soon title={term('screens.actor.postsTitle')} body={term('screens.actor.postsSoon')} />
+      <Soon title={term('screens.actor.groupsTitle')} body={term('screens.actor.groupsSoon')} />
       <ActorMenu
         open={menuOpen}
         onOpenChange={setMenuOpen}

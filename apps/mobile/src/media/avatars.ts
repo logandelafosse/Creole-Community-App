@@ -1,10 +1,11 @@
-// Photo links for lists of people. Each media id is looked up once per app
-// run; rows show initials until their link arrives.
+// Photo links for lists of people. A found link is kept for the app run; a
+// failed lookup is not, so a later screen tries again. Rows show initials
+// until their link arrives.
 import type { Client } from '@kv/kernel';
 import { getMedia, mediaUrl } from '@kv/media';
 import { useEffect, useState } from 'react';
 
-const known = new Map<string, string | null>();
+const known = new Map<string, string>();
 
 /** For tests: forget every link looked up so far. */
 export function clearAvatarCache(): void {
@@ -26,7 +27,8 @@ export function useAvatarUrls(
     void Promise.all(
       key.split(',').map(async (id) => {
         const res = await getMedia(client, id);
-        known.set(id, res.ok ? mediaUrl(client, res.value, 'thumb') : null);
+        const url = res.ok ? mediaUrl(client, res.value, 'thumb') : null;
+        if (url) known.set(id, url);
       }),
     ).then(() => {
       if (live) setVersion((v) => v + 1);
