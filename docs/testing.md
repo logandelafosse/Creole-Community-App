@@ -9,8 +9,9 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
 | Export Android, iOS and web bundles | `npm run build` | `build` |
+| PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 
-All four jobs (`lint`, `typecheck`, `test`, `build`) are required to merge.
+All five jobs (`lint`, `typecheck`, `test`, `build`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
 ## Test rules
@@ -21,4 +22,9 @@ All four jobs (`lint`, `typecheck`, `test`, `build`) are required to merge.
   Mock it with `jest.spyOn(globalThis, 'fetch')` or use a fake client.
 - `npm run test:changed` runs only tests related to files changed since `origin/main`.
 
-Later issues add jobs here: `db`, `functions`, `i18n`, `secrets`, `pr-gates`, `smoke`.
+## PR gates
+
+`npm run pr-ready` runs lint, format, typecheck, tests and the PR gates in one go. Run it before `gh pr create`.
+The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files excluded), with a warning over 250. Change it in `.agents/scripts/lib/pr-rules.mjs`.
+
+Later issues add jobs here: `db`, `functions`, `i18n`, `secrets`, `smoke`.

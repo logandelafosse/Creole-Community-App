@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "lint:cycles": "depcruise apps packages --config .dependency-cruiser.cjs",
     "test:changed": "jest --changedSince=origin/main",
-    "build": "npm run export -w @kv/mobile"
+    "build": "npm run export -w @kv/mobile",
+    "pr-ready": "node .agents/scripts/pr-ready.mjs",
+    "pr-gates": "node .agents/scripts/pr-gates.mjs"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.2",
