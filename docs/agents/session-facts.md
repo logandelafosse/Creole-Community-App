@@ -45,6 +45,13 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 `kernel.report(error, context)` sends only the route pattern, module and `Result` code, scrubbed of emails, tokens and keys (`packages/kernel/src/report.ts`). The provider is set in `apps/mobile/src/reporting.ts`; none is connected yet, so reports go nowhere. Reporting is off in Jest and local development. Connecting Sentry (assumed by the tech spec) needs a Sentry project, its DSN as a client setting in EAS environments, and a Sentry auth token as an EAS secret for source map upload.
 
+## Turning on the outbox dispatcher (per hosted project, not done yet)
+
+1. Deploy the functions with gateway JWT checks off: `supabase functions deploy dispatch-events --no-verify-jwt` (same for `ping`).
+2. Set the function secret `KV_CRON_SECRET` to a new random value.
+3. In the SQL editor, store two Vault secrets: `select vault.create_secret('<functions base URL>', 'kv_functions_url');` and `select vault.create_secret('<same KV_CRON_SECRET value>', 'kv_cron_secret');`.
+4. Check: a new row appears in `kernel.job_runs` each minute, and `select * from api.outbox_status();` shows no growing lag.
+
 ## Server-only secrets (Supabase function secrets)
 
 - Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL`, in every function)

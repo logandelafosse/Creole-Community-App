@@ -30,3 +30,12 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 ## Checks
 
 The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`; there is no lockfile yet (`"lock": false`); add one from a machine that runs Deno.
+
+## Outbox dispatcher (`dispatch-events`)
+
+`kernel.emit()` writes events to `kernel.domain_events` in the writer's transaction. Each minute pg_cron runs `kernel.dispatch_tick()`, which posts to `dispatch-events` with the cron secret. The function records a `kernel.job_runs` row, claims a batch with `api.outbox_claim` (rows are leased with `for update skip locked`, so two runs never share a row), calls every route for each event, then calls `api.outbox_delivered` or `api.outbox_failed`.
+
+- Routes are in `dispatch-events/handler.ts` (`ROUTES`); their calls are in `adapter.ts` (`ROUTE_IMPLS`). Every event goes to `notifications.deliver`; `post.published`, `post.edited` and `comment.created` also go to `screen-content`. Both are no-ops until K71 and the screening work attach them. Routes must be idempotent: delivery is at least once.
+- A failure retries after `kernel.dispatch_backoff_seconds` × 2^(attempts − 1), at most an hour. After `kernel.dispatch_max_attempts` the row is parked and logged as `event_parked`. Batch size is `kernel.dispatch_batch`, the lease `kernel.dispatch_lease_seconds`.
+- Outbox health in one query: `select * from api.outbox_status()` (lag in seconds, pending, parked).
+- The tick does nothing until two Vault secrets exist in the project: `kv_functions_url` (the project's functions base URL) and `kv_cron_secret` (same value as the `KV_CRON_SECRET` function secret). See `docs/agents/session-facts.md`.
