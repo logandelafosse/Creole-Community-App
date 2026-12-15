@@ -39,7 +39,15 @@ function rules(root = ROOT) {
   return [
     { name: 'service_role', test: (s) => s.includes('service_role') },
     { name: 'sk- secret key', test: (s) => /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/.test(s) },
-    { name: 'Supabase secret key', test: (s) => /sb_secret_[A-Za-z0-9_-]{8,}/.test(s) },
+    // Real keys are sb_secret_ plus a random tail. Libraries (supabase-js) hold the bare
+    // prefix, and Hermes packs its string table without gaps, so the prefix can sit next to
+    // an unrelated identifier. Only a tail that starts with a letter or digit and holds a
+    // digit counts.
+    {
+      name: 'Supabase secret key',
+      test: (s) =>
+        [...s.matchAll(/sb_secret_([A-Za-z0-9-][A-Za-z0-9_-]{15,})/g)].some((m) => /\d/.test(m[1])),
+    },
     { name: 'fake account client', test: (s) => s.includes(FAKE_ACCOUNT_CLIENT_MARKER) },
     ...serverEnvNames(root).map((name) => ({
       name: `server variable ${name}`,

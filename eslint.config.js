@@ -121,6 +121,20 @@ module.exports = defineConfig([
       },
     },
   },
+  // Writes go through api RPCs: `.from(x).insert/update/upsert/delete` is an error.
+  {
+    files: ['apps/**/*.{ts,tsx,js}', 'packages/**/*.{ts,tsx,js}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(insert|update|upsert|delete)$/][callee.object.type='CallExpression'][callee.object.callee.property.name='from']",
+          message: 'No table writes from the client. Call a write RPC in the api schema.',
+        },
+      ],
+    },
+  },
   // Screen rule: a route file calls modules and ui, never Supabase directly.
   {
     files: ['apps/mobile/app/**/*.{ts,tsx}'],

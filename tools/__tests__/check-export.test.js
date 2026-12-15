@@ -5,6 +5,7 @@ const { scan, checkBudget, FAKE_ACCOUNT_CLIENT_MARKER } = require('../release/ch
 
 // Secret-looking strings are built at run time so the repo never holds one.
 const fakeSk = 's' + 'k-' + 'a'.repeat(24);
+const fakeSbSecret = 'sb_' + 'secret_' + 'a1'.repeat(12);
 
 function makeDist(contents) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'kv-dist-'));
@@ -27,11 +28,19 @@ describe('export scan', () => {
   test.each([
     ['service_role', 'role:"service' + '_role"'],
     ['sk- secret key', `key="${fakeSk}"`],
+    ['Supabase secret key', `key="${fakeSbSecret}"`],
     ['fake account client', FAKE_ACCOUNT_CLIENT_MARKER],
     ['server variable SUPABASE_SERVICE_ROLE_KEY', 'process.env.SUPABASE_SERVICE_' + 'ROLE_KEY'],
   ])('fails on %s', (rule, text) => {
     const { findings } = scan(makeDist({ ios: text }));
     expect(findings.join('\n')).toContain(`ios: ${rule}`);
+  });
+
+  test('the bare sb_secret_ prefix in a library is not a key', () => {
+    const prefix = 'sb_' + 'secret_';
+    const lib = `key.startsWith("${prefix}")\u0000${prefix}_internal_expo_router_no_animation`;
+    const { findings } = scan(makeDist({ android: lib, web: lib }));
+    expect(findings).toEqual([]);
   });
 
   test('EXPO_PUBLIC_ names are allowed', () => {
