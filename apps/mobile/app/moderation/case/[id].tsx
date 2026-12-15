@@ -1,5 +1,6 @@
+import { t } from '@kv/localization';
 import { Placeholder } from '@/components/Placeholder';
 
 export default function ModerationcaseScreen() {
-  return <Placeholder title="Moderation case" />;
+  return <Placeholder title={t('screens.moderation.case.title')} />;
 }

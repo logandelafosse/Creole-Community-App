@@ -8,13 +8,14 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Prettier formatting | `npm run format:check` | `lint` |
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
+| UI string catalogs: key parity, `{{variables}}`, unused keys | `npm run i18n:check` | `i18n` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
 | Migrations from zero, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 
-All eight jobs (`lint`, `typecheck`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
+All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
 ## Database tests
@@ -36,6 +37,15 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 - `_shared/functions_test.ts` fails if any function lacks a caller check, an `adapter.ts`, or the `serve(spec, ...)` entry, or if its `handler.ts` makes outside calls.
 - Handler tests pass a fake adapter. Nothing in a Deno test touches the network or a hosted project.
 
+## UI strings
+
+Shown text comes from `packages/catalogs/en.json` through `t()` from `@kv/localization`; see the `i18n-strings` skill.
+
+- ESLint (`i18next/no-literal-string`) fails on literal text in JSX in apps and module components: text children and props such as `title`, `label`, `body`, `placeholder` and `*Label`. Tests are exempt.
+- `t()` only takes keys that exist in `en.json`, so a wrong key fails `tsc`.
+- `scripts/check-i18n.mjs` fails when `fr.json` or `lou.json` has a key English lacks or different `{{variables}}`, when `checked.json` lists a key with no text, or when an English key is never used outside tests. A key built from a prefix (`` `errors.${code}` ``) counts as used.
+- Agents add English keys only. `fr.json`, `lou.json` and `checked.json` stay empty until a qualified speaker adds checked strings.
+
 ## Test rules
 
 - Tests run in `America/Chicago`, whatever the machine's time zone.
@@ -46,7 +56,7 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 
 ## PR gates
 
-`npm run pr-ready` runs lint, format, typecheck, tests and the PR gates in one go. Run it before `gh pr create`.
+`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`.
 The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files excluded), with a warning over 250. Change it in `.agents/scripts/lib/pr-rules.mjs`.
 
 ## Export checks
@@ -65,4 +75,4 @@ Agent PRs that change UI review the screenshots, or the per-screen annotations w
 
 Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
 
-Later issues add jobs here: `db`, `functions`, `i18n`, `smoke`.
+Later issues add jobs here: `smoke`.
