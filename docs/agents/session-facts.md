@@ -47,7 +47,7 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 ## Turning on the outbox dispatcher (per hosted project, not done yet)
 
-1. Deploy the functions with gateway JWT checks off: `supabase functions deploy dispatch-events --no-verify-jwt` (same for `ping`).
+1. Deploy the functions with gateway JWT checks off: `supabase functions deploy dispatch-events --no-verify-jwt` (same for `ping` and `media-cleanup`).
 2. Set the function secret `KV_CRON_SECRET` to a new random value.
 3. In the SQL editor, store two Vault secrets: `select vault.create_secret('<functions base URL>', 'kv_functions_url');` and `select vault.create_secret('<same KV_CRON_SECRET value>', 'kv_cron_secret');`.
 4. Check: a new row appears in `kernel.job_runs` each minute, and `select * from api.outbox_status();` shows no growing lag.
