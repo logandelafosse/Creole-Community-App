@@ -13,6 +13,7 @@
     "@kv/kernel": "*",
     "@kv/localization": "*",
     "@kv/media": "*",
+    "@kv/moderation": "*",
     "@kv/ui": "*",
     "expo": "~58.1.3",
     "expo-constants": "~58.0.16",

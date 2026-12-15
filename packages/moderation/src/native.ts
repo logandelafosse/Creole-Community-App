@@ -1,2 +1,2 @@
 // Moderation: React Native entry (module-owned components).
-export {};
+export { ReportSheet, type ReportSheetProps } from './components/ReportSheet';

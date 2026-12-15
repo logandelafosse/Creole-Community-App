@@ -72,9 +72,16 @@ function MenuHarness({ start, onBlock }: { start: Relationship; onBlock: () => v
 }
 
 describe('ActorMenu', () => {
-  test('mutes and unmutes', async () => {
+  test('asks before muting, then unmutes', async () => {
     await render(<MenuHarness start={NO_RELATIONSHIP} onBlock={jest.fn()} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Mute' }));
+    expect(screen.getByText('Mute Rosa?')).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You won't see their posts any more. They aren't told, and you can unmute any time.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('actor-menu-mute-confirm'));
     await fireEvent.press(screen.getByRole('button', { name: 'Unmute' }));
     expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
   });
@@ -93,6 +100,46 @@ describe('ActorMenu', () => {
     expect(screen.getByRole('button', { name: 'Unblock' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
+  });
+});
+
+describe('ActorMenu report and ask', () => {
+  const base = {
+    name: 'Rosa',
+    relationship: NO_RELATIONSHIP,
+    onMute: jest.fn(),
+    onUnmute: jest.fn(),
+    onBlock: jest.fn(),
+    onUnblock: jest.fn(),
+  };
+
+  test('Report closes the menu and hands over to the app', async () => {
+    const onReport = jest.fn();
+    const onOpenChange = jest.fn();
+    await render(
+      <>
+        <ActorMenu open onOpenChange={onOpenChange} onReport={onReport} {...base} />
+        <PortalHost />
+      </>,
+    );
+    await fireEvent.press(screen.getByTestId('actor-menu-report'));
+    expect(onReport).toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  test('opens at the Block question and closes on Cancel', async () => {
+    const onOpenChange = jest.fn();
+    await render(
+      <>
+        <ActorMenu open onOpenChange={onOpenChange} ask="block" {...base} />
+        <PortalHost />
+      </>,
+    );
+    expect(screen.getByText('Block Rosa?')).toBeTruthy();
+    expect(screen.queryByTestId('actor-menu-report')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(base.onBlock).not.toHaveBeenCalled();
   });
 });
 

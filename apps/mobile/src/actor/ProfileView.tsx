@@ -21,6 +21,7 @@ import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
 import type { Client, Result } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
+import { ReportSheet } from '@kv/moderation/native';
 import { Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -83,6 +84,9 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
   const [blockedHere, setBlockedHere] = useState(false);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // After a report, the menu can open straight at the Block or Mute question.
+  const [ask, setAsk] = useState<'block' | 'mute' | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const me = useMyProfile();
   // Set when reading the caller's own profile fails; the actions stay hidden.
@@ -262,9 +266,49 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
       ) : null}
       <Soon title={term('screens.actor.postsTitle')} body={term('screens.actor.postsSoon')} />
       <Soon title={term('screens.actor.groupsTitle')} body={term('screens.actor.groupsSoon')} />
+      <ReportSheet
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        client={client}
+        subjectType="profile"
+        subjectId={actor.id}
+        after={
+          relationship.blocking ? null : (
+            <View className="gap-2">
+              {relationship.muting ? null : (
+                <Button
+                  testID="report-then-mute"
+                  variant="secondary"
+                  label={term('screens.actor.muteNamed', { name })}
+                  onPress={() => {
+                    setReportOpen(false);
+                    setAsk('mute');
+                    setMenuOpen(true);
+                  }}
+                />
+              )}
+              <Button
+                testID="report-then-block"
+                variant="destructive"
+                label={term('screens.actor.blockNamed', { name })}
+                onPress={() => {
+                  setReportOpen(false);
+                  setAsk('block');
+                  setMenuOpen(true);
+                }}
+              />
+            </View>
+          )
+        }
+      />
       <ActorMenu
         open={menuOpen}
-        onOpenChange={setMenuOpen}
+        onOpenChange={(next) => {
+          setMenuOpen(next);
+          if (!next) setAsk(null);
+        }}
+        ask={ask}
+        onReport={() => setReportOpen(true)}
         name={name}
         relationship={relationship}
         busy={busy}

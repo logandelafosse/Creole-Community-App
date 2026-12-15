@@ -238,6 +238,26 @@ describe('profile', () => {
   });
 });
 
+describe('report from a profile', () => {
+  test('reports, then offers Block, which still asks first', async () => {
+    const { client, rpc } = fakeClient();
+    await renderProfile(client);
+    await fireEvent.press(await screen.findByTestId('profile-more'));
+    await fireEvent.press(await screen.findByTestId('actor-menu-report'));
+    await fireEvent.press(await screen.findByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    expect(await screen.findByText('Thanks for telling us')).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith('report', {
+      subject_type: 'profile',
+      subject_id: 'b1',
+      reason: 'spam',
+    });
+    await fireEvent.press(screen.getByTestId('report-then-block'));
+    expect(await screen.findByText('Block Rosa?')).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith('block', expect.anything());
+  });
+});
+
 describe('follow lists', () => {
   const row = (id: string, at: string) => ({
     actor_id: id,
