@@ -66,6 +66,7 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
             <ShownText value={QUESTION} />
           </Text>
           <Input
+            testID="age-month"
             label={term('screens.gate.age.month')}
             value={month}
             onChangeText={setMonth}
@@ -74,6 +75,7 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
             maxLength={2}
           />
           <Input
+            testID="age-year"
             label={term('screens.gate.age.year')}
             value={year}
             onChangeText={setYear}

@@ -41,6 +41,7 @@ export function Invite({ client, onDone }: Props) {
             <ShownText value={INTRO} />
           </Text>
           <Input
+            testID="invite-code"
             label={term('screens.gate.invite.codeLabel')}
             value={code}
             onChangeText={setCode}
