@@ -20,7 +20,11 @@
     "build": "npm run export -w @kv/mobile && node tools/release/check-export.js",
     "pr-ready": "node .agents/scripts/pr-ready.mjs",
     "pr-gates": "node .agents/scripts/pr-gates.mjs",
-    "db:test": "bash scripts/db/test-local.sh"
+    "db:test": "bash scripts/db/test-local.sh",
+    "local:start": "node tools/local/stack.mjs start",
+    "local:env": "node tools/local/stack.mjs env",
+    "local:reset": "node tools/local/stack.mjs reset",
+    "local:stop": "node tools/local/stack.mjs stop"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.2",

@@ -1,0 +1,51 @@
+name: local-stack
+
+# Starts the local Supabase stack from supabase/config.toml and seed.sql and
+# signs up an account end to end (tools/local/e2e.mjs). Runs when those files
+# change, so `npm run local:start` keeps working for people trying the app.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/local-stack.yml
+      - supabase/config.toml
+      - supabase/seed.sql
+      - supabase/migrations/**
+      - supabase/templates/**
+      - tools/local/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-stack-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.122.1
+      - name: Start the local stack (migrations and seed)
+        run: supabase start -x studio,imgproxy,storage-api,realtime,postgres-meta,supavisor
+      - name: Sign up end to end
+        run: |
+          STATUS=$(supabase status -o json)
+          LOCAL_PUBLISHABLE_KEY=$(printf '%s' "$STATUS" | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(s.PUBLISHABLE_KEY||s.ANON_KEY||"")')
+          export LOCAL_PUBLISHABLE_KEY
+          node tools/local/e2e.mjs
+      - name: Stack logs on failure
+        if: failure()
+        run: docker ps -a --format '{{.Names}} {{.Status}}' && docker logs --tail 80 supabase_auth_creole-community-app || true
+      - name: Stop
+        if: always()
+        run: supabase stop --no-backup
