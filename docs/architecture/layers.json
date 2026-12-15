@@ -1,0 +1,24 @@
+{
+  "$comment": "Single source for the layer map. A package may import only packages in a lower layer, plus the packages listed in its allow list. Leaf packages may be imported only by apps. Lint rules and docs are generated from this file.",
+  "scope": "@kv",
+  "packages": {
+    "catalogs": { "layer": 0, "kind": "data", "importableBy": ["localization"] },
+    "kernel": { "layer": 0 },
+    "localization": { "layer": 0, "allow": ["catalogs"] },
+    "ui": { "layer": 0, "kind": "ui", "allow": ["localization"] },
+    "identity": { "layer": 1 },
+    "actors": { "layer": 2 },
+    "media": { "layer": 2 },
+    "graph": { "layer": 3 },
+    "moderation": { "layer": 3 },
+    "groups": { "layer": 4 },
+    "messaging": { "layer": 4 },
+    "content": { "layer": 5 },
+    "feed": { "layer": 6, "leaf": true },
+    "events": { "layer": 6 },
+    "library": { "layer": 6 },
+    "sources": { "layer": 7, "leaf": true },
+    "notifications": { "layer": 7, "leaf": true }
+  },
+  "apps": { "layer": 8 }
+}
