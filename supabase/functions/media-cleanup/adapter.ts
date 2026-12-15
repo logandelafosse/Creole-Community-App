@@ -2,7 +2,7 @@
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
-import { err, ok, type Result } from '../_shared/result.ts';
+import { err, ok } from '../_shared/result.ts';
 import type { CleanupAdapter, CleanupStats, Orphan } from './handler.ts';
 
 /** Deletes files from one bucket; Supabase Storage's `remove`. */
