@@ -19,7 +19,7 @@ export default function GateLayout() {
   if (decision.kind === 'step') {
     const target = decision.step;
     const here = (path: string) => path.split('?')[0] === pathname;
-    const signedOut = SIGNED_OUT_STEPS.includes(target);
+    const signedOut = (SIGNED_OUT_STEPS as readonly string[]).includes(target);
     const allowed = here(target) || (signedOut && (here('/language') || here('/closed')));
     if (!allowed) return <Redirect href={target} />;
   }

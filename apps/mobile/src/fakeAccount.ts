@@ -25,6 +25,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   let session: Session | null = null;
   let state = 'pending_age';
   let uiLanguage: string | null = null;
+  let profile: Record<string, unknown> = { display_name: null, setup_done: false };
   const listeners = new Set<Listener>();
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
@@ -35,6 +36,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       return ok(null);
     },
     touch_active_day: () => ok(true),
+    update_my_profile: (args) => {
+      if (state !== 'active') return err('not_active');
+      profile = { ...profile, ...(args.patch as Args), setup_done: true };
+      return ok(null);
+    },
     submit_age_check: (args) => {
       if (state !== 'pending_age') return err('invalid_transition');
       const adult = isAdult(Number(args.birth_year), Number(args.birth_month), now());
@@ -98,7 +104,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   return {
     [FAKE_ACCOUNT_CLIENT_MARKER]: true,
     rpc,
-    view: async () => ok([]),
+    view: async (name: string) =>
+      name === 'my_profile' && session && state === 'active'
+        ? ok([{ actor_id: 'fake-actor', languages: null, ...profile }])
+        : ok([]),
     auth,
   } as unknown as Client;
 }

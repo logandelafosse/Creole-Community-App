@@ -1,6 +1,6 @@
 // Gate test fakes: an account client with a settable gate, and an in-memory language store.
 import type { Client } from '@kv/kernel';
-import { ok } from '@kv/kernel';
+import { err, ok } from '@kv/kernel';
 import type { LanguageStore, UiLanguage } from '@kv/localization';
 
 export type FakeAccount = {
@@ -8,6 +8,8 @@ export type FakeAccount = {
   state: string;
   rulesVersionDue: number | null;
   uiLanguage: UiLanguage | null;
+  /** The profile step was saved or skipped; null makes the profile read fail. */
+  profileDone: boolean | null;
 };
 
 export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
@@ -16,6 +18,7 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
     state: 'active',
     rulesVersionDue: null,
     uiLanguage: null,
+    profileDone: true,
     ...start,
   };
   let emit: (event: string, session: object | null) => void = () => undefined;
@@ -39,7 +42,11 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
   };
   const client = {
     rpc,
-    view: async () => ok([]),
+    view: async (name: string) => {
+      if (name !== 'my_profile') return ok([]);
+      if (account.profileDone === null) return err('network');
+      return ok([{ actor_id: 'actor-1', languages: null, setup_done: account.profileDone }]);
+    },
     auth: {
       getSession: async () => ({
         data: { session: account.signedIn ? {} : null },

@@ -90,7 +90,10 @@
         "accept": "I agree"
       },
       "profile": {
-        "title": "Profile"
+        "title": "About you",
+        "intro": "Tell the community who you are. Only your name is needed, and you can change the rest any time.",
+        "save": "Continue",
+        "skip": "Skip for now"
       },
       "suggestions": {
         "title": "Suggestions"
@@ -129,7 +132,13 @@
       "title": "Post"
     },
     "settings": {
-      "title": "Settings"
+      "title": "Settings",
+      "editProfile": "Edit profile"
+    },
+    "profileEdit": {
+      "title": "Edit profile",
+      "save": "Save",
+      "saved": "Your profile is saved."
     }
   },
   "errors": {

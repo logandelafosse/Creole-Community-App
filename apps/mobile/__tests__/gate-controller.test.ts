@@ -102,4 +102,66 @@ describe('gate controller', () => {
     fake.setSignedIn(false);
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
   });
+
+  test('an active account sees the profile step once, until it is finished', async () => {
+    const fake = fakeAccountClient({ state: 'pending_rules', profileDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/rules' }));
+    fake.account.state = 'active';
+    await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' });
+    gate.finishProfile();
+    expect(gate.decision()).toEqual({ kind: 'app' });
+    await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'app' });
+  });
+
+  test('a finished profile goes straight to the app', async () => {
+    const fake = fakeAccountClient({ profileDone: true });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+  });
+
+  test('a profile that cannot be read does not keep the account out', async () => {
+    const fake = fakeAccountClient({ profileDone: null });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+  });
+
+  test('a suspended account is not asked for a profile', async () => {
+    const fake = fakeAccountClient({ state: 'suspended', profileDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+  });
+
+  test('signing out and in reads the profile again', async () => {
+    const fake = fakeAccountClient({ profileDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' }));
+    gate.finishProfile();
+    fake.setSignedIn(false);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    fake.setSignedIn(true);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' }));
+  });
 });

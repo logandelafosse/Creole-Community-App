@@ -1,3 +1,4 @@
+import { updateMyProfile, draftOf } from '@kv/actors';
 import {
   acceptRules,
   getRules,
@@ -56,6 +57,11 @@ describe('fake account client', () => {
     if (!rules.ok) throw new Error(rules.code);
     expect(await acceptRules(client, rules.value.version)).toEqual({ ok: true, value: 'active' });
     await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' });
+
+    const saved = await updateMyProfile(client, null, { ...draftOf(null), displayName: 'Tester' });
+    expect(saved).toEqual({ ok: true, value: expect.objectContaining({ displayName: 'Tester' }) });
+    gate.finishProfile();
     expect(gate.decision()).toEqual({ kind: 'app' });
   });
 
