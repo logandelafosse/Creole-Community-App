@@ -20,6 +20,8 @@ export {
 export type { SignupMode } from './invite';
 export { ACCESS_STATES, getGate, isAccessState, isParticipant, touchActiveDay } from './gate';
 export type { AccessState, Gate } from './gate';
+export { acceptRules, getRules, publishRules } from './rules';
+export type { Rules } from './rules';
 export { hasSession, listSignInMethods, PROVIDERS, readRedirect, signIn, signOut } from './signIn';
 export type {
   Provider,

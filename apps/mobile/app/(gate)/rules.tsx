@@ -1,6 +1,9 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { router, useLocalSearchParams } from 'expo-router';
+
+import { Rules } from '@/gate/Rules';
+import { getClient } from '@/session';
 
 export default function RulesScreen() {
-  return <Placeholder title={term('screens.gate.rules.title')} />;
+  const { again } = useLocalSearchParams<{ again?: string }>();
+  return <Rules client={getClient()} again={again === '1'} onDone={() => router.replace('/')} />;
 }

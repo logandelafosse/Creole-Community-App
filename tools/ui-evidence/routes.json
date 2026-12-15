@@ -17,6 +17,7 @@
     "/age",
     "/closed",
     "/invite",
-    "/approval"
+    "/approval",
+    "/rules"
   ]
 }
