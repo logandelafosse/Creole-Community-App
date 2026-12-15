@@ -3,12 +3,28 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type Database = {
   
-  
+  "api": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            [_ in never]: never
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
 }
 
 type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
 
-type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "api">]
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
@@ -112,5 +128,9 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  
+  "api": {
+          Enums: {
+            
+          }
+        }
 } as const
