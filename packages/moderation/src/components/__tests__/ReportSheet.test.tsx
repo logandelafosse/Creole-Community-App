@@ -63,6 +63,31 @@ describe('ReportSheet', () => {
     });
   });
 
+  test('closed by the app after the thank-you, it starts fresh next time', async () => {
+    const rpc = jest.fn(async () => ok(null));
+    const client = { rpc } as unknown as Client;
+    const sheet = (open: boolean) => (
+      <>
+        <ReportSheet
+          open={open}
+          onOpenChange={jest.fn()}
+          client={client}
+          subjectType="profile"
+          subjectId="b1"
+        />
+        <PortalHost />
+      </>
+    );
+    const view = await render(sheet(true));
+    await fireEvent.press(screen.getByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    expect(await screen.findByText('Thanks for telling us')).toBeTruthy();
+    await view.rerender(sheet(false));
+    await view.rerender(sheet(true));
+    expect(screen.queryByText('Thanks for telling us')).toBeNull();
+    expect(screen.getByTestId('report-reason-spam')).toBeTruthy();
+  });
+
   test('closing while a report sends starts fresh at the reasons next time', async () => {
     let release: (v: unknown) => void = () => undefined;
     const rpc = jest.fn(() => new Promise((r) => (release = r)));

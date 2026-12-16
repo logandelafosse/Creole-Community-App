@@ -186,6 +186,23 @@ describe('BlockedList unblock', () => {
     await act(async () => settle(false));
     expect(screen.getByText('Rosa')).toBeTruthy();
   });
+
+  test('brings the row back when the unblock throws', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const onUnblock = () => new Promise<boolean>((_, reject) => (fail = reject));
+    await render(<BlockedList items={[rosa]} onUnblock={onUnblock} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
+    await act(async () => fail(new Error('network')));
+    expect(screen.getByText('Rosa')).toBeTruthy();
+  });
+
+  test('shows a row again when the same actor is blocked again later', async () => {
+    const view = await render(<BlockedList items={[rosa]} onUnblock={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
+    await view.rerender(<BlockedList items={[]} onUnblock={jest.fn()} />);
+    await view.rerender(<BlockedList items={[rosa]} onUnblock={jest.fn()} />);
+    expect(screen.getByText('Rosa')).toBeTruthy();
+  });
 });
 
 describe('FollowCounts', () => {

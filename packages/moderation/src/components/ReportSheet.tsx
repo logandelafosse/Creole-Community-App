@@ -1,7 +1,7 @@
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, Chip, Input, Sheet, Text } from '@kv/ui/native';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import {
@@ -46,6 +46,21 @@ export function ReportSheet({
   // Bumped on close, so a report still sending when the sheet closes can't
   // set the thank-you on the next open.
   const round = useRef(0);
+  // The app can also close the sheet itself (for example to ask about Mute);
+  // start fresh then too.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setStep({ kind: 'choose' });
+      setReason(null);
+      setNote('');
+      setError(null);
+    }
+  }
+  useEffect(() => {
+    if (!open) round.current += 1;
+  }, [open]);
 
   const close = (next: boolean) => {
     if (!next) {
