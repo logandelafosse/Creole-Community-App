@@ -1,6 +1,23 @@
 import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { router, useLocalSearchParams } from 'expo-router';
 
+import { ProfileView } from '@/actor/ProfileView';
+import { Placeholder } from '@/components/Placeholder';
+import { getClient } from '@/session';
+
+// A member's or page's profile (K42).
 export default function ProfileScreen() {
-  return <Placeholder title={term('screens.actor.title')} />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return (
+    <Placeholder title={term('screens.actor.title')}>
+      <ProfileView
+        key={id}
+        client={getClient()}
+        actorId={id}
+        onFollowers={() => router.push(`/actor/followers/${id}`)}
+        onFollowing={() => router.push(`/actor/following/${id}`)}
+        onEdit={() => router.push('/edit-profile')}
+      />
+    </Placeholder>
+  );
 }

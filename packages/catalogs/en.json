@@ -101,7 +101,20 @@
       }
     },
     "actor": {
-      "title": "Profile"
+      "title": "Profile",
+      "message": "Message",
+      "messageSoon": "Messages are coming soon.",
+      "edit": "Edit profile",
+      "more": "More options for {{name}}",
+      "unavailableTitle": "This profile isn't available",
+      "unavailableBody": "The account may have been closed, or you can't see it.",
+      "followersTitle": "Followers",
+      "followingTitle": "Following",
+      "moreShort": "More",
+      "postsTitle": "Posts",
+      "postsSoon": "Posts will show here later.",
+      "groupsTitle": "Groups",
+      "groupsSoon": "Groups will show here later."
     },
     "admin": {
       "title": "Admin"
@@ -236,6 +249,8 @@
     "followingList": "Following",
     "followersCount": "Followers: {{count}}",
     "followingCount": "Following: {{count}}",
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "followersEmpty": "No followers yet",
+    "followingEmpty": "Not following anyone yet"
   }
 }
