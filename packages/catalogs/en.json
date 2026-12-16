@@ -114,7 +114,9 @@
       "postsTitle": "Posts",
       "postsSoon": "Posts will show here later.",
       "groupsTitle": "Groups",
-      "groupsSoon": "Groups will show here later."
+      "groupsSoon": "Groups will show here later.",
+      "muteNamed": "Mute {{name}}",
+      "blockNamed": "Block {{name}}"
     },
     "admin": {
       "title": "Admin"
@@ -251,6 +253,30 @@
     "followingCount": "Following: {{count}}",
     "showMore": "Show more",
     "followersEmpty": "No followers yet",
-    "followingEmpty": "Not following anyone yet"
+    "followingEmpty": "Not following anyone yet",
+    "report": "Report",
+    "muteConfirmTitle": "Mute {{name}}?",
+    "muteConfirmBody": "You won't see their posts any more. They aren't told, and you can unmute any time."
+  },
+  "moderation": {
+    "reportTitle": "Report this",
+    "reportIntro": "Tell us what is wrong. Our moderators will look at it.",
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Harassment or bullying",
+      "hate": "Hate",
+      "sexual": "Sexual content",
+      "violence": "Violence or threats",
+      "false_information": "False information",
+      "impersonation": "Pretending to be someone else",
+      "other": "Something else"
+    },
+    "reportNote": "Anything else we should know (optional)",
+    "reportNoteTooLong": "Keep it to {{max}} characters.",
+    "reportSend": "Send report",
+    "reportDoneTitle": "Thanks for telling us",
+    "reportDoneBody": "Our moderators will look at it. Nobody is told that you reported this.",
+    "cancel": "Cancel",
+    "close": "Close"
   }
 }

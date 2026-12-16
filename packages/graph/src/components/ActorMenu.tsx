@@ -15,12 +15,18 @@ export type ActorMenuProps = {
   onUnmute: () => void;
   onBlock: () => void;
   onUnblock: () => void;
+  /** Adds Report; the app opens the report sheet (graph doesn't use moderation). */
+  onReport?: () => void;
+  /** Open straight at the Block or Mute question, such as after a report. */
+  ask?: 'block' | 'mute' | null;
   busy?: boolean;
 };
 
+type Confirm = 'block' | 'mute' | null;
+
 /**
- * Mute and block for one person or page. Block asks once more, because it
- * also removes follows both ways. Neither is ever shown to the other person.
+ * Report, mute and block for one person or page. Block and mute each ask once
+ * more and say what will change. Neither is ever shown to the other person.
  */
 export function ActorMenu({
   open,
@@ -31,15 +37,45 @@ export function ActorMenu({
   onUnmute,
   onBlock,
   onUnblock,
+  onReport,
+  ask = null,
   busy = false,
 }: ActorMenuProps) {
-  const [confirming, setConfirming] = useState(false);
+  const [chosen, setChosen] = useState<Confirm>(null);
+  const confirming = chosen ?? ask;
   const close = (next: boolean) => {
-    if (!next) setConfirming(false);
+    if (!next) setChosen(null);
     onOpenChange(next);
   };
+  // Back to the menu, or closed when the sheet was opened at the question.
+  const back = () => (ask ? close(false) : setChosen(null));
 
-  if (confirming) {
+  if (confirming === 'mute') {
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={close}
+        title={term('graph.muteConfirmTitle', { name })}
+        description={term('graph.muteConfirmBody')}
+      >
+        <View className="gap-2">
+          <Button
+            testID="actor-menu-mute-confirm"
+            variant="secondary"
+            label={term('graph.mute')}
+            disabled={busy}
+            onPress={() => {
+              back();
+              onMute();
+            }}
+          />
+          <Button variant="ghost" label={term('graph.cancel')} onPress={back} />
+        </View>
+      </Sheet>
+    );
+  }
+
+  if (confirming === 'block') {
     return (
       <Sheet
         open={open}
@@ -54,15 +90,11 @@ export function ActorMenu({
             label={term('graph.block')}
             disabled={busy}
             onPress={() => {
-              setConfirming(false);
+              setChosen(null);
               onBlock();
             }}
           />
-          <Button
-            variant="ghost"
-            label={term('graph.cancel')}
-            onPress={() => setConfirming(false)}
-          />
+          <Button variant="ghost" label={term('graph.cancel')} onPress={back} />
         </View>
       </Sheet>
     );
@@ -86,17 +118,29 @@ export function ActorMenu({
               variant="secondary"
               label={term(relationship.muting ? 'graph.unmute' : 'graph.mute')}
               disabled={busy}
-              onPress={relationship.muting ? onUnmute : onMute}
+              onPress={relationship.muting ? onUnmute : () => setChosen('mute')}
             />
             <Button
               testID="actor-menu-block"
               variant="destructive"
               label={term('graph.block')}
               disabled={busy}
-              onPress={() => setConfirming(true)}
+              onPress={() => setChosen('block')}
             />
           </>
         )}
+        {onReport ? (
+          <Button
+            testID="actor-menu-report"
+            variant="destructive"
+            label={term('graph.report')}
+            disabled={busy}
+            onPress={() => {
+              close(false);
+              onReport();
+            }}
+          />
+        ) : null}
         <Button variant="ghost" label={term('graph.close')} onPress={() => close(false)} />
       </View>
     </Sheet>
