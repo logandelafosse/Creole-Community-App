@@ -84,6 +84,11 @@ export type Database = {
               "rules_version_due": number,"state": string,"ui_language": string
             }[]
                            },
+"get_group":
+{ Args: { "group": string }; Returns: {
+              "description": string,"group_id": string,"join_policy": string,"may_post": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
+            }[]
+                           },
 "get_rules":
 { Args: { "lang"?: string }; Returns: {
               "accepted": boolean,"body": string,"body_lang": string,"version": number
@@ -94,6 +99,12 @@ export type Database = {
                            },
 "job_start":
 { Args: { "job": string }; Returns: number
+                           },
+"join":
+{ Args: { "group": string }; Returns: string
+                           },
+"leave":
+{ Args: { "group": string }; Returns: undefined
                            },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -153,6 +164,11 @@ export type Database = {
                            },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
+                           },
+"search_groups":
+{ Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
+              "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
+            }[]
                            },
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
