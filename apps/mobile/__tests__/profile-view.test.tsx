@@ -256,6 +256,39 @@ describe('report from a profile', () => {
     expect(await screen.findByText('Block Rosa?')).toBeTruthy();
     expect(rpc).not.toHaveBeenCalledWith('block', expect.anything());
   });
+
+  test('after report then block and unblock, More opens the plain menu', async () => {
+    const { client, rpc } = fakeClient();
+    await renderProfile(client);
+    await fireEvent.press(await screen.findByTestId('profile-more'));
+    await fireEvent.press(await screen.findByTestId('actor-menu-report'));
+    await fireEvent.press(await screen.findByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    await fireEvent.press(await screen.findByTestId('report-then-block'));
+    await fireEvent.press(await screen.findByTestId('actor-menu-block-confirm'));
+    await fireEvent.press(await screen.findByTestId('profile-unblock'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('unblock', { actor: 'b1' }));
+    await fireEvent.press(await screen.findByTestId('profile-more'));
+    expect(await screen.findByTestId('actor-menu-block')).toBeTruthy();
+    expect(screen.queryByText('Block Rosa?')).toBeNull();
+  });
+
+  test('reports, then offers Mute, which asks first and then mutes', async () => {
+    const { client, rpc } = fakeClient();
+    await renderProfile(client);
+    await fireEvent.press(await screen.findByTestId('profile-more'));
+    await fireEvent.press(await screen.findByTestId('actor-menu-report'));
+    await fireEvent.press(await screen.findByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    await fireEvent.press(await screen.findByTestId('report-then-mute'));
+    expect(await screen.findByText('Mute Rosa?')).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith('mute', expect.anything());
+    await fireEvent.press(screen.getByTestId('actor-menu-mute-confirm'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('mute', { actor: 'b1' }));
+    expect(screen.queryByText('Mute Rosa?')).toBeNull();
+    await fireEvent.press(screen.getByTestId('profile-more'));
+    expect(await screen.findByRole('button', { name: 'Unmute' })).toBeTruthy();
+  });
 });
 
 describe('follow lists', () => {

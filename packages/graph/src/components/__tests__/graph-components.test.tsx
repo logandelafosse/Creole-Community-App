@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { PortalHost } from '@kv/ui/native';
 import { useState } from 'react';
 
@@ -164,6 +164,27 @@ describe('BlockedList', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
     expect(onUnblock).toHaveBeenCalledWith('a');
     expect(screen.getByText('No name')).toBeTruthy();
+  });
+});
+
+describe('BlockedList unblock', () => {
+  const rosa = { id: 'a', kind: 'member' as const, name: 'Rosa', avatarMediaId: null, since: 't' };
+
+  test('drops the row at once and shows the empty state', async () => {
+    await render(<BlockedList items={[rosa]} onUnblock={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
+    expect(screen.queryByText('Rosa')).toBeNull();
+    expect(screen.getByText("You haven't blocked anyone")).toBeTruthy();
+  });
+
+  test('brings the row back when the unblock fails', async () => {
+    let settle: (done: boolean) => void = () => undefined;
+    const onUnblock = () => new Promise<boolean>((r) => (settle = r));
+    await render(<BlockedList items={[rosa]} onUnblock={onUnblock} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Rosa' }));
+    expect(screen.queryByText('Rosa')).toBeNull();
+    await act(async () => settle(false));
+    expect(screen.getByText('Rosa')).toBeTruthy();
   });
 });
 

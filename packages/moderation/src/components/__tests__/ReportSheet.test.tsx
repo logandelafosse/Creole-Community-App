@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
@@ -60,6 +60,37 @@ describe('ReportSheet', () => {
     expect(screen.queryByText('Thanks for telling us')).toBeNull();
     expect(screen.getByTestId('report-reason-spam').props.accessibilityState).toMatchObject({
       checked: true,
+    });
+  });
+
+  test('closing while a report sends starts fresh at the reasons next time', async () => {
+    let release: (v: unknown) => void = () => undefined;
+    const rpc = jest.fn(() => new Promise((r) => (release = r)));
+    const client = { rpc } as unknown as Client;
+    const onOpenChange = jest.fn();
+    const sheet = (open: boolean) => (
+      <>
+        <ReportSheet
+          open={open}
+          onOpenChange={onOpenChange}
+          client={client}
+          subjectType="profile"
+          subjectId="b1"
+        />
+        <PortalHost />
+      </>
+    );
+    const view = await render(sheet(true));
+    await fireEvent.press(screen.getByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await view.rerender(sheet(false));
+    await act(async () => release(ok(null)));
+    await view.rerender(sheet(true));
+    expect(screen.queryByText('Thanks for telling us')).toBeNull();
+    expect(screen.getByTestId('report-reason-spam').props.accessibilityState).toMatchObject({
+      checked: false,
     });
   });
 

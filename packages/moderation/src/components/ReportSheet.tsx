@@ -1,7 +1,7 @@
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, Chip, Input, Sheet, Text } from '@kv/ui/native';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import {
@@ -43,9 +43,13 @@ export function ReportSheet({
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Bumped on close, so a report still sending when the sheet closes can't
+  // set the thank-you on the next open.
+  const round = useRef(0);
 
   const close = (next: boolean) => {
     if (!next) {
+      round.current += 1;
       setStep({ kind: 'choose' });
       setReason(null);
       setNote('');
@@ -58,7 +62,9 @@ export function ReportSheet({
     if (!reason) return;
     setStep({ kind: 'sending' });
     setError(null);
+    const mine = round.current;
     const res = await report(client, subjectType, subjectId, reason, note);
+    if (mine !== round.current) return;
     if (res.ok) {
       setStep({ kind: 'done' });
     } else {

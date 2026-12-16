@@ -138,6 +138,13 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
     return res.ok;
   };
 
+  // Every way the menu closes also drops a pending question, so the next
+  // More opens the plain menu.
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setAsk(null);
+  };
+
   const doUnblock = async () => {
     setBusy(true);
     setActionError(null);
@@ -303,10 +310,7 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
       />
       <ActorMenu
         open={menuOpen}
-        onOpenChange={(next) => {
-          setMenuOpen(next);
-          if (!next) setAsk(null);
-        }}
+        onOpenChange={(next) => (next ? setMenuOpen(true) : closeMenu())}
         ask={ask}
         onReport={() => setReportOpen(true)}
         name={name}
@@ -319,7 +323,7 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
           void act(unmute, (s) => ({ ...s, relationship: { ...s.relationship, muting: false } }))
         }
         onBlock={() => {
-          setMenuOpen(false);
+          closeMenu();
           void act(block, (s) => ({
             ...s,
             relationship: { ...NO_RELATIONSHIP, blocking: true },
@@ -327,7 +331,10 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
             if (done) setBlockedHere(true);
           });
         }}
-        onUnblock={() => void doUnblock()}
+        onUnblock={() => {
+          closeMenu();
+          void doUnblock();
+        }}
       />
     </View>
   );
