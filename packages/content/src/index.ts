@@ -1,5 +1,5 @@
 // Content: platform-neutral entry (API client, hooks, types). No react-native imports here.
-// Posts (K45), comments and reactions (K46). The server decides who sees a post; this file calls the api
+// Posts (K45), comments and reactions (K46), post edits (K47). The server decides who sees a post; this file calls the api
 // functions and shapes their rows.
 import { err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
 
@@ -18,6 +18,20 @@ export type NewPost = {
 /** `held` waits for review and only its author sees it; `reason` says why. */
 export type CreatedPost = { id: string; state: 'published' | 'held'; reason: string | null };
 
+/** What an edit changes. Leave a field out to keep it; an empty text removes it. Photos and group stay. */
+export type PostEdit = { text?: string | null; contentLanguage?: ContentLanguage | null };
+
+/** An edit can hold the post for review; `reason` then says why. */
+export type EditedPost = { state: 'published' | 'held'; reason: string | null };
+
+/** An earlier text of a post, for moderators. `replacedAt` is when an edit replaced it. */
+export type PostRevision = {
+  revision: number;
+  text: string | null;
+  contentLanguage: string;
+  replacedAt: string;
+};
+
 export type Post = {
   id: string;
   authorActorId: string;
@@ -29,8 +43,9 @@ export type Post = {
   state: 'published' | 'held';
   subject: (SubjectRef & { preview: unknown }) | null;
   createdAt: string;
+  /** Set once the post has been edited: show the Edited marker. */
   editedAt: string | null;
-  /** The caller is the account behind it, so may delete it. */
+  /** The caller is the account behind it, so may edit or delete it. */
   mine: boolean;
   /** Comments the caller can see. */
   commentCount: number;
@@ -141,6 +156,40 @@ export async function createPost(client: Client, input: NewPost): Promise<Result
     state: row?.state === 'held' ? 'held' : 'published',
     reason: row?.reason ?? null,
   });
+}
+
+/** Edit the caller's own post. `not_found` when it isn't theirs; a blocked term is refused. */
+export async function editPost(
+  client: Client,
+  postId: string,
+  patch: PostEdit,
+): Promise<Result<EditedPost>> {
+  const res = await client.rpc('edit_post', {
+    post: postId,
+    ...(patch.text != null ? { text: patch.text } : {}),
+    ...(patch.contentLanguage ? { content_language: patch.contentLanguage } : {}),
+  });
+  if (!res.ok) return res;
+  const row = res.value[0];
+  if (!row?.post_id) return err('unknown');
+  return ok({ state: state(row.state), reason: row.reason ?? null });
+}
+
+/** A post's earlier texts, oldest first. Moderators only: others get `forbidden`. */
+export async function getRevisions(
+  client: Client,
+  postId: string,
+): Promise<Result<PostRevision[]>> {
+  const res = await client.rpc('get_revisions', { post: postId });
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((r) => ({
+      revision: r.revision,
+      text: r.text,
+      contentLanguage: r.content_language,
+      replacedAt: r.created_at,
+    })),
+  );
 }
 
 /** Delete the caller's own post. `not_found` when it isn't theirs. */
