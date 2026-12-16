@@ -52,6 +52,11 @@ export type Database = {
             "accept_rules":
 { Args: { "version": number }; Returns: string
                            },
+"add_comment":
+{ Args: { "acting_as": string,"post": string,"text": string }; Returns: {
+              "comment_id": string,"reason": string,"state": string
+            }[]
+                           },
 "approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
@@ -65,6 +70,9 @@ export type Database = {
 { Args: { "acting_as": string,"content_language": string,"group"?: string,"link"?: string,"photo_ids"?: (string)[],"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
             }[]
+                           },
+"delete_comment":
+{ Args: { "comment": string }; Returns: undefined
                            },
 "delete_post":
 { Args: { "post": string }; Returns: undefined
@@ -99,7 +107,7 @@ export type Database = {
                            },
 "get_post":
 { Args: { "post": string }; Returns: {
-              "author_actor_id": string,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"photo_media_ids": (string)[],"post_id": string,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
+              "author_actor_id": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
             }[]
                            },
 "get_rules":
@@ -118,6 +126,11 @@ export type Database = {
                            },
 "leave":
 { Args: { "group": string }; Returns: undefined
+                           },
+"list_comments":
+{ Args: { "cursor_at"?: string,"cursor_id"?: string,"page_size"?: number,"post": string }; Returns: {
+              "author_actor_id": string,"comment_id": string,"created_at": string,"mine": boolean,"my_reaction": string,"reaction_counts": Json,"state": string,"text": string
+            }[]
                            },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -158,6 +171,9 @@ export type Database = {
                            },
 "publish_rules":
 { Args: { "body_en": string,"body_fr"?: string,"body_lou"?: string }; Returns: number
+                           },
+"react":
+{ Args: { "kind"?: string,"target_id": string,"target_type": string }; Returns: undefined
                            },
 "redeem_invite":
 { Args: { "code": string }; Returns: {
