@@ -185,6 +185,9 @@ export type Database = {
 "react":
 { Args: { "kind"?: string,"target_id": string,"target_type": string }; Returns: undefined
                            },
+"record_screening":
+{ Args: { "result": Json,"subject_id": string,"subject_type": string,"text_hash": string }; Returns: string
+                           },
 "redeem_invite":
 { Args: { "code": string }; Returns: {
               "error": string,"state": string
@@ -213,6 +216,11 @@ export type Database = {
                            },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
+                           },
+"screening_subject":
+{ Args: { "subject_id": string,"subject_type": string }; Returns: {
+              "text": string,"text_hash": string,"timeout_ms": number
+            }[]
                            },
 "search_groups":
 { Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
