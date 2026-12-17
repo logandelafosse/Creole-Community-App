@@ -174,6 +174,9 @@ export type Database = {
 "outbox_failed":
 { Args: { "error": string,"event_id": number }; Returns: string
                            },
+"outbox_release":
+{ Args: { "ids": (number)[] }; Returns: number
+                           },
 "outbox_status":
 { Args: Record<PropertyKey, never>; Returns: {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number

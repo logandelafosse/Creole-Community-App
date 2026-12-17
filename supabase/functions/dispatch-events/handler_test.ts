@@ -2,8 +2,14 @@ import { assertEquals } from '@std/assert';
 import { err, ok, type Result } from '../_shared/result.ts';
 import { makeLogger } from '../_shared/log.ts';
 import type { RpcCall } from '../_shared/db.ts';
-import { makeAdapter } from './adapter.ts';
 import {
+  DEFAULT_SCREENING_TIMEOUT_MS,
+  INVOKE_MARGIN_MS,
+  makeAdapter,
+  makeRoutes,
+} from './adapter.ts';
+import {
+  DELIVER_CHUNK,
   type DispatchAdapter,
   type DispatchStats,
   type FailOutcome,
@@ -11,6 +17,7 @@ import {
   type OutboxEvent,
   parse,
   routesFor,
+  RUN_BUDGET_MS,
   type RouteName,
 } from './handler.ts';
 
@@ -23,9 +30,11 @@ const event = (id: number, event_type: string, attempts = 1): OutboxEvent => ({
 });
 
 interface Fake extends DispatchAdapter {
+  clock: number;
   routeCalls: string[];
   deliveredIds: number[][];
   failures: Array<[number, string]>;
+  released: number[][];
   finished: Array<[string, DispatchStats, string | undefined]>;
 }
 
@@ -35,16 +44,22 @@ function fake(opts: {
   route?: (route: RouteName, e: OutboxEvent) => Result<null>;
   outcome?: (e: OutboxEvent) => FailOutcome;
   delivered?: Result<number>;
+  release?: Result<number>;
+  /** Milliseconds the fake clock moves on each screen-content call. */
+  screenMs?: number;
 }): Fake {
   const f: Fake = {
+    clock: 0,
     routeCalls: [],
     deliveredIds: [],
     failures: [],
+    released: [],
     finished: [],
     startRun: () => Promise.resolve(ok(7)),
     claim: () => Promise.resolve(opts.claim ?? ok(opts.events ?? [])),
     callRoute: (route, e) => {
       f.routeCalls.push(`${e.id}:${route}`);
+      if (route === 'screen-content') f.clock += opts.screenMs ?? 0;
       return Promise.resolve(opts.route ? opts.route(route, e) : ok(null));
     },
     delivered: (ids) => {
@@ -55,10 +70,15 @@ function fake(opts: {
       f.failures.push([e.id, code]);
       return Promise.resolve(ok(opts.outcome ? opts.outcome(e) : 'retry'));
     },
+    release: (ids) => {
+      f.released.push(ids);
+      return Promise.resolve(opts.release ?? ok(ids.length));
+    },
     finishRun: (_runId, status, stats, error) => {
       f.finished.push([status, { ...stats }, error]);
       return Promise.resolve(ok(null));
     },
+    now: () => f.clock,
   };
   return f;
 }
@@ -67,6 +87,13 @@ Deno.test('every event goes to notifications; posts and comments also to screeni
   assertEquals(routesFor('follow.created'), ['notifications.deliver']);
   assertEquals(routesFor('post.published'), ['notifications.deliver', 'screen-content']);
   assertEquals(routesFor('comment.created'), ['notifications.deliver', 'screen-content']);
+  assertEquals(routesFor('post.edited'), ['notifications.deliver', 'screen-content']);
+});
+
+Deno.test('messages and other events never go to screening', () => {
+  for (const type of ['message.sent', 'message.created', 'post.deleted', 'comment.deleted']) {
+    assertEquals(routesFor(type), ['notifications.deliver'], type);
+  }
 });
 
 Deno.test('a run delivers every claimed event and records the run', async () => {
@@ -85,11 +112,75 @@ Deno.test('a run delivers every claimed event and records the run', async () => 
 Deno.test('a failing route leaves its row for retry and does not block later rows', async () => {
   const f = fake({
     events: [event(1, 'post.published'), event(2, 'follow.created'), event(3, 'post.edited')],
-    route: (route, e) => (e.id === 1 && route === 'screen-content' ? err('timeout') : ok(null)),
+    route: (route, e) => (e.id === 1 && route === 'screen-content' ? err('invalid') : ok(null)),
   });
   assertEquals(await handle({}, f), ok({ claimed: 3, delivered: 2, retried: 1, parked: 0 }));
-  assertEquals(f.failures, [[1, 'screen-content:timeout']]);
+  assertEquals(f.failures, [[1, 'screen-content:invalid']]);
   assertEquals(f.deliveredIds, [[2, 3]]);
+});
+
+Deno.test('after an outage, later events skip that route and wait for their retry', async () => {
+  const f = fake({
+    events: [
+      event(1, 'post.published'),
+      event(2, 'follow.created'),
+      event(3, 'post.edited'),
+      event(4, 'comment.created'),
+    ],
+    route: (route, e) => (e.id === 1 && route === 'screen-content' ? err('timeout') : ok(null)),
+    screenMs: 15_000,
+  });
+  assertEquals(await handle({}, f), ok({ claimed: 4, delivered: 1, retried: 3, parked: 0 }));
+  assertEquals(f.routeCalls, [
+    '1:notifications.deliver',
+    '1:screen-content',
+    '2:notifications.deliver',
+    '3:notifications.deliver',
+    '4:notifications.deliver',
+  ]);
+  assertEquals(f.failures, [
+    [1, 'screen-content:timeout'],
+    [3, 'screen-content:circuit_open'],
+    [4, 'screen-content:circuit_open'],
+  ]);
+  assertEquals(f.deliveredIds, [[2]]);
+});
+
+Deno.test('a run takes no new event once its time is spent', async () => {
+  const events = [1, 2, 3, 4, 5].map((id) => event(id, 'post.published'));
+  const f = fake({ events, screenMs: RUN_BUDGET_MS / 2.5 });
+  assertEquals(await handle({}, f), ok({ claimed: 5, delivered: 3, retried: 0, parked: 0 }));
+  assertEquals(f.deliveredIds, [[1, 2, 3]]);
+  assertEquals(f.finished[0]?.[0], 'ok');
+  // The rest go back at once, without the attempt their claim counted.
+  assertEquals(f.released, [[4, 5]]);
+});
+
+Deno.test('a run that reaches every event releases nothing', async () => {
+  const f = fake({ events: [event(1, 'post.published')] });
+  assertEquals((await handle({}, f)).ok, true);
+  assertEquals(f.released, []);
+});
+
+Deno.test('a failed release still finishes the run; the leases run out instead', async () => {
+  const events = [1, 2, 3].map((id) => event(id, 'post.published'));
+  const f = fake({ events, screenMs: RUN_BUDGET_MS, release: err('network') });
+  assertEquals(await handle({}, f), ok({ claimed: 3, delivered: 1, retried: 0, parked: 0 }));
+  assertEquals([f.released, f.finished[0]?.[0]], [[[2, 3]], 'ok']);
+});
+
+Deno.test('delivered events are marked as the run goes, in chunks', async () => {
+  const events = Array.from({ length: DELIVER_CHUNK * 2 + 3 }, (_, i) =>
+    event(i + 1, 'follow.created'),
+  );
+  const f = fake({ events });
+  const ids = events.map((e) => e.id);
+  assertEquals((await handle({}, f)).ok, true);
+  assertEquals(f.deliveredIds, [
+    ids.slice(0, DELIVER_CHUNK),
+    ids.slice(DELIVER_CHUNK, DELIVER_CHUNK * 2),
+    ids.slice(DELIVER_CHUNK * 2),
+  ]);
 });
 
 Deno.test('a route that throws counts as a failure', async () => {
@@ -147,6 +238,7 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
     outbox_claim: null,
     outbox_delivered: 2,
     outbox_failed: 'parked',
+    outbox_release: 2,
     job_finish: null,
   };
   const call: RpcCall = (fn, args) => {
@@ -154,26 +246,88 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
     return Promise.resolve({ data: replies[fn], error: null });
   };
   const lines: string[] = [];
+  const invoked: unknown[] = [];
   const a = makeAdapter(
     call,
     makeLogger('dispatch-events', (l) => lines.push(l)),
+    makeRoutes(
+      (fn, body) => {
+        invoked.push([fn, body]);
+        return Promise.resolve(ok(null));
+      },
+      () => Promise.resolve(ok(8000)),
+    ),
   );
 
+  assertEquals(a.now() > 0, true);
   assertEquals(await a.startRun(), ok(7));
   assertEquals(await a.claim(), ok([]));
   assertEquals(await a.delivered([1, 2]), ok(2));
   assertEquals(await a.failed(event(3, 'follow.created'), 'x:unknown'), ok('parked'));
+  assertEquals(await a.release([4, 5]), ok(2));
   assertEquals(
     await a.finishRun(7, 'ok', { claimed: 0, delivered: 0, retried: 0, parked: 0 }),
     ok(null),
   );
   assertEquals(await a.callRoute('notifications.deliver', event(1, 'follow.created')), ok(null));
+  assertEquals(invoked, []);
 
   assertEquals(
     calls.map(([fn]) => fn),
-    ['job_start', 'outbox_claim', 'outbox_delivered', 'outbox_failed', 'job_finish'],
+    [
+      'job_start',
+      'outbox_claim',
+      'outbox_delivered',
+      'outbox_failed',
+      'outbox_release',
+      'job_finish',
+    ],
   );
-  assertEquals(calls[3]?.[1], { event_id: 3, error: 'x:unknown' });
+  assertEquals(
+    [calls[3]?.[1], calls[4]?.[1]],
+    [{ event_id: 3, error: 'x:unknown' }, { ids: [4, 5] }],
+  );
   const parked = JSON.parse(lines[0] ?? '{}');
   assertEquals([parked.event, parked.id, parked.event_type], ['event_parked', 3, 'follow.created']);
 });
+
+Deno.test(
+  'the screen-content route sends the event, waits a little past the provider, passes on failures',
+  async () => {
+    const invoked: Array<[string, unknown, number]> = [];
+    let reply: Result<unknown> = ok({ state: 'passed' });
+    let limitReads = 0;
+    const routes = makeRoutes(
+      (fn, body, timeoutMs) => {
+        invoked.push([fn, body, timeoutMs]);
+        return Promise.resolve(reply);
+      },
+      () => {
+        limitReads++;
+        return Promise.resolve(ok(5000));
+      },
+    );
+    const e = { ...event(4, 'post.published'), payload: { post_id: 'p1', state: 'held' } };
+    assertEquals(await routes['screen-content'](e), ok(null));
+    assertEquals(invoked, [
+      [
+        'screen-content',
+        { event_type: 'post.published', payload: { post_id: 'p1', state: 'held' } },
+        5000 + INVOKE_MARGIN_MS,
+      ],
+    ]);
+    reply = err('provider_unavailable');
+    assertEquals(await routes['screen-content'](e), err('provider_unavailable'));
+    assertEquals(limitReads, 1);
+
+    const fallback = makeRoutes(
+      (fn, body, timeoutMs) => {
+        invoked.push([fn, body, timeoutMs]);
+        return Promise.resolve(ok(null));
+      },
+      () => Promise.resolve(err('network')),
+    );
+    await fallback['screen-content'](e);
+    assertEquals(invoked.at(-1)?.[2], DEFAULT_SCREENING_TIMEOUT_MS + INVOKE_MARGIN_MS);
+  },
+);
