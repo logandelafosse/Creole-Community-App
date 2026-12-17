@@ -32,6 +32,15 @@ export function serviceClient(env: Env = denoEnv) {
 
 export type ServiceClient = ReturnType<typeof serviceClient>;
 
+/** An `api` client acting as the caller (their Authorization header), so auth.uid() is theirs. */
+export function memberClient(env: Env, authorization: string) {
+  return createClient(requireEnv(env, 'SUPABASE_URL'), requireEnv(env, 'SUPABASE_ANON_KEY'), {
+    db: { schema: 'api' },
+    global: { headers: { authorization } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 export function callerDeps(env: Env, client: ServiceClient): CallerDeps {
   return {
     cronSecret: env.get('KV_CRON_SECRET'),

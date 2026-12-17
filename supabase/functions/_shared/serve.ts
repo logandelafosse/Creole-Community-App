@@ -90,7 +90,13 @@ export async function respond<I, O, A>(
   }
 }
 
-/** Entry point for index.ts. makeDeps runs once per request so secrets are read fresh. */
-export function serve<I, O, A>(spec: FunctionSpec<I, O, A>, makeDeps: () => ServeDeps<A>): void {
-  Deno.serve((req) => respond(req, spec, makeDeps()));
+/**
+ * Entry point for index.ts. makeDeps runs once per request so secrets are read
+ * fresh; it gets the request so an adapter can call RPCs with the caller's token.
+ */
+export function serve<I, O, A>(
+  spec: FunctionSpec<I, O, A>,
+  makeDeps: (req: Request) => ServeDeps<A>,
+): void {
+  Deno.serve((req) => respond(req, spec, makeDeps(req)));
 }

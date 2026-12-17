@@ -45,3 +45,16 @@ The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` 
 Each day at 09:30 UTC pg_cron runs `media.cleanup_tick()`, which posts to `media-cleanup` with the cron secret (same Vault secrets as the dispatcher). The function lists uploads older than `media.orphan_grace_hours` that no column in `media.referrers` refers to (`api.media_orphans`), deletes their files from Storage, then forgets those records (`api.media_forget`). A failed delete keeps the record for the next run.
 
 - A module that stores media ids adds its column to `media.referrers` in its migration, or cleanup deletes photos it still shows.
+
+## Link previews (`unfurl-link`)
+
+A member's app calls `unfurl-link` with a link (kernel `client.invoke`, used by `unfurlLink` in `@kv/content`). The function first calls `api.request_link_preview` with the member's own token (`memberClient` in `_shared/service.ts`; `serve()` hands `makeDeps` the request for this), which runs `admit('unfurl')` and returns a fresh cached preview or a miss with the fetch limits from `kernel.config` (`content.unfurl_timeout_ms`, `content.unfurl_max_bytes`, `content.unfurl_max_redirects`; cache time `content.link_preview_ttl_hours`). On a miss it fetches the page and stores the title, image and site name with `api.save_link_preview` (service only), which cleans the text again.
+
+- Only `http`/`https` links on default ports without credentials. Every host is resolved (A and AAAA) and refused if any address is loopback, private, CGNAT, link-local (cloud metadata), unique-local, multicast, reserved, or an IPv4 address carried in IPv6; `localhost`, `.local`, `.internal` and single-label names are refused without DNS. Redirects are followed by hand, at most the configured number, and each hop is checked again.
+- DNS that finds no records gives no preview; any other lookup failure refuses the link, and a lookup cut off by the deadline is a `timeout`.
+- Images are kept only as `https` links whose host passes the same checks (without DNS); the app drops any other image too.
+- Only the page's `<head>`, or its first 64 KB if smaller, is read, in one forward pass that stops at the first unclosed tag.
+- One deadline covers DNS, every hop and the body. A page over the byte limit, not HTML, or not 2xx gives no preview; the app then sends the post without one.
+- Known gap: the fetch resolves the host again after the check, so a host that changes its DNS answer between the two (DNS rebinding) is not caught. Deno's `fetch` can't be pinned to the checked address.
+  - Planned mitigation, once a hosted project exists: send the fetch through an egress proxy (`Deno.createHttpClient({ proxy })`) that does its own address checks on the connection it actually opens. Not built yet.
+- Tests never touch the network: `handler_test.ts` injects a fake resolver and fetch. Deploy with `--allow-net` (the default for Supabase functions); `SUPABASE_ANON_KEY` is set by Supabase in every function.
