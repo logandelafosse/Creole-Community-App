@@ -1,42 +1,139 @@
-// Photo links for lists of people. A found link is kept for the app run; a
-// failed lookup is not, so a later screen tries again. Rows show initials
-// until their link arrives.
+// Photo links by media id. Rows that ask at the same time share one read of
+// their ids; an id being read is never asked for twice. A found photo is kept
+// until sign-out; a failed one waits a short while, then rows still showing it
+// ask again (or at once after retryFailedMedia). Rows show initials or a sand
+// frame until their link arrives.
 import type { Client } from '@kv/kernel';
-import { getMedia, mediaUrl } from '@kv/media';
+import { getMediaMany, mediaUrl, type MediaRef, type MediaSize } from '@kv/media';
 import { useEffect, useState } from 'react';
 
-const known = new Map<string, string>();
+/** How long a failed id waits before it is asked for again. */
+const RETRY_AFTER_MS = 30_000;
+/** Ids per read, to keep the request short. */
+const PER_READ = 50;
 
-/** For tests: forget every link looked up so far. */
+const known = new Map<string, MediaRef>();
+const failedUntil = new Map<string, number>();
+const reading = new Map<string, Promise<void>>();
+// Ids asked for in this turn of the event loop, per client, read together.
+const waiting = new Map<Client, Map<string, () => void>>();
+// Rows on screen, woken when failed ids may be asked for again.
+const wakers = new Set<() => void>();
+// Bumped on a clear, so a read that ends after it keeps nothing.
+let generation = 0;
+
+/** Forget every photo looked up so far: on sign-out, and between tests. */
 export function clearAvatarCache(): void {
+  generation += 1;
+  // Rows waiting on a read that will not run now are woken to ask again.
+  for (const batch of waiting.values()) for (const done of batch.values()) done();
   known.clear();
+  failedUntil.clear();
+  reading.clear();
+  waiting.clear();
 }
 
-/** A function from media id to its thumbnail link, filled in as lookups finish. */
-export function useAvatarUrls(
+/** Ask again now for failed ids, on screen and later (a pull to refresh). */
+export function retryFailedMedia(): void {
+  failedUntil.clear();
+  for (const wake of wakers) wake();
+}
+
+// Whether an id may be asked for now; an ended pause is forgotten.
+function ready(id: string, now: number): boolean {
+  const until = failedUntil.get(id);
+  if (until === undefined) return true;
+  if (until > now) return false;
+  failedUntil.delete(id);
+  return true;
+}
+
+async function readBatch(client: Client): Promise<void> {
+  const batch = waiting.get(client);
+  waiting.delete(client);
+  if (!batch) return;
+  const gen = generation;
+  const ids = [...batch.keys()];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += PER_READ) chunks.push(ids.slice(i, i + PER_READ));
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const res = await getMediaMany(client, chunk);
+      const found = new Map(res.ok ? res.value.map((ref) => [ref.id, ref]) : []);
+      const retryAt = Date.now() + RETRY_AFTER_MS;
+      for (const id of chunk) {
+        if (gen === generation) {
+          const ref = found.get(id);
+          if (ref) known.set(id, ref);
+          else failedUntil.set(id, retryAt);
+          reading.delete(id);
+        }
+        batch.get(id)?.();
+      }
+    }),
+  );
+}
+
+// The read for an id: the one already running, or a place in this turn's batch.
+function lookup(client: Client, id: string): Promise<void> {
+  const running = reading.get(id);
+  if (running) return running;
+  let batch = waiting.get(client);
+  if (!batch) {
+    batch = new Map();
+    waiting.set(client, batch);
+    void Promise.resolve().then(() => readBatch(client));
+  }
+  const ids = batch;
+  const done = new Promise<void>((resolve) => ids.set(id, resolve));
+  reading.set(id, done);
+  return done;
+}
+
+/** A function from media id to its link at `size`, filled in as lookups finish. */
+export function useMediaUrls(
   client: Client | null,
   ids: readonly (string | null)[],
+  size: MediaSize,
 ): (mediaId: string) => string | null {
-  const [, setVersion] = useState(0);
-  const missing = [...new Set(ids.filter((id): id is string => !!id && !known.has(id)))];
-  const key = missing.join(',');
+  // Bumped when reads end, a pause ends or a retry is asked for: the row
+  // renders again and asks for what is still missing.
+  const [tick, setTick] = useState(0);
+  // Ids this row has no photo for yet.
+  const key = [...new Set(ids)].filter((id): id is string => !!id && !known.has(id)).join(',');
 
   useEffect(() => {
     if (!client || key === '') return;
     let live = true;
-    void Promise.all(
-      key.split(',').map(async (id) => {
-        const res = await getMedia(client, id);
-        const url = res.ok ? mediaUrl(client, res.value, 'thumb') : null;
-        if (url) known.set(id, url);
-      }),
-    ).then(() => {
-      if (live) setVersion((v) => v + 1);
-    });
+    const wake = () => {
+      if (live) setTick((n) => n + 1);
+    };
+    wakers.add(wake);
+    const now = Date.now();
+    const all = key.split(',');
+    const asked = all.filter((id) => ready(id, now));
+    // A failed id waits out its pause with no photo; then the row asks again.
+    const pauses = all.flatMap((id) => failedUntil.get(id) ?? []);
+    const timer =
+      pauses.length > 0 ? setTimeout(wake, Math.max(0, Math.min(...pauses) - now)) : null;
+    if (asked.length > 0) void Promise.all(asked.map((id) => lookup(client, id))).then(wake);
     return () => {
       live = false;
+      wakers.delete(wake);
+      if (timer) clearTimeout(timer);
     };
-  }, [client, key]);
+  }, [client, key, tick]);
 
-  return (mediaId) => known.get(mediaId) ?? null;
+  return (mediaId) => {
+    const ref = known.get(mediaId);
+    return ref && client ? mediaUrl(client, ref, size) : null;
+  };
+}
+
+/** Thumbnail links for lists of people. */
+export function useAvatarUrls(
+  client: Client | null,
+  ids: readonly (string | null)[],
+): (mediaId: string) => string | null {
+  return useMediaUrls(client, ids, 'thumb');
 }
