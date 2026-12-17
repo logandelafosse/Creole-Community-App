@@ -23,6 +23,8 @@ import {
   type LanguageStore,
 } from '@kv/localization';
 
+import { clearAvatarCache } from '@/media/avatars';
+
 /** A gate screen: identity's steps, then the app's own profile step. */
 export type AppStep = GateStep | '/profile';
 
@@ -132,6 +134,8 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     if (now === signedIn && (!now || gate)) return;
     signedIn = now;
     if (!now) {
+      // Photos were looked up as the account that left.
+      clearAvatarCache();
       gate = null;
       profileDue = null;
       error = null;
