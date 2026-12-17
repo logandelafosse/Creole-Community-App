@@ -217,10 +217,18 @@ export type Database = {
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
                            },
+"screening_backlog":
+{ Args: { "n"?: number,"older_than_minutes"?: number }; Returns: {
+              "subject_id": string,"subject_type": string
+            }[]
+                           },
 "screening_subject":
 { Args: { "subject_id": string,"subject_type": string }; Returns: {
               "text": string,"text_hash": string,"timeout_ms": number
             }[]
+                           },
+"screening_timeout_ms":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "search_groups":
 { Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
