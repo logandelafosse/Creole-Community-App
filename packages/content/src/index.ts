@@ -1,7 +1,7 @@
 // Content: platform-neutral entry (API client, hooks, types). No react-native imports here.
-// Posts (K45). The server decides who sees a post; this file calls the api
+// Posts (K45), comments and reactions (K46). The server decides who sees a post; this file calls the api
 // functions and shapes their rows.
-import { ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
+import { err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
 
 export type ContentLanguage = 'en' | 'fr' | 'lou';
 
@@ -32,7 +32,46 @@ export type Post = {
   editedAt: string | null;
   /** The caller is the account behind it, so may delete it. */
   mine: boolean;
+  /** Comments the caller can see. */
+  commentCount: number;
+  reactions: ReactionCounts;
+  myReaction: string | null;
 };
+
+/** Reactions by kind, counting only those the caller can see. */
+export type ReactionCounts = Record<string, number>;
+
+/** What a reaction is on. */
+export type ReactionTarget = { type: 'post' | 'comment'; id: string };
+
+export type NewComment = {
+  postId: string;
+  text: string;
+  /** The caller's member actor, or a page they manage. */
+  actingAs: string;
+};
+
+/** `held` waits for review and only its author sees it; `reason` says why. */
+export type CreatedComment = { id: string; state: 'published' | 'held'; reason: string | null };
+
+export type Comment = {
+  id: string;
+  authorActorId: string;
+  text: string;
+  state: 'published' | 'held';
+  createdAt: string;
+  /** The caller is the account behind it, so may delete it. */
+  mine: boolean;
+  reactions: ReactionCounts;
+  myReaction: string | null;
+};
+
+/** A place to carry on the comment list from: the last row's time and id. */
+export type CommentCursor = { at: string; id: string };
+
+export type CommentPage = { items: Comment[]; next: CommentCursor | null };
+
+export const COMMENT_PAGE_SIZE = 30;
 
 /** A post, or why it can't be shown: deleted or hidden (`gone`), or in a private group. */
 export type PostLookup =
@@ -56,9 +95,32 @@ type PostRow = {
   edited_at: string | null;
   mine: boolean | null;
   unavailable: string | null;
+  comment_count: number | null;
+  reaction_counts: unknown;
+  my_reaction: string | null;
+};
+
+type CommentRow = {
+  comment_id: string | null;
+  author_actor_id: string | null;
+  text: string | null;
+  state: string | null;
+  created_at: string | null;
+  mine: boolean | null;
+  reaction_counts: unknown;
+  my_reaction: string | null;
 };
 
 const GONE: PostLookup = { available: false, reason: 'gone' };
+
+const state = (v: unknown): 'published' | 'held' => (v === 'held' ? 'held' : 'published');
+
+function counts(v: unknown): ReactionCounts {
+  if (!v || typeof v !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(v).filter((e): e is [string, number] => typeof e[1] === 'number'),
+  );
+}
 
 const isSubjectType = (v: unknown): v is SubjectRef['type'] =>
   v === 'article' || v === 'event' || v === 'resource';
@@ -115,6 +177,85 @@ export async function getPost(client: Client, postId: string): Promise<Result<Po
       createdAt: row.created_at,
       editedAt: row.edited_at,
       mine: row.mine ?? false,
+      commentCount: row.comment_count ?? 0,
+      reactions: counts(row.reaction_counts),
+      myReaction: row.my_reaction ?? null,
     },
   });
+}
+
+export async function addComment(
+  client: Client,
+  input: NewComment,
+): Promise<Result<CreatedComment>> {
+  const res = await client.rpc('add_comment', {
+    post: input.postId,
+    text: input.text,
+    acting_as: input.actingAs,
+  });
+  if (!res.ok) return res;
+  const row = res.value[0];
+  if (!row?.comment_id) return err('unknown');
+  return ok({ id: row.comment_id, state: state(row.state), reason: row.reason ?? null });
+}
+
+/** Delete the caller's own comment. `not_found` when it isn't theirs. */
+export async function deleteComment(client: Client, commentId: string): Promise<Result<null>> {
+  const res = await client.rpc('delete_comment', { comment: commentId });
+  return res.ok ? ok(null) : res;
+}
+
+/** Comments the caller can see on a post, oldest first. `not_found` when the post isn't visible. */
+export async function listComments(
+  client: Client,
+  postId: string,
+  after?: CommentCursor | null,
+  size = COMMENT_PAGE_SIZE,
+): Promise<Result<CommentPage>> {
+  const res = await client.rpc('list_comments', {
+    post: postId,
+    page_size: size,
+    ...(after ? { cursor_at: after.at, cursor_id: after.id } : {}),
+  });
+  if (!res.ok) return res;
+  const rows = res.value as CommentRow[];
+  // The cursor comes from the last row the server sent, before dropping malformed ones.
+  const last = rows[rows.length - 1];
+  const items = rows.flatMap((r): Comment[] =>
+    r.comment_id && r.author_actor_id && r.text !== null && r.created_at
+      ? [
+          {
+            id: r.comment_id,
+            authorActorId: r.author_actor_id,
+            text: r.text,
+            state: state(r.state),
+            createdAt: r.created_at,
+            mine: r.mine ?? false,
+            reactions: counts(r.reaction_counts),
+            myReaction: r.my_reaction ?? null,
+          },
+        ]
+      : [],
+  );
+  return ok({
+    items,
+    next:
+      rows.length === size && last?.created_at && last.comment_id
+        ? { at: last.created_at, id: last.comment_id }
+        : null,
+  });
+}
+
+/** Set the caller's reaction on a post or comment, or clear it with null. */
+export async function react(
+  client: Client,
+  target: ReactionTarget,
+  kind: string | null,
+): Promise<Result<null>> {
+  const res = await client.rpc('react', {
+    target_type: target.type,
+    target_id: target.id,
+    ...(kind ? { kind } : {}),
+  });
+  return res.ok ? ok(null) : res;
 }

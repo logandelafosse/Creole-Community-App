@@ -1,6 +1,14 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { createPost, deletePost, getPost } from '../index';
+import {
+  addComment,
+  createPost,
+  deleteComment,
+  deletePost,
+  getPost,
+  listComments,
+  react,
+} from '../index';
 
 function fakeClient(result: unknown) {
   const rpc = jest.fn(async () => result);
@@ -23,6 +31,9 @@ const row = {
   edited_at: null,
   mine: true,
   unavailable: null,
+  comment_count: 2,
+  reaction_counts: { like: 3, love: 1 },
+  my_reaction: 'like',
 };
 
 describe('createPost', () => {
@@ -93,6 +104,9 @@ describe('getPost', () => {
           createdAt: '2026-12-16T10:00:00Z',
           editedAt: null,
           mine: true,
+          commentCount: 2,
+          reactions: { like: 3, love: 1 },
+          myReaction: 'like',
         },
       }),
     );
@@ -128,4 +142,135 @@ describe('getPost', () => {
       );
     },
   );
+});
+
+describe('addComment', () => {
+  it('sends the post, text and actor, and reports the state', async () => {
+    const { client, rpc } = fakeClient(
+      ok([{ comment_id: 'c1', state: 'published', reason: null }]),
+    );
+    await expect(addComment(client, { postId: 'p1', text: 'Hi', actingAs: 'a1' })).resolves.toEqual(
+      ok({ id: 'c1', state: 'published', reason: null }),
+    );
+    expect(rpc).toHaveBeenCalledWith('add_comment', { post: 'p1', text: 'Hi', acting_as: 'a1' });
+  });
+
+  it('reports a held comment and why', async () => {
+    const { client } = fakeClient(ok([{ comment_id: 'c2', state: 'held', reason: 'held_term' }]));
+    await expect(addComment(client, { postId: 'p1', text: 'Hi', actingAs: 'a1' })).resolves.toEqual(
+      ok({ id: 'c2', state: 'held', reason: 'held_term' }),
+    );
+  });
+
+  it('passes refusals through', async () => {
+    const { client } = fakeClient(err('not_found'));
+    await expect(addComment(client, { postId: 'p1', text: 'Hi', actingAs: 'a1' })).resolves.toEqual(
+      err('not_found'),
+    );
+  });
+
+  it('is an error when no row comes back', async () => {
+    const { client } = fakeClient(ok([]));
+    await expect(addComment(client, { postId: 'p1', text: 'Hi', actingAs: 'a1' })).resolves.toEqual(
+      err('unknown'),
+    );
+  });
+});
+
+describe('deleteComment', () => {
+  it('calls delete_comment with the comment', async () => {
+    const { client, rpc } = fakeClient(ok(undefined));
+    await expect(deleteComment(client, 'c1')).resolves.toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('delete_comment', { comment: 'c1' });
+  });
+
+  it('passes errors through', async () => {
+    const { client } = fakeClient(err('not_found'));
+    await expect(deleteComment(client, 'c1')).resolves.toEqual(err('not_found'));
+  });
+});
+
+describe('listComments', () => {
+  const comment = {
+    comment_id: 'c1',
+    author_actor_id: 'a1',
+    text: 'Hi',
+    state: 'published',
+    created_at: '2026-12-16T10:00:00Z',
+    mine: false,
+    reaction_counts: { laugh: 1 },
+    my_reaction: null,
+  };
+  const shaped = {
+    id: 'c1',
+    authorActorId: 'a1',
+    text: 'Hi',
+    state: 'published',
+    createdAt: '2026-12-16T10:00:00Z',
+    mine: false,
+    reactions: { laugh: 1 },
+    myReaction: null,
+  };
+
+  it('shapes rows and gives no cursor on a short page', async () => {
+    const { client, rpc } = fakeClient(ok([comment]));
+    await expect(listComments(client, 'p1')).resolves.toEqual(ok({ items: [shaped], next: null }));
+    expect(rpc).toHaveBeenCalledWith('list_comments', { post: 'p1', page_size: 30 });
+  });
+
+  it('carries on from a cursor and gives the next one on a full page', async () => {
+    const second = { ...comment, comment_id: 'c2', state: 'held', reaction_counts: null };
+    const { client, rpc } = fakeClient(ok([comment, second]));
+    const res = await listComments(client, 'p1', { at: 't0', id: 'c0' }, 2);
+    expect(rpc).toHaveBeenCalledWith('list_comments', {
+      post: 'p1',
+      page_size: 2,
+      cursor_at: 't0',
+      cursor_id: 'c0',
+    });
+    expect(res).toEqual(
+      ok({
+        items: [shaped, { ...shaped, id: 'c2', state: 'held', reactions: {} }],
+        next: { at: '2026-12-16T10:00:00Z', id: 'c2' },
+      }),
+    );
+  });
+
+  it('takes the cursor from the last row the server sent, even a malformed one', async () => {
+    const bad = { ...comment, comment_id: 'c3', text: null, created_at: '2026-12-16T11:00:00Z' };
+    const { client } = fakeClient(ok([comment, bad]));
+    await expect(listComments(client, 'p1', null, 2)).resolves.toEqual(
+      ok({ items: [shaped], next: { at: '2026-12-16T11:00:00Z', id: 'c3' } }),
+    );
+  });
+
+  it('passes refusals through', async () => {
+    const { client } = fakeClient(err('not_found'));
+    await expect(listComments(client, 'p1')).resolves.toEqual(err('not_found'));
+  });
+});
+
+describe('react', () => {
+  it('sets a reaction on a post or comment', async () => {
+    const { client, rpc } = fakeClient(ok(undefined));
+    await expect(react(client, { type: 'comment', id: 'c1' }, 'love')).resolves.toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('react', {
+      target_type: 'comment',
+      target_id: 'c1',
+      kind: 'love',
+    });
+  });
+
+  it('clears it with null', async () => {
+    const { client, rpc } = fakeClient(ok(undefined));
+    await expect(react(client, { type: 'post', id: 'p1' }, null)).resolves.toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('react', { target_type: 'post', target_id: 'p1' });
+  });
+
+  it('passes refusals through', async () => {
+    const { client } = fakeClient(err('rate_limited'));
+    await expect(react(client, { type: 'post', id: 'p1' }, 'like')).resolves.toEqual(
+      err('rate_limited'),
+    );
+  });
 });
