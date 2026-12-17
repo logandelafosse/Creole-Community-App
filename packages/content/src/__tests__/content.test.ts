@@ -2,6 +2,7 @@ import { err, ok, type Client } from '@kv/kernel';
 
 import {
   addComment,
+  contentStatusKey,
   createPost,
   deleteComment,
   deletePost,
@@ -430,5 +431,15 @@ describe('link previews', () => {
     );
     expect(firstLink('no link here, just ftp://example.com')).toBeNull();
     expect(firstLink(null)).toBeNull();
+  });
+});
+
+describe('contentStatusKey', () => {
+  it('tells the author that held content waits for a check', () => {
+    expect(contentStatusKey({ state: 'held' })).toBe('content.status.held');
+  });
+
+  it('shows nothing for published content', () => {
+    expect(contentStatusKey({ state: 'published' })).toBeNull();
   });
 });
