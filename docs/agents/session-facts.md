@@ -47,15 +47,21 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 ## Turning on the outbox dispatcher (per hosted project, not done yet)
 
-1. Deploy the functions with gateway JWT checks off: `supabase functions deploy dispatch-events --no-verify-jwt` (same for `ping` and `media-cleanup`).
+1. Deploy the functions with gateway JWT checks off: `supabase functions deploy dispatch-events --no-verify-jwt` (same for `ping`, `media-cleanup` and `screen-content`).
 2. Set the function secret `KV_CRON_SECRET` to a new random value.
 3. In the SQL editor, store two Vault secrets: `select vault.create_secret('<functions base URL>', 'kv_functions_url');` and `select vault.create_secret('<same KV_CRON_SECRET value>', 'kv_cron_secret');`.
 4. Check: a new row appears in `kernel.job_runs` each minute, and `select * from api.outbox_status();` shows no growing lag.
+5. The same Vault secrets turn on the screening sweep (`kv-screening-sweep`, every 15 minutes). Check with `select * from cron.job where jobname = 'kv-screening-sweep';`. It does nothing until screening is on (below).
+
+## Turning on screening (needs Logan; not done yet)
+
+1. Confirm the provider (the code assumes an OpenAI-moderation-style endpoint) and update the privacy notice: post and comment text is sent to it. No provider covers Kouri-Vini.
+2. Set the function secret `KV_SCREENING_API_KEY`. Until then screening is off, and the sweep screens the backlog once it is set.
 
 ## Server-only secrets (Supabase function secrets)
 
 - Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, in every function)
-- Screening provider key
+- Screening provider key (`KV_SCREENING_API_KEY`; unset means screening is off)
 - Expo access token
 - Apple sign-in revocation credentials
 - Cron caller secret (`KV_CRON_SECRET`; the cron job sends it in the `x-kv-cron-secret` header)
