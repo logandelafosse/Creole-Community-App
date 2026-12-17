@@ -1,0 +1,281 @@
+import { setUiLanguage } from '@kv/localization';
+import { act, configure, fireEvent, render, screen } from '@testing-library/react-native';
+import type { JsonElement } from 'test-renderer';
+
+import {
+  hostElements,
+  smallTouchTargets,
+  unlabeledControls,
+} from '../../../../../tools/jest/a11y-helpers';
+import { withLikeToggled, type Post } from '../../index';
+import { ageText, FeedItem, type FeedItemProps } from '../../native';
+
+// The item's parts are hidden from screen readers (the item speaks as one), so
+// queries look at them too; the a11y test checks what a reader can reach.
+configure({ defaultIncludeHiddenElements: true });
+
+const NOW = new Date('2026-12-10T12:00:00Z');
+
+const post: Post = {
+  id: 'p1',
+  authorActorId: 'a1',
+  text: 'Gumbo night at the hall on Friday.',
+  photoMediaIds: [],
+  linkUrl: null,
+  groupId: null,
+  contentLanguage: 'lou',
+  state: 'published',
+  subject: null,
+  createdAt: '2026-12-10T11:55:00Z',
+  editedAt: null,
+  mine: false,
+  commentCount: 4,
+  reactions: { like: 2, love: 1 },
+  myReaction: null,
+};
+
+async function show(over: Partial<FeedItemProps> = {}) {
+  const props: FeedItemProps = {
+    post,
+    author: { kind: 'member', name: 'Ada Broussard' },
+    now: NOW,
+    onOpen: jest.fn(),
+    onToggleLike: jest.fn(),
+    onOpenAuthor: jest.fn(),
+    ...over,
+  };
+  return { props, view: await render(<FeedItem {...props} />) };
+}
+
+// Elements a screen reader can land on: accessible ones not inside a hidden subtree.
+function focusable(node: JsonElement | JsonElement[] | null): JsonElement[] {
+  const out: JsonElement[] = [];
+  const walk = (el: JsonElement) => {
+    const p = el.props as Record<string, unknown>;
+    if (p.accessibilityElementsHidden || String(p.importantForAccessibility).startsWith('no-hide'))
+      return;
+    if (p.accessible) out.push(el);
+    for (const c of el.children ?? []) if (typeof c !== 'string') walk(c);
+  };
+  for (const el of Array.isArray(node) ? node : node ? [node] : []) walk(el);
+  return out;
+}
+
+describe('FeedItem', () => {
+  test('shows a member author, the time, the language tag, text and counts', async () => {
+    await show();
+    expect(screen.getByText('Ada Broussard')).toBeTruthy();
+    expect(screen.getByText('5 min ago')).toBeTruthy();
+    expect(screen.getByText('Kouri-Vini')).toBeTruthy();
+    expect(screen.getByText('Gumbo night at the hall on Friday.')).toBeTruthy();
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('2');
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('4');
+    expect(screen.queryByText('Edited')).toBeNull();
+  });
+
+  test('a source item shows its page as the author, with a subject badge and title', async () => {
+    await show({
+      author: { kind: 'page', name: 'Parish News' },
+      post: {
+        ...post,
+        text: null,
+        subject: { type: 'article', id: 's1', preview: { title: 'Festival dates set' } },
+      },
+    });
+    expect(screen.getByText('Parish News')).toBeTruthy();
+    expect(screen.getByTestId('feed-item-subject')).toHaveTextContent('Article');
+    expect(screen.getByText('Festival dates set')).toBeTruthy();
+  });
+
+  test('a hidden profile shows a neutral name; an unknown language shows its code', async () => {
+    await show({
+      author: { kind: 'member', name: null },
+      post: { ...post, contentLanguage: 'es' },
+    });
+    expect(screen.getByText('Unavailable')).toBeTruthy();
+    expect(screen.getByText('es')).toBeTruthy();
+    // No profile to open and no initials made from the neutral label.
+    expect(screen.queryByTestId('feed-item-author')).toBeNull();
+    expect(screen.queryByText('U')).toBeNull();
+    expect(screen.getByTestId('feed-item-avatar-hidden')).toBeTruthy();
+  });
+
+  test('shows the Edited marker, an older date, and the held note on my held post', async () => {
+    await show({
+      post: {
+        ...post,
+        createdAt: '2026-12-01T12:00:00Z',
+        editedAt: '2026-12-02T12:00:00Z',
+        state: 'held',
+        mine: true,
+      },
+    });
+    expect(screen.getByText('December 1 · Edited')).toBeTruthy();
+    expect(screen.getByText(/Only you can see this for now/)).toBeTruthy();
+    const label = screen.getByTestId('feed-item').props.accessibilityLabel;
+    expect(label).toMatch(/^Ada Broussard, December 1, in Kouri-Vini\. Edited\. Gumbo/);
+    expect(label).toMatch(/Comments: 4\. Only you can see this for now/);
+  });
+
+  test('shows photos from their links, and a sand frame while a link is missing', async () => {
+    await show({
+      post: { ...post, photoMediaIds: ['m1', 'm2'] },
+      photoUri: (id) => (id === 'm1' ? 'https://cdn.example.com/m1/feed.jpg' : null),
+    });
+    expect(screen.getByTestId('feed-item-photo-m1').props.source).toEqual({
+      uri: 'https://cdn.example.com/m1/feed.jpg',
+    });
+    expect(screen.getByTestId('feed-item-photo-m2-placeholder')).toBeTruthy();
+  });
+
+  test('shows a read-only link preview with the link host', async () => {
+    await show({ post: { ...post, linkUrl: 'https://www.example.org/zydeco?x=1' } });
+    expect(screen.getByTestId('link-preview')).toBeTruthy();
+    expect(screen.getByText('www.example.org')).toBeTruthy();
+    expect(screen.queryByText('Remove link preview')).toBeNull();
+  });
+
+  test('the heart shows my reaction in red and calls back on press', async () => {
+    const { props } = await show({ post: { ...post, myReaction: 'like' } });
+    const heart = screen.getByTestId('feed-item-like');
+    expect(heart.props.accessibilityRole).toBe('togglebutton');
+    expect(heart.props.accessibilityState).toEqual({ checked: true });
+    expect(heart.props.accessibilityLabel).toBe("Remove like from Ada Broussard's post");
+    await fireEvent.press(heart);
+    expect(props.onToggleLike).toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('feed-item'));
+    expect(props.onOpen).toHaveBeenCalled();
+  });
+
+  test('is one accessible element that names the post and offers its actions', async () => {
+    const { props, view } = await show();
+    const tree = view.toJSON();
+    const [item, ...others] = focusable(tree);
+    expect(others.map((o) => o.props.accessibilityLabel)).toEqual([]);
+    expect(item?.props.accessibilityLabel).toBe(
+      'Ada Broussard, 5 min ago, in Kouri-Vini. Gumbo night at the hall on Friday. Likes: 2. Comments: 4.',
+    );
+    expect(item?.props.accessibilityActions).toEqual([
+      { name: 'activate' },
+      { name: 'like', label: 'Like' },
+      { name: 'author', label: 'Open profile' },
+    ]);
+    const el = screen.getByTestId('feed-item');
+    await fireEvent(el, 'accessibilityAction', { nativeEvent: { actionName: 'like' } });
+    await fireEvent(el, 'accessibilityAction', { nativeEvent: { actionName: 'author' } });
+    await fireEvent(el, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+    expect(props.onToggleLike).toHaveBeenCalledTimes(1);
+    expect(props.onOpenAuthor).toHaveBeenCalledTimes(1);
+    expect(props.onOpen).toHaveBeenCalledTimes(1);
+    expect(smallTouchTargets(tree)).toEqual([]);
+    expect(unlabeledControls(tree)).toEqual([]);
+    expect(hostElements(tree).length).toBeGreaterThan(0);
+  });
+
+  test('offers Remove like when I liked, and no author action for a hidden profile', async () => {
+    await show({ post: { ...post, myReaction: 'like' }, author: { kind: 'member', name: null } });
+    expect(screen.getByTestId('feed-item').props.accessibilityActions).toEqual([
+      { name: 'activate' },
+      { name: 'like', label: 'Remove like' },
+    ]);
+  });
+
+  test('another kind of reaction leaves the heart as Like', async () => {
+    await show({ post: { ...post, myReaction: 'love' } });
+    expect(screen.getByTestId('feed-item-like').props.accessibilityState).toEqual({
+      checked: false,
+    });
+    expect(screen.getByTestId('feed-item').props.accessibilityActions[1]).toEqual({
+      name: 'like',
+      label: 'Like',
+    });
+  });
+
+  test('the heart and the label count likes only, not other kinds', async () => {
+    await show({ post: { ...post, reactions: { love: 4 } } });
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('0');
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toContain('Likes: 0.');
+  });
+
+  test('the label names the subject, photos and link host', async () => {
+    await show({
+      author: { kind: 'page', name: 'Parish News' },
+      post: {
+        ...post,
+        text: null,
+        contentLanguage: 'en',
+        photoMediaIds: ['m1', 'm2'],
+        linkUrl: 'https://www.example.org/zydeco',
+        subject: { type: 'event', id: 's1', preview: { title: 'Festival' } },
+      },
+    });
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toBe(
+      'Parish News, 5 min ago, in English. Event. Festival Photos: 2. Link to www.example.org. Likes: 2. Comments: 4.',
+    );
+  });
+
+  test('the inner author and heart buttons are named and hidden from assistive tech', async () => {
+    await show();
+    const author = screen.getByTestId('feed-item-author');
+    const heart = screen.getByTestId('feed-item-like');
+    expect(author.props.accessibilityLabel).toBe("Open Ada Broussard's profile");
+    expect(heart.props.accessibilityLabel).toBe("Like Ada Broussard's post");
+    for (const el of [author, heart]) {
+      expect(el.props.accessibilityElementsHidden).toBe(true);
+      expect(el.props.importantForAccessibility).toBe('no-hide-descendants');
+    }
+  });
+
+  test('the link preview sits inside the card without a shadow, on sand', async () => {
+    await show({ post: { ...post, linkUrl: 'https://www.example.org/' } });
+    const card = screen.getByTestId('link-preview');
+    expect(card.props.className).toMatch(/bg-muted/);
+    expect(JSON.stringify(card.props.style ?? null)).not.toMatch(/boxShadow/);
+  });
+
+  test('a long text is cut for the label without splitting an emoji', async () => {
+    await show({ post: { ...post, text: `${'a'.repeat(139)}😀 and more` } });
+    const label: string = screen.getByTestId('feed-item').props.accessibilityLabel;
+    expect(label).toContain(`${'a'.repeat(139)}😀 Likes: 2.`);
+  });
+
+  test('catalog text shows the unchecked marker in French; data stays as is', async () => {
+    setUiLanguage('fr');
+    try {
+      await show({
+        author: { kind: 'member', name: null },
+        post: { ...post, editedAt: '2026-12-10T11:58:00Z' },
+      });
+      // Unavailable, the time, Edited and the language name each carry the marker.
+      expect(screen.getAllByTestId('term-marker').length).toBeGreaterThanOrEqual(4);
+      expect(screen.getByTestId('feed-item').props.accessibilityLabel).toMatch(
+        /No checked term yet, shown in English\.$/,
+      );
+    } finally {
+      await act(() => setUiLanguage('en'));
+    }
+  });
+});
+
+describe('ageText', () => {
+  test('adds the year for a post from a past year', () => {
+    expect(ageText('2025-11-30T18:00:00Z', NOW)).toBe('November 30, 2025');
+    expect(ageText('2026-11-30T18:00:00Z', NOW)).toBe('November 30');
+  });
+});
+
+describe('withLikeToggled', () => {
+  test('adds a like, clears my like, and swaps another kind for a like', () => {
+    const liked = withLikeToggled(post);
+    expect(liked).toMatchObject({ myReaction: 'like', reactions: { like: 3, love: 1 } });
+    expect(withLikeToggled(liked)).toMatchObject({
+      myReaction: null,
+      reactions: { like: 2, love: 1 },
+    });
+    // The heart only toggles like: another kind is replaced by like.
+    expect(withLikeToggled({ ...post, myReaction: 'love' })).toMatchObject({
+      myReaction: 'like',
+      reactions: { like: 3, love: 0 },
+    });
+  });
+});

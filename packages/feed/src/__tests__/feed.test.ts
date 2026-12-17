@@ -185,6 +185,89 @@ describe('useTimeline', () => {
     expect(result.current.hasMore).toBe(true);
   });
 
+  it('says which load failed: the first page, a refresh or more', async () => {
+    const { client } = fakeClient(
+      err('network'),
+      ok(rows(PAGE, 0, true)),
+      err('network'),
+      err('rate_limited'),
+      ok(rows(2, PAGE)),
+    );
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.failed).toBe('first'));
+    expect(result.current.items).toEqual([]);
+
+    await act(() => result.current.refresh());
+    expect(result.current.failed).toBeNull();
+    expect(result.current.items).toHaveLength(PAGE);
+
+    // A failed refresh keeps the items and the cursor.
+    await act(() => result.current.refresh());
+    expect(result.current).toMatchObject({ failed: 'refresh', error: 'network', hasMore: true });
+    expect(result.current.items).toHaveLength(PAGE);
+
+    await act(() => result.current.loadMore());
+    expect(result.current).toMatchObject({ failed: 'more', error: 'rate_limited' });
+
+    // Trying more again appends and clears the error.
+    await act(() => result.current.loadMore());
+    expect(result.current).toMatchObject({ failed: null, error: null, hasMore: false });
+    expect(result.current.items).toHaveLength(PAGE + 2);
+  });
+
+  it('more that loads after a failed refresh keeps the refresh error until a refresh works', async () => {
+    const { client } = fakeClient(
+      ok(rows(PAGE, 0, true)),
+      err('network'),
+      ok(rows(2, PAGE)),
+      ok(rows(PAGE, 0, true)),
+    );
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => result.current.refresh());
+    expect(result.current).toMatchObject({ failed: 'refresh', error: 'network' });
+
+    await act(() => result.current.loadMore());
+    expect(result.current.items).toHaveLength(PAGE + 2);
+    expect(result.current).toMatchObject({ failed: 'refresh', error: 'network' });
+
+    await act(() => result.current.refresh());
+    expect(result.current).toMatchObject({ failed: null, error: null });
+  });
+
+  it('a timeline switch while more is loading keeps each timeline to its own items and cursor', async () => {
+    let answerMore: (v: unknown) => void = () => {};
+    const rpc: Rpc = jest.fn((_name: string, args: Record<string, unknown>) => {
+      if (args.kind === 'everyone' && !args.cursor) return Promise.resolve(ok(rows(PAGE, 0, true)));
+      if (args.kind === 'everyone') return new Promise((resolve) => (answerMore = resolve));
+      if (!args.cursor) return Promise.resolve(ok([row('f1', { next_cursor: 'c-f1' })]));
+      return Promise.resolve(ok([row('f2')]));
+    });
+    const client = { rpc } as unknown as Client;
+    const { result, rerender } = await renderHook(
+      ({ kind }: { kind: 'everyone' | 'following' }) => useTimeline(client, kind),
+      { initialProps: { kind: 'everyone' } },
+    );
+    await waitFor(() => expect(result.current.items).toHaveLength(PAGE));
+    let more: Promise<void> = Promise.resolve();
+    await act(async () => {
+      more = result.current.loadMore();
+    });
+    await rerender({ kind: 'following' });
+    await waitFor(() => expect(result.current.items.map((i) => i.id)).toEqual(['f1']));
+
+    await act(async () => {
+      answerMore(ok(rows(2, PAGE)));
+      await more;
+    });
+    expect(result.current.items.map((i) => i.id)).toEqual(['f1']);
+
+    // More on Following uses Following's cursor, not the dropped Everyone one.
+    await act(() => result.current.loadMore());
+    expect(rpc).toHaveBeenLastCalledWith('get_timeline', { kind: 'following', cursor: 'c-f1' });
+    expect(result.current.items.map((i) => i.id)).toEqual(['f1', 'f2']);
+  });
+
   it('starts again for a new timeline and ignores the old answer', async () => {
     let answer: (v: unknown) => void = () => {};
     const rpc: Rpc = jest.fn((_name: string, args: Record<string, unknown>) =>

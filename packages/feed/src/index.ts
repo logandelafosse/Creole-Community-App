@@ -74,12 +74,26 @@ export type TimelineState = {
   refreshing: boolean;
   /** The code of the last failed load, or null. */
   error: string | null;
+  /**
+   * Which load failed: the first page (nothing to show), a pull to refresh
+   * (the old items stay), or more at the end. Null when none did.
+   */
+  failed: TimelineLoad | null;
   hasMore: boolean;
   loadMore: () => Promise<void>;
   refresh: () => Promise<void>;
 };
 
-type Loaded = { key: string; items: FeedItem[]; cursor: string | null; error: string | null };
+/** The loads a timeline makes: its first page, a refresh from the top, more at the end. */
+export type TimelineLoad = 'first' | 'refresh' | 'more';
+
+type Loaded = {
+  key: string;
+  items: FeedItem[];
+  cursor: string | null;
+  error: string | null;
+  failed: TimelineLoad | null;
+};
 
 /**
  * A timeline for a screen: loads the first page, then more on `loadMore`,
@@ -98,7 +112,8 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
   const current = data?.key === key ? data : null;
 
   const fetchPage = useCallback(
-    async (from: string | null, append: boolean) => {
+    async (from: string | null, load: TimelineLoad) => {
+      const append = load === 'more';
       const ticket = ++latest.current;
       busy.current = true;
       const res = await getTimeline(client, kind, id, from);
@@ -106,15 +121,20 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
       busy.current = false;
       setRefreshing(false);
       setData((prev) => {
-        const base = prev?.key === key ? prev : { key, items: [], cursor: null, error: null };
-        if (!res.ok) return { ...base, error: res.code };
+        const base: Loaded =
+          prev?.key === key ? prev : { key, items: [], cursor: null, error: null, failed: null };
+        if (!res.ok) return { ...base, error: res.code, failed: load };
         const seen = new Set(append ? base.items.map((i) => i.id) : []);
         const fresh = res.value.items.filter((i) => !seen.has(i.id));
+        // More that loads clears only its own error; a failed refresh stays
+        // until a refresh works.
+        const kept = append && base.failed !== 'more';
         return {
           key,
           items: append ? [...base.items, ...fresh] : fresh,
           cursor: res.value.nextCursor,
-          error: null,
+          error: kept ? base.error : null,
+          failed: kept ? base.failed : null,
         };
       });
     },
@@ -122,18 +142,18 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
   );
 
   useEffect(() => {
-    void fetchPage(null, false);
+    void fetchPage(null, 'first');
   }, [fetchPage]);
 
   const cursor = current?.cursor ?? null;
   const loadMore = useCallback(async () => {
     if (busy.current || !cursor) return;
-    await fetchPage(cursor, true);
+    await fetchPage(cursor, 'more');
   }, [cursor, fetchPage]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchPage(null, false);
+    await fetchPage(null, 'refresh');
   }, [fetchPage]);
 
   return {
@@ -141,6 +161,7 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
     loading: current === null,
     refreshing,
     error: current?.error ?? null,
+    failed: current?.failed ?? null,
     hasMore: cursor !== null,
     loadMore,
     refresh,
