@@ -1,2 +1,2 @@
 // Content: React Native entry (module-owned components).
-export {};
+export { LinkPreviewCard, type LinkPreviewCardProps } from './components/LinkPreviewCard';

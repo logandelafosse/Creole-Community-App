@@ -280,5 +280,8 @@
     "reportDoneBody": "Our moderators will look at it. Nobody is told that you reported this.",
     "cancel": "Cancel",
     "close": "Close"
+  },
+  "content": {
+    "removePreview": "Remove link preview"
   }
 }

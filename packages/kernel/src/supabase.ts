@@ -64,6 +64,8 @@ export type Client<DB extends ApiShape = Database> = {
     name: V,
     query?: (q: ViewQuery) => ViewQuery,
   ): Promise<Result<ViewRow<DB, V>[]>>;
+  /** Call an Edge Function as the signed-in member. It answers with a Result of its own. */
+  invoke<T>(name: string, body: Record<string, unknown>): Promise<Result<T>>;
   /** Sign-in and session calls (used by the identity module). */
   auth: ReturnType<typeof createSupabase>['auth'];
   /** File storage. Only the media module uses it (lint enforces this). */
@@ -103,6 +105,15 @@ export function storageErrorCode(error: StorageError): string {
 
 type Settled = { data: unknown; error: DbError | null };
 
+/** A function's own refusal ({ ok: false, code }) from an HTTP error's response, if any. */
+async function replyOf(error: { context?: unknown }): Promise<unknown> {
+  try {
+    return error.context instanceof Response ? await error.context.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function settle<T>(run: () => PromiseLike<Settled>): Promise<Result<T>> {
   try {
     const { data, error } = await run();
@@ -139,6 +150,17 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
         const base = db.from(name).select('*');
         return (query ? query(base) : base) as unknown as PromiseLike<Settled>;
       }),
+    invoke: async <T>(name: string, body: Record<string, unknown>): Promise<Result<T>> => {
+      try {
+        const { data, error } = await supabase.functions.invoke(name, { body });
+        const reply = (error ? await replyOf(error) : data) as Partial<Result<T>> | null;
+        if (reply?.ok === true) return ok((reply as { value: T }).value);
+        if (reply?.ok === false && typeof reply.code === 'string') return err(reply.code);
+        return err(error?.name === 'FunctionsFetchError' ? 'network' : 'unknown');
+      } catch (thrown) {
+        return err(thrownCode(thrown));
+      }
+    },
     auth: supabase.auth,
     storage: {
       upload: async (bucket, path, body, contentType) => {
