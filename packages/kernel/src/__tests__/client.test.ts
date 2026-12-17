@@ -158,3 +158,30 @@ describe('kernel storage', () => {
     expect(storageErrorCode(error)).toBe(code);
   });
 });
+
+describe('kernel functions', () => {
+  it('posts to an Edge Function and unwraps its Result', async () => {
+    const f = fakeFetch(200, { ok: true, value: { cached: true } });
+    const res = await client(f as unknown as typeof fetch).invoke('unfurl-link', { url: 'u' });
+    expect(res).toEqual({ ok: true, value: { cached: true } });
+    expect(requestOf(f).url).toBe('https://example.supabase.co/functions/v1/unfurl-link');
+  });
+
+  it('maps a refusal to its code', async () => {
+    const f = fakeFetch(422, { ok: false, code: 'blocked_address' });
+    await expect(client(f as unknown as typeof fetch).invoke('unfurl-link', {})).resolves.toEqual({
+      ok: false,
+      code: 'blocked_address',
+    });
+  });
+
+  it('maps a failed call to a code', async () => {
+    const f = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await expect(client(f as unknown as typeof fetch).invoke('unfurl-link', {})).resolves.toEqual({
+      ok: false,
+      code: 'network',
+    });
+  });
+});

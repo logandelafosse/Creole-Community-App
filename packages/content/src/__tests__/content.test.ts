@@ -6,10 +6,13 @@ import {
   deleteComment,
   deletePost,
   editPost,
+  firstLink,
   getPost,
   getRevisions,
   listComments,
   react,
+  safeImageUrl,
+  unfurlLink,
 } from '../index';
 
 function fakeClient(result: unknown) {
@@ -342,5 +345,90 @@ describe('getRevisions', () => {
   it('passes refusals through', async () => {
     const { client } = fakeClient(err('forbidden'));
     await expect(getRevisions(client, 'p1')).resolves.toEqual(err('forbidden'));
+  });
+});
+
+describe('link previews', () => {
+  const preview = {
+    title: 'Gumbo night',
+    imageUrl: 'https://example.com/g.jpg',
+    siteName: 'Example',
+  };
+  const invoking = (result: unknown) => {
+    const invoke = jest.fn(async () => result);
+    return { client: { invoke } as unknown as Client, invoke };
+  };
+
+  it('asks unfurl-link for the preview of a link', async () => {
+    const { client, invoke } = invoking(ok({ preview, cached: false }));
+    await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(
+      ok({ url: 'https://example.com/a', ...preview }),
+    );
+    expect(invoke).toHaveBeenCalledWith('unfurl-link', { url: 'https://example.com/a' });
+  });
+
+  it('gives no preview when the page has nothing to show', async () => {
+    const { client } = invoking(
+      ok({ preview: { title: null, imageUrl: null, siteName: 'Example' }, cached: true }),
+    );
+    await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(ok(null));
+  });
+
+  it.each([
+    'timeout',
+    'too_large',
+    'blocked_address',
+    'unreachable',
+    'not_html',
+    'invalid_url',
+    'too_many_redirects',
+    'network',
+    'unknown',
+    'forbidden',
+  ])('gives no preview on %s, so the post can still be sent', async (code) => {
+    const { client } = invoking(err(code));
+    await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(ok(null));
+  });
+
+  it.each([
+    'https://localhost/g.jpg',
+    'https://cdn.localhost/g.jpg',
+    'https://printer.local/g.jpg',
+    'https://metadata.google.internal/g.jpg',
+    'https://127.0.0.1/g.jpg',
+    'https://[::1]/g.jpg',
+    'https://user@example.com/g.jpg',
+    'http://example.com/g.jpg',
+    'javascript:alert(1)',
+  ])('drops an image at %s', async (imageUrl) => {
+    const { client } = invoking(ok({ preview: { ...preview, imageUrl }, cached: true }));
+    await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(
+      ok({ url: 'https://example.com/a', ...preview, imageUrl: null }),
+    );
+    expect(safeImageUrl(imageUrl)).toBeNull();
+  });
+
+  it('keeps an https image on a named host', () => {
+    expect(safeImageUrl('https://cdn.example.com/g.jpg')).toBe('https://cdn.example.com/g.jpg');
+    expect(safeImageUrl(null)).toBeNull();
+  });
+
+  it('passes other refusals through', async () => {
+    const { client } = invoking(err('rate_limited'));
+    await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(err('rate_limited'));
+  });
+
+  it('finds the first web link in a post', () => {
+    expect(firstLink('See (https://example.com/a?b=1). And http://other.example')).toBe(
+      'https://example.com/a?b=1',
+    );
+    expect(firstLink('Read https://en.wikipedia.org/wiki/Foo_(bar).')).toBe(
+      'https://en.wikipedia.org/wiki/Foo_(bar)',
+    );
+    expect(firstLink('(see https://en.wikipedia.org/wiki/Foo_(bar))')).toBe(
+      'https://en.wikipedia.org/wiki/Foo_(bar)',
+    );
+    expect(firstLink('no link here, just ftp://example.com')).toBeNull();
+    expect(firstLink(null)).toBeNull();
   });
 });

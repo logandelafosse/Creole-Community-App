@@ -308,3 +308,73 @@ export async function react(
   });
   return res.ok ? ok(null) : res;
 }
+
+/** What a linked page says about itself, for the card under a post. */
+export type LinkPreview = {
+  url: string;
+  title: string | null;
+  imageUrl: string | null;
+  siteName: string | null;
+};
+
+type UnfurlReply = {
+  preview: { title: string | null; imageUrl: string | null; siteName: string | null };
+  cached: boolean;
+};
+
+// The page can't be previewed: the post goes without a preview.
+const NO_PREVIEW = new Set([
+  'timeout',
+  'too_large',
+  'blocked_address',
+  'unreachable',
+  'not_html',
+  'invalid_url',
+  'too_many_redirects',
+  'network',
+  'unknown',
+  'forbidden',
+]);
+
+const count = (s: string, c: string) => s.split(c).length - 1;
+
+/**
+ * The first web link in a post's text, or null. Trailing punctuation is left
+ * out, but a closing `)` stays when the link opened one (wiki/Foo_(bar)).
+ */
+export function firstLink(text: string | null | undefined): string | null {
+  let found = /\bhttps?:\/\/[^\s<>"]+/i.exec(text ?? '')?.[0];
+  while (found && /[.,;:!?)\]}'"]$/.test(found)) {
+    if (found.endsWith(')') && count(found, '(') >= count(found, ')')) break;
+    found = found.slice(0, -1);
+  }
+  return found || null;
+}
+
+const LOCAL_HOST = /(^|\.)(localhost|local|internal|lan|home\.arpa|localdomain)$/;
+
+/**
+ * An image link that is safe to load: https, no credentials, and a named
+ * public-looking host. Local names and every IP-literal host are dropped.
+ */
+export function safeImageUrl(url: string | null | undefined): string | null {
+  const authority = /^https:\/\/([^/?#\s]+)(?:[/?#]\S*)?$/.exec(url ?? '')?.[1];
+  if (!authority || authority.includes('@') || authority.startsWith('[')) return null;
+  const host = authority.replace(/:\d*$/, '').replace(/\.$/, '').toLowerCase();
+  const last = host.split('.').pop() ?? '';
+  // A numeric last label makes the host an IPv4 address (127.1, 0x7f.1).
+  if (!host.includes('.') || LOCAL_HOST.test(host) || /^(\d+|0x[0-9a-f]*)$/.test(last)) return null;
+  return url ?? null;
+}
+
+/**
+ * The preview of a link, from the cache or fetched now. Null when the page has
+ * nothing to show or can't be read (slow, huge, private): the post can still
+ * be sent. Other refusals, such as `rate_limited`, come back as codes.
+ */
+export async function unfurlLink(client: Client, url: string): Promise<Result<LinkPreview | null>> {
+  const res = await client.invoke<UnfurlReply>('unfurl-link', { url });
+  if (!res.ok) return NO_PREVIEW.has(res.code) ? ok(null) : res;
+  const p = { ...res.value.preview, imageUrl: safeImageUrl(res.value.preview.imageUrl) };
+  return p.title || p.imageUrl ? ok({ url, ...p }) : ok(null);
+}
