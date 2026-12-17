@@ -7,6 +7,7 @@ import {
   submitAgeCheck,
   verifyEmailCode,
 } from '@kv/identity';
+import { getTimeline } from '@kv/feed';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -79,6 +80,24 @@ describe('fake account client', () => {
     expect(await submitAgeCheck(young, { year: 2009, month: 1 }, 'unknown')).toEqual({
       ok: true,
       value: 'age_ineligible',
+    });
+  });
+
+  test('gives an active account a few sample posts on Everyone and none on Following', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    expect(await getTimeline(client, 'everyone')).toEqual({ ok: false, code: 'not_active' });
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    await acceptRules(client, 1);
+    const everyone = await getTimeline(client, 'everyone');
+    if (!everyone.ok) throw new Error(everyone.code);
+    expect(everyone.value.items.map((i) => i.author.kind)).toEqual(['member', 'page', 'member']);
+    expect(await getTimeline(client, 'following')).toEqual({
+      ok: true,
+      value: { items: [], nextCursor: null },
     });
   });
 

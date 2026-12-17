@@ -15,6 +15,7 @@ const transpile = [
   'nativewind',
   'react-native-css-interop',
   'standard-navigation',
+  '@shopify/flash-list',
 ];
 
 module.exports = [`node_modules/(?!(${transpile.join('|')}))`];

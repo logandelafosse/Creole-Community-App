@@ -12,6 +12,55 @@ export const FAKE_EMAIL_CODE = '000000';
 export const FAKE_INVITE_CODE = 'TEST-INVITE';
 const RULES_VERSION = 1;
 
+/** A few English sample posts for the Home tab on device tests (K52). */
+function samplePosts(now: Date) {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const post = (id: string, minutes: number, more: Record<string, unknown>) => ({
+    post_id: id,
+    author_actor_id: 'fake-member',
+    author_kind: 'member',
+    author_name: 'Sample Member',
+    author_avatar_media_id: null,
+    text: null,
+    photo_media_ids: [],
+    link_url: null,
+    group_id: null,
+    content_language: 'en',
+    state: 'published',
+    subject_type: null,
+    subject_id: null,
+    subject_preview: null,
+    created_at: ago(minutes),
+    edited_at: null,
+    mine: false,
+    comment_count: 0,
+    reaction_counts: {},
+    my_reaction: null,
+    next_cursor: null,
+    ...more,
+  });
+  return [
+    post('fake-post-1', 5, {
+      text: 'Sample post for device tests: the dance at the hall starts at seven.',
+      comment_count: 2,
+      reaction_counts: { like: 4 },
+    }),
+    post('fake-post-2', 90, {
+      author_actor_id: 'fake-page',
+      author_kind: 'page',
+      author_name: 'Sample Page',
+      subject_type: 'article',
+      subject_id: 'fake-article',
+      subject_preview: { title: 'Sample article for device tests' },
+    }),
+    post('fake-post-3', 60 * 30, {
+      text: 'Another sample post, with a link.',
+      link_url: 'https://example.com/sample',
+      edited_at: ago(60 * 20),
+    }),
+  ];
+}
+
 type Session = { user: { id: string; email: string } };
 type Listener = (event: string, session: Session | null) => void;
 type Args = Record<string, unknown>;
@@ -62,6 +111,12 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
           accepted: state === 'active',
         },
       ]),
+    get_timeline: (args) => {
+      if (state !== 'active') return err('not_active');
+      // Following shows the empty view, which points to people to follow.
+      return ok(args.kind === 'everyone' && !args.cursor ? samplePosts(now()) : []);
+    },
+    react: () => (state === 'active' ? ok(null) : err('not_active')),
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');
       state = 'active';
