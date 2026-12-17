@@ -1,7 +1,8 @@
 // Content: platform-neutral entry (API client, hooks, types). No react-native imports here.
-// Posts (K45), comments and reactions (K46), post edits (K47). The server decides who sees a post; this file calls the api
-// functions and shapes their rows.
+// Posts (K45), comments and reactions (K46), post edits (K47), screening notes (K49). The server decides who sees a post;
+// this file calls the api functions and shapes their rows.
 import { err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
+import type { TKey } from '@kv/localization';
 
 export type ContentLanguage = 'en' | 'fr' | 'lou';
 
@@ -377,4 +378,16 @@ export async function unfurlLink(client: Client, url: string): Promise<Result<Li
   if (!res.ok) return NO_PREVIEW.has(res.code) ? ok(null) : res;
   const p = { ...res.value.preview, imageUrl: safeImageUrl(res.value.preview.imageUrl) };
   return p.title || p.imageUrl ? ok({ url, ...p }) : ok(null);
+}
+
+/** Catalog key of the plain-words note an author sees on their own content. */
+export type ContentStatusKey = Extract<TKey, 'content.status.held'>;
+
+/**
+ * The note to show the author of a post or comment, or null for none: held
+ * content waits for a check, or a moderator, before others see it. (Content
+ * hidden after a flag is hidden from its author too, so it needs no note.)
+ */
+export function contentStatusKey(item: { state: 'published' | 'held' }): ContentStatusKey | null {
+  return item.state === 'held' ? 'content.status.held' : null;
 }
