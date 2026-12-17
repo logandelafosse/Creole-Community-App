@@ -17,8 +17,22 @@
   },
   "screens": {
     "home": {
-      "title": "Home",
-      "openEvents": "Events"
+      "greeting": "Good to see you",
+      "openEvents": "Events",
+      "writePost": "Write a post",
+      "writePrompt": "What would you like to share?",
+      "everyone": "Everyone",
+      "following": "Following",
+      "emptyEveryone": {
+        "title": "No posts yet",
+        "body": "Posts from the community will show here."
+      },
+      "emptyFollowing": {
+        "title": "Nothing here yet",
+        "body": "Posts from people, pages and groups you follow will show here.",
+        "action": "Go to Community"
+      },
+      "loadMore": "Loading more posts"
     },
     "news": {
       "title": "News"
