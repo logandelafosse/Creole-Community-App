@@ -201,6 +201,16 @@ export type Database = {
 "report":
 { Args: { "note"?: string,"reason": string,"subject_id": string,"subject_type": string }; Returns: undefined
                            },
+"request_link_preview":
+{ Args: { "url": string }; Returns: {
+              "cached": boolean,"fetched_at": string,"image_url": string,"max_bytes": number,"max_redirects": number,"site_name": string,"timeout_ms": number,"title": string
+            }[]
+                           },
+"save_link_preview":
+{ Args: { "page_image_url"?: string,"page_site_name"?: string,"page_title"?: string,"url": string }; Returns: {
+              "fetched_at": string,"image_url": string,"site_name": string,"title": string
+            }[]
+                           },
 "save_ui_language":
 { Args: { "lang": string }; Returns: undefined
                            },
