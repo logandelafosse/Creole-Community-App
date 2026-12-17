@@ -1,0 +1,207 @@
+import { err, ok, type Client } from '@kv/kernel';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+
+import { getTimeline, useTimeline } from '../index';
+
+// The server's page size; only the fixtures need it.
+const PAGE = 20;
+
+const row = (id: string, over: Record<string, unknown> = {}) => ({
+  post_id: id,
+  author_actor_id: 'a1',
+  author_kind: 'member',
+  author_name: 'Ada',
+  author_avatar_media_id: null,
+  text: `Post ${id}`,
+  photo_media_ids: [],
+  link_url: null,
+  group_id: null,
+  content_language: 'en',
+  state: 'published',
+  subject_type: null,
+  subject_id: null,
+  subject_preview: null,
+  created_at: '2026-12-10T11:00:00Z',
+  edited_at: null,
+  mine: false,
+  comment_count: 2,
+  reaction_counts: { like: 3 },
+  my_reaction: 'like',
+  next_cursor: null as string | null,
+  ...over,
+});
+
+// `n` rows from p<from>; the server puts a cursor on the last row only when
+// another page follows.
+const rows = (n: number, from = 0, more = false) =>
+  Array.from({ length: n }, (_, i) =>
+    row(`p${from + i}`, more && i === n - 1 ? { next_cursor: `c-p${from + i}` } : {}),
+  );
+
+type Rpc = jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
+
+function fakeClient(...results: unknown[]) {
+  const rpc: Rpc = jest.fn(async (_name: string, _args: Record<string, unknown>) =>
+    results.length ? results.shift() : ok([]),
+  );
+  return { client: { rpc } as unknown as Client, rpc };
+}
+
+describe('getTimeline', () => {
+  it('asks for a timeline and shapes each item with its author, counts and my reaction', async () => {
+    const { client, rpc } = fakeClient(ok([row('p1')]));
+    const res = await getTimeline(client, 'everyone');
+    expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'everyone' });
+    expect(res).toEqual(
+      ok({
+        items: [
+          {
+            id: 'p1',
+            authorActorId: 'a1',
+            author: { actorId: 'a1', kind: 'member', name: 'Ada', avatarMediaId: null },
+            text: 'Post p1',
+            photoMediaIds: [],
+            linkUrl: null,
+            groupId: null,
+            contentLanguage: 'en',
+            state: 'published',
+            subject: null,
+            createdAt: '2026-12-10T11:00:00Z',
+            editedAt: null,
+            mine: false,
+            commentCount: 2,
+            reactions: { like: 3 },
+            myReaction: 'like',
+          },
+        ],
+        nextCursor: null,
+      }),
+    );
+  });
+
+  it('sends the id and cursor and carries on from the cursor on the last row', async () => {
+    const { client, rpc } = fakeClient(ok(rows(PAGE, 0, true)));
+    const res = await getTimeline(client, 'group', 'g1', 'c-prev');
+    expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'group', id: 'g1', cursor: 'c-prev' });
+    expect(res.ok && res.value.nextCursor).toBe(`c-p${PAGE - 1}`);
+  });
+
+  it('carries on whenever the server sends a cursor, whatever the page size', async () => {
+    const { client } = fakeClient(ok(rows(5, 0, true)));
+    const res = await getTimeline(client, 'everyone');
+    expect(res.ok && res.value.nextCursor).toBe('c-p4');
+  });
+
+  it('ends at a full page that carries no cursor', async () => {
+    const { client } = fakeClient(ok(rows(PAGE)));
+    const res = await getTimeline(client, 'everyone');
+    expect(res.ok && res.value.nextCursor).toBeNull();
+  });
+
+  it('keeps the cursor even when the last row is malformed', async () => {
+    const page = [...rows(PAGE - 1), row('bad', { post_id: null, next_cursor: 'c-bad' })];
+    const { client } = fakeClient(ok(page));
+    const res = await getTimeline(client, 'everyone');
+    expect(res.ok && res.value).toEqual({
+      items: expect.any(Array),
+      nextCursor: 'c-bad',
+    });
+    expect(res.ok && res.value.items).toHaveLength(PAGE - 1);
+  });
+
+  it('keeps a page subject and drops malformed rows', async () => {
+    const subject = row('s1', {
+      author_kind: 'page',
+      author_name: 'Source One',
+      subject_type: 'article',
+      subject_id: 'x1',
+      subject_preview: { title: 'T' },
+    });
+    const { client } = fakeClient(ok([subject, row('bad', { post_id: null })]));
+    const res = await getTimeline(client, 'actor', 'page1');
+    expect(res.ok && res.value.items).toEqual([
+      expect.objectContaining({
+        id: 's1',
+        author: { actorId: 'a1', kind: 'page', name: 'Source One', avatarMediaId: null },
+        subject: { type: 'article', id: 'x1', preview: { title: 'T' } },
+      }),
+    ]);
+  });
+
+  it('passes refusals through as codes', async () => {
+    const { client } = fakeClient(err('private_group'));
+    await expect(getTimeline(client, 'group', 'g1')).resolves.toEqual(err('private_group'));
+  });
+});
+
+describe('useTimeline', () => {
+  it('has no more after a full last page without a cursor', async () => {
+    const { client, rpc } = fakeClient(ok(rows(PAGE)));
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.hasMore).toBe(false);
+    await act(() => result.current.loadMore());
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the first page, then more until a short page', async () => {
+    const { client, rpc } = fakeClient(ok(rows(PAGE, 0, true)), ok(rows(2, PAGE)));
+    const { result } = await renderHook(() => useTimeline(client, 'following'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.items).toHaveLength(PAGE);
+    expect(result.current.hasMore).toBe(true);
+
+    await act(() => result.current.loadMore());
+    expect(rpc).toHaveBeenLastCalledWith('get_timeline', {
+      kind: 'following',
+      cursor: `c-p${PAGE - 1}`,
+    });
+    expect(result.current.items).toHaveLength(PAGE + 2);
+    expect(result.current.hasMore).toBe(false);
+
+    await act(() => result.current.loadMore());
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes from the top and replaces the items', async () => {
+    const { client, rpc } = fakeClient(ok([row('old')]), ok([row('new'), row('old')]));
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+
+    await act(() => result.current.refresh());
+    expect(rpc).toHaveBeenLastCalledWith('get_timeline', { kind: 'everyone' });
+    expect(result.current.items.map((i) => i.id)).toEqual(['new', 'old']);
+    expect(result.current.refreshing).toBe(false);
+  });
+
+  it('keeps the items and shows the error code when a page fails', async () => {
+    const { client } = fakeClient(ok(rows(PAGE, 0, true)), err('network'));
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(() => result.current.loadMore());
+    expect(result.current.error).toBe('network');
+    expect(result.current.items).toHaveLength(PAGE);
+    expect(result.current.hasMore).toBe(true);
+  });
+
+  it('starts again for a new timeline and ignores the old answer', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const rpc: Rpc = jest.fn((_name: string, args: Record<string, unknown>) =>
+      args.id === 'g1'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve(ok([row('g2post')])),
+    );
+    const client = { rpc } as unknown as Client;
+    const { result, rerender } = await renderHook(
+      ({ id }: { id: string }) => useTimeline(client, 'group', id),
+      { initialProps: { id: 'g1' } },
+    );
+    expect(result.current.loading).toBe(true);
+    await rerender({ id: 'g2' });
+    await waitFor(() => expect(result.current.items.map((i) => i.id)).toEqual(['g2post']));
+
+    await act(async () => answer(ok([row('g1post')])));
+    expect(result.current.items.map((i) => i.id)).toEqual(['g2post']);
+  });
+});

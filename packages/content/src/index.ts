@@ -95,7 +95,8 @@ export type PostLookup =
   | { available: false; reason: 'private_group'; groupId: string }
   | { available: false; reason: 'gone' };
 
-type PostRow = {
+/** A post as get_post and the feed's timelines return it. */
+export type PostRow = {
   post_id: string | null;
   author_actor_id: string | null;
   text: string | null;
@@ -110,7 +111,6 @@ type PostRow = {
   created_at: string | null;
   edited_at: string | null;
   mine: boolean | null;
-  unavailable: string | null;
   comment_count: number | null;
   reaction_counts: unknown;
   my_reaction: string | null;
@@ -199,39 +199,40 @@ export async function deletePost(client: Client, postId: string): Promise<Result
   return res.ok ? ok(null) : res;
 }
 
+/** The post a row carries, or null for a malformed row. */
+export function postFromRow(row: PostRow): Post | null {
+  if (!row.post_id || !row.author_actor_id || !row.created_at) return null;
+  return {
+    id: row.post_id,
+    authorActorId: row.author_actor_id,
+    text: row.text,
+    photoMediaIds: row.photo_media_ids ?? [],
+    linkUrl: row.link_url,
+    groupId: row.group_id,
+    contentLanguage: row.content_language ?? 'en',
+    state: state(row.state),
+    subject:
+      isSubjectType(row.subject_type) && row.subject_id
+        ? { type: row.subject_type, id: row.subject_id, preview: row.subject_preview }
+        : null,
+    createdAt: row.created_at,
+    editedAt: row.edited_at,
+    mine: row.mine ?? false,
+    commentCount: row.comment_count ?? 0,
+    reactions: counts(row.reaction_counts),
+    myReaction: row.my_reaction ?? null,
+  };
+}
+
 export async function getPost(client: Client, postId: string): Promise<Result<PostLookup>> {
   const res = await client.rpc('get_post', { post: postId });
   if (!res.ok) return res;
-  const row: PostRow | undefined = res.value[0];
+  const row: (PostRow & { unavailable: string | null }) | undefined = res.value[0];
   if (row?.unavailable === 'private_group' && row.group_id) {
     return ok({ available: false, reason: 'private_group', groupId: row.group_id });
   }
-  if (!row || row.unavailable || !row.post_id || !row.author_actor_id || !row.created_at) {
-    return ok(GONE);
-  }
-  return ok({
-    available: true,
-    post: {
-      id: row.post_id,
-      authorActorId: row.author_actor_id,
-      text: row.text,
-      photoMediaIds: row.photo_media_ids ?? [],
-      linkUrl: row.link_url,
-      groupId: row.group_id,
-      contentLanguage: row.content_language ?? 'en',
-      state: row.state === 'held' ? 'held' : 'published',
-      subject:
-        isSubjectType(row.subject_type) && row.subject_id
-          ? { type: row.subject_type, id: row.subject_id, preview: row.subject_preview }
-          : null,
-      createdAt: row.created_at,
-      editedAt: row.edited_at,
-      mine: row.mine ?? false,
-      commentCount: row.comment_count ?? 0,
-      reactions: counts(row.reaction_counts),
-      myReaction: row.my_reaction ?? null,
-    },
-  });
+  const post = row && !row.unavailable ? postFromRow(row) : null;
+  return ok(post ? { available: true, post } : GONE);
 }
 
 export async function addComment(
