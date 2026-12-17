@@ -125,6 +125,11 @@ export type Database = {
               "accepted": boolean,"body": string,"body_lang": string,"version": number
             }[]
                            },
+"get_timeline":
+{ Args: { "cursor"?: string,"id"?: string,"kind": string }; Returns: {
+              "author_actor_id": string,"author_avatar_media_id": string,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"next_cursor": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string
+            }[]
+                           },
 "job_finish":
 { Args: { "error"?: string,"run_id": number,"stats"?: Json,"status": string }; Returns: undefined
                            },
