@@ -190,7 +190,8 @@
     "blocked_term": "That includes a word the community doesn't allow. Please change it and try again.",
     "held_term": "Thanks. A moderator will look at this before others see it.",
     "held_for_review": "Thanks. A moderator will look at this before others see it.",
-    "owner_must_hand_over": "You own this group. Make someone else the owner before you leave."
+    "owner_must_hand_over": "You own this group. Make someone else the owner before you leave.",
+    "too_many_photos": "That's more photos than one post can hold. Remove some and try again."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

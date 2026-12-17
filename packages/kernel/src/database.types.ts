@@ -61,6 +61,14 @@ export type Database = {
 "create_invite_codes":
 { Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
                            },
+"create_post":
+{ Args: { "acting_as": string,"content_language": string,"group"?: string,"link"?: string,"photo_ids"?: (string)[],"text"?: string }; Returns: {
+              "post_id": string,"reason": string,"state": string
+            }[]
+                           },
+"delete_post":
+{ Args: { "post": string }; Returns: undefined
+                           },
 "follow":
 { Args: { "actor": string }; Returns: undefined
                            },
@@ -87,6 +95,11 @@ export type Database = {
 "get_group":
 { Args: { "group": string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"may_post": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
+            }[]
+                           },
+"get_post":
+{ Args: { "post": string }; Returns: {
+              "author_actor_id": string,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"photo_media_ids": (string)[],"post_id": string,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
             }[]
                            },
 "get_rules":
