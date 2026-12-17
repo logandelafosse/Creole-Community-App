@@ -1,0 +1,317 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {
+  formatDate,
+  shownMarked,
+  shownText,
+  t,
+  term,
+  type Shown,
+  type TKey,
+} from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import { color, softShadow } from '@kv/ui';
+import { Avatar, Text } from '@kv/ui/native';
+import {
+  Image,
+  Pressable,
+  useColorScheme,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
+
+import { contentStatusKey, type Post } from '../index';
+import { LinkPreviewCard } from './LinkPreviewCard';
+
+/** Who wrote a feed item: a member, or a page (a source's page for subject posts). */
+export type FeedItemAuthor = { kind: 'member' | 'page'; name: string | null };
+
+export type FeedItemProps = {
+  post: Post;
+  /** A null name is a hidden profile: a neutral label stands in for it. */
+  author: FeedItemAuthor;
+  avatarUri?: string | null;
+  /** The link for a photo, or null while it is not known (a sand frame shows). */
+  photoUri?: (mediaId: string) => string | null;
+  /** For relative times; defaults to now. */
+  now?: Date;
+  onOpen: () => void;
+  onToggleLike: () => void;
+  onOpenAuthor?: () => void;
+};
+
+const LANGUAGES: Record<string, TKey> = {
+  en: 'language.en',
+  fr: 'language.fr',
+  lou: 'language.lou',
+};
+
+// Subject posts come from source pages: gold for news and events (Jou Jòrdi),
+// green for the library (Nouzòt), as the design's source badges.
+const GOLD = {
+  tint: 'bg-accent-soft dark:bg-accent-soft-dark',
+  ink: 'text-foreground dark:text-foreground-dark',
+};
+const GREEN = {
+  tint: 'bg-success-soft dark:bg-success-soft-dark',
+  ink: 'text-success-ink dark:text-success-ink-dark',
+};
+const SUBJECTS = {
+  article: { k: 'content.subject.article', ...GOLD },
+  event: { k: 'content.subject.event', ...GOLD },
+  resource: { k: 'content.subject.resource', ...GREEN },
+} as const;
+
+/** How long ago, as shown: minutes and hours for today's posts, then the day (and year). */
+function age(createdAt: string, now: Date): Shown {
+  const at = new Date(createdAt);
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return term('content.time.now');
+  if (minutes < 60) return term('content.time.minutes', { n: minutes });
+  if (minutes < 24 * 60) return term('content.time.hours', { n: Math.floor(minutes / 60) });
+  return formatDate(at, at.getFullYear() === now.getFullYear() ? 'monthDay' : 'date');
+}
+
+/** Minutes and hours ago for today's posts, then the day, with the year for a past year. */
+export function ageText(createdAt: string, now: Date): string {
+  return shownText(age(createdAt, now));
+}
+
+function subjectTitle(preview: unknown): string | null {
+  if (!preview || typeof preview !== 'object') return null;
+  const title = (preview as { title?: unknown }).title;
+  return typeof title === 'string' && title.trim() ? title : null;
+}
+
+function host(url: string): string {
+  return /^https?:\/\/([^/?#:]+)/i.exec(url)?.[1] ?? url;
+}
+
+// The start of a text for the label, cut by characters, not UTF-16 units.
+function start(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, max).join('') : text;
+}
+
+/**
+ * A post in a timeline, as one accessible element: a screen reader hears the
+ * author, time, language, the start of the text, photos, link and counts, and
+ * finds Like and Open profile among its actions.
+ */
+export function FeedItem({
+  post,
+  author,
+  avatarUri,
+  photoUri,
+  now,
+  onOpen,
+  onToggleLike,
+  onOpenAuthor,
+}: FeedItemProps) {
+  const scheme = useColorScheme();
+  const hidden = author.name === null;
+  const name: Shown = author.name ?? term('content.feedItem.unavailableAuthor');
+  const nameText = shownText(name);
+  const time = age(post.createdAt, now ?? new Date());
+  const langKey = LANGUAGES[post.contentLanguage];
+  const language: Shown = langKey ? term(langKey) : post.contentLanguage;
+  const subject = post.subject ? SUBJECTS[post.subject.type] : null;
+  const title = post.subject ? subjectTitle(post.subject.preview) : null;
+  // The heart is the like: another kind of reaction leaves it empty and is
+  // not counted on it.
+  const liked = post.myReaction === 'like';
+  const likes = post.reactions.like ?? 0;
+  const status = post.mine ? contentStatusKey(post) : null;
+  const canOpenAuthor = !!onOpenAuthor && !hidden;
+  const likeLabel = t(liked ? 'content.feedItem.unlike' : 'content.feedItem.like');
+  const textPart: Shown = title ?? post.text ?? term('content.feedItem.noText');
+
+  // The label, sentence by sentence; catalog parts can carry the marker.
+  const parts: Shown[] = [
+    term('content.feedItem.summary', {
+      author: nameText,
+      time: shownText(time),
+      language: shownText(language),
+    }),
+    ...(post.editedAt ? [term('content.feedItem.summaryEdited')] : []),
+    ...(subject ? [term('content.feedItem.summarySubject', { subject: t(subject.k) })] : []),
+    typeof textPart === 'string' ? start(textPart, 140) : textPart,
+    ...(post.photoMediaIds.length
+      ? [term('content.feedItem.summaryPhotos', { count: post.photoMediaIds.length })]
+      : []),
+    ...(post.linkUrl ? [term('content.feedItem.summaryLink', { host: host(post.linkUrl) })] : []),
+    term('content.feedItem.summaryCounts', { likes, comments: post.commentCount }),
+    ...(status ? [term(status)] : []),
+  ];
+  const marked = [name, time, language, ...parts].some(shownMarked);
+  const summary = parts.map(shownText).join(' ');
+  const label = marked ? `${summary} ${t('term.unchecked')}` : summary;
+  const actions = [
+    { name: 'activate' },
+    { name: 'like', label: likeLabel },
+    ...(canOpenAuthor ? [{ name: 'author', label: t('content.feedItem.openAuthor') }] : []),
+  ];
+  const onAction = (e: AccessibilityActionEvent) => {
+    const action = e.nativeEvent.actionName;
+    if (action === 'activate') onOpen();
+    else if (action === 'like') onToggleLike();
+    else if (action === 'author' && canOpenAuthor) onOpenAuthor?.();
+  };
+
+  // Only the body is a screen-reader element; the author row and the heart
+  // stay touchable for sight but are hidden from assistive tech, and the
+  // body's actions do what they do.
+  const silent = {
+    'aria-hidden': true,
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+  } as const;
+
+  const who = (
+    <>
+      {hidden ? (
+        <View
+          testID="feed-item-avatar-hidden"
+          className="bg-muted dark:bg-muted-dark h-12 w-12 rounded-full"
+        />
+      ) : (
+        <Avatar name={nameText} uri={avatarUri ?? undefined} />
+      )}
+      <View className="min-w-0 flex-1">
+        <Text variant="label" numberOfLines={1}>
+          <ShownText value={name} />
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          <ShownText value={time} />
+          {post.editedAt ? (
+            <>
+              {' · '}
+              <ShownText value={term('content.feedItem.edited')} />
+            </>
+          ) : null}
+        </Text>
+      </View>
+    </>
+  );
+
+  return (
+    <View className="rounded-card bg-card dark:bg-card-dark mx-3 gap-3 p-4" style={softShadow}>
+      <View className="gap-3" {...silent}>
+        {subject ? (
+          <View
+            testID="feed-item-subject"
+            className={`self-start rounded-full px-3 py-0.5 ${subject.tint}`}
+          >
+            <Text variant="caption" tone="inherit" className={`font-body-bold ${subject.ink}`}>
+              <ShownText value={term(subject.k)} />
+            </Text>
+          </View>
+        ) : null}
+        <View className="flex-row items-center gap-2.5">
+          {canOpenAuthor ? (
+            <Pressable
+              testID="feed-item-author"
+              accessibilityRole="button"
+              accessibilityLabel={t('content.feedItem.openAuthorOf', { name: nameText })}
+              onPress={onOpenAuthor}
+              className="min-h-11 min-w-11 flex-1 flex-row items-center gap-2.5"
+              {...silent}
+            >
+              {who}
+            </Pressable>
+          ) : (
+            <View className="min-h-11 flex-1 flex-row items-center gap-2.5">{who}</View>
+          )}
+          <View className="bg-info-soft dark:bg-info-soft-dark rounded-full px-2.5 py-0.5">
+            <Text
+              variant="caption"
+              tone="inherit"
+              className="font-body-bold text-info-ink dark:text-info-ink-dark"
+            >
+              <ShownText value={language} />
+            </Text>
+          </View>
+        </View>
+      </View>
+      <Pressable
+        testID="feed-item"
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityActions={actions}
+        onAccessibilityAction={onAction}
+        onPress={onOpen}
+        className="min-h-touch min-w-touch gap-3"
+      >
+        {title ? <Text variant="title">{title}</Text> : null}
+        {post.text ? <Text>{post.text}</Text> : null}
+        {post.photoMediaIds.map((id) => {
+          const uri = photoUri?.(id) ?? null;
+          // Keyed by link, so a recycled row never shows the last post's photo.
+          return uri ? (
+            <Image
+              key={uri}
+              testID={`feed-item-photo-${id}`}
+              source={{ uri }}
+              className="rounded-row bg-muted dark:bg-muted-dark aspect-video w-full"
+              accessibilityIgnoresInvertColors
+            />
+          ) : (
+            <View
+              key={`${id}-placeholder`}
+              testID={`feed-item-photo-${id}-placeholder`}
+              className="rounded-row border-border bg-muted dark:border-border-dark dark:bg-muted-dark aspect-video w-full border-2 border-dashed"
+            />
+          );
+        })}
+        {post.linkUrl ? (
+          <LinkPreviewCard
+            inset
+            preview={{
+              url: post.linkUrl,
+              title: null,
+              imageUrl: null,
+              siteName: host(post.linkUrl),
+            }}
+          />
+        ) : null}
+        {status ? (
+          <View className="rounded-row bg-muted dark:bg-muted-dark px-4 py-3">
+            <Text variant="caption">
+              <ShownText value={term(status)} />
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+      <View className="-mx-1.5 flex-row items-center gap-1" {...silent}>
+        <Pressable
+          testID="feed-item-like"
+          accessibilityRole="togglebutton"
+          accessibilityLabel={t(liked ? 'content.feedItem.unlikeOf' : 'content.feedItem.likeOf', {
+            name: nameText,
+          })}
+          accessibilityState={{ checked: liked }}
+          onPress={onToggleLike}
+          className={`min-h-11 min-w-11 flex-row items-center gap-1.5 rounded-full px-3 ${
+            liked ? 'bg-destructive-soft dark:bg-destructive-soft-dark' : ''
+          }`}
+          {...silent}
+        >
+          <Ionicons
+            name={liked ? 'heart' : 'heart-outline'}
+            size={22}
+            color={color(liked ? 'destructive' : 'foreground', scheme)}
+          />
+          <Text variant="label" tone={liked ? 'destructive' : 'default'} testID="feed-item-likes">
+            {likes}
+          </Text>
+        </Pressable>
+        <View className="min-h-11 flex-row items-center gap-1.5 px-3">
+          <Ionicons name="chatbubble-outline" size={22} color={color('foreground', scheme)} />
+          <Text variant="label" testID="feed-item-comments">
+            {post.commentCount}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}

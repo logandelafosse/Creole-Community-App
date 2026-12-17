@@ -4,6 +4,7 @@ import {
   decodeBase64,
   fitWithin,
   getMedia,
+  getMediaMany,
   mediaUrl,
   stripJpegMetadata,
   uploadPhoto,
@@ -217,5 +218,38 @@ describe('links and reads', () => {
     expect(await getMedia(client, 'm1')).toEqual(ok(ref));
     expect(query.eq).toHaveBeenCalledWith('media_id', 'm1');
     expect(await getMedia(client, 'nope')).toEqual(err('not_found'));
+  });
+
+  it('reads many photos in one query and leaves out the ones it cannot show', async () => {
+    const query = { in: jest.fn(), limit: jest.fn() };
+    query.in.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
+    const rows = [
+      {
+        media_id: 'm1',
+        purpose: 'post',
+        bucket: 'media',
+        path: 'acct/m1',
+        width: 2048,
+        height: 1536,
+      },
+      { media_id: 'm3', purpose: 'unknown', bucket: 'media', path: 'acct/m3' },
+    ];
+    const view = jest.fn(async (_n: string, build: (q: typeof query) => unknown) => {
+      build(query);
+      return ok(rows);
+    });
+    const client = { view } as unknown as Client;
+    expect(await getMediaMany(client, ['m1', 'm2', 'm3', 'm1'])).toEqual(ok([ref]));
+    expect(view).toHaveBeenCalledTimes(1);
+    expect(query.in).toHaveBeenCalledWith('media_id', ['m1', 'm2', 'm3']);
+    expect(query.limit).toHaveBeenCalledWith(3);
+    expect(await getMediaMany(client, [])).toEqual(ok([]));
+    expect(view).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on a failed read of many photos', async () => {
+    const client = { view: async () => err('network') } as unknown as Client;
+    expect(await getMediaMany(client, ['m1'])).toEqual(err('network'));
   });
 });

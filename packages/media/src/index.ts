@@ -216,20 +216,46 @@ export function claimProofUrl(client: Client, media: MediaRef, seconds = 300) {
 
 const PURPOSES: readonly string[] = ['avatar', 'post', 'group', 'claim'];
 
-/** Photo details by id. `not_found` when it does not exist or is not visible. */
-export async function getMedia(client: Client, mediaId: string): Promise<Result<MediaRef>> {
-  const rows = await client.view('media_view', (q) => q.eq('media_id', mediaId).limit(1));
-  if (!rows.ok) return rows;
-  const row = rows.value[0];
-  if (!row?.media_id || !row.path || !row.purpose || !PURPOSES.includes(row.purpose)) {
-    return err('not_found');
-  }
-  return ok({
+type MediaRow = {
+  media_id: string | null;
+  purpose: string | null;
+  bucket: string | null;
+  path: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+function refFromRow(row: Partial<MediaRow> | undefined): MediaRef | null {
+  if (!row?.media_id || !row.path || !row.purpose || !PURPOSES.includes(row.purpose)) return null;
+  return {
     id: row.media_id,
     purpose: row.purpose as MediaPurpose,
     bucket: row.bucket === 'claims' ? 'claims' : 'media',
     path: row.path,
     width: row.width ?? 0,
     height: row.height ?? 0,
-  });
+  };
+}
+
+/** Photo details by id. `not_found` when it does not exist or is not visible. */
+export async function getMedia(client: Client, mediaId: string): Promise<Result<MediaRef>> {
+  const rows = await client.view('media_view', (q) => q.eq('media_id', mediaId).limit(1));
+  if (!rows.ok) return rows;
+  const ref = refFromRow(rows.value[0]);
+  return ref ? ok(ref) : err('not_found');
+}
+
+/**
+ * Details of several photos in one read, for a list of posts or people. Ids
+ * that do not exist or are not visible are left out of the answer.
+ */
+export async function getMediaMany(
+  client: Client,
+  mediaIds: readonly string[],
+): Promise<Result<MediaRef[]>> {
+  const ids = [...new Set(mediaIds)];
+  if (ids.length === 0) return ok([]);
+  const rows = await client.view('media_view', (q) => q.in('media_id', ids).limit(ids.length));
+  if (!rows.ok) return rows;
+  return ok(rows.value.flatMap((row) => refFromRow(row) ?? []));
 }

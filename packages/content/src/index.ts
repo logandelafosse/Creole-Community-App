@@ -392,3 +392,19 @@ export type ContentStatusKey = Extract<TKey, 'content.status.held'>;
 export function contentStatusKey(item: { state: 'published' | 'held' }): ContentStatusKey | null {
   return item.state === 'held' ? 'content.status.held' : null;
 }
+
+type Reacted = { reactions: ReactionCounts; myReaction: string | null };
+
+/**
+ * The heart: an item as it looks once the caller's like is cleared, when they
+ * liked it, or set to `like` (replacing another kind of reaction, as the
+ * server does). Screens show this at once and go back if `react` fails.
+ */
+export function withLikeToggled<T extends Reacted>(item: T): T {
+  const reactions = { ...item.reactions };
+  const mine = item.myReaction;
+  if (mine) reactions[mine] = Math.max(0, (reactions[mine] ?? 0) - 1);
+  if (mine === 'like') return { ...item, reactions, myReaction: null };
+  reactions.like = (reactions.like ?? 0) + 1;
+  return { ...item, reactions, myReaction: 'like' };
+}
