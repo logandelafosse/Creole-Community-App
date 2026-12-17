@@ -5,7 +5,9 @@ import {
   createPost,
   deleteComment,
   deletePost,
+  editPost,
   getPost,
+  getRevisions,
   listComments,
   react,
 } from '../index';
@@ -272,5 +274,73 @@ describe('react', () => {
     await expect(react(client, { type: 'post', id: 'p1' }, 'like')).resolves.toEqual(
       err('rate_limited'),
     );
+  });
+});
+
+describe('editPost', () => {
+  it('sends only the fields that change', async () => {
+    const { client, rpc } = fakeClient(ok([{ post_id: 'p1', state: 'published', reason: null }]));
+    await expect(editPost(client, 'p1', { text: 'Hello' })).resolves.toEqual(
+      ok({ state: 'published', reason: null }),
+    );
+    expect(rpc).toHaveBeenCalledWith('edit_post', { post: 'p1', text: 'Hello' });
+  });
+
+  it('sends a language change and an emptied text', async () => {
+    const { client, rpc } = fakeClient(ok([{ post_id: 'p1', state: 'published', reason: null }]));
+    await editPost(client, 'p1', { text: '', contentLanguage: 'lou' });
+    expect(rpc).toHaveBeenCalledWith('edit_post', {
+      post: 'p1',
+      text: '',
+      content_language: 'lou',
+    });
+  });
+
+  it('reports a held edit and why', async () => {
+    const { client } = fakeClient(ok([{ post_id: 'p1', state: 'held', reason: 'held_term' }]));
+    await expect(editPost(client, 'p1', { text: 'Hi' })).resolves.toEqual(
+      ok({ state: 'held', reason: 'held_term' }),
+    );
+  });
+
+  it('passes refusals through', async () => {
+    const { client } = fakeClient(err('blocked_term'));
+    await expect(editPost(client, 'p1', { text: 'Hi' })).resolves.toEqual(err('blocked_term'));
+  });
+
+  it('is an error when no row comes back', async () => {
+    const { client } = fakeClient(ok([]));
+    await expect(editPost(client, 'p1', { text: 'Hi' })).resolves.toEqual(err('unknown'));
+  });
+});
+
+describe('getPost edited marker', () => {
+  it('carries the edited time', async () => {
+    const { client } = fakeClient(ok([{ ...row, edited_at: '2026-12-16T11:00:00Z' }]));
+    const res = await getPost(client, 'p1');
+    expect(res.ok && res.value.available && res.value.post.editedAt).toBe('2026-12-16T11:00:00Z');
+  });
+});
+
+describe('getRevisions', () => {
+  it('shapes the revisions, oldest first', async () => {
+    const { client, rpc } = fakeClient(
+      ok([
+        { revision: 1, text: 'Helo', content_language: 'en', created_at: '2026-12-16T11:00:00Z' },
+        { revision: 2, text: null, content_language: 'en', created_at: '2026-12-16T12:00:00Z' },
+      ]),
+    );
+    await expect(getRevisions(client, 'p1')).resolves.toEqual(
+      ok([
+        { revision: 1, text: 'Helo', contentLanguage: 'en', replacedAt: '2026-12-16T11:00:00Z' },
+        { revision: 2, text: null, contentLanguage: 'en', replacedAt: '2026-12-16T12:00:00Z' },
+      ]),
+    );
+    expect(rpc).toHaveBeenCalledWith('get_revisions', { post: 'p1' });
+  });
+
+  it('passes refusals through', async () => {
+    const { client } = fakeClient(err('forbidden'));
+    await expect(getRevisions(client, 'p1')).resolves.toEqual(err('forbidden'));
   });
 });
