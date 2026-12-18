@@ -6,6 +6,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { FollowsView } from '@/actor/FollowsView';
 import { ProfileView } from '@/actor/ProfileView';
 import { clearAvatarCache, useAvatarUrls } from '@/media/avatars';
+import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 import { setMyProfile } from '@/profile/store';
 
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -34,6 +35,7 @@ function fakeClient(over: { rpc?: Rpc; actor?: unknown[]; myProfile?: View } = {
     over.rpc ??
       (async (name: string) => {
         if (name === 'follow_counts') return ok([{ followers: 4, following: 2 }]);
+        if (name === 'get_timeline') return ok([]);
         if (name === 'relationship') {
           return ok([{ following: false, followed_by: true, blocking: false, muting: false }]);
         }
@@ -65,10 +67,11 @@ const noop = () => undefined;
 beforeEach(() => {
   setMyProfile(me);
   clearAvatarCache();
+  clearRemovedPosts();
 });
 afterEach(() => jest.restoreAllMocks());
 
-function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn()) {
+function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn(), onOpenPost = jest.fn()) {
   return render(
     <>
       <ProfileView
@@ -77,6 +80,7 @@ function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn()) {
         onFollowers={noop}
         onFollowing={noop}
         onEdit={onEdit}
+        onOpenPost={onOpenPost}
       />
       <PortalHost />
     </>,
@@ -204,11 +208,149 @@ describe('profile', () => {
     expect(screen.queryByTestId('profile-more')).toBeNull();
   });
 
-  test('shows the posts and groups sections', async () => {
-    const { client } = fakeClient();
+  test('shows the posts and groups sections; no posts says so', async () => {
+    const { client, rpc } = fakeClient();
     await renderProfile(client);
     expect(await screen.findByRole('header', { name: 'Posts' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Groups' })).toBeTruthy();
+    expect(await screen.findByText('No posts yet.')).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'actor', id: 'b1' });
+  });
+
+  test("lists the actor's posts, opens one, likes one, and shows more on request", async () => {
+    const post = (id: string, cursor: string | null = null) => ({
+      post_id: id,
+      author_actor_id: 'b1',
+      author_kind: 'member',
+      author_name: 'Rosa',
+      author_avatar_media_id: null,
+      text: `Post ${id}`,
+      photo_media_ids: [],
+      link_url: null,
+      group_id: null,
+      content_language: 'en',
+      state: 'published',
+      subject_type: null,
+      subject_id: null,
+      subject_preview: null,
+      created_at: '2026-12-10T11:00:00Z',
+      edited_at: null,
+      mine: false,
+      comment_count: 0,
+      reaction_counts: { like: 1 },
+      my_reaction: null,
+      next_cursor: cursor,
+    });
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client, rpc } = fakeClient({
+      rpc: async (name, args) => {
+        if (name === 'get_timeline')
+          return ok(args.cursor ? [post('p3')] : [post('p1'), post('p2', 'c1')]);
+        if (name === 'react') return ok(null);
+        return base(name, args);
+      },
+    });
+    const onOpenPost = jest.fn();
+    await renderProfile(client, 'b1', jest.fn(), onOpenPost);
+    expect(await screen.findByText('Post p1')).toBeTruthy();
+    expect(screen.queryByText('No posts yet.')).toBeNull();
+    await fireEvent.press(screen.getAllByTestId('feed-item')[1]!);
+    expect(onOpenPost).toHaveBeenCalledWith('p2');
+    await fireEvent.press(
+      screen.getAllByTestId('feed-item-like', { includeHiddenElements: true })[0]!,
+    );
+    expect(
+      screen.getAllByTestId('feed-item-likes', { includeHiddenElements: true })[0],
+    ).toHaveTextContent('2');
+    expect(rpc).toHaveBeenCalledWith('react', {
+      target_type: 'post',
+      target_id: 'p1',
+      kind: 'like',
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more posts' }));
+    expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'actor', id: 'b1', cursor: 'c1' });
+    expect(await screen.findByText('Post p3')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show more posts' })).toBeNull();
+  });
+
+  test('a post deleted on this device drops out of the list at once', async () => {
+    const row = {
+      post_id: 'p1',
+      author_actor_id: 'b1',
+      author_kind: 'member',
+      author_name: 'Rosa',
+      author_avatar_media_id: null,
+      text: 'Gone soon',
+      photo_media_ids: [],
+      link_url: null,
+      group_id: null,
+      content_language: 'en',
+      state: 'published',
+      subject_type: null,
+      subject_id: null,
+      subject_preview: null,
+      created_at: '2026-12-10T11:00:00Z',
+      edited_at: null,
+      mine: true,
+      comment_count: 0,
+      reaction_counts: {},
+      my_reaction: null,
+      next_cursor: null,
+    };
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: async (name, args) => (name === 'get_timeline' ? ok([row]) : base(name, args)),
+    });
+    await renderProfile(client);
+    expect(await screen.findByText('Gone soon')).toBeTruthy();
+    await act(async () => markPostRemoved('p1'));
+    expect(screen.queryByText('Gone soon')).toBeNull();
+    expect(screen.getByText('No posts yet.')).toBeTruthy();
+  });
+
+  test('Show more posts is busy while the next page loads', async () => {
+    const row = (id: string, cursor: string | null) => ({
+      post_id: id,
+      author_actor_id: 'b1',
+      author_kind: 'member',
+      author_name: 'Rosa',
+      author_avatar_media_id: null,
+      text: `Post ${id}`,
+      photo_media_ids: [],
+      created_at: '2026-12-10T11:00:00Z',
+      state: 'published',
+      reaction_counts: {},
+      next_cursor: cursor,
+    });
+    let release: (r: unknown) => void = () => undefined;
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: async (name, args) => {
+        if (name !== 'get_timeline') return base(name, args);
+        return args.cursor ? new Promise((r) => (release = r)) : ok([row('p1', 'c1')]);
+      },
+    });
+    await renderProfile(client);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more posts' }));
+    expect(screen.getByTestId('profile-posts-more').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await act(async () => release(ok([row('p2', null)])));
+    expect(await screen.findByText('Post p2')).toBeTruthy();
+  });
+
+  test('a failed posts load says why and tries again', async () => {
+    let fail = true;
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: async (name, args) =>
+        name === 'get_timeline' ? (fail ? err('network') : ok([])) : base(name, args),
+    });
+    await renderProfile(client);
+    expect(await screen.findByText(/You seem to be offline/)).toBeTruthy();
+    fail = false;
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Try again' }).at(-1)!);
+    expect(await screen.findByText('No posts yet.')).toBeTruthy();
   });
 
   test('an inactive profile shows the unavailable state', async () => {

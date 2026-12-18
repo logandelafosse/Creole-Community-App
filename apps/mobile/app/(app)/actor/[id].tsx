@@ -17,6 +17,7 @@ export default function ProfileScreen() {
         onFollowers={() => router.push(`/actor/followers/${id}`)}
         onFollowing={() => router.push(`/actor/following/${id}`)}
         onEdit={() => router.push('/edit-profile')}
+        onOpenPost={(postId) => router.push(`/post/${postId}`)}
       />
     </Placeholder>
   );

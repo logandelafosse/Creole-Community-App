@@ -129,11 +129,12 @@
       "followingTitle": "Following",
       "moreShort": "More",
       "postsTitle": "Posts",
-      "postsSoon": "Posts will show here later.",
       "groupsTitle": "Groups",
       "groupsSoon": "Groups will show here later.",
       "muteNamed": "Mute {{name}}",
-      "blockNamed": "Block {{name}}"
+      "blockNamed": "Block {{name}}",
+      "postsEmpty": "No posts yet.",
+      "morePosts": "Show more posts"
     },
     "admin": {
       "title": "Admin"
