@@ -412,7 +412,7 @@
       "members": "Members: {{count}}",
       "join": "Join group",
       "askToJoin": "Ask to join",
-      "requested": "Request sent"
+      "requested": "Requested"
     }
   }
 }

@@ -20,8 +20,36 @@ export type GroupCard = {
   myRole: Role | null;
 };
 
-/** A group's card plus whether the caller has asked to join and may post. */
-export type Group = GroupCard & { requested: boolean; mayPost: boolean };
+/** Where the caller stands: not in it, asked to join, or a member with a role. */
+export type Membership = 'none' | 'requested' | Role;
+
+/** What the caller may do in a group, as the server decides it. */
+export type GroupRights = {
+  /** Read its posts. */
+  read: boolean;
+  post: boolean;
+  join: boolean;
+  leave: boolean;
+  seeMembers: boolean;
+};
+
+/** A group's card with my membership and what I may do (the group page). */
+export type GroupView = GroupCard & { membership: Membership; may: GroupRights };
+
+/** One member as the member list shows them; a hidden profile has no name or photo. */
+export type GroupMember = {
+  id: string;
+  kind: string;
+  name: string | null;
+  avatarMediaId: string | null;
+  hidden: boolean;
+  role: Role;
+};
+
+/** A place to carry on the member list from: the last member's join time and id. */
+export type MemberCursor = { at: string; id: string };
+
+export type MemberPage = { items: GroupMember[]; next: MemberCursor | null };
 
 /** A place to carry on a search from: the last row's name and id. */
 export type Cursor = { name: string; id: string };
@@ -89,17 +117,69 @@ export async function searchGroups(
 }
 
 /**
- * One group's card, my role, whether I asked to join and whether I may post.
- * `not_found` when it's gone.
+ * One group's card, my membership and what I may do there. `not_found` when
+ * it's gone.
  */
-export async function getGroup(client: Client, groupId: string): Promise<Result<Group>> {
-  const res = await client.rpc('get_group', { group: groupId });
+export async function getGroup(client: Client, groupId: string): Promise<Result<GroupView>> {
+  const res = await client.rpc('group_view', { group: groupId });
   if (!res.ok) return res;
   const row = res.value[0];
   const found = row ? card(row) : null;
-  return found
-    ? ok({ ...found, requested: row?.requested ?? false, mayPost: row?.may_post ?? false })
-    : err('not_found');
+  if (!row || !found) return err('not_found');
+  return ok({
+    ...found,
+    membership: found.myRole ?? (row.requested ? 'requested' : 'none'),
+    may: {
+      read: row.may_read ?? false,
+      post: row.may_post ?? false,
+      join: row.may_join ?? false,
+      leave: row.may_leave ?? false,
+      seeMembers: row.may_see_members ?? false,
+    },
+  });
+}
+
+/**
+ * A group's members, by when they joined. For its members only: anyone else
+ * gets `forbidden`.
+ */
+export async function listGroupMembers(
+  client: Client,
+  groupId: string,
+  after?: MemberCursor | null,
+  size = PAGE_SIZE,
+): Promise<Result<MemberPage>> {
+  const res = await client.rpc('group_members', {
+    group: groupId,
+    page_size: size,
+    ...(after ? { cursor_at: after.at, cursor_id: after.id } : {}),
+  });
+  if (!res.ok) return res;
+  const items: GroupMember[] = [];
+  let last: MemberCursor | null = null;
+  for (const r of res.value) {
+    if (!r.actor_id || !r.kind || !r.joined_at || !isRole(r.role)) continue;
+    items.push({
+      id: r.actor_id,
+      kind: r.kind,
+      name: r.name ?? null,
+      avatarMediaId: r.avatar_media_id ?? null,
+      hidden: r.hidden ?? false,
+      role: r.role,
+    });
+    last = { at: r.joined_at, id: r.actor_id };
+  }
+  return ok({ items, next: res.value.length === size ? last : null });
+}
+
+/** The groups an actor is in that I may know about: public ones and ones we share. */
+export async function listActorGroups(
+  client: Client,
+  actorId: string,
+): Promise<Result<GroupCard[]>> {
+  const res = await client.rpc('actor_groups', { actor: actorId });
+  if (!res.ok) return res;
+  return ok(res.value.flatMap((r) => card(r) ?? []));
 }
 
 /** Join an open group at once, or ask to join an approval group. */
