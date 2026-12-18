@@ -1,3 +1,4 @@
+import { AdminOnly } from '@kv/identity/native';
 import { term } from '@kv/localization';
 import { LanguageSwitch } from '@kv/localization/native';
 import { MessagePolicySetting } from '@kv/messaging/native';
@@ -19,6 +20,13 @@ export default function SettingsScreen() {
       <LanguageSwitch />
       <MessagePolicySetting client={getClient()} />
       <NotificationToggles client={getClient()} />
+      <AdminOnly client={getClient()}>
+        <Button
+          variant="secondary"
+          label={term('screens.settings.admin')}
+          onPress={() => router.push('/admin')}
+        />
+      </AdminOnly>
     </Placeholder>
   );
 }

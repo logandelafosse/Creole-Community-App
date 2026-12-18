@@ -1,0 +1,233 @@
+import { err, ok, type Client, type Result } from '@kv/kernel';
+import { Text } from '@kv/ui/native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Share } from 'react-native';
+
+import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { AdminOnly, InviteCodes, PendingAccounts, SignupModeSetting } from '../../native';
+
+type Handlers = Record<string, (args: Record<string, unknown>) => Result<unknown>>;
+
+function fakeClient(handlers: Handlers) {
+  const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
+    const handler = handlers[name];
+    return handler ? handler(args) : err('not_found');
+  });
+  return { client: { rpc } as unknown as Client, rpc };
+}
+
+const codeRow = (id: number, over: Record<string, unknown> = {}) => ({
+  code_id: id,
+  max_uses: 3,
+  uses: 1,
+  expires_at: null,
+  created_at: '2026-12-01T18:00:00Z',
+  ...over,
+});
+
+describe('AdminOnly', () => {
+  test('shows its children to an admin', async () => {
+    const { client } = fakeClient({ get_my_roles: () => ok(['admin']) });
+    await render(
+      <AdminOnly client={client} fallback={<Text>Not for you</Text>}>
+        <Text>Admin tools</Text>
+      </AdminOnly>,
+    );
+    expect(await screen.findByText('Admin tools')).toBeTruthy();
+    expect(screen.queryByText('Not for you')).toBeNull();
+  });
+
+  test.each([
+    ['a moderator', ok(['moderator'])],
+    ['a member', ok([])],
+    ['an error', err('network')],
+  ])('shows the fallback to %s', async (_who, roles) => {
+    const { client } = fakeClient({ get_my_roles: () => roles });
+    await render(
+      <AdminOnly client={client} fallback={<Text>Not for you</Text>}>
+        <Text>Admin tools</Text>
+      </AdminOnly>,
+    );
+    expect(await screen.findByText('Not for you')).toBeTruthy();
+    expect(screen.queryByText('Admin tools')).toBeNull();
+  });
+});
+
+describe('SignupModeSetting', () => {
+  test('shows the current mode and saves a new one', async () => {
+    const { client, rpc } = fakeClient({
+      get_signup_mode: () => ok('invite_only'),
+      set_signup_mode: () => ok(null),
+    });
+    const view = await render(<SignupModeSetting client={client} />);
+    const invite = await screen.findByRole('radio', { name: 'Invite code needed' });
+    expect(invite.props.accessibilityState.checked).toBe(true);
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Anyone can join' }));
+    expect(rpc).toHaveBeenCalledWith('set_signup_mode', { mode: 'open' });
+    expect(await screen.findByText('Sign-up mode saved.')).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: 'Anyone can join' }).props.accessibilityState.checked,
+    ).toBe(true);
+  });
+
+  test('keeps the old mode when saving fails', async () => {
+    const { client } = fakeClient({
+      get_signup_mode: () => ok('approval'),
+      set_signup_mode: () => err('forbidden'),
+    });
+    await render(<SignupModeSetting client={client} />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Anyone can join' }));
+    expect(await screen.findByText("You can't do that.")).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: 'An admin approves each account' }).props.accessibilityState
+        .checked,
+    ).toBe(true);
+  });
+});
+
+describe('InviteCodes', () => {
+  test('makes codes, shows them once with a share button, and lists them', async () => {
+    let made = false;
+    const { client, rpc } = fakeClient({
+      list_invite_codes: () =>
+        ok(made ? [codeRow(2, { uses: 0, max_uses: 2 }), codeRow(1)] : [codeRow(1)]),
+      create_invite_codes: () => {
+        made = true;
+        return ok(['AAAAA-BBBBB', 'CCCCC-DDDDD']);
+      },
+    });
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    const view = await render(<InviteCodes client={client} />);
+    expect(await screen.findByText('Used 1 of 3 times')).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+
+    await fireEvent.changeText(screen.getByLabelText('How many codes'), '2');
+    await fireEvent.changeText(screen.getByLabelText('Uses per code'), '2');
+    await fireEvent.press(screen.getByRole('button', { name: 'Make codes' }));
+    expect(rpc).toHaveBeenCalledWith('create_invite_codes', { count: 2, max_uses: 2 });
+    expect(await screen.findByText('AAAAA-BBBBB')).toBeTruthy();
+    expect(screen.getByText('CCCCC-DDDDD').props.selectable).toBe(true);
+    await waitFor(() => expect(screen.getAllByTestId('invite-code-row')).toHaveLength(2));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Share codes' }));
+    expect(share).toHaveBeenCalledWith({ message: 'AAAAA-BBBBB\nCCCCC-DDDDD' });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Hide the new codes' }));
+    expect(screen.queryByText('AAAAA-BBBBB')).toBeNull();
+    share.mockRestore();
+  });
+
+  test('names a field that is out of range and calls nothing', async () => {
+    const { client, rpc } = fakeClient({ list_invite_codes: () => ok([]) });
+    await render(<InviteCodes client={client} />);
+    expect(await screen.findByText('No codes yet.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('How many codes'), '0');
+    await fireEvent.press(screen.getByRole('button', { name: 'Make codes' }));
+    expect(screen.getByText('Enter a number from 1 to 500.')).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith('create_invite_codes', expect.anything());
+  });
+
+  test('pages through the list', async () => {
+    const first = Array.from({ length: 50 }, (_, i) => codeRow(100 - i));
+    const { client, rpc } = fakeClient({
+      list_invite_codes: (a) => ok(a.before_id ? [codeRow(1)] : first),
+    });
+    await render(<InviteCodes client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more codes' }));
+    expect(rpc).toHaveBeenLastCalledWith('list_invite_codes', { before_id: 51 });
+    await waitFor(() => expect(screen.getAllByTestId('invite-code-row')).toHaveLength(51));
+  });
+});
+
+describe('PendingAccounts', () => {
+  const pending = [
+    {
+      account_id: 'a1',
+      email: 'rosa@example.test',
+      name: 'Rosa',
+      waiting_since: '2026-12-01T18:00:00Z',
+    },
+    {
+      account_id: 'a2',
+      email: 'jo@example.test',
+      name: null,
+      waiting_since: '2026-12-02T18:00:00Z',
+    },
+  ];
+
+  test('approves and declines accounts', async () => {
+    const { client, rpc } = fakeClient({
+      list_pending_accounts: () => ok(pending),
+      approve_account: (a) => ok(a.approve ? 'pending_rules' : 'pending_approval'),
+    });
+    const view = await render(<PendingAccounts client={client} />);
+    expect(await screen.findByText('rosa@example.test')).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Approve Rosa' }));
+    expect(rpc).toHaveBeenCalledWith('approve_account', { account: 'a1', approve: true });
+    expect(await screen.findByText('Rosa is approved.')).toBeTruthy();
+    expect(screen.queryByText('rosa@example.test')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline jo@example.test' }));
+    expect(rpc).not.toHaveBeenCalledWith(
+      'approve_account',
+      expect.objectContaining({ approve: false }),
+    );
+    expect(
+      screen.getByText(
+        'Decline jo@example.test? The account is removed at the next daily cleanup.',
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, decline' }));
+    expect(rpc).toHaveBeenCalledWith('approve_account', { account: 'a2', approve: false });
+    expect(await screen.findByText('No one is waiting.')).toBeTruthy();
+  });
+
+  test('asks before declining, and keep leaves the account waiting', async () => {
+    const { client, rpc } = fakeClient({ list_pending_accounts: () => ok(pending.slice(0, 1)) });
+    const view = await render(<PendingAccounts client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Decline Rosa' }));
+    expect(
+      screen.getByText('Decline Rosa? The account is removed at the next daily cleanup.'),
+    ).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep waiting' }));
+    expect(rpc).not.toHaveBeenCalledWith('approve_account', expect.anything());
+    expect(screen.getByRole('button', { name: 'Decline Rosa' })).toBeTruthy();
+    expect(screen.getByText('rosa@example.test')).toBeTruthy();
+  });
+
+  test('names an account with no name or email as unnamed', async () => {
+    const { client } = fakeClient({
+      list_pending_accounts: () =>
+        ok([{ account_id: 'a3', email: null, name: null, waiting_since: '2026-12-03T18:00:00Z' }]),
+    });
+    await render(<PendingAccounts client={client} />);
+    expect(await screen.findByText('No email address')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve Unnamed account' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve No email address' })).toBeNull();
+  });
+
+  test('keeps a row and says why when a decision fails', async () => {
+    const { client } = fakeClient({
+      list_pending_accounts: () => ok(pending.slice(0, 1)),
+      approve_account: () => err('invalid_transition'),
+    });
+    await render(<PendingAccounts client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Approve Rosa' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('rosa@example.test')).toBeTruthy();
+  });
+
+  test('offers a retry when the list fails', async () => {
+    const { client } = fakeClient({ list_pending_accounts: () => err('forbidden') });
+    await render(<PendingAccounts client={client} />);
+    expect(await screen.findByText("You can't do that.")).toBeTruthy();
+  });
+});

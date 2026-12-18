@@ -14,6 +14,7 @@
   "dependencies": {
     "@kv/kernel": "*",
     "@kv/localization": "*",
+    "@kv/ui": "*",
     "expo-age-range": "~58.0.3",
     "expo-apple-authentication": "~58.0.3",
     "expo-crypto": "~58.0.9",
