@@ -1,11 +1,20 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import {
+  act,
+  configure,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
 
 import { clearAvatarCache } from '@/media/avatars';
 import { PostDetail } from '@/post/PostDetail';
+import { clearRemovedPosts, useRemovedPosts } from '@/post/removed';
 
 // The post's parts are hidden from screen readers (it speaks as one).
 configure({ defaultIncludeHiddenElements: true });
@@ -97,7 +106,7 @@ function fakeClient(handlers: Record<string, Handler>, myActors = [actor('me', '
   return { client: { rpc, view, storage } as unknown as Client, calls, views };
 }
 
-const nav = () => ({ onBack: jest.fn(), onOpenAuthor: jest.fn() });
+const nav = () => ({ onBack: jest.fn(), onOpenAuthor: jest.fn(), onDeleted: jest.fn() });
 
 async function show(client: Client, n = nav()) {
   const view = await render(
@@ -109,8 +118,11 @@ async function show(client: Client, n = nav()) {
   return { n, view };
 }
 
+const moreFor = (name: string) => screen.getByRole('button', { name: `More options for ${name}` });
+
 beforeEach(() => {
   clearAvatarCache();
+  clearRemovedPosts();
 });
 
 describe('post detail', () => {
@@ -164,9 +176,20 @@ describe('post detail', () => {
   test('a refresh that started before my comment was added does not drop it', async () => {
     let release: (r: Result<unknown>) => void = () => undefined;
     let hold = false;
+    let added = false;
+    const rows = () => [
+      commentRow('c1'),
+      ...(added
+        ? [commentRow('c9', { mine: true, author_actor_id: 'me', text: 'See you there' })]
+        : []),
+    ];
     const { client } = fakeClient({
-      list_comments: () => (hold ? new Promise((r) => (release = r)) : ok([commentRow('c1')])),
-      add_comment: () => ok([{ comment_id: 'c9', state: 'published', reason: null }]),
+      get_post: () => ok([postRow({ comment_count: added ? 3 : 2 })]),
+      list_comments: () => (hold ? new Promise((r) => (release = r)) : ok(rows())),
+      add_comment: () => {
+        added = true;
+        return ok([{ comment_id: 'c9', state: 'published', reason: null }]);
+      },
     });
     await show(client);
     await screen.findByText('Comment c1');
@@ -323,6 +346,257 @@ describe('post detail', () => {
     );
   });
 
+  test("someone else's post and comment offer Report, not Edit or Delete", async () => {
+    const { client, calls } = fakeClient({ report: () => ok(null) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(screen.queryByTestId('post-menu-edit')).toBeNull();
+    expect(screen.queryByTestId('post-menu-delete')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Report post' }));
+    await fireEvent.press(await screen.findByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    expect(calls).toContainEqual([
+      'report',
+      { subject_type: 'post', subject_id: 'p1', reason: 'spam' },
+    ]);
+    await fireEvent.press(await screen.findByTestId('report-done'));
+
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Report comment' }));
+    await fireEvent.press(await screen.findByTestId('report-reason-hate'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    expect(calls).toContainEqual([
+      'report',
+      { subject_type: 'comment', subject_id: 'c1', reason: 'hate' },
+    ]);
+  });
+
+  test('deleting my post asks first, then leaves the screen and drops it elsewhere', async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ mine: true })]),
+      delete_post: () => ok(null),
+    });
+    const removed = await renderHook(() => useRemovedPosts());
+    const { n } = await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(screen.queryByRole('button', { name: 'Report post' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete post' }));
+    expect(await screen.findByText('Delete this post?')).toBeTruthy();
+    expect(calls.some(([name]) => name === 'delete_post')).toBe(false);
+    await fireEvent.press(screen.getByTestId('post-delete-confirm'));
+    expect(calls).toContainEqual(['delete_post', { post: 'p1' }]);
+    expect(n.onDeleted).toHaveBeenCalled();
+    expect(removed.result.current.has('p1')).toBe(true);
+  });
+
+  test('a refused post delete stays on the screen and says why', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ mine: true })]),
+      delete_post: () => err('network'),
+    });
+    const removed = await renderHook(() => useRemovedPosts());
+    const { n } = await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete post' }));
+    await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+    expect(await screen.findByText(/You seem to be offline/)).toBeTruthy();
+    expect(n.onDeleted).not.toHaveBeenCalled();
+    expect(removed.result.current.has('p1')).toBe(false);
+  });
+
+  test('deleting my comment asks first, removes it at once, and puts it back if refused', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    const { client, calls } = fakeClient({
+      list_comments: () => ok([commentRow('c1', { mine: true }), commentRow('c2')]),
+      delete_comment: () => new Promise((r) => (release = r)),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getAllByTestId('comment-item-more')[0]!);
+    expect(screen.queryByRole('button', { name: 'Report comment' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete comment' }));
+    expect(await screen.findByText('Delete this comment?')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('post-delete-confirm'));
+    expect(calls).toContainEqual(['delete_comment', { comment: 'c1' }]);
+    expect(screen.queryByText('Comment c1')).toBeNull();
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('1');
+    await act(async () => release(err('network')));
+    expect(await screen.findByText('Comment c1')).toBeTruthy();
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('2');
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(2);
+  });
+
+  test('a refresh that started before my comment was deleted does not bring it back', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    let hold = false;
+    let deleted = false;
+    const rows = () => [...(deleted ? [] : [commentRow('c1', { mine: true })]), commentRow('c2')];
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ comment_count: deleted ? 1 : 2 })]),
+      list_comments: () => (hold ? new Promise((r) => (release = r)) : ok(rows())),
+      delete_comment: () => ((deleted = true), ok(null)),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    hold = true;
+    const list = screen.getByTestId('post-comments');
+    let refreshed: unknown;
+    await act(async () => {
+      refreshed = list.props.refreshControl.props.onRefresh();
+    });
+    hold = false;
+    await fireEvent.press(screen.getAllByTestId('comment-item-more')[0]!);
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete comment' }));
+    await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+    await waitFor(() => expect(screen.queryByText('Comment c1')).toBeNull());
+    await act(async () => {
+      release(ok([commentRow('c1', { mine: true }), commentRow('c2')]));
+      await refreshed;
+    });
+    expect(screen.queryByText('Comment c1')).toBeNull();
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(1);
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('1');
+  });
+
+  test('a refresh that brings back a comment whose delete is out loses it when the delete succeeds', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    const { client } = fakeClient({
+      list_comments: () => ok([commentRow('c1', { mine: true }), commentRow('c2')]),
+      delete_comment: () => new Promise((r) => (release = r)),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getAllByTestId('comment-item-more')[0]!);
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete comment' }));
+    await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+    expect(screen.queryByText('Comment c1')).toBeNull();
+    // The refresh reads before the delete commits, so it brings the comment back.
+    const list = screen.getByTestId('post-comments');
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    expect(await screen.findByText('Comment c1')).toBeTruthy();
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('2');
+    await act(async () => release(ok(null)));
+    expect(screen.queryByText('Comment c1')).toBeNull();
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(1);
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('1');
+  });
+
+  test("a pull to refresh dropped by my new comment reads once more, so others' comments show", async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    let hold = false;
+    let added = false;
+    const mine = commentRow('c9', { mine: true, author_actor_id: 'me', text: 'See you there' });
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ comment_count: added ? 3 : 1 })]),
+      list_comments: () =>
+        hold
+          ? new Promise((r) => (release = r))
+          : ok(added ? [commentRow('c1'), commentRow('c5'), mine] : [commentRow('c1')]),
+      add_comment: () => {
+        added = true;
+        return ok([{ comment_id: 'c9', state: 'published', reason: null }]);
+      },
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    hold = true;
+    const list = screen.getByTestId('post-comments');
+    let refreshed: unknown;
+    await act(async () => {
+      refreshed = list.props.refreshControl.props.onRefresh();
+    });
+    hold = false;
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'See you there');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(await screen.findByText('See you there')).toBeTruthy();
+    const reads = calls.filter(([name]) => name === 'list_comments').length;
+    // The held answer predates my comment, so it is dropped and the list read again.
+    await act(async () => {
+      release(ok([commentRow('c1')]));
+      await refreshed;
+    });
+    expect(calls.filter(([name]) => name === 'list_comments')).toHaveLength(reads + 1);
+    expect(screen.getByText('Comment c5')).toBeTruthy();
+    expect(screen.getAllByText('See you there')).toHaveLength(1);
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(3);
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('3');
+    expect(list.props.refreshControl.props.refreshing).toBe(false);
+  });
+
+  test('editing my post saves the text and language and marks it Edited', async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ mine: true })]),
+      edit_post: () => ok([{ post_id: 'p1', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit post' }));
+    const field = await screen.findByTestId('post-edit-text');
+    expect(field.props.value).toBe('Dance at the hall on Saturday.');
+    await fireEvent.changeText(field, 'Dance moved to Sunday.');
+    await fireEvent.press(screen.getByTestId('post-edit-language-fr'));
+    await fireEvent.press(screen.getByTestId('post-edit-save'));
+    expect(calls).toContainEqual([
+      'edit_post',
+      { post: 'p1', text: 'Dance moved to Sunday.', content_language: 'fr' },
+    ]);
+    expect(await screen.findByText('Dance moved to Sunday.')).toBeTruthy();
+    expect(screen.getByText(/Edited/)).toBeTruthy();
+    expect(screen.queryByTestId('post-edit-text')).toBeNull();
+  });
+
+  test('an edit sends only what changed, and Save waits for a change', async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ mine: true })]),
+      edit_post: () => ok([{ post_id: 'p1', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit post' }));
+    const save = await screen.findByTestId('post-edit-save');
+    expect(save.props.accessibilityState).toMatchObject({ disabled: true });
+    // Typing the same text back is no change either.
+    await fireEvent.changeText(
+      screen.getByTestId('post-edit-text'),
+      'Dance at the hall on Saturday. ',
+    );
+    expect(screen.getByTestId('post-edit-save').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId('post-edit-language-fr'));
+    await fireEvent.press(screen.getByTestId('post-edit-save'));
+    expect(calls.filter(([name]) => name === 'edit_post')).toEqual([
+      ['edit_post', { post: 'p1', content_language: 'fr' }],
+    ]);
+    expect(await screen.findByText('Dance at the hall on Saturday.')).toBeTruthy();
+  });
+
+  test('a refused comment delete puts it back only if a refresh has not already', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    const { client } = fakeClient({
+      list_comments: () => ok([commentRow('c1', { mine: true }), commentRow('c2')]),
+      delete_comment: () => new Promise((r) => (release = r)),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getAllByTestId('comment-item-more')[0]!);
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete comment' }));
+    await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+    expect(screen.queryByText('Comment c1')).toBeNull();
+    // A pull to refresh while the delete is out brings it back from the server.
+    const list = screen.getByTestId('post-comments');
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    expect(await screen.findByText('Comment c1')).toBeTruthy();
+    await act(async () => release(err('network')));
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(2);
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('2');
+  });
+
   test('my held post shows the held note', async () => {
     const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true, state: 'held' })]) });
     await show(client);
@@ -445,20 +719,6 @@ describe('post detail', () => {
     expect(screen.queryByTestId('private-group-card')).toBeNull();
   });
 
-  test('every control is named and large enough', async () => {
-    const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true })]) });
-    const { view } = await show(client);
-    await screen.findByText('Comment c1');
-    const tree = view.toJSON();
-    expect(unlabeledControls(tree)).toEqual([]);
-    expect(smallTouchTargets(tree)).toEqual([]);
-  });
-
-  test('without a client it says the app is not set up', async () => {
-    await render(<PostDetail client={null} postId="p1" {...nav()} />);
-    expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
-  });
-
   test('a private-group post shows the group card, not the post; Join shows the post', async () => {
     let member = false;
     const { client, calls } = fakeClient({
@@ -522,5 +782,19 @@ describe('post detail', () => {
     await show(client);
     await fireEvent.press(await screen.findByRole('button', { name: 'Ask to join' }));
     expect(await screen.findByRole('button', { name: 'Request sent' })).toBeTruthy();
+  });
+
+  test('every control is named and large enough', async () => {
+    const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true })]) });
+    const { view } = await show(client);
+    await screen.findByText('Comment c1');
+    const tree = view.toJSON();
+    expect(unlabeledControls(tree)).toEqual([]);
+    expect(smallTouchTargets(tree)).toEqual([]);
+  });
+
+  test('without a client it says the app is not set up', async () => {
+    await render(<PostDetail client={null} postId="p1" {...nav()} />);
+    expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
   });
 });

@@ -1,11 +1,13 @@
-// The post screen (K54): the post, its comments and a comment box. A post
-// that is gone says so; one in a private group the caller isn't in shows the
-// group's card, with Join.
+// The post screen (K54): the post, its comments and a comment box. The
+// author's menu edits or deletes the post or their comment; anyone else can
+// report. A post that is gone, or in a private group the caller isn't in,
+// shows that instead (the group's card, with Join).
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CommentItem, FeedItem } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
+import { ReportSheet } from '@kv/moderation/native';
 import { color, softShadow } from '@kv/ui';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
 import { useRef, useState } from 'react';
@@ -21,7 +23,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActingAsChips, useActingAs } from './ActingAs';
+import { DeleteConfirm, EditPostSheet, ItemMenu, type MenuTarget } from './PostSheets';
 import { PrivateGroupCard } from './PrivateGroupCard';
+import { markPostRemoved } from './removed';
 import { usePostDetail } from './usePostDetail';
 
 import { useMediaUrls } from '@/media/avatars';
@@ -29,6 +33,8 @@ import { useMediaUrls } from '@/media/avatars';
 type Nav = {
   onBack: () => void;
   onOpenAuthor: (actorId: string) => void;
+  /** The post was deleted: leave its screen. */
+  onDeleted: () => void;
 };
 
 type Props = Nav & { client: Client | null; postId: string };
@@ -56,13 +62,18 @@ function Header({ onBack }: Pick<Nav, 'onBack'>) {
   );
 }
 
-function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Client }) {
+function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { client: Client }) {
   const d = usePostDetail(client, postId);
   const actingAs = useActingAs(client);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   // Set at once on Send, so a second press before the screen draws is ignored.
   const busy = useRef(false);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [confirm, setConfirm] = useState<MenuTarget | null>(null);
+  const [report, setReport] = useState<MenuTarget | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const ready = d.state.kind === 'ready' ? d.state : null;
   const avatarIds = ready
@@ -103,6 +114,8 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
 
   const { post, comments, next } = d.state;
   const postAuthor = post.author;
+  const menuMine =
+    menu?.type === 'post' ? post.mine : !!comments.find((c) => c.id === menu?.id)?.mine;
 
   const send = async () => {
     const text = draft.trim();
@@ -116,6 +129,24 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
     if (done) setDraft('');
   };
 
+  const confirmDelete = async () => {
+    const target = confirm;
+    if (!target) return;
+    if (target.type === 'comment') {
+      setConfirm(null);
+      void d.deleteComment(target.id);
+      return;
+    }
+    setDeleting(true);
+    const done = await d.deletePost();
+    setDeleting(false);
+    setConfirm(null);
+    if (done) {
+      markPostRemoved(post.id);
+      onDeleted();
+    }
+  };
+
   const header = (
     <View className="gap-3 pb-3">
       <FeedItem
@@ -125,6 +156,7 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
         photoUri={photo}
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
+        onMore={() => setMenu({ type: 'post' })}
       />
       {d.actionError ? (
         <Text tone="destructive" accessibilityRole="alert" className="px-4">
@@ -184,6 +216,7 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
             comment={item}
             avatarUri={avatarOf(item.author.avatarMediaId)}
             onToggleLike={() => void d.toggleLike({ type: 'comment', id: item.id })}
+            onMore={() => setMenu({ type: 'comment', id: item.id })}
             onOpenAuthor={() => onOpenAuthor(item.authorActorId)}
           />
         )}
@@ -231,6 +264,39 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
           />
         </View>
       </View>
+      <ItemMenu
+        target={menu}
+        mine={menuMine}
+        onClose={() => setMenu(null)}
+        onEdit={() => {
+          setMenu(null);
+          setEditing(true);
+        }}
+        onDelete={() => {
+          setConfirm(menu);
+          setMenu(null);
+        }}
+        onReport={() => {
+          setReport(menu);
+          setMenu(null);
+        }}
+      />
+      <DeleteConfirm
+        target={confirm}
+        busy={deleting}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => void confirmDelete()}
+      />
+      <ReportSheet
+        open={report !== null}
+        onOpenChange={(open) => (open ? undefined : setReport(null))}
+        client={client}
+        subjectType={report?.type ?? 'post'}
+        subjectId={report?.type === 'comment' ? report.id : post.id}
+      />
+      {editing ? (
+        <EditPostSheet open post={post} onClose={() => setEditing(false)} onSave={d.editPost} />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

@@ -13,6 +13,7 @@ export default function PostScreen() {
       client={getClient()}
       postId={id}
       onBack={back}
+      onDeleted={back}
       onOpenAuthor={(actorId) => router.push(`/actor/${actorId}`)}
     />
   );
