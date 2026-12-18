@@ -80,6 +80,9 @@ export type Database = {
             "accept_rules":
 { Args: { "version": number }; Returns: string
                            },
+"act":
+{ Args: { "action": string,"case_or_subject": Json,"note": string,"until"?: string }; Returns: number
+                           },
 "actor_groups":
 { Args: { "actor": string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
@@ -172,6 +175,9 @@ export type Database = {
 { Args: { "actor": string,"cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"followed_at": string,"kind": string,"name": string
             }[]
+                           },
+"get_case":
+{ Args: { "case": string }; Returns: Json
                            },
 "get_event":
 { Args: { "event": string }; Returns: {
@@ -315,6 +321,11 @@ export type Database = {
 "list_organizations":
 { Args: { "cursor"?: string,"search"?: string,"type"?: string }; Returns: {
               "actor_id": string,"claimed": boolean,"description": string,"following": boolean,"name": string,"next_cursor": string,"organization_type": string
+            }[]
+                           },
+"list_queue":
+{ Args: { "cursor"?: string,"scope_id"?: string,"scope_kind": string }; Returns: {
+              "case_id": string,"next_cursor": string,"opened_at": string,"reasons": (string)[],"report_count": number,"subject_id": string,"subject_type": string,"wait_seconds": number
             }[]
                            },
 "list_sign_in_methods":
