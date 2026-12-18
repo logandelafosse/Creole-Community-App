@@ -37,7 +37,7 @@ const post: Post = {
 async function show(over: Partial<FeedItemProps> = {}) {
   const props: FeedItemProps = {
     post,
-    author: { kind: 'member', name: 'Ada Broussard' },
+    author: { kind: 'member', name: 'Ada Broussard', hidden: false },
     now: NOW,
     onOpen: jest.fn(),
     onToggleLike: jest.fn(),
@@ -75,7 +75,7 @@ describe('FeedItem', () => {
 
   test('a source item shows its page as the author, with a subject badge and title', async () => {
     await show({
-      author: { kind: 'page', name: 'Parish News' },
+      author: { kind: 'page', name: 'Parish News', hidden: false },
       post: {
         ...post,
         text: null,
@@ -89,7 +89,7 @@ describe('FeedItem', () => {
 
   test('a hidden profile shows a neutral name; an unknown language shows its code', async () => {
     await show({
-      author: { kind: 'member', name: null },
+      author: { kind: 'member', name: null, hidden: true },
       post: { ...post, contentLanguage: 'es' },
     });
     expect(screen.getByText('Unavailable')).toBeTruthy();
@@ -98,6 +98,25 @@ describe('FeedItem', () => {
     expect(screen.queryByTestId('feed-item-author')).toBeNull();
     expect(screen.queryByText('U')).toBeNull();
     expect(screen.getByTestId('feed-item-avatar-hidden')).toBeTruthy();
+  });
+
+  test('a member who set no name shows No name, initials and the profile link', async () => {
+    const { props } = await show({
+      author: { kind: 'member', name: null, hidden: false },
+      onMore: jest.fn(),
+    });
+    expect(screen.getByText('No name')).toBeTruthy();
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    expect(screen.queryByTestId('feed-item-avatar-hidden')).toBeNull();
+    expect(screen.getByText('NN')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open profile' }));
+    expect(props.onOpenAuthor).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'More options for this post' })).toBeTruthy();
+  });
+
+  test("a hidden profile's More button does not name it", async () => {
+    await show({ author: { kind: 'member', name: null, hidden: true }, onMore: jest.fn() });
+    expect(screen.getByRole('button', { name: 'More options for this post' })).toBeTruthy();
   });
 
   test('shows the Edited marker, an older date, and the held note on my held post', async () => {
@@ -173,11 +192,34 @@ describe('FeedItem', () => {
   });
 
   test('offers Remove like when I liked, and no author action for a hidden profile', async () => {
-    await show({ post: { ...post, myReaction: 'like' }, author: { kind: 'member', name: null } });
+    await show({
+      post: { ...post, myReaction: 'like' },
+      author: { kind: 'member', name: null, hidden: true },
+    });
     expect(screen.getByTestId('feed-item').props.accessibilityActions).toEqual([
       { name: 'activate' },
       { name: 'like', label: 'Remove like' },
     ]);
+  });
+
+  test('on its own screen: no open action, a More button and a More action', async () => {
+    const onMore = jest.fn();
+    const { view } = await show({ onOpen: undefined, onMore });
+    const el = screen.getByTestId('feed-item');
+    expect(el.props.accessibilityRole).not.toBe('button');
+    expect(el.props.accessibilityActions).toEqual([
+      { name: 'like', label: 'Like' },
+      { name: 'author', label: 'Open profile' },
+      { name: 'more', label: 'More options' },
+    ]);
+    await fireEvent(el, 'accessibilityAction', { nativeEvent: { actionName: 'more' } });
+    await fireEvent.press(
+      screen.getByRole('button', { name: "More options for Ada Broussard's post" }),
+    );
+    expect(onMore).toHaveBeenCalledTimes(2);
+    const tree = view.toJSON();
+    expect(smallTouchTargets(tree)).toEqual([]);
+    expect(unlabeledControls(tree)).toEqual([]);
   });
 
   test('another kind of reaction leaves the heart as Like', async () => {
@@ -199,7 +241,7 @@ describe('FeedItem', () => {
 
   test('the label names the subject, photos and link host', async () => {
     await show({
-      author: { kind: 'page', name: 'Parish News' },
+      author: { kind: 'page', name: 'Parish News', hidden: false },
       post: {
         ...post,
         text: null,
@@ -243,7 +285,7 @@ describe('FeedItem', () => {
     setUiLanguage('fr');
     try {
       await show({
-        author: { kind: 'member', name: null },
+        author: { kind: 'member', name: null, hidden: true },
         post: { ...post, editedAt: '2026-12-10T11:58:00Z' },
       });
       // Unavailable, the time, Edited and the language name each carry the marker.
