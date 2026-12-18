@@ -1,0 +1,174 @@
+import { err, ok, type Client } from '@kv/kernel';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { CaseView, isDecided } from '../../native';
+
+type Rpc = (name: string, args: Record<string, unknown>) => unknown;
+
+function fakeClient(rpc: Rpc) {
+  const fn = jest.fn(async (name: string, args: Record<string, unknown>) => rpc(name, args));
+  return { client: { rpc: fn } as unknown as Client, rpc: fn };
+}
+
+const AT = '2026-12-16T10:00:00Z';
+const logged = { action_id: 7, action: 'hide', scope_kind: 'global', created_at: AT };
+const msg = (id: string, text: string) => ({ message_id: id, text, created_at: AT });
+
+const caseRow = (type: string, snapshot: unknown, extra: Record<string, unknown> = {}) => ({
+  case_id: 'k1',
+  subject_type: type,
+  subject_id: 's1',
+  scope_kind: 'global',
+  scope_id: null,
+  state: 'open',
+  opened_at: AT,
+  closed_at: null,
+  evidence: snapshot === undefined ? [] : [{ snapshot, taken_at: AT }],
+  reports: [
+    { reason: 'spam', note: 'Selling things', created_at: AT },
+    { reason: 'hate', created_at: '2026-12-16T11:00:00Z' },
+  ],
+  actions: [{ ...logged, note: 'Hid it while we look' }],
+  ...extra,
+});
+
+const reader = (c: unknown, onAct: Rpc = () => ok(9)) =>
+  fakeClient((name, args) => (name === 'get_case' ? ok(c) : onAct(name, args)));
+
+function renderCase(client: Client, onDone = jest.fn(), onOpenActor = jest.fn()) {
+  return render(<CaseView client={client} caseId="k1" onDone={onDone} onOpenActor={onOpenActor} />);
+}
+
+describe('CaseView', () => {
+  test('shows the reported post, the reports with reasons and notes, and past actions', async () => {
+    const { client, rpc } = reader(
+      caseRow('post', {
+        post_id: 's1',
+        author_actor_id: 'au1',
+        text: 'Buy now!',
+        photo_media_ids: ['m1', 'm2'],
+        link_url: 'https://spam.example',
+        state: 'published',
+      }),
+    );
+    const onOpenActor = jest.fn();
+    const view = await renderCase(client, jest.fn(), onOpenActor);
+    expect(await screen.findByText('Buy now!')).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith('get_case', { case: 'k1' });
+    expect(screen.getByText('Photos: 2')).toBeTruthy();
+    expect(screen.getByText('Link: https://spam.example')).toBeTruthy();
+    expect(screen.getByText('Spam')).toBeTruthy();
+    expect(screen.getByText('Selling things')).toBeTruthy();
+    expect(screen.getByText('Hate')).toBeTruthy();
+    expect(screen.getByText('Hid it while we look')).toBeTruthy();
+    expect(unlabeledControls(view.toJSON())).toEqual([]);
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: "Open the author's profile" }));
+    expect(onOpenActor).toHaveBeenCalledWith('au1');
+  });
+
+  test.each([
+    ['comment', { comment_id: 's1', author_actor_id: 'au1', text: 'Rude reply' }, 'Rude reply'],
+    [
+      'profile',
+      { actor_id: 's1', kind: 'member', display_name: 'Fake Ada', bio: 'Not really Ada' },
+      'Not really Ada',
+    ],
+  ])('shows a reported %s', async (type, snapshot, text) => {
+    const { client } = reader(caseRow(type, snapshot));
+    await renderCase(client);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  test('shows a reported message with the messages before it, the reported one marked', async () => {
+    const { client } = reader(
+      caseRow('message', {
+        message_id: 'x2',
+        conversation_id: 'v1',
+        messages: [msg('x1', 'Hi'), msg('x2', 'Threat')],
+      }),
+    );
+    await renderCase(client);
+    expect(await screen.findByLabelText('Reported message: Threat')).toBeTruthy();
+    expect(screen.getByLabelText('Earlier message: Hi')).toBeTruthy();
+  });
+
+  test('a subject that was gone before the first report says nothing was saved', async () => {
+    const { client } = reader(caseRow('post', null));
+    await renderCase(client);
+    expect(
+      await screen.findByText('Nothing was saved. It was gone before the first report.'),
+    ).toBeTruthy();
+  });
+
+  test('an action needs a note, then closes the case and leaves', async () => {
+    const { client, rpc } = reader(caseRow('comment', { text: 'Rude reply' }));
+    const onDone = jest.fn();
+    await renderCase(client, onDone);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hide' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Hide' }));
+    expect(await screen.findByText('Add a note before you act.')).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith('act', expect.anything());
+    await fireEvent.changeText(
+      screen.getByLabelText('Note for the record (required)'),
+      ' Insulting ',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Hide' }));
+    expect(rpc).toHaveBeenCalledWith('act', {
+      case_or_subject: { case_id: 'k1' },
+      action: 'hide',
+      note: 'Insulting',
+    });
+    expect(onDone).toHaveBeenCalled();
+    expect(isDecided('k1')).toBe(true);
+  });
+
+  test('a suspension sends the end of the chosen duration', async () => {
+    const now = Date.parse('2026-12-18T12:00:00Z');
+    jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { client, rpc } = reader(caseRow('profile', { display_name: 'Fake Ada' }));
+    await renderCase(client);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Suspend' }));
+    expect(screen.getByRole('radio', { name: '1 day' }).props.accessibilityState).toMatchObject({
+      checked: true,
+    });
+    await fireEvent.press(screen.getByRole('radio', { name: '7 days' }));
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Repeat');
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Suspend' }));
+    expect(rpc).toHaveBeenCalledWith('act', {
+      case_or_subject: { case_id: 'k1' },
+      action: 'suspend',
+      note: 'Repeat',
+      until: new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
+    });
+    jest.restoreAllMocks();
+  });
+
+  test('a case another moderator decided says so and leaves the queue', async () => {
+    const c = caseRow('post', { text: 'x' }, { case_id: 'k2' });
+    const { client } = reader(c, () => err('already_decided'));
+    const onDone = jest.fn();
+    await renderCase(client, onDone);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Dismiss' }));
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Dismiss' }));
+    expect(await screen.findByText('Another moderator already decided this case.')).toBeTruthy();
+    expect(isDecided('k2')).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test('a closed case offers no dismiss', async () => {
+    const { client } = reader(caseRow('post', { text: 'x' }, { state: 'resolved' }));
+    await renderCase(client);
+    expect(await screen.findByText('This case is closed.')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Dismiss' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Warn' })).toBeTruthy();
+  });
+
+  test('a refused case says it cannot be reviewed, without naming roles', async () => {
+    const { client } = fakeClient(() => err('forbidden'));
+    await renderCase(client);
+    expect(await screen.findByText("You can't review this case.")).toBeTruthy();
+  });
+});
