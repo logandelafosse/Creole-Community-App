@@ -27,16 +27,14 @@ select is(pg_temp.as_account(:'m_id', $$select string_agg(section_code || '=' ||
    where s.source_key = 'jou_jordi'),
   'a member reads each section code with the name the source gives it');
 
--- A newer source: a code it names again shows once, by the older source's name; a new code
--- is added. A source whose page is inactive is left out.
+-- A newer source's codes are added, a shared one by the older name; inactive pages are not.
 select sources.register_source('test_two', actors.upsert_organization('test', 'two', 'Two Page'),
   'rss', '{"content_language": "en", "sections": {"Aaa Headlines": "news", "Odd": "weather"}}');
 select is(
   pg_temp.as_account(:'m_id', $$select count(*) || '/' || max(name) filter (
     where section_code = 'news') from api.list_article_sections()$$),
   (select '7/' || key from sources.sources, jsonb_each_text(config -> 'sections')
-   where source_key = 'jou_jordi' and value = 'news'),
-  'one row per code, with the oldest source''s name where two map to one code');
+   where source_key = 'jou_jordi' and value = 'news'), 'one row per code, the oldest name');
 select sources.register_source('test_3', actors.upsert_organization('test', 'three', 'Three'),
   'rss', '{"content_language": "en", "sections": {"Gone Name": "gone_code"}}');
 update actors.actors set status = 'inactive'
