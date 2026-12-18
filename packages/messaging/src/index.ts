@@ -4,6 +4,7 @@
 // not_accepting_messages, messages_off and rate_limited. Message text is never
 // logged or reported: results carry it to the caller and nowhere else.
 import { err, ok, type Client, type Page, type Result } from '@kv/kernel';
+import { useMemo, useSyncExternalStore } from 'react';
 
 /** Who may start writing to me: anyone, members I follow, or nobody. */
 export type MessagePolicy = 'everyone' | 'following' | 'nobody';
@@ -161,4 +162,357 @@ export async function setMessagePolicy(
 ): Promise<Result<null>> {
   const res = await client.rpc('set_message_policy', { policy });
   return res.ok ? ok(null) : res;
+}
+
+// Live delivery (K66) ------------------------------------------------------------
+// The database broadcasts `message.sent` to each other participant's private
+// channel `inbox:<account_id>`, with ids only. One channel per account serves
+// the conversation list and an open conversation, which fetches the text with
+// listMessages. Events can be lost while the channel is down, so every join
+// (the first one too) is a cue to catch up from the server.
+
+/** A new message for me, as my inbox announces it. It has no text. */
+export type InboxEvent = {
+  messageId: string;
+  conversationId: string;
+  senderId: string;
+  createdAt: string;
+};
+
+export type InboxListener = {
+  onEvent(event: InboxEvent): void;
+  /** Each time the inbox joins, the first time too: events before it may be missing. */
+  onJoin?(): void;
+};
+
+/** How long to wait before joining again after the server closed the channel. */
+export const INBOX_REJOIN_MS = 5000;
+
+type Hub = {
+  listeners: Set<InboxListener>;
+  joined: boolean;
+  /** The account whose inbox the hub is on (joining, joined or waiting to rejoin). */
+  account: string | null;
+  /** Counts joins and leaves, so a channel left behind can't act on the current one. */
+  gen: number;
+  leave: (() => void) | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  stopAuth: () => void;
+};
+
+// Realtime gives one channel per topic per client, so listeners share it.
+const hubs = new WeakMap<Client, Hub>();
+
+async function signedInAccount(client: Client): Promise<string | null> {
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.user.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function inboxEvent(p: Record<string, unknown>): InboxEvent | null {
+  const { message_id, conversation_id, sender_actor_id, created_at } = p;
+  if (typeof message_id !== 'string' || typeof conversation_id !== 'string') return null;
+  if (typeof sender_actor_id !== 'string' || typeof created_at !== 'string') return null;
+  return {
+    messageId: message_id,
+    conversationId: conversation_id,
+    senderId: sender_actor_id,
+    createdAt: created_at,
+  };
+}
+
+/** Leave the channel and forget the account; late statuses from it are ignored. */
+function drop(hub: Hub): void {
+  hub.gen++;
+  hub.joined = false;
+  hub.account = null;
+  if (hub.timer) clearTimeout(hub.timer);
+  hub.timer = null;
+  const leave = hub.leave;
+  hub.leave = null;
+  leave?.();
+}
+
+function join(client: Client, hub: Hub, account: string): void {
+  hub.account = account;
+  const gen = ++hub.gen;
+  const live = () => hubs.get(client) === hub && hub.gen === gen;
+  const each = (f: (l: InboxListener) => void) => [...hub.listeners].forEach(f);
+  hub.leave = client.realtime.listen(
+    `inbox:${account}`,
+    'message.sent',
+    (payload) => {
+      const e = inboxEvent(payload);
+      if (e && live()) each((l) => l.onEvent(e));
+    },
+    (status) => {
+      if (!live()) return;
+      hub.joined = status === 'SUBSCRIBED';
+      if (hub.joined) each((l) => l.onJoin?.());
+      // Realtime rejoins by itself after an error, but not after the server closes.
+      if (status !== 'CLOSED') return;
+      // Retire this channel before leaving it: leaving a closed channel can
+      // report CLOSED again at once, and that must not schedule a second rejoin.
+      hub.gen++;
+      const leave = hub.leave;
+      hub.leave = null;
+      hub.timer = setTimeout(() => {
+        hub.timer = null;
+        void joinInbox(client, hub);
+      }, INBOX_REJOIN_MS);
+      leave?.();
+    },
+  );
+}
+
+/** Join the signed-in account's inbox, unless the hub is already on it. */
+async function joinInbox(client: Client, hub: Hub): Promise<void> {
+  // An auth change while the session is read wins: it has already moved the hub.
+  const gen = hub.gen;
+  const now = await signedInAccount(client);
+  if (hubs.get(client) !== hub || hub.gen !== gen) return;
+  if (now && now === hub.account && (hub.leave || hub.timer)) return;
+  drop(hub);
+  if (now) join(client, hub, now);
+}
+
+/**
+ * Hear new messages for the signed-in member. Joins their private inbox on the
+ * first call and leaves it after the last listener stops. Follows the session:
+ * signing out leaves the inbox, and signing in (as anyone) joins theirs.
+ * Gives the stop.
+ */
+export function subscribe(client: Client, listener: InboxListener): () => void {
+  let hub = hubs.get(client);
+  if (!hub) {
+    const fresh: Hub = {
+      listeners: new Set(),
+      joined: false,
+      account: null,
+      gen: 0,
+      leave: null,
+      timer: null,
+      stopAuth: () => undefined,
+    };
+    hub = fresh;
+    hubs.set(client, fresh);
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      const id = event === 'SIGNED_OUT' ? null : (session?.user.id ?? null);
+      if (hubs.get(client) !== fresh || id === fresh.account) return;
+      drop(fresh);
+      if (id) join(client, fresh, id);
+    });
+    fresh.stopAuth = () => data.subscription.unsubscribe();
+    void joinInbox(client, fresh);
+  }
+  const own = hub;
+  own.listeners.add(listener);
+  if (own.joined) listener.onJoin?.();
+  return () => {
+    if (!own.listeners.delete(listener) || own.listeners.size > 0) return;
+    hubs.delete(client);
+    own.stopAuth();
+    drop(own);
+  };
+}
+
+/** Runs `task` one at a time; calls made meanwhile fold into one more run. */
+function serial(task: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | null = null;
+  let again = false;
+  return () => {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false;
+          await task();
+        } while (again);
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
+  };
+}
+
+type Place = { id: string; createdAt: string };
+
+/** Whether `a` comes after `b` in the server's order (time, then id). */
+const newer = (a: Place, b: Place) =>
+  a.createdAt === b.createdAt ? a.id > b.id : a.createdAt > b.createdAt;
+
+const older = (a: Place | null, b: Place | null) => (a && b ? (newer(a, b) ? b : a) : (a ?? b));
+
+/** The most pages a catch-up reads before it gives the rest up to the screen. */
+const CATCH_UP_PAGES = 10;
+
+/** The error code `watchConversation` gives when a catch-up could not reach back far enough. */
+export const GAP = 'gap';
+
+export type ConversationWatch = {
+  /** Fetch what is new now, for example right after I send. */
+  refresh(): Promise<void>;
+  stop(): void;
+};
+
+/**
+ * Live messages for an open conversation. `shown` is what the screen already
+ * has; `onMessages` gets each message it lacks once, sorted oldest first,
+ * whether an event announced it or a catch-up after a join found it. A message
+ * can be older than ones already shown (a held message let through later keeps
+ * its first time, and commits can land out of order), so insert each in time
+ * order rather than appending. Errors go to `onError` as codes; `GAP` means
+ * more was missing than a catch-up reads, so reload the conversation.
+ */
+export function watchConversation(
+  client: Client,
+  conversationId: string,
+  shown: readonly Message[],
+  onMessages: (messages: Message[]) => void,
+  onError?: (code: string) => void,
+): ConversationWatch {
+  const seen = new Set(shown.map((m) => m.id));
+  let latest = shown.reduce<Place | null>((a, m) => (a && !newer(m, a) ? a : m), null);
+  // The oldest announced message not yet fetched: a catch-up reads back to it.
+  let target: Place | null = null;
+  let stopped = false;
+
+  const refresh = serial(async () => {
+    const want = target;
+    const bound = older(want, latest);
+    target = null;
+    const found = new Map<string, Message>();
+    let cursor: string | undefined;
+    let reached = false;
+    for (let n = 0; n < CATCH_UP_PAGES; n++) {
+      const res = await listMessages(client, conversationId, cursor);
+      if (stopped) return;
+      if (!res.ok) {
+        // Keep the announced place, so the next refresh still reads back to it.
+        target = older(target, want);
+        return onError?.(res.code);
+      }
+      const items = res.value.items;
+      items.forEach((m) => seen.has(m.id) || found.set(m.id, m));
+      // Newest first: stop once a page reaches the bound, or at the end.
+      reached = !bound || !res.value.cursor || items.some((m) => !newer(m, bound));
+      if (reached) break;
+      cursor = res.value.cursor;
+    }
+    const list = [...found.values()].sort((a, b) => (newer(a, b) ? 1 : -1));
+    list.forEach((m) => seen.add(m.id));
+    const last = list[list.length - 1];
+    if (last && (!latest || newer(last, latest))) latest = last;
+    if (list.length) onMessages(list);
+    if (!reached) onError?.(GAP);
+  });
+
+  const stopListening = subscribe(client, {
+    onEvent: (e) => {
+      if (e.conversationId !== conversationId || seen.has(e.messageId)) return;
+      target = older(target, { id: e.messageId, createdAt: e.createdAt });
+      void refresh();
+    },
+    onJoin: () => void refresh(),
+  });
+  return {
+    refresh,
+    stop: () => {
+      stopped = true;
+      stopListening();
+    },
+  };
+}
+
+export type ConversationList = {
+  items: Conversation[];
+  loading: boolean;
+  error: string | null;
+  hasMore: boolean;
+};
+
+export type ConversationStore = {
+  get(): ConversationList;
+  /** Watch for changes; the first watcher loads the list and joins my inbox. */
+  listen(onChange: () => void): () => void;
+  refresh(): Promise<void>;
+  loadMore(): Promise<void>;
+};
+
+type Loaded = { items: Conversation[]; cursor?: string; pages: number; error: string | null };
+
+/**
+ * My conversation list, kept live: a new message or a rejoin reloads the first
+ * page, which moves that conversation up with its new unread count. Pages
+ * already loaded below stay.
+ */
+export function conversationStore(client: Client): ConversationStore {
+  let cur: Loaded = { items: [], pages: 0, error: null };
+  let snapshot: ConversationList = { items: [], loading: true, error: null, hasMore: false };
+  const watchers = new Set<() => void>();
+  let stop: (() => void) | null = null;
+  const put = (next: Loaded) => {
+    cur = next;
+    snapshot = { items: next.items, loading: false, error: next.error, hasMore: !!next.cursor };
+    watchers.forEach((w) => w());
+  };
+
+  const refresh = serial(async () => {
+    const res = await listConversations(client);
+    if (!res.ok) return put({ ...cur, error: res.code });
+    const ids = new Set(res.value.items.map((c) => c.id));
+    const rest = cur.items.filter((c) => !ids.has(c.id));
+    // Keep the cursor of pages loaded further down.
+    const cursor = cur.pages > 1 ? cur.cursor : res.value.cursor;
+    put({
+      items: [...res.value.items, ...rest],
+      cursor,
+      pages: Math.max(cur.pages, 1),
+      error: null,
+    });
+  });
+
+  const loadMore = serial(async () => {
+    if (!cur.cursor) return;
+    const res = await listConversations(client, cur.cursor);
+    if (!res.ok) return put({ ...cur, error: res.code });
+    const ids = new Set(cur.items.map((c) => c.id));
+    const items = [...cur.items, ...res.value.items.filter((c) => !ids.has(c.id))];
+    put({ items, cursor: res.value.cursor, pages: cur.pages + 1, error: null });
+  });
+
+  return {
+    get: () => snapshot,
+    listen: (onChange) => {
+      watchers.add(onChange);
+      if (!stop) {
+        void refresh();
+        stop = subscribe(client, { onEvent: () => void refresh(), onJoin: () => void refresh() });
+      }
+      return () => {
+        watchers.delete(onChange);
+        if (watchers.size || !stop) return;
+        stop();
+        stop = null;
+      };
+    },
+    refresh,
+    loadMore,
+  };
+}
+
+export type ConversationsState = ConversationList & Pick<ConversationStore, 'refresh' | 'loadMore'>;
+
+/** The live conversation list for a screen. Pass a stable `client`. */
+export function useConversations(client: Client): ConversationsState {
+  const store = useMemo(() => conversationStore(client), [client]);
+  const list = useSyncExternalStore(store.listen, store.get);
+  return { ...list, refresh: store.refresh, loadMore: store.loadMore };
 }

@@ -21,12 +21,14 @@ export type { DbError, Result } from './result';
 export type { Page, SubjectRef } from './types';
 export { createClient, storageErrorCode } from './supabase';
 export type {
+  ChannelStatus,
   Client,
   ClientOptions,
   FileStorage,
   RpcArgs,
   RpcName,
   RpcReturns,
+  Realtime,
   StorageAdapter,
   ViewName,
   ViewQuery,

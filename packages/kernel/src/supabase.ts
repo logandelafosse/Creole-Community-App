@@ -70,6 +70,26 @@ export type Client<DB extends ApiShape = Database> = {
   auth: ReturnType<typeof createSupabase>['auth'];
   /** File storage. Only the media module uses it (lint enforces this). */
   storage: FileStorage;
+  /** Live broadcasts on private Realtime channels. */
+  realtime: Realtime;
+};
+
+/** A channel's state, as Realtime reports it. It rejoins by itself after an error. */
+export type ChannelStatus = 'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR';
+
+export type Realtime = {
+  /**
+   * Join `topic` as a private channel and hear its `event` broadcasts. The join
+   * carries the session's token, so the database's policy decides who may
+   * listen. One channel per topic per client: share it rather than join twice.
+   * Gives a function that leaves the channel.
+   */
+  listen(
+    topic: string,
+    event: string,
+    onEvent: (payload: Record<string, unknown>) => void,
+    onStatus: (status: ChannelStatus) => void,
+  ): () => void;
 };
 
 /** Upload and link to files in a Storage bucket. Uploads never overwrite. */
@@ -162,6 +182,33 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
       }
     },
     auth: supabase.auth,
+    realtime: {
+      listen: (topic, event, onEvent, onStatus) => {
+        let channel: ReturnType<typeof supabase.channel> | null = null;
+        let left = false;
+        // Realtime hands back a channel on the same topic even while it is still
+        // leaving, and that one never reports to a new subscriber: remove it first.
+        // So keep one caller per topic: a second listen would close the first.
+        const stale = supabase.getChannels().filter((c) => c.topic === `realtime:${topic}`);
+        // Set the session's token first: a private join without it is refused.
+        void Promise.all(stale.map((c) => supabase.removeChannel(c)))
+          .then(() => supabase.realtime.setAuth())
+          .catch(() => undefined)
+          .then(() => {
+            if (left) return;
+            channel = supabase
+              .channel(topic, { config: { private: true } })
+              .on('broadcast', { event }, (msg) =>
+                onEvent((msg.payload ?? {}) as Record<string, unknown>),
+              )
+              .subscribe((status) => onStatus(status));
+          });
+        return () => {
+          left = true;
+          if (channel) void supabase.removeChannel(channel).catch(() => undefined);
+        };
+      },
+    },
     storage: {
       upload: async (bucket, path, body, contentType) => {
         try {
