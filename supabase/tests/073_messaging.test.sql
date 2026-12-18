@@ -2,9 +2,9 @@
 -- give the same code; `following` lets in people the recipient follows and
 -- people the recipient already wrote to; a refusal creates and emits nothing;
 -- only participants read a conversation; unread counts skip the reader's own
--- messages; members with policy `nobody` can't start, and pages take no part.
+-- messages; members with policy `nobody` can't write, and pages take no part.
 begin;
-select plan(55);
+select plan(62);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -75,20 +75,11 @@ $$;
 
 -- People: a sender, a recipient who later follows them, a blocker, a member
 -- with policy nobody, two people who chat, an outsider, and a page's manager.
-select tests.make_member() as id \gset a_
-select tests.make_member() as id \gset b_
-select tests.make_member() as id \gset d_
-select tests.make_member() as id \gset n_
-select tests.make_member() as id \gset p_
-select tests.make_member() as id \gset q_
-select tests.make_member() as id \gset x_
-select tests.make_member() as id \gset m_
-select actors.actor_of(:'a_id') as id \gset aa_
-select actors.actor_of(:'b_id') as id \gset ba_
-select actors.actor_of(:'d_id') as id \gset da_
-select actors.actor_of(:'n_id') as id \gset na_
-select actors.actor_of(:'p_id') as id \gset pa_
-select actors.actor_of(:'q_id') as id \gset qa_
+select tests.make_member() as a_id, tests.make_member() as b_id, tests.make_member() as d_id,
+  tests.make_member() as n_id, tests.make_member() as p_id, tests.make_member() as q_id,
+  tests.make_member() as x_id, tests.make_member() as m_id \gset
+select actors.actor_of(:'a_id') as aa_id, actors.actor_of(:'b_id') as ba_id, actors.actor_of(:'d_id') as da_id,
+  actors.actor_of(:'n_id') as na_id, actors.actor_of(:'p_id') as pa_id, actors.actor_of(:'q_id') as qa_id \gset
 insert into actors.actors (kind) values ('page') returning actor_id as id \gset page_
 insert into actors.pages (actor_id, name) values (:'page_id', 'Bayou Radio');
 insert into actors.page_roles (page_actor_id, account_id) values (:'page_id', :'m_id');
@@ -109,12 +100,13 @@ select is(
   'a policy change emits ids and the policy code only');
 select is(pg_temp.policy(:'n_id', 'nobody'), '', 'another member turns messages off');
 select tests.make_member() as id \gset s_
+insert into messaging.message_policies values (actors.actor_of(:'s_id'), 'following');
 insert into moderation.sanctions (account_id, kind, until)
 values (:'s_id', 'suspension', now() + interval '3 days');
 select is(
   array[pg_temp.policy(:'s_id', 'nobody'), pg_temp.policy(:'s_id', 'everyone')],
-  array['', 'kv:suspended'],
-  'a suspended member may close their messages but not open them');
+  array['kv:suspended', 'kv:suspended'],
+  'a suspended member can neither tighten nor loosen their policy');
 
 -- Refusals -----------------------------------------------------------------------------
 
@@ -135,6 +127,9 @@ select is(pg_temp.open(:'a_id', :'page_id'), 'kv:not_accepting_messages',
   'a page cannot be messaged');
 select is(pg_temp.open(:'a_id', :'aa_id'), 'kv:invalid', 'nobody opens a conversation with themselves');
 select is(pg_temp.open(:'a_id', gen_random_uuid()), 'kv:not_found', 'an unknown actor is not found');
+insert into moderation.hidden_subjects values ('profile', actors.actor_of(:'m_id'));
+select is(array[pg_temp.open(:'a_id', actors.actor_of(:'m_id')), pg_temp.open(:'m_id', :'aa_id')],
+  array['kv:not_accepting_messages', 'kv:not_accepting_messages'], 'a hidden profile can neither get nor send');
 select is(pg_temp.footprint(), :'fp_before',
   'refused attempts create no conversation, message, event or rate count');
 
@@ -168,16 +163,21 @@ select is(
     'sender_actor_id', :'aa_id'::uuid, 'state', 'sent',
     'recipients', jsonb_build_array(jsonb_build_object('account', :'b_id'::uuid, 'role', 'participant'))),
   'message.sent carries ids, the state and the other participant, never the text');
+select is(array[pg_temp.send(:'a_id', :'ab_id', repeat('x', 2001)), pg_temp.send(:'a_id', :'ab_id', ' ')],
+  array['kv:invalid', 'kv:invalid'], 'text over the maximum length, or blank, is invalid');
 
 delete from graph.follows where follower_actor_id = :'ba_id' and followee_actor_id = :'aa_id';
+select pg_temp.footprint() as before \gset fp2_
 select is(pg_temp.send(:'a_id', :'ab_id', 'Still there?'), 'kv:not_accepting_messages',
   'after an unfollow the stranger is refused again');
+select is(pg_temp.footprint(), :'fp2_before', 'and the refused send leaves nothing behind');
 select ok(pg_temp.send(:'b_id', :'ab_id', 'Yes, hi') ~ '^[0-9a-f-]{36}$', 'the recipient answers');
 select ok(pg_temp.send(:'a_id', :'ab_id', 'Good to hear') ~ '^[0-9a-f-]{36}$',
   'once the recipient wrote here, the sender may write back');
 select is(pg_temp.can(:'a_id', :'ba_id'), 'true', 'and can_message agrees');
 
 select is(pg_temp.policy(:'b_id', 'nobody'), '', 'the recipient tightens to nobody');
+select is(pg_temp.send(:'b_id', :'ab_id', 'Hi'), 'kv:messages_off', 'and can no longer write either');
 select is(pg_temp.send(:'a_id', :'ab_id', 'Hello?'), 'kv:not_accepting_messages',
   'nobody wins over the already-wrote exception');
 select ok(pg_temp.as_account(:'a_id', format(
@@ -191,6 +191,9 @@ select is(
   array[pg_temp.send(:'a_id', :'ab_id', 'Hm'), pg_temp.send(:'b_id', :'ab_id', 'Bye')],
   array['kv:not_accepting_messages', 'kv:not_accepting_messages'],
   'a block in an existing conversation stops both sides with the same code');
+select is(array[pg_temp.as_account(:'a_id', format('select count(*)::text from api.list_messages(%L)', :'ab_id')),
+  pg_temp.as_account(:'b_id', format('select count(*)::text from api.list_messages(%L)', :'ab_id'))],
+  array['4', '4'], 'and both sides still read the history');
 
 -- Participants only ----------------------------------------------------------------------
 
@@ -250,6 +253,19 @@ select is(pg_temp.as_account(:'q_id', format(
   :'pq_id', :'cur_at', :'cur_id')),
   '9/filler 1', 'the next page holds the older messages, none twice');
 
+create temp table pals as select tests.make_member() account from generate_series(1, 21);
+with c as (insert into messaging.conversations (kind, direct_pair) select 'direct', array[least(o, x), greatest(o, x)]
+    from (select actors.actor_of(account) o, actors.actor_of(:'x_id') x from pals) s returning *),
+  p as (insert into messaging.participants select conversation_id, unnest(direct_pair) from c)
+insert into messaging.messages (conversation_id, sender_actor_id, text) select conversation_id, direct_pair[1], 'hi' from c;
+select is(array[pg_temp.as_account(:'x_id', 'select count(*)::text from api.list_conversations()'),
+  pg_temp.as_account(:'x_id', format('select count(*)::text from api.list_conversations(%L, %L)', at, id)),
+  pg_temp.as_account(:'x_id', format('select count(*)::text from api.list_conversations(%L)', at)),
+  pg_temp.as_account(:'x_id', format('select count(*)::text from api.list_conversations(null, %L)', id))],
+  array['20', '1', 'kv:invalid', 'kv:invalid'], 'conversations come 20 to a page; half a cursor is invalid')
+from (select last_at at, last_message_id id from messaging.list_conversations(:'x_id', null, null)
+      order by last_at limit 1) last_on_page;
+
 select is(
   pg_temp.read_only(format('select pg_temp.as_account(%L, %L)', :'q_id', format(
     'select concat_ws(''/'', (select count(*) from api.list_conversations()),
@@ -260,6 +276,10 @@ select is(
 -- Reports and screening ---------------------------------------------------------------------
 
 select message_id as id from messaging.messages where text = 'filler 20' \gset f20_
+insert into moderation.hidden_subjects select 'message', message_id from messaging.messages where text = 'filler 18';
+select is(array[pg_temp.unread(:'q_id', :'pq_id'), pg_temp.as_account(:'q_id', format(
+  'select count(*)::text from api.list_messages(%L) where text = ''filler 18''', :'pq_id'))],
+  array['35', '0'], 'a message hidden by a moderator leaves the list and the unread count');
 select is(pg_temp.as_account(:'x_id', format(
   'select api.report(''message'', %L, ''spam'')::text', :'f20_id')),
   'kv:not_found', 'an outsider cannot report a message they cannot see');
@@ -269,8 +289,8 @@ select is(
   (select array(select e ->> 'text' from jsonb_array_elements(v.snapshot -> 'messages') e)
    from moderation.evidence v join moderation.cases c on c.case_id = v.case_id
    where c.subject_type = 'message' and c.subject_id = :'f20_id'),
-  array['filler 15', 'filler 16', 'filler 17', 'filler 18', 'filler 19', 'filler 20'],
-  'the evidence is the message and the five before it');
+  array['filler 14', 'filler 15', 'filler 16', 'filler 17', 'filler 19', 'filler 20'],
+  'the evidence is the message and the five visible before it');
 select is(
   array[(select count(*)::text from moderation.screening_types where type = 'message'),
         pg_temp.as_account(null, format(

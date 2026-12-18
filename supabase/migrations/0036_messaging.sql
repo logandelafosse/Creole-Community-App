@@ -8,8 +8,8 @@
 -- this conversation; (5) `everyone`. Steps 2 to 4 give one code,
 -- not_accepting_messages, so a block is never revealed. A refusal raises, so
 -- it creates nothing and emits nothing. Decision K65 defaults (no to both in
--- v1) live in messaging.refusal: a member with policy `nobody` can't start a
--- conversation (messages_off), and pages take no part.
+-- v1) live in messaging.refusal: a member with policy `nobody` can't write
+-- (messages_off), and pages take no part.
 --
 -- Only participants read a conversation; tables have no member grants. A held
 -- message (word filter) shows only to its sender and notifies nobody. Subject
@@ -180,12 +180,13 @@ begin
     where m.conversation_id = refusal.conversation and m.sender_actor_id = refusal.recipient
       and m.state = 'sent');
 
-  -- K65: with policy nobody, no one could answer, so the member can't start.
-  if messaging.policy_of(refusal.sender) = 'nobody' and not recipient_wrote then
+  -- K65: with policy nobody, no one could answer, so the member can't write.
+  if messaging.policy_of(refusal.sender) = 'nobody' then
     return 'messages_off';
   end if;
-  -- K65: pages take no part; a hidden profile reads the same.
-  if recipient_kind <> 'member' or moderation.is_hidden('profile', refusal.recipient) then
+  -- K65: pages take no part; a hidden profile, on either side, reads the same.
+  if recipient_kind <> 'member' or moderation.is_hidden('profile', refusal.recipient)
+     or moderation.is_hidden('profile', refusal.sender) then
     return 'not_accepting_messages';
   end if;
   if coalesce(graph.blocked_between(refusal.sender, refusal.recipient), true) then
@@ -338,9 +339,7 @@ begin
 end
 $$;
 
--- Set who may message the caller. Closing the inbox is a safety step, like a
--- block, so a suspended or rate-limited member may always tighten it; opening
--- it up passes admit as a profile change.
+-- Set who may message the caller. Any change passes admit as a profile change.
 create function messaging.set_message_policy(account uuid, policy text)
 returns void
 language plpgsql
@@ -348,14 +347,12 @@ set search_path = ''
 as $$
 declare
   me uuid := graph.me(set_message_policy.account);
-  levels constant text[] := array['nobody', 'following', 'everyone'];
   was text := messaging.policy_of(me);
 begin
-  if set_message_policy.policy is null or not set_message_policy.policy = any (levels) then
+  perform moderation.require(moderation.admit('profile'));
+  if set_message_policy.policy is null
+     or set_message_policy.policy not in ('nobody', 'following', 'everyone') then
     raise exception 'kv:invalid';
-  end if;
-  if array_position(levels, set_message_policy.policy) > array_position(levels, was) then
-    perform moderation.require(moderation.admit('profile'));
   end if;
 
   insert into messaging.message_policies as p (actor_id, policy)
