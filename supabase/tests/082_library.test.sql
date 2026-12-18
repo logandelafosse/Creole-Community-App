@@ -2,7 +2,7 @@
 -- type, idempotent upsert, and an announcing post only when asked.
 -- Test data is neutral English; Nouzòt's own names are not written here.
 begin;
-select plan(46);
+select plan(51);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -161,6 +161,12 @@ select is(pg_temp.resource_posts(), 1, 'and still has one post');
 select is(pg_temp.upsert('r9', 'Shop', 'shop'), 'kv:invalid',
   'an unknown type (shops go to the directory) is refused');
 select is(pg_temp.upsert('r9', '   ', 'book'), 'kv:invalid', 'an empty title is refused');
+select is(pg_temp.upsert('r9', E'\t\n\t', 'book'), 'kv:invalid',
+  'a title of only tabs and newlines is refused');
+select throws_ok(
+  $$insert into library.resources (source_key, external_id, title, type, url)
+    values ('nouzot', 'r9', E'\t\n', 'book', 'https://example.com/r/r9')$$,
+  '23514', null, 'the table refuses a title of only tabs and newlines too');
 select is(pg_temp.upsert('r9', 'Bad link', 'book', url => 'javascript:alert(1)'), 'kv:invalid',
   'a link that is not http(s) is refused');
 select is(pg_temp.upsert('r9', 'Elsewhere', 'book', source => 'nowhere'), 'kv:not_found',
@@ -203,6 +209,11 @@ select is(
   pg_temp.as_account(:'m_id', format(
     $$select (r.post_id is null)::text from api.get_resource(%L) r$$, :'r5_id')),
   'true', 'a post the member may not see is not handed out');
+select is(
+  pg_temp.as_account(:'m_id',
+    $$select string_agg(title || ':' || (post_id is null)::text, ',')
+      from api.search_resources(null, 'story', null)$$),
+  'Story hour live:true', 'a resource whose post was deleted is still listed, with no post');
 
 -- Pages ---------------------------------------------------------------------------------------
 select count(pg_temp.upsert('p' || i, 'Page item ' || lpad(i::text, 2, '0'), 'book')) as n
@@ -230,6 +241,26 @@ select is(
       where next_cursor is not null$$, :'p1_c')),
   '0', 'the last page carries no cursor');
 select is(pg_temp.titles(:'m_id', cur => 'not-a-cursor'), 'kv:invalid', 'a bad cursor is refused');
+
+-- Two titles with the same sort key split across a page boundary.
+select count(pg_temp.upsert('t' || i, 'Tie ' || lpad(i::text, 2, '0'), 'music')) as n
+from generate_series(1, 19) i \gset tie_
+select pg_temp.upsert('ta', 'Tie café', 'music') as id \gset ta_
+select pg_temp.upsert('tb', 'tie cafe', 'music') as id \gset tb_
+select pg_temp.as_account(:'m_id',
+  $$select next_cursor from api.search_resources('music', 'tie', null) offset 19$$) as c \gset t1_
+select is(
+  pg_temp.as_account(:'m_id', format(
+    $$select count(*)::text from api.search_resources('music', 'tie', null)
+      where resource_id in (%L, %L)$$, :'ta_id', :'tb_id')),
+  '1', 'the page boundary falls between two titles that normalize alike');
+select is(
+  pg_temp.as_account(:'m_id', format(
+    $$select count(*) || ',' || count(distinct resource_id) from (
+        select resource_id from api.search_resources('music', 'tie', null)
+        union all
+        select resource_id from api.search_resources('music', 'tie', %L)) x$$, :'t1_c')),
+  '21,21', 'across that boundary no resource repeats and none is skipped');
 
 select * from finish();
 rollback;

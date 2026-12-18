@@ -55,7 +55,8 @@ create table library.resources (
   resource_id uuid primary key default gen_random_uuid(),
   source_key text not null references library.providers (source_key) on delete cascade,
   external_id text not null check (length(external_id) between 1 and 500),
-  title text not null check (length(btrim(title)) between 1 and 500),
+  title text not null
+    check (length(btrim(title)) between 1 and 500 and kernel.normalize(title) is not null),
   type text not null references library.resource_types (code),
   description text check (length(description) <= 2000),
   url text not null check (url ~ '^https?://\S+$' and length(url) <= 2048),
@@ -116,6 +117,10 @@ begin
   end if;
   if img !~ '^https?://\S+$' or length(img) > 2048 then
     img := null;
+  end if;
+  -- A title of only tabs or newlines would never be listed (its sort key is null).
+  if kernel.normalize(upsert_resource.title) is null then
+    raise exception 'kv:invalid';
   end if;
 
   begin
