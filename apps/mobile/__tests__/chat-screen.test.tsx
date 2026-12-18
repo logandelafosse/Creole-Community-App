@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { ChatScreen } from '@/messages/ChatScreen';
 
-function fakeClient() {
+function fakeClient(conversations: unknown[] = []) {
   const rpc = jest.fn(async (name: string) => {
     if (name === 'list_messages') {
       return ok([
@@ -18,15 +18,17 @@ function fakeClient() {
         },
       ]);
     }
-    if (name === 'list_conversations') return ok([]);
-    if (name === 'mark_read' || name === 'report') return ok(null);
+    if (name === 'list_conversations') return ok(conversations);
+    if (['mark_read', 'report', 'leave_conversation'].includes(name)) return ok(null);
     return err('x');
   });
   const auth = {
     getSession: async () => ({ data: { session: null }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
   };
-  const client = { rpc, auth, realtime: { listen: () => () => undefined } } as unknown as Client;
+  const realtime = { listen: () => () => undefined };
+  const view = async () => ok([]);
+  const client = { rpc, view, auth, realtime } as unknown as Client;
   return { client, rpc };
 }
 
@@ -34,7 +36,7 @@ test('reports a message through the report sheet', async () => {
   const { client, rpc } = fakeClient();
   await render(
     <>
-      <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} />
+      <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={jest.fn()} />
       <PortalHost />
     </>,
   );
@@ -53,7 +55,39 @@ test('reports a message through the report sheet', async () => {
 test('the back control leaves the conversation', async () => {
   const { client } = fakeClient();
   const onBack = jest.fn();
-  await render(<ChatScreen client={client} conversationId="c1" onBack={onBack} />);
+  await render(
+    <ChatScreen client={client} conversationId="c1" onBack={onBack} onLeft={jest.fn()} />,
+  );
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalledTimes(1);
+});
+
+test('a group chat can be left from its header; a direct one cannot', async () => {
+  const group = {
+    conversation_id: 'c1',
+    kind: 'group_chat',
+    title: 'Supper plans',
+    closed: false,
+    last_message_id: 'm1',
+    last_sender_actor_id: 'b1',
+    last_text: 'Buy now',
+    last_at: '2026-01-05T15:00:00.000Z',
+    unread_count: 0,
+  };
+  const { client, rpc } = fakeClient([group]);
+  const onLeft = jest.fn();
+  await render(
+    <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={onLeft} />,
+  );
+  await fireEvent.press(await screen.findByRole('button', { name: 'Leave chat' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Leave' }));
+  await waitFor(() => expect(onLeft).toHaveBeenCalledTimes(1));
+  expect(rpc).toHaveBeenCalledWith('leave_conversation', { conversation: 'c1' });
+
+  const direct = fakeClient([{ ...group, kind: 'direct', other_actor_id: 'b1', title: null }]);
+  await render(
+    <ChatScreen client={direct.client} conversationId="c1" onBack={jest.fn()} onLeft={jest.fn()} />,
+  );
+  await screen.findByTestId('message-m1');
+  expect(screen.queryByRole('button', { name: 'Leave chat' })).toBeNull();
 });

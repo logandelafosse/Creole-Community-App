@@ -27,13 +27,30 @@ export const SEND_STOPS: readonly string[] = [
   'not_accepting_messages',
   'messages_off',
   'suspended',
+  'conversation_closed',
 ];
 
-/** A direct conversation in my list: the other member and the latest message I can see. */
+/** The longest group chat name the server takes. */
+export const GROUP_TITLE_MAX = 80;
+
+/** A group chat holds its creator and at least this many others. */
+export const GROUP_MIN_OTHERS = 2;
+
+export type ConversationKind = 'direct' | 'group_chat';
+
+/** A conversation in my list and the latest message I can see in it. */
 export type Conversation = {
   id: string;
-  /** A hidden profile has no name or photo. */
-  other: { id: string; name: string | null; avatarMediaId: string | null };
+  kind: ConversationKind;
+  /**
+   * The other member of a direct conversation; null for a group chat. A hidden
+   * profile has no name or photo.
+   */
+  other: { id: string; name: string | null; avatarMediaId: string | null } | null;
+  /** A group chat's name; null for a direct conversation. */
+  title: string | null;
+  /** A group chat everyone else left: readable, but it takes no messages. */
+  closed: boolean;
   last: { id: string; senderId: string; text: string; at: string };
   unreadCount: number;
 };
@@ -67,7 +84,7 @@ function page<T>(items: T[], size: number, rows: { at: string; id: string }[]): 
   return rows.length === size && last ? { items, cursor: `${last.at}${SEP}${last.id}` } : { items };
 }
 
-/** My direct conversations, latest message first, each with its unread count. */
+/** My conversations, latest message first, each with its unread count. */
 export async function listConversations(
   client: Client,
   cursor?: string,
@@ -78,14 +95,21 @@ export async function listConversations(
   if (!res.ok) return res;
   const items: Conversation[] = [];
   for (const r of res.value) {
-    if (!r.conversation_id || !r.other_actor_id || !r.last_message_id || !r.last_at) continue;
+    if (!r.conversation_id || !r.last_message_id || !r.last_at) continue;
+    const group = r.kind === 'group_chat';
+    if (group ? !r.title : !r.other_actor_id) continue;
     items.push({
       id: r.conversation_id,
-      other: {
-        id: r.other_actor_id,
-        name: r.other_name ?? null,
-        avatarMediaId: r.other_avatar_media_id ?? null,
-      },
+      kind: group ? 'group_chat' : 'direct',
+      other: group
+        ? null
+        : {
+            id: r.other_actor_id,
+            name: r.other_name ?? null,
+            avatarMediaId: r.other_avatar_media_id ?? null,
+          },
+      title: group ? r.title : null,
+      closed: r.closed ?? false,
       last: {
         id: r.last_message_id,
         senderId: r.last_sender_actor_id,
@@ -149,6 +173,53 @@ export async function send(
   const clean = text.trim();
   if (!clean || clean.length > MAX_MESSAGE) return err('invalid');
   return client.rpc('send', { conversation: conversationId, text: clean });
+}
+
+/**
+ * Start a group chat with `actorIds` (at least two others, me left out) named
+ * `title`. Refusals: group_chat_too_large above the limit (getGroupChatMax),
+ * not_accepting_messages when I may not add someone (one code, so a block is
+ * never revealed).
+ */
+export async function createGroupChat(
+  client: Client,
+  actorIds: readonly string[],
+  title: string,
+): Promise<Result<string>> {
+  const clean = title.trim();
+  const ids = [...new Set(actorIds)];
+  // Counted in characters, as the server counts them, not UTF-16 units.
+  if (!clean || [...clean].length > GROUP_TITLE_MAX || ids.length < GROUP_MIN_OTHERS) {
+    return err('invalid');
+  }
+  return client.rpc('create_group_chat', { actor_ids: ids, title: clean });
+}
+
+/** Add someone to a group chat I take part in, on the same terms as a direct message. */
+export async function addToGroupChat(
+  client: Client,
+  conversationId: string,
+  actorId: string,
+): Promise<Result<null>> {
+  const res = await client.rpc('add_to_group_chat', {
+    conversation: conversationId,
+    actor: actorId,
+  });
+  return res.ok ? ok(null) : res;
+}
+
+/** Leave a group chat. When one person is left, the chat closes. */
+export async function leaveConversation(
+  client: Client,
+  conversationId: string,
+): Promise<Result<null>> {
+  const res = await client.rpc('leave_conversation', { conversation: conversationId });
+  return res.ok ? ok(null) : res;
+}
+
+/** The most people a group chat holds, me included. */
+export async function getGroupChatMax(client: Client): Promise<Result<number>> {
+  return client.rpc('group_chat_max', {});
 }
 
 /** Mark a conversation read up to a message I can see. Never moves back. */
@@ -467,6 +538,11 @@ export type ConversationStore = {
   loadMore(): Promise<void>;
   /** Show a conversation as read at once, after markRead, until the next reload. */
   markSeen(conversationId: string): void;
+  /**
+   * Take a conversation out of the list at once (leaving it), and keep it out
+   * of later reads. Gives the undo.
+   */
+  drop(conversationId: string): () => void;
 };
 
 type Loaded = { items: Conversation[]; cursor?: string; pages: number; error: string | null };
@@ -485,7 +561,10 @@ export function conversationStore(client: Client): ConversationStore {
   let gen = 0;
   // The account the list is for; undefined until known.
   let account: string | null | undefined;
+  // Left (or leaving): reads that answer later must not bring these back.
+  const dropped = new Set<string>();
   const put = (next: Loaded) => {
+    next = { ...next, items: next.items.filter((c) => !dropped.has(c.id)) };
     cur = next;
     snapshot = { items: next.items, loading: false, error: next.error, hasMore: !!next.cursor };
     watchers.forEach((w) => w());
@@ -493,6 +572,7 @@ export function conversationStore(client: Client): ConversationStore {
   /** Forget everything loaded, so no account sees another's conversations. */
   const reset = () => {
     gen++;
+    dropped.clear();
     cur = { items: [], pages: 0, error: null };
     snapshot = { items: [], loading: true, error: null, hasMore: false };
     watchers.forEach((w) => w());
@@ -570,6 +650,21 @@ export function conversationStore(client: Client): ConversationStore {
       if (!cur.items.some((c) => c.id === id && c.unreadCount > 0)) return;
       put({ ...cur, items: cur.items.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)) });
     },
+    drop: (id) => {
+      const at = cur.items.findIndex((c) => c.id === id);
+      const gone = cur.items[at];
+      const g = gen;
+      dropped.add(id);
+      if (gone) put(cur);
+      return () => {
+        if (g !== gen) return;
+        dropped.delete(id);
+        if (!gone || cur.items.some((c) => c.id === id)) return;
+        const items = [...cur.items];
+        items.splice(Math.min(at, items.length), 0, gone);
+        put({ ...cur, items });
+      };
+    },
   };
 }
 
@@ -596,6 +691,13 @@ export function useConversations(client: Client): ConversationsState {
 }
 
 const none = () => () => undefined;
+
+/** One conversation from the shared list, once the list has it. */
+export function useConversation(client: Client | null, id: string): Conversation | null {
+  const store = client ? sharedConversations(client) : null;
+  const find = () => store?.get().items.find((c) => c.id === id) ?? null;
+  return useSyncExternalStore(store ? store.listen : none, find);
+}
 
 /** Unread messages over the conversations loaded so far, for the Messages tab. */
 export function useUnreadTotal(client: Client | null): number {

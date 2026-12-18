@@ -10,12 +10,14 @@ export type MessageBubbleProps = {
   message: Message;
   /** Who wrote it, as the screen reader says it: "You" or their name. */
   author: string;
+  /** Show the author's name above the text (a group chat's first in a run). */
+  showAuthor?: boolean;
   /** Someone else's message can be reported: long press, or the screen reader's action. */
   onReport?: () => void;
 };
 
 /** One message: mine blue on the right, theirs white on the left (docs/design). */
-export function MessageBubble({ message: m, author, onReport }: MessageBubbleProps) {
+export function MessageBubble({ message: m, author, showAuthor, onReport }: MessageBubbleProps) {
   const time = when(m.createdAt);
   const held = m.held ? t('messaging.thread.held') : null;
   const label = t('messaging.thread.label', { author, text: m.text, time });
@@ -38,6 +40,11 @@ export function MessageBubble({ message: m, author, onReport }: MessageBubblePro
           : 'bg-card dark:bg-card-dark self-start',
       )}
     >
+      {showAuthor ? (
+        <Text variant="label" tone="muted">
+          {author}
+        </Text>
+      ) : null}
       <Text tone={m.mine ? 'inherit' : 'default'} className={ink}>
         {m.text}
       </Text>
