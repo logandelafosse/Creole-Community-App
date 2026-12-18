@@ -5,7 +5,7 @@ import { ProfileView } from '@/actor/ProfileView';
 import { Placeholder } from '@/components/Placeholder';
 import { getClient } from '@/session';
 
-// A member's or page's profile (K42), with a page's details (K80).
+// A member's or page's profile (K42), with a page's details and editing (K80).
 export default function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return (
@@ -20,6 +20,7 @@ export default function ProfileScreen() {
         onOpenPost={(postId) => router.push(`/post/${postId}`)}
         onOpenGroup={(groupId) => router.push(`/group/${groupId}`)}
         onMessage={(conversationId) => router.push(`/conversation/${conversationId}`)}
+        onEditPage={() => router.push(`/actor/edit/${id}`)}
         onPostAsPage={() => router.push(`/compose?as=${id}`)}
       />
     </Placeholder>

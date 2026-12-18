@@ -1,9 +1,9 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
 // Edit, Message (K67), the mute and block menu, their posts (K54), and their
-// groups (K55). A page also shows its details, Post as this page for its
-// managers, and Claim this page while unclaimed (K80). The action buttons wait
-// until the caller's own profile is known, so their own profile, or a page they
-// manage, never offers Follow.
+// groups (K55). A page also shows its details, Edit page and Post as this page
+// for its managers, and Claim this page while unclaimed (K80). The action
+// buttons wait until the caller's own profile is known, so their own profile,
+// or a page they manage, never offers Follow.
 import { getActor, listMyActors, type Actor } from '@kv/actors';
 import { ActorHeader, PageDetails } from '@kv/actors/native';
 import {
@@ -28,6 +28,7 @@ import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { usePagesVersion } from './changed';
 import { ProfileGroups } from './ProfileGroups';
 import { ProfilePosts } from './ProfilePosts';
 
@@ -44,7 +45,8 @@ type Props = {
   onOpenGroup: (id: string) => void;
   /** Opens a direct conversation by its id. */
   onMessage: (conversationId: string) => void;
-  /** A page I manage: write a post as it. */
+  /** A page I manage: edit it, or write a post as it. */
+  onEditPage?: () => void;
   onPostAsPage?: () => void;
   /** Shown on an unclaimed page when given (claims come with K81). */
   onClaim?: () => void;
@@ -88,6 +90,7 @@ export function ProfileView({
   onOpenPost,
   onOpenGroup,
   onMessage,
+  onEditPage,
   onPostAsPage,
   onClaim,
 }: Props) {
@@ -101,6 +104,8 @@ export function ProfileView({
   const [reportOpen, setReportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const me = useMyProfile();
+  // An edit saved on the edit screen reads the page again.
+  const pagesVersion = usePagesVersion();
   // Set when reading the caller's own profile fails; the actions stay hidden.
   const [meError, setMeError] = useState<string | null>(null);
   const photo = useAvatarUrls(client, state.kind === 'ready' ? [state.actor.avatarMediaId] : []);
@@ -127,7 +132,7 @@ export function ProfileView({
     return () => {
       live = false;
     };
-  }, [client, actorId, attempt]);
+  }, [client, actorId, attempt, pagesVersion]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
 
@@ -272,13 +277,16 @@ export function ProfileView({
         </Text>
       ) : null}
       {actor.kind === 'page' ? <PageDetails page={actor} /> : null}
-      {manages && onPostAsPage ? (
-        <Button
-          testID="page-post-as"
-          variant="secondary"
-          label={term('screens.actor.postAsPage')}
-          onPress={onPostAsPage}
-        />
+      {manages && onEditPage && onPostAsPage ? (
+        <View className="gap-2">
+          <Button testID="page-edit" label={term('screens.actor.editPage')} onPress={onEditPage} />
+          <Button
+            testID="page-post-as"
+            variant="secondary"
+            label={term('screens.actor.postAsPage')}
+            onPress={onPostAsPage}
+          />
+        </View>
       ) : null}
       {actor.kind === 'page' && !actor.claimed && onClaim ? (
         <Button
