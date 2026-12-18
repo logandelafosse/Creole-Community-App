@@ -1,7 +1,7 @@
 -- K50: timelines (everyone, following, group, actor), the source cap, the cursor
 -- and the feed item.
 begin;
-select plan(55);
+select plan(58);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -235,18 +235,31 @@ create function pg_temp.author(account uuid, kind text, label text, id uuid defa
 returns text
 language sql as $$
   select pg_temp.as_account(account, format(
-    'select row(t.author_actor_id, t.author_name, t.author_avatar_media_id is not null)::text
+    'select row(t.author_actor_id, t.author_name, t.author_avatar_media_id is not null,
+                t.author_hidden)::text
      from api.get_timeline(%L, %L) t where t.text = %L or t.subject_id is not null and %L = ''page''',
     kind, id, 'post ' || label, label))
 $$;
-select is(pg_temp.author(:'v_id', 'following', 'a1'), row(:'aa_id'::uuid, 'Ada', true)::text,
-  'an item carries its author''s name and picture');
+select is(pg_temp.author(:'v_id', 'following', 'a1'),
+  row(:'aa_id'::uuid, 'Ada', true, false)::text,
+  'an item carries its author''s name and picture, not hidden');
+select is(pg_temp.author(:'v_id', 'everyone', 'o1'),
+  row(:'oa_id'::uuid, null::text, false, false)::text,
+  'a member who set no name has no name and is not hidden');
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'aa_id');
-select is(pg_temp.author(:'v_id', 'following', 'a1'), row(:'aa_id'::uuid, null::text, false)::text,
-  'a hidden profile''s name and picture stay out of its items; the post still shows');
+select is(pg_temp.author(:'v_id', 'following', 'a1'),
+  row(:'aa_id'::uuid, null::text, false, true)::text,
+  'a hidden profile''s name and picture stay out of its items and it reads as hidden');
+select is(pg_temp.author(:'a_id', 'actor', 'a1', :'aa_id'),
+  row(:'aa_id'::uuid, 'Ada', true, false)::text,
+  'but not for its own account, as actor_view shows it');
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'page_id');
 select is(pg_temp.author(:'v_id', 'actor', 'page', :'page_id'),
-  row(:'page_id'::uuid, null::text, false)::text, 'and so does a hidden page''s name');
+  row(:'page_id'::uuid, null::text, false, true)::text, 'and so does a hidden page''s name');
+insert into actors.page_roles (page_actor_id, account_id) values (:'page_id', :'o_id');
+select is(pg_temp.author(:'o_id', 'actor', 'page', :'page_id'),
+  row(:'page_id'::uuid, 'Source One', false, false)::text, 'but not for a manager of the page');
+delete from actors.page_roles where page_actor_id = :'page_id';
 delete from moderation.hidden_subjects where subject_type = 'profile';
 update actors.member_profiles set avatar_media_id = null where actor_id = :'aa_id';
 

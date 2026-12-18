@@ -1,7 +1,14 @@
 // Feed: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // Timelines (K50): the server computes each page from what the caller may see;
 // this file asks for pages and keeps them for a screen.
-import { postFromRow, type Post, type PostRow } from '@kv/content';
+import {
+  authorFromRow,
+  postFromRow,
+  type Author,
+  type AuthorRow,
+  type Post,
+  type PostRow,
+} from '@kv/content';
 import { ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -9,12 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type TimelineKind = 'everyone' | 'following' | 'group' | 'actor';
 
 /** Who wrote a feed item, enough to show their name and picture. */
-export type FeedAuthor = {
-  actorId: string;
-  kind: 'member' | 'page';
-  name: string | null;
-  avatarMediaId: string | null;
-};
+export type FeedAuthor = Author;
 
 /** A post with its author, counts and the caller's reaction. */
 export type FeedItem = Post & { author: FeedAuthor };
@@ -22,12 +24,7 @@ export type FeedItem = Post & { author: FeedAuthor };
 /** A page of a timeline. `nextCursor` is null on the last page. */
 export type TimelinePage = { items: FeedItem[]; nextCursor: string | null };
 
-type TimelineRow = PostRow & {
-  author_kind: string | null;
-  author_name: string | null;
-  author_avatar_media_id: string | null;
-  next_cursor: string | null;
-};
+type TimelineRow = PostRow & AuthorRow & { next_cursor: string | null };
 
 /**
  * A page of a timeline, newest first. Pass the previous page's `nextCursor`
@@ -55,13 +52,7 @@ export async function getTimeline(
   const items = rows.flatMap((r): FeedItem[] => {
     const post = postFromRow(r);
     if (!post) return [];
-    const author: FeedAuthor = {
-      actorId: post.authorActorId,
-      kind: r.author_kind === 'page' ? 'page' : 'member',
-      name: r.author_name,
-      avatarMediaId: r.author_avatar_media_id,
-    };
-    return [{ ...post, author }];
+    return [{ ...post, author: authorFromRow(post.authorActorId, r) }];
   });
   return ok({ items, nextCursor });
 }

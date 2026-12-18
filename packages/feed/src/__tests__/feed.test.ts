@@ -12,6 +12,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   author_kind: 'member',
   author_name: 'Ada',
   author_avatar_media_id: null,
+  author_hidden: false,
   text: `Post ${id}`,
   photo_media_ids: [],
   link_url: null,
@@ -58,7 +59,13 @@ describe('getTimeline', () => {
           {
             id: 'p1',
             authorActorId: 'a1',
-            author: { actorId: 'a1', kind: 'member', name: 'Ada', avatarMediaId: null },
+            author: {
+              actorId: 'a1',
+              kind: 'member',
+              name: 'Ada',
+              avatarMediaId: null,
+              hidden: false,
+            },
             text: 'Post p1',
             photoMediaIds: [],
             linkUrl: null,
@@ -122,10 +129,24 @@ describe('getTimeline', () => {
     expect(res.ok && res.value.items).toEqual([
       expect.objectContaining({
         id: 's1',
-        author: { actorId: 'a1', kind: 'page', name: 'Source One', avatarMediaId: null },
+        author: {
+          actorId: 'a1',
+          kind: 'page',
+          name: 'Source One',
+          avatarMediaId: null,
+          hidden: false,
+        },
         subject: { type: 'article', id: 'x1', preview: { title: 'T' } },
       }),
     ]);
+  });
+
+  it('marks a hidden author as hidden', async () => {
+    const { client } = fakeClient(
+      ok([row('p1', { author_name: null, author_hidden: true }), row('p2', { author_name: null })]),
+    );
+    const res = await getTimeline(client, 'everyone');
+    expect(res.ok && res.value.items.map((i) => i.author.hidden)).toEqual([true, false]);
   });
 
   it('passes refusals through as codes', async () => {
