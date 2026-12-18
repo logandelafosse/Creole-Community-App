@@ -25,6 +25,7 @@ const ROUTES = [
     'group/[id]',
     'group/new',
     'group/manage/[id]',
+    'group-chat/new',
     'event/[id]',
     'settings',
     'notifications',

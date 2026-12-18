@@ -632,6 +632,26 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       talks.set(`fake-talk-${actor}`, { with: actor, messages: [], read: 0 });
       return ok(`fake-talk-${actor}`);
     },
+    // The members the account follows, for the group chat picker (K68).
+    following: () =>
+      ok(
+        Object.entries(NAMES).map(([actor_id, name]) => ({
+          actor_id,
+          kind: 'member',
+          name,
+          avatar_media_id: null,
+          followed_at: now().toISOString(),
+        })),
+      ),
+    group_chat_max: () => ok(10),
+    create_group_chat: (args) => {
+      if (state !== 'active') return err('not_active');
+      const others = [...new Set(args.actor_ids as string[])];
+      if (others.some((a) => !(a in NAMES)) || others.length < 2) return err('invalid');
+      const id = `fake-chat-${++made}`;
+      talks.set(id, { with: null, title: String(args.title), messages: [], read: 0 });
+      return ok(id);
+    },
     leave_conversation: (args) => {
       const talk = talks.get(String(args.conversation));
       if (!talk) return err('not_found');

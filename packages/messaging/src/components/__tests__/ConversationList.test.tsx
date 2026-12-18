@@ -1,8 +1,9 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { formatDate } from '@kv/localization';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { sharedConversations } from '../../index';
 import { ConversationList } from '../../native';
 
 const row = (id: string, name: string | null, unread: number, at: string, mine = false) => ({
@@ -67,6 +68,25 @@ describe('ConversationList', () => {
       `Old trip, Group chat, Closed, Hello from g2, ${day}`,
     );
     expect(screen.getByText('Supper plans')).toBeTruthy();
+  });
+
+  test('shows a chat with no message yet with no line, and no "You:"', async () => {
+    const { client } = fakeClient(() => ok([]));
+    await render(<ConversationList client={client} onOpen={jest.fn()} />);
+    const base = { closed: false, last: null, unreadCount: 0 } as const;
+    await act(async () => {
+      const store = sharedConversations(client);
+      store.add({
+        ...base,
+        id: 'd9',
+        kind: 'direct',
+        other: { id: 'a', name: 'Rosa', avatarMediaId: null },
+        title: null,
+      });
+      store.add({ ...base, id: 'g9', kind: 'group_chat', other: null, title: 'Supper' });
+    });
+    const rows = await screen.findAllByTestId(/^conversation-/);
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(['Supper, Group chat', 'Rosa']);
   });
 
   test('opens a conversation by its id', async () => {
