@@ -7,6 +7,7 @@ import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/
 import {
   AdminOnly,
   InviteCodes,
+  Moderators,
   PendingAccounts,
   SignupModeSetting,
   StaffOnly,
@@ -249,5 +250,60 @@ describe('PendingAccounts', () => {
     const { client } = fakeClient({ list_pending_accounts: () => err('forbidden') });
     await render(<PendingAccounts client={client} />);
     expect(await screen.findByText("You can't do that.")).toBeTruthy();
+  });
+});
+
+describe('Moderators', () => {
+  const ada = { account_id: 'a1', actor_id: 'm1', name: 'Ada', roles: ['admin'] };
+  const mo = { account_id: 'a2', actor_id: 'm2', name: 'Mo', roles: ['moderator'] };
+  const bea = { account_id: 'a3', actor_id: 'm3', name: 'Bea', roles: [] };
+
+  test('lists the staff, finds a member and names them a moderator', async () => {
+    let staff = [ada, mo];
+    const { client, rpc } = fakeClient({
+      list_staff: (args) => ok(args.search ? [bea] : staff),
+      set_role: () => {
+        staff = [...staff, { ...bea, roles: ['moderator'] }];
+        return ok(true);
+      },
+    });
+    const view = await render(<Moderators client={client} />);
+    expect(await screen.findByRole('header', { name: 'Moderators and admins' })).toBeTruthy();
+    expect(await screen.findAllByTestId('staff-row')).toHaveLength(2);
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
+
+    await fireEvent.changeText(screen.getByLabelText('Find a member by name'), ' bea ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(rpc).toHaveBeenCalledWith('list_staff', { search: 'bea' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Make Bea a moderator' }));
+    expect(rpc).toHaveBeenCalledWith('set_role', {
+      account: 'a3',
+      role: 'moderator',
+      granted: true,
+    });
+    expect(await screen.findByText('Bea is now a moderator.')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('staff-row')).toHaveLength(3));
+    expect(screen.queryAllByTestId('found-row')).toHaveLength(0);
+  });
+
+  test('removes a role only after the confirm step, and shows the last-admin refusal', async () => {
+    const { client, rpc } = fakeClient({
+      list_staff: () => ok([ada]),
+      set_role: () => err('last_admin'),
+    });
+    await render(<Moderators client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Ada as admin' }));
+    expect(rpc).not.toHaveBeenCalledWith('set_role', expect.anything());
+    expect(
+      screen.getByText('Remove Ada as admin? They can no longer open this screen.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect(rpc).toHaveBeenCalledWith('set_role', { account: 'a1', role: 'admin', granted: false });
+    expect(
+      await screen.findByText(
+        "You're the last admin. Name another admin before you remove your own admin role.",
+      ),
+    ).toBeTruthy();
   });
 });

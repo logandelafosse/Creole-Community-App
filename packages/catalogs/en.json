@@ -337,6 +337,96 @@
         "declineNo": "Keep waiting",
         "approved": "{{name}} is approved.",
         "declined": "{{name}} is declined. The account is removed at the next daily cleanup."
+      },
+      "staff": {
+        "title": "Moderators and admins",
+        "intro": "Moderators review reports for the whole community. Admins can also open this screen.",
+        "empty": "No moderators or admins yet.",
+        "unnamed": "Unnamed member",
+        "roles": {
+          "admin": "Admin",
+          "moderator": "Moderator"
+        },
+        "remove": {
+          "admin": "Remove admin",
+          "moderator": "Remove moderator"
+        },
+        "removeName": {
+          "admin": "Remove {{name}} as admin",
+          "moderator": "Remove {{name}} as moderator"
+        },
+        "removeConfirm": {
+          "admin": "Remove {{name}} as admin? They can no longer open this screen.",
+          "moderator": "Remove {{name}} as moderator?"
+        },
+        "removeYes": "Yes, remove",
+        "removeNo": "Keep",
+        "searchLabel": "Find a member by name",
+        "search": "Search",
+        "noMatch": "No member has that name.",
+        "make": {
+          "admin": "Make admin",
+          "moderator": "Make moderator"
+        },
+        "makeName": {
+          "admin": "Make {{name}} an admin",
+          "moderator": "Make {{name}} a moderator"
+        },
+        "granted": {
+          "admin": "{{name}} is now an admin.",
+          "moderator": "{{name}} is now a moderator."
+        },
+        "removed": {
+          "admin": "{{name}} is no longer an admin.",
+          "moderator": "{{name}} is no longer a moderator."
+        },
+        "unchanged": "Nothing changed.",
+        "openLog": "Action log"
+      },
+      "log": {
+        "title": "Action log",
+        "intro": "Every moderation action and role change, newest first.",
+        "scope": "Where",
+        "scopes": {
+          "all": "Everywhere",
+          "global": "Community-wide",
+          "group": "In groups"
+        },
+        "by": "Taken by",
+        "anyone": "Anyone",
+        "about": "About a member",
+        "aboutName": "About {{name}}",
+        "clear": "Show actions about anyone",
+        "actions": {
+          "hide": "Hidden",
+          "restore": "Restored",
+          "warn": "Warning",
+          "suspend": "Suspension",
+          "dismiss": "Reports dismissed",
+          "approve_claim": "Page claim approved",
+          "reject_claim": "Page claim rejected",
+          "grant_admin": "Made an admin",
+          "grant_moderator": "Made a moderator",
+          "revoke_admin": "Admin role removed",
+          "revoke_moderator": "Moderator role removed",
+          "other": "Other action"
+        },
+        "subjects": {
+          "profile": "A profile",
+          "post": "A post",
+          "comment": "A comment",
+          "message": "A message",
+          "other": "Something else"
+        },
+        "where": {
+          "global": "Community-wide",
+          "group": "In a group"
+        },
+        "byLine": "By {{name}} on {{date}}",
+        "note": "Note: {{note}}",
+        "noNote": "No note",
+        "empty": "No actions match.",
+        "more": "Show more actions"
       }
     },
     "compose": {
@@ -607,7 +697,8 @@
     "conversation_closed": "This chat is closed. Everyone else has left.",
     "open_failed": "The link could not be opened.",
     "calendar_failed": "Your calendar didn't open. Try again.",
-    "calendar_denied": "Calendar access is off for this app. Turn it on in Settings, then try again."
+    "calendar_denied": "Calendar access is off for this app. Turn it on in Settings, then try again.",
+    "last_admin": "You're the last admin. Name another admin before you remove your own admin role."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

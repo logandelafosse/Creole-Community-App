@@ -204,3 +204,67 @@ export async function act(
   });
   return res.ok ? ok(res.value) : res;
 }
+
+// ── The action log (K91) ─────────────────────────────────────────────────────────
+// Admins only on the server. Role changes are logged as grant_<role> and
+// revoke_<role> on the member's profile; claims as approve_claim and reject_claim.
+
+/** Narrows the log; leave a field out for all. */
+export type ActionLogFilter = {
+  scope?: 'global' | 'group';
+  /** The moderator or admin who acted. */
+  byAccount?: string;
+  /** The account the action was about. */
+  subjectAccount?: string;
+};
+
+export type LoggedAction = {
+  actionId: number;
+  action: string;
+  scope: Scope;
+  subjectType: string;
+  subjectId: string;
+  subjectAccountId: string | null;
+  subjectName: string | null;
+  byAccountId: string | null;
+  byName: string | null;
+  caseId: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+export type ActionLogPage = { items: LoggedAction[]; next: string | null };
+
+/** One page of the log, newest first. Errors: `forbidden`, `invalid`, the gate codes. */
+export async function listActions(
+  client: Client,
+  filter: ActionLogFilter = {},
+  cursor?: string | null,
+): Promise<Result<ActionLogPage>> {
+  const res = await client.rpc('list_actions', {
+    filter: {
+      ...(filter.scope ? { scope_kind: filter.scope } : {}),
+      ...(filter.byAccount ? { by_account: filter.byAccount } : {}),
+      ...(filter.subjectAccount ? { subject_account: filter.subjectAccount } : {}),
+    },
+    ...(cursor ? { cursor } : {}),
+  });
+  if (!res.ok) return res;
+  const items = res.value.map((r) => ({
+    actionId: r.action_id,
+    action: r.action,
+    scope: (r.scope_kind === 'group' && r.scope_id
+      ? { kind: 'group', id: r.scope_id }
+      : { kind: 'global' }) as Scope,
+    subjectType: r.subject_type,
+    subjectId: r.subject_id,
+    subjectAccountId: r.subject_account_id ?? null,
+    subjectName: r.subject_name ?? null,
+    byAccountId: r.by_account_id ?? null,
+    byName: r.by_name ?? null,
+    caseId: r.case_id ?? null,
+    note: r.note ?? null,
+    createdAt: r.created_at,
+  }));
+  return ok({ items, next: res.value[res.value.length - 1]?.next_cursor ?? null });
+}

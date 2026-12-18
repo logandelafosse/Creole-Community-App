@@ -96,3 +96,4 @@ export { AdminOnly, StaffOnly } from './components/AdminOnly';
 export { InviteCodes } from './components/InviteCodes';
 export { PendingAccounts } from './components/PendingAccounts';
 export { SignupModeSetting } from './components/SignupModeSetting';
+export { Moderators } from './components/Moderators';

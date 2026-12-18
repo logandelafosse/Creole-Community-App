@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { act, getCase, listQueue } from '../index';
+import { act, getCase, listActions, listQueue } from '../index';
 
 function fakeClient(result: unknown) {
   const rpc = jest.fn(async () => result);
@@ -162,5 +162,64 @@ describe('act', () => {
   it('passes errors through', async () => {
     const { client } = fakeClient(err('forbidden'));
     await expect(act(client, { caseId: 'c1' }, 'warn', 'spam')).resolves.toEqual(err('forbidden'));
+  });
+});
+
+describe('listActions', () => {
+  const row = (id: number, next: string | null = null) => ({
+    action_id: id,
+    action: 'hide',
+    scope_kind: 'group',
+    scope_id: 'g1',
+    subject_type: 'post',
+    subject_id: 'p1',
+    subject_account_id: 'a2',
+    subject_name: 'Bea',
+    by_account_id: 'a1',
+    by_name: null,
+    case_id: null,
+    note: 'spam link',
+    created_at: '2026-12-18T00:00:00Z',
+    next_cursor: next,
+  });
+
+  it('sends the filters and shapes a page, newest first, with its cursor', async () => {
+    const { client, rpc } = fakeClient(ok([row(9), row(8, '8')]));
+    await expect(
+      listActions(client, { scope: 'group', byAccount: 'a1', subjectAccount: 'a2' }, '12'),
+    ).resolves.toEqual(
+      ok({
+        items: [9, 8].map((id) => ({
+          actionId: id,
+          action: 'hide',
+          scope: { kind: 'group', id: 'g1' },
+          subjectType: 'post',
+          subjectId: 'p1',
+          subjectAccountId: 'a2',
+          subjectName: 'Bea',
+          byAccountId: 'a1',
+          byName: null,
+          caseId: null,
+          note: 'spam link',
+          createdAt: '2026-12-18T00:00:00Z',
+        })),
+        next: '8',
+      }),
+    );
+    expect(rpc).toHaveBeenCalledWith('list_actions', {
+      filter: { scope_kind: 'group', by_account: 'a1', subject_account: 'a2' },
+      cursor: '12',
+    });
+  });
+
+  it('sends an empty filter and no cursor for the first page of everything', async () => {
+    const { client, rpc } = fakeClient(ok([]));
+    await expect(listActions(client)).resolves.toEqual(ok({ items: [], next: null }));
+    expect(rpc).toHaveBeenCalledWith('list_actions', { filter: {} });
+  });
+
+  it('passes errors through', async () => {
+    const { client } = fakeClient(err('forbidden'));
+    await expect(listActions(client)).resolves.toEqual(err('forbidden'));
   });
 });
