@@ -310,7 +310,7 @@ select is(
   'posts are a subject type, scoped to their group');
 select ok(
   not has_function_privilege('authenticated',
-    'content.publish_subject_post(uuid,text,uuid,jsonb,text)', 'execute'),
+    'content.publish_subject_post(uuid,text,uuid,jsonb,text,boolean)', 'execute'),
   'members cannot publish subject posts');
 select content.publish_subject_post(:'page_id', 'article', gen_random_uuid(),
   '{"title": "Headline"}', 'en') as id \gset subjpost_
