@@ -53,6 +53,9 @@ export function TabsFromConfig({ tabs }: { tabs: TabItem[] }) {
               />
             ),
             tabBarAccessibilityLabel: shownLabel({ k: tab.title }),
+            // Device tests tap the tab by id: the label sits low enough that a tap
+            // on its text can land in the system bar under the tab bar.
+            tabBarButtonTestID: `tab-${tab.name}`,
             tabBarIcon: ({ color: tint, focused }) => (
               <View
                 className={
