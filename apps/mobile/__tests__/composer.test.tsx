@@ -90,7 +90,7 @@ const onBackground = (listener: () => void) => {
 async function open(
   client: Client | null,
   storageStart: Record<string, string> = {},
-  more: { onDone?: jest.Mock } = {},
+  more: { onDone?: jest.Mock; initialGroupId?: string } = {},
 ) {
   const { storage, data } = memoryStorage(storageStart);
   const onDone = more.onDone ?? jest.fn();
@@ -102,6 +102,7 @@ async function open(
       onDone={onDone}
       onCancel={onCancel}
       onBackground={onBackground}
+      initialGroupId={more.initialGroupId}
     />,
   );
   if (client) await screen.findByRole('radio', { name: 'Everyone' });
@@ -233,6 +234,97 @@ describe('composer', () => {
     ).toHaveLength(3);
     expect(checked('Everyone')).toBe(true);
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(['postable_groups']);
+  });
+
+  describe('opened from a group page', () => {
+    const KEPT = 'Your saved draft still goes where you chose before.';
+
+    test('with no saved draft, that group is chosen', async () => {
+      const { client } = fakeClient();
+      await open(client, {}, { initialGroupId: 'g2' });
+      await waitFor(() => expect(checked('Night Owls (private)')).toBe(true));
+      expect(checked('Everyone')).toBe(false);
+      expect(screen.queryByText(KEPT)).toBeNull();
+    });
+
+    test('a saved draft aimed at another group keeps its group and says so', async () => {
+      const { client, posts } = fakeClient();
+      const { onDone } = await open(
+        client,
+        { 'kv.compose.draft': draftOf({ text: 'Old', groupId: 'g1' }) },
+        { initialGroupId: 'g2' },
+      );
+      await screen.findByDisplayValue('Old');
+      expect(checked('Bayou Walkers')).toBe(true);
+      expect(checked('Night Owls (private)')).toBe(false);
+      expect(screen.getByText(KEPT)).toBeTruthy();
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(posts()[0]?.[1]).toMatchObject({ group: 'g1' });
+    });
+
+    test('the note goes once I choose where to post, or discard the draft', async () => {
+      const { client } = fakeClient();
+      const draft = { 'kv.compose.draft': draftOf({ text: 'Old', groupId: 'g1' }) };
+      const first = await open(client, draft, { initialGroupId: 'g2' });
+      await screen.findByText(KEPT);
+      await fireEvent.press(screen.getByRole('radio', { name: 'Night Owls (private)' }));
+      expect(screen.queryByText(KEPT)).toBeNull();
+      await first.view.unmount();
+
+      await open(client, draft, { initialGroupId: 'g2' });
+      await screen.findByText(KEPT);
+      await fireEvent.press(screen.getByRole('button', { name: 'Discard draft' }));
+      expect(screen.queryByText(KEPT)).toBeNull();
+    });
+
+    test('a saved draft for Everyone stays with Everyone', async () => {
+      const { client } = fakeClient();
+      await open(
+        client,
+        { 'kv.compose.draft': draftOf({ text: 'Old' }) },
+        { initialGroupId: 'g2' },
+      );
+      await screen.findByDisplayValue('Old');
+      expect(checked('Everyone')).toBe(true);
+      expect(checked('Night Owls (private)')).toBe(false);
+      expect(screen.getByText(KEPT)).toBeTruthy();
+    });
+
+    test('a saved draft aimed at the same group needs no note', async () => {
+      const { client } = fakeClient();
+      await open(
+        client,
+        { 'kv.compose.draft': draftOf({ text: 'Old', groupId: 'g2' }) },
+        { initialGroupId: 'g2' },
+      );
+      await screen.findByDisplayValue('Old');
+      expect(checked('Night Owls (private)')).toBe(true);
+      expect(screen.queryByText(KEPT)).toBeNull();
+    });
+
+    test('a saved draft with nothing written takes the group', async () => {
+      const { client } = fakeClient();
+      await open(
+        client,
+        { 'kv.compose.draft': draftOf({ groupId: 'g1' }) },
+        { initialGroupId: 'g2' },
+      );
+      await waitFor(() => expect(checked('Night Owls (private)')).toBe(true));
+      expect(screen.queryByText(KEPT)).toBeNull();
+    });
+
+    test('a group I may not post in is not chosen, says so, and Send waits', async () => {
+      const { client, posts } = fakeClient();
+      await open(client, {}, { initialGroupId: 'closed' });
+      expect(screen.getByText("That group isn't available. Choose where to post.")).toBeTruthy();
+      expect(checked('Everyone')).toBe(false);
+      expect(checked('Bayou Walkers')).toBe(false);
+      await write('Hello');
+      expect(sendDisabled()).toBe(true);
+      await send();
+      expect(posts()).toHaveLength(0);
+    });
   });
 
   test('if my groups cannot be read, only Everyone is offered', async () => {
@@ -558,6 +650,33 @@ describe('composer', () => {
       expect(posts()[0]?.[1]).toMatchObject({ acting_as: 'me' });
     });
   });
+
+  test.each(['the screen closes', 'the app goes to the background'])(
+    'a saved draft is not overwritten when %s before it is shown',
+    async (when) => {
+      const { client } = fakeClient();
+      const { storage, data } = memoryStorage({ 'kv.compose.draft': draftOf({ text: 'Old' }) });
+      const store = composeStore(storage);
+      let release: () => void = () => undefined;
+      const read = new Promise<void>((resolve) => (release = resolve));
+      const view = await render(
+        <Composer
+          client={client}
+          store={{ ...store, loadDraft: async (who) => (await read, store.loadDraft(who)) }}
+          onDone={jest.fn()}
+          onCancel={jest.fn()}
+          onBackground={onBackground}
+        />,
+      );
+      // The draft is read, but the screen closes before it renders.
+      release();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      if (when === 'the screen closes') await view.unmount();
+      else background?.();
+      await store.loadDraft(ACCOUNT); // Waits for every queued write.
+      expect(JSON.parse(data.get('kv.compose.draft') ?? '{}')).toMatchObject({ text: 'Old' });
+    },
+  );
 
   test("another account's draft is not restored", async () => {
     const { client } = fakeClient();

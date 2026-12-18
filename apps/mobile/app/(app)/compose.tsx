@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 
 import { Composer } from '@/compose/Composer';
@@ -8,7 +8,9 @@ import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
 // Write a post (K53). Once sent, Home shows whether it is up or held, and why.
+// Opened from a group's page (K55), that group is chosen.
 export default function ComposeScreen() {
+  const { group } = useLocalSearchParams<{ group?: string }>();
   const store = useMemo(() => composeStore(deviceStorage()), []);
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   return (
@@ -20,6 +22,7 @@ export default function ComposeScreen() {
         if (open) leave();
       }}
       onCancel={leave}
+      initialGroupId={typeof group === 'string' && group !== '' ? group : null}
     />
   );
 }

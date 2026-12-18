@@ -44,6 +44,8 @@ type Props = {
   onCancel: () => void;
   /** Calls the listener when the app leaves the foreground. Tests pass their own. */
   onBackground?: (listener: () => void) => () => void;
+  /** Opened from a group's page: that group is chosen, unless a saved draft is aimed elsewhere. */
+  initialGroupId?: string | null;
 };
 
 type Lists = { actors: MyActor[]; groups: PostableGroup[]; groupsError: string | null };
@@ -97,12 +99,21 @@ function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-export function Composer({ client, store, onDone, onCancel, onBackground = appBackground }: Props) {
+export function Composer({
+  client,
+  store,
+  onDone,
+  onCancel,
+  onBackground = appBackground,
+  initialGroupId = null,
+}: Props) {
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
   const [linkOpen, setLinkOpen] = useState(false);
   const { photos, restore, add, remove, uploadAll, forgetUploads } = usePhotos();
-  const [groupId, setGroupId] = useState<string | null>(null);
+  const [groupId, setGroupId] = useState<string | null>(initialGroupId);
+  // A saved draft kept its own group over the one the composer was opened with.
+  const [draftKept, setDraftKept] = useState(false);
   const [actingAs, setActingAs] = useState<string | null>(null);
   const [language, setLanguage] = useState<ContentLanguage>(() => {
     const ui = uiLanguage();
@@ -178,11 +189,16 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
     photos: photos.map((p) => ({ uri: p.uri })),
   };
   const latest = useRef(draft);
+  // Saved only once the restored draft has rendered: before that, latest is the empty form.
+  const restoreShown = useRef(false);
   useEffect(() => {
     latest.current = draft;
+    restoreShown.current = restored;
   });
   const save = useCallback(() => {
-    if (account.current && !sent.current) void store.saveDraft(account.current, latest.current);
+    if (restoreShown.current && account.current && !sent.current) {
+      void store.saveDraft(account.current, latest.current);
+    }
   }, [store]);
 
   // The account's draft and the language it used last, read once.
@@ -204,7 +220,10 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
         setLink(saved.link);
         setLinkOpen(saved.link !== '');
         restore(saved.photos);
-        setGroupId(saved.groupId);
+        // Written text keeps where it was aimed: a group page doesn't move it.
+        const keep = !isEmptyDraft(saved) && saved.groupId !== initialGroupId;
+        setGroupId(initialGroupId === null || keep ? saved.groupId : initialGroupId);
+        setDraftKept(initialGroupId !== null && keep);
         setActingAs(saved.actingAs);
         setLanguage(saved.language);
       }
@@ -213,7 +232,7 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
     return () => {
       live = false;
     };
-  }, [client, store, restore]);
+  }, [client, store, restore, initialGroupId]);
 
   // Kept on the device a moment after each change, when the app leaves the
   // foreground, and when the screen closes.
@@ -245,6 +264,7 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
 
   function discard() {
     setText('');
+    setDraftKept(false);
     removeLink();
     restore([]);
     setErrors({});
@@ -422,7 +442,10 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
                 disabled={busy}
                 label={term('screens.compose.everyone')}
                 selected={groupId === null}
-                onPress={() => setGroupId(null)}
+                onPress={() => {
+                  setGroupId(null);
+                  setDraftKept(false);
+                }}
               />
               {groups.map((g) => (
                 <Chip
@@ -435,10 +458,14 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
                       : g.name
                   }
                   selected={groupId === g.id}
-                  onPress={() => setGroupId(g.id)}
+                  onPress={() => {
+                    setGroupId(g.id);
+                    setDraftKept(false);
+                  }}
                 />
               ))}
             </Section>
+            {draftKept ? <Text tone="muted">{t('screens.compose.draftKept')}</Text> : null}
             {groupGone ? <Alert>{t('screens.compose.groupGone')}</Alert> : null}
             {lists?.groupsError ? (
               <View className="gap-2">

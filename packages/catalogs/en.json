@@ -163,6 +163,7 @@
       "everyone": "Everyone",
       "privateGroup": "{{name}} (private)",
       "groupGone": "That group isn't available. Choose where to post.",
+      "draftKept": "Your saved draft still goes where you chose before.",
       "pageGone": "That page isn't available. Choose who to post as.",
       "groupsError": "Your groups couldn't be loaded, so only Everyone is offered.",
       "language": "Language of this post",
