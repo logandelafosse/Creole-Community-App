@@ -14,6 +14,7 @@ const CHAIN: Record<UiLanguage, string[]> = {
   en: ['en'],
   fr: ['fr', 'en'],
   lou: ['lou', 'fr', 'en'],
+  es: ['es', 'en'],
 };
 
 /** The first locale in the chain that the JavaScript engine can format. */

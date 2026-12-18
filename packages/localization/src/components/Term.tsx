@@ -36,7 +36,7 @@ export type TermProps = Omit<TextProps, 'children'> & {
 };
 
 /**
- * Text for a catalog key. With fr or lou selected and no checked term, it shows the
+ * Text for a catalog key. With fr, lou or es selected and no checked term, it shows the
  * English text and the marker. Put it inside a kit <Text> to take that text's style.
  */
 export function Term({ k, params, ...props }: TermProps) {

@@ -30,6 +30,15 @@ describe('catalogProblems', () => {
     );
   });
 
+  it('checks es.json like fr.json and lou.json', () => {
+    expect(call('catalogProblems', { en, es: {}, checked: {} })).toEqual([]);
+    const es = { feed: { extra: 'xx-es' } };
+    expect(call('catalogProblems', { en, es })).toEqual(['es: feed.extra is not in en.json']);
+    expect(call('catalogProblems', { en, checked: { es: ['feed.empty'] } })).toEqual([
+      'checked: es lists feed.empty, which has no es text',
+    ]);
+  });
+
   it('rejects a key that English does not have', () => {
     const lou = { feed: { extra: 'xx-lou' } };
     expect(call('catalogProblems', { en, lou })).toEqual(['lou: feed.extra is not in en.json']);

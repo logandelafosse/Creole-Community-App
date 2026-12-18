@@ -1,5 +1,5 @@
 // Push text (K71): the title and body of one notification's push, in the
-// recipient's UI language. The same rule as t(): fr or lou text only for a key
+// recipient's UI language. The same rule as t(): fr, lou or es text only for a key
 // checked.json lists, otherwise English. Pushes carry no marker.
 //
 // Pure and without imports, because Edge Functions load this file from Deno

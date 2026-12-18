@@ -1,6 +1,6 @@
 // Localization: platform-neutral entry (API client, hooks, types). No react-native imports here.
 //
-// English is the source. When the UI language is fr or lou, a key shows its own text
+// English is the source. When the UI language is fr, lou or es, a key shows its own text
 // only if checked.json lists it for that language; otherwise it shows the English text,
 // and <Term> adds a marker that says no checked term exists yet. Screens never decide this.
 import { catalogs, checked, en, UI_LANGUAGES, type UiLanguage } from '@kv/catalogs';

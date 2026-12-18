@@ -94,11 +94,13 @@ look needs to change.
 ## Screen patterns
 
 - Header: on the main tabs, the app's name in the heading font with three
-  small flag-colour dots before it, then the language switch, then the icon
+  small flag-colour dots before it, then the language button, then the icon
   buttons. Each screen's own title sits under it in the display size.
-- Language switch: EN, FR and KV as a white pill with the current one in ink,
-  in the header of every main screen. On the welcome and settings screens it is
-  three equal pill buttons, the current one gold.
+- Language switch: four pill buttons, two a row, the current one gold, on the
+  welcome and settings screens. In the header of every main screen it is one
+  white pill with the current code (EN, FR, KV or ES) that opens a sheet with
+  the four. (ES was added after the approved mockup, which shows EN, FR and KV
+  in one header pill and three equal buttons; the change waits on the owner.)
 - Tab bar: white, rounded top corners, a soft shadow above it. The active tab's
   icon sits in a small gold pill, and its label is ink.
 - Feed: a greeting at the top, then a rounded "write a post" bar with a gold

@@ -4,6 +4,7 @@ import {
   setUiLanguage,
   shownLabel,
   t,
+  term,
   UI_LANGUAGES,
   useUiLanguage,
   type UiLanguage,
@@ -13,25 +14,26 @@ import { Term } from './Term';
 export type LanguageSwitchProps = {
   /** Called after the language changes, for example to save it to the account. */
   onChange?: (lang: UiLanguage) => void;
-  /** The small header form: a white pill of short codes. */
-  compact?: boolean;
   className?: string;
 };
 
-// Short codes for the header switch, from the approved design. They are codes,
+// Short codes for the header button, from the approved design. They are codes,
 // not words, so they stay the same in every UI language.
-const CODES: Record<UiLanguage, string> = { en: 'EN', fr: 'FR', lou: 'KV' };
+const CODES: Record<UiLanguage, string> = { en: 'EN', fr: 'FR', lou: 'KV', es: 'ES' };
 
 // The same soft shadow as @kv/ui's softShadow. Two L0 packages can't import
 // each other, so it is repeated here (docs/design/README.md).
 const shadow = { boxShadow: '0px 6px 18px rgba(74, 54, 20, 0.10)' } as const;
 
+// Two pills a row, so each name gets about half the width and never breaks
+// mid-word on a 320pt screen.
+const ROWS = [UI_LANGUAGES.slice(0, 2), UI_LANGUAGES.slice(2)];
+
 /**
- * English, French and Kouri-Vini. A choice applies at once, without a restart.
- * The full form is three equal pills with the current one gold; the compact
- * form is the header's EN, FR, KV pill with the current one ink.
+ * English, French, Kouri-Vini and Spanish as four pills, two a row, with the
+ * current one gold. A choice applies at once, without a restart.
  */
-export function LanguageSwitch({ onChange, compact = false, className }: LanguageSwitchProps) {
+export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
   const current = useUiLanguage();
   const pick = (lang: UiLanguage) => {
     setUiLanguage(lang);
@@ -41,68 +43,62 @@ export function LanguageSwitch({ onChange, compact = false, className }: Languag
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={t('language.label')}
-      className={
-        (compact
-          ? 'bg-card dark:bg-card-dark flex-row overflow-hidden rounded-full '
-          : 'flex-row gap-2 ') + (className ?? '')
-      }
-      style={compact ? shadow : undefined}
+      className={'gap-2 ' + (className ?? '')}
     >
-      {UI_LANGUAGES.map((lang) => {
-        const selected = lang === current;
-        const label = shownLabel({ k: `language.${lang}` });
-        if (compact) {
-          return (
-            <Pressable
-              key={lang}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked: selected }}
-              onPress={() => pick(lang)}
-              className={
-                'h-11 w-11 items-center justify-center rounded-full ' +
-                (selected ? 'bg-selected dark:bg-selected-dark' : '')
-              }
-            >
-              <Text
+      {ROWS.map((row) => (
+        <View key={row.join()} testID="language-row" className="flex-row gap-2">
+          {row.map((lang) => {
+            const selected = lang === current;
+            return (
+              <Pressable
+                key={lang}
+                accessibilityRole="radio"
+                accessibilityLabel={shownLabel({ k: `language.${lang}` })}
+                accessibilityState={{ checked: selected }}
+                onPress={() => pick(lang)}
                 className={
-                  'font-body-bold text-caption ' +
-                  (selected
-                    ? 'text-selected-foreground dark:text-selected-foreground-dark'
-                    : 'text-foreground dark:text-foreground-dark')
+                  'min-h-button flex-1 items-center justify-center rounded-full px-1 py-2 active:scale-[0.97] ' +
+                  (selected ? 'bg-accent dark:bg-accent-dark' : 'bg-card dark:bg-card-dark')
                 }
+                style={selected ? undefined : shadow}
               >
-                {CODES[lang]}
-              </Text>
-            </Pressable>
-          );
-        }
-        return (
-          <Pressable
-            key={lang}
-            accessibilityRole="radio"
-            accessibilityLabel={label}
-            accessibilityState={{ checked: selected }}
-            onPress={() => pick(lang)}
-            className={
-              'min-h-button flex-1 items-center justify-center rounded-full px-1 py-2 active:scale-[0.97] ' +
-              (selected ? 'bg-accent dark:bg-accent-dark' : 'bg-card dark:bg-card-dark')
-            }
-            style={selected ? undefined : shadow}
-          >
-            <Term
-              k={`language.${lang}`}
-              numberOfLines={2}
-              className={
-                'font-body-bold text-label text-center ' +
-                (selected
-                  ? 'text-accent-foreground dark:text-accent-foreground-dark'
-                  : 'text-foreground dark:text-foreground-dark')
-              }
-            />
-          </Pressable>
-        );
-      })}
+                <Term
+                  k={`language.${lang}`}
+                  numberOfLines={2}
+                  className={
+                    'font-body-bold text-label text-center ' +
+                    (selected
+                      ? 'text-accent-foreground dark:text-accent-foreground-dark'
+                      : 'text-foreground dark:text-foreground-dark')
+                  }
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
+  );
+}
+
+/**
+ * The header's language control: one white pill with the current language's
+ * code. It opens a menu with the full switch, so the app's name keeps its room.
+ */
+export function LanguageButton({ onPress }: { onPress: () => void }) {
+  const current = useUiLanguage();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shownLabel(term('language.label'))}
+      accessibilityValue={{ text: shownLabel({ k: `language.${current}` }) }}
+      onPress={onPress}
+      className="bg-card active:bg-muted dark:bg-card-dark dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full px-3"
+      style={shadow}
+    >
+      <Text className="font-body-bold text-caption text-foreground dark:text-foreground-dark">
+        {CODES[current]}
+      </Text>
+    </Pressable>
   );
 }

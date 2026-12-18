@@ -86,6 +86,7 @@ Deno.test('renderMessage reads the app catalogs, in English when a language is u
   const en = renderMessage('en', 'new_follower', { name: 'Ana' });
   assertEquals(en?.body.includes('Ana'), true);
   assertEquals(renderMessage('fr', 'new_follower', { name: 'Ana' }), en);
+  assertEquals(renderMessage('es', 'new_follower', { name: 'Ana' }), en);
   assertEquals(renderMessage(null, 'new_follower', { name: 'Ana' }), en);
   assertEquals(renderMessage('en', 'no_such_type', {}), null);
 });

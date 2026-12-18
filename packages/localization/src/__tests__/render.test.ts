@@ -43,6 +43,17 @@ describe('renderMessage', () => {
     expect(render('de', 'new_follower', { name: 'Ana' })?.title).toBe('New follower');
   });
 
+  it('gives English for Spanish, which has no checked text', () => {
+    const english = renderMessage('en', 'new_follower', { name: 'Ana' });
+    expect(renderMessage('es', 'new_follower', { name: 'Ana' })).toEqual(english);
+    expect(
+      makeRenderMessage({ ...catalogs, es: {} }, {})('es', 'new_follower', { name: 'Ana' }),
+    ).toEqual({
+      title: 'New follower',
+      body: 'Ana followed you.',
+    });
+  });
+
   it('names someone when the actor is gone', () => {
     const render = makeRenderMessage(catalogs, {});
     expect(render('en', 'new_follower', {})?.body).toBe('Someone followed you.');
