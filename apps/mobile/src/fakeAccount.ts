@@ -61,6 +61,46 @@ function samplePosts(now: Date) {
   ];
 }
 
+/** The people and pages the sample posts and comments come from, as actor_view rows. */
+const SAMPLE_ACTORS = [
+  { actor_id: 'fake-member', kind: 'member', name: 'Sample Member' },
+  { actor_id: 'fake-page', kind: 'page', name: 'Sample Page' },
+].map((a) => ({
+  ...a,
+  avatar_media_id: null,
+  bio: null,
+  place: null,
+  languages: null,
+  kv_level: null,
+  description: null,
+  organization_type: null,
+  contact: null,
+  links: null,
+  claimed: false,
+}));
+
+/** Two English sample comments on the first sample post (K54). */
+function sampleComments(now: Date) {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const comment = (id: string, minutes: number, text: string) => ({
+    comment_id: id,
+    author_actor_id: 'fake-member',
+    author_kind: 'member',
+    author_name: 'Sample Member',
+    author_avatar_media_id: null,
+    text,
+    state: 'published',
+    created_at: ago(minutes),
+    mine: false,
+    reaction_counts: {},
+    my_reaction: null,
+  });
+  return [
+    comment('fake-comment-1', 4, 'Sample comment for device tests.'),
+    comment('fake-comment-2', 2, 'Another sample comment.'),
+  ];
+}
+
 type Session = { user: { id: string; email: string } };
 type Listener = (event: string, session: Session | null) => void;
 type Args = Record<string, unknown>;
@@ -78,6 +118,14 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   // Posts written on the device (K53), newest first, shown on Everyone.
   const mine: Record<string, unknown>[] = [];
   const listeners = new Set<Listener>();
+  // Comments by post, made on first use; the account's own are added here.
+  const comments = new Map<string, Record<string, unknown>[]>();
+  const commentsOn = (post: string) => {
+    if (!comments.has(post))
+      comments.set(post, post === 'fake-post-1' ? sampleComments(now()) : []);
+    return comments.get(post) ?? [];
+  };
+  let made = 0;
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
   const signedIn: Record<string, (args: Args) => Result<unknown>> = {
@@ -153,6 +201,50 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       return ok([{ post_id: id, state: 'published', reason: null }]);
     },
     react: () => (state === 'active' ? ok(null) : err('not_active')),
+    get_post: (args) => {
+      if (state !== 'active') return err('not_active');
+      // The sample posts, and the account's own from create_post.
+      const row = [...mine, ...samplePosts(now())].find((p) => p.post_id === args.post);
+      if (!row) return ok([]);
+      const count = commentsOn(String(row.post_id)).length;
+      return ok([{ ...row, unavailable: null, comment_count: count }]);
+    },
+    list_comments: (args) => {
+      if (state !== 'active') return err('not_active');
+      const posts = [...mine, ...samplePosts(now())];
+      if (!posts.some((p) => p.post_id === args.post)) return err('not_found');
+      return ok(args.cursor_id ? [] : commentsOn(String(args.post)));
+    },
+    add_comment: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.acting_as !== 'fake-actor') return err('forbidden');
+      const id = `fake-comment-mine-${++made}`;
+      commentsOn(String(args.post)).push({
+        comment_id: id,
+        author_actor_id: 'fake-actor',
+        author_kind: 'member',
+        author_name: profile.display_name ?? null,
+        author_avatar_media_id: null,
+        text: String(args.text),
+        state: 'published',
+        created_at: now().toISOString(),
+        mine: true,
+        reaction_counts: {},
+        my_reaction: null,
+      });
+      return ok([{ comment_id: id, state: 'published', reason: null }]);
+    },
+    delete_comment: (args) => {
+      if (state !== 'active') return err('not_active');
+      for (const list of comments.values()) {
+        const at = list.findIndex((c) => c.comment_id === args.comment && c.mine);
+        if (at >= 0) {
+          list.splice(at, 1);
+          return ok(null);
+        }
+      }
+      return err('not_found');
+    },
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');
       state = 'active';
@@ -195,19 +287,32 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   return {
     [FAKE_ACCOUNT_CLIENT_MARKER]: true,
     rpc,
-    view: async (name: string) => {
-      if (!session || state !== 'active') return ok([]);
-      if (name === 'my_profile')
+    view: async (name: string, query?: (q: unknown) => unknown) => {
+      const active = !!session && state === 'active';
+      if (name === 'my_profile' && active) {
         return ok([{ actor_id: 'fake-actor', languages: null, ...profile }]);
-      if (name === 'my_actors') {
-        return ok([
+      }
+      if (name === 'my_actors' && active) {
+        const me = { actor_id: 'fake-actor', kind: 'member', name: profile.display_name ?? null };
+        return ok([{ ...me, avatar_media_id: null }]);
+      }
+      if (name === 'actor_view' && active) {
+        // Only the eq and in filters matter here; the rest pass the query on.
+        let ids: unknown[] | null = null;
+        const q: Record<string, (...a: unknown[]) => unknown> = new Proxy(
+          {},
           {
-            actor_id: 'fake-actor',
-            kind: 'member',
-            name: profile.display_name ?? null,
-            avatar_media_id: null,
+            get:
+              (_t, key) =>
+              (...a: unknown[]) => {
+                if (key === 'eq' && a[0] === 'actor_id') ids = [a[1]];
+                if (key === 'in' && a[0] === 'actor_id') ids = a[1] as unknown[];
+                return q;
+              },
           },
-        ]);
+        );
+        query?.(q);
+        return ok(SAMPLE_ACTORS.filter((a) => !ids || ids.includes(a.actor_id)));
       }
       return ok([]);
     },

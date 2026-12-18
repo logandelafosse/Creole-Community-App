@@ -1,5 +1,12 @@
-import { listMyActors, updateMyProfile, draftOf } from '@kv/actors';
-import { createPost, unfurlLink } from '@kv/content';
+import { getActor, listMyActors, updateMyProfile, draftOf } from '@kv/actors';
+import {
+  addComment,
+  createPost,
+  deleteComment,
+  getPost,
+  listComments,
+  unfurlLink,
+} from '@kv/content';
 import { listPostableGroups } from '@kv/groups';
 import { uploadPhoto } from '@kv/media';
 import {
@@ -149,6 +156,60 @@ describe('fake account client', () => {
     expect(
       await createPost(client, { actingAs: 'someone-else', contentLanguage: 'en', text: 'x' }),
     ).toEqual({ ok: false, code: 'forbidden' });
+    // The post opens on its own screen, too.
+    const opened = await getPost(client, 'fake-mine-1');
+    expect(opened.ok && opened.value.available && opened.value.post.text).toBe(
+      'Hello from the device test.',
+    );
+  });
+
+  test('opens a sample post with English comments, takes a comment and deletes it', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    expect(await deleteComment(client, 'fake-comment-1')).toEqual({
+      ok: false,
+      code: 'not_active',
+    });
+    await acceptRules(client, 1);
+
+    const post = await getPost(client, 'fake-post-1');
+    expect(post.ok && post.value.available && post.value.post.commentCount).toBe(2);
+    expect(post.ok && post.value.available && post.value.post.author.name).toBe('Sample Member');
+    expect(await getPost(client, 'nope')).toEqual({
+      ok: true,
+      value: { available: false, reason: 'gone' },
+    });
+    const first = await listComments(client, 'fake-post-1');
+    expect(first.ok && first.value.items.map((c) => c.author.name)).toEqual([
+      'Sample Member',
+      'Sample Member',
+    ]);
+    const page = await getActor(client, 'fake-page');
+    expect(page.ok && page.value.name).toBe('Sample Page');
+    const me = await listMyActors(client);
+    expect(me.ok && me.value.map((a) => a.id)).toEqual(['fake-actor']);
+
+    const added = await addComment(client, {
+      postId: 'fake-post-1',
+      text: 'Test comment',
+      actingAs: 'fake-actor',
+    });
+    if (!added.ok) throw new Error(added.code);
+    const after = await listComments(client, 'fake-post-1');
+    expect(after.ok && after.value.items.at(-1)).toMatchObject({
+      text: 'Test comment',
+      mine: true,
+      author: { actorId: 'fake-actor', kind: 'member' },
+    });
+    expect(await deleteComment(client, 'fake-comment-1')).toEqual({
+      ok: false,
+      code: 'not_found',
+    });
+    expect(await deleteComment(client, added.value.id)).toEqual({ ok: true, value: null });
   });
 
   test('refuses account calls before sign-in', async () => {

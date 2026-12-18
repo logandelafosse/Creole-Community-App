@@ -408,6 +408,43 @@ describe('post detail', () => {
     expect(n.onBack).toHaveBeenCalled();
   });
 
+  test("a private group's card that fails to load says why and offers Try again", async () => {
+    let answer: Result<unknown> = err('network');
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
+      get_group: () => answer,
+    });
+    await show(client);
+    await screen.findByText(/You seem to be offline/);
+    answer = ok([
+      {
+        group_id: 'g1',
+        name: 'Fiddle Circle',
+        description: null,
+        photo_media_id: null,
+        visibility: 'private',
+        join_policy: 'open',
+        member_count: 12,
+        my_role: null,
+        requested: false,
+        may_post: false,
+      },
+    ]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Fiddle Circle')).toBeTruthy();
+  });
+
+  test('a private group that is not found shows the private note without a card', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
+      get_group: () => err('not_found'),
+    });
+    await show(client);
+    expect(await screen.findByText('This post is in a private group')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByTestId('private-group-card')).toBeNull();
+  });
+
   test('every control is named and large enough', async () => {
     const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true })]) });
     const { view } = await show(client);
@@ -422,12 +459,68 @@ describe('post detail', () => {
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
   });
 
-  test('a private-group post says so instead of showing it', async () => {
-    const { client } = fakeClient({
-      get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1', text: null })]),
+  test('a private-group post shows the group card, not the post; Join shows the post', async () => {
+    let member = false;
+    const { client, calls } = fakeClient({
+      get_post: () =>
+        ok([
+          member
+            ? postRow({ group_id: 'g1' })
+            : postRow({ unavailable: 'private_group', group_id: 'g1', text: null }),
+        ]),
+      get_group: () =>
+        ok([
+          {
+            group_id: 'g1',
+            name: 'Fiddle Circle',
+            description: 'Tunes on Tuesdays.',
+            photo_media_id: null,
+            visibility: 'private',
+            join_policy: 'open',
+            member_count: 12,
+            my_role: null,
+            requested: false,
+            may_post: false,
+          },
+        ]),
+      join: () => {
+        member = true;
+        return ok('joined');
+      },
     });
     await show(client);
-    expect(await screen.findByText('This post is in a private group')).toBeTruthy();
+    expect(await screen.findByText('Fiddle Circle')).toBeTruthy();
+    expect(screen.getByText('Private group')).toBeTruthy();
+    expect(screen.getByText('Members: 12')).toBeTruthy();
+    expect(screen.queryByText('Dance at the hall on Saturday.')).toBeNull();
     expect(screen.queryByTestId('comment-input')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Join group' }));
+    expect(calls).toContainEqual(['join', { group: 'g1' }]);
+    expect(await screen.findByText('Dance at the hall on Saturday.')).toBeTruthy();
+  });
+
+  test('a private group that approves members takes a request', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
+      get_group: () =>
+        ok([
+          {
+            group_id: 'g1',
+            name: 'Fiddle Circle',
+            description: null,
+            photo_media_id: null,
+            visibility: 'private',
+            join_policy: 'approval',
+            member_count: 12,
+            my_role: null,
+            requested: false,
+            may_post: false,
+          },
+        ]),
+      join: () => ok('requested'),
+    });
+    await show(client);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Ask to join' }));
+    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 // The post screen (K54): the post, its comments and a comment box. A post
-// that is gone, or in a private group the caller isn't in, says so instead.
+// that is gone says so; one in a private group the caller isn't in shows the
+// group's card, with Join.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CommentItem, FeedItem } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
@@ -20,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActingAsChips, useActingAs } from './ActingAs';
+import { PrivateGroupCard } from './PrivateGroupCard';
 import { usePostDetail } from './usePostDetail';
 
 import { useMediaUrls } from '@/media/avatars';
@@ -93,11 +95,9 @@ function Detail({ client, postId, onBack, onOpenAuthor }: Props & { client: Clie
   }
   if (d.state.kind === 'private_group') {
     return (
-      <EmptyState
-        title={term('screens.post.privateTitle')}
-        body={term('screens.post.privateBody')}
-        action={{ label: term('screens.post.back'), onPress: onBack }}
-      />
+      <View className="px-4 pt-2">
+        <PrivateGroupCard client={client} groupId={d.state.groupId} onJoined={d.retry} />
+      </View>
     );
   }
 
