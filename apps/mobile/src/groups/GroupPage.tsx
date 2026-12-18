@@ -1,7 +1,8 @@
 // A group's page (K55): its card, Join or Leave, Write a post, the group
 // timeline, and the member list for members. What the caller may do comes
 // from the group view, so this screen decides nothing itself. A private group
-// shows a non-member its card and Join only.
+// shows a non-member its card and Join only. Organizers and the owner get
+// Manage group (K58); the page reads again when the groups change.
 import { getGroup, leave, type GroupView } from '@kv/groups';
 import { GroupSummary } from '@kv/groups/native';
 import type { Client } from '@kv/kernel';
@@ -10,7 +11,7 @@ import { Button, EmptyState, ErrorState, Sheet, Tabs, Text } from '@kv/ui/native
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { groupsChanged } from './changed';
+import { groupsChanged, useGroupsVersion } from './changed';
 import { GroupMembers } from './GroupMembers';
 import { JoinButton } from './JoinButton';
 
@@ -25,6 +26,8 @@ type Props = {
   onOpenAuthor: (actorId: string) => void;
   /** Opens the composer with this group chosen. */
   onCompose: (groupId: string) => void;
+  /** Opens the management screen; offered to organizers and the owner. */
+  onManage: (groupId: string) => void;
 };
 
 type State =
@@ -88,6 +91,14 @@ function Ready({
             onPress={() => nav.onCompose(group.id)}
           />
         ) : null}
+        {group.myRole === 'organizer' || group.myRole === 'owner' ? (
+          <Button
+            testID="group-manage"
+            variant="secondary"
+            label={term('screens.group.manage')}
+            onPress={() => nav.onManage(group.id)}
+          />
+        ) : null}
         <JoinButton client={client} group={group} onJoined={reload} />
         {group.may.leave ? (
           <Button
@@ -143,6 +154,7 @@ function Ready({
 export function GroupPage({ client, groupId, ...nav }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const version = useGroupsVersion();
 
   useEffect(() => {
     if (!client) return;
@@ -156,7 +168,7 @@ export function GroupPage({ client, groupId, ...nav }: Props) {
     return () => {
       live = false;
     };
-  }, [client, groupId, attempt]);
+  }, [client, groupId, attempt, version]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
   if (state.kind === 'loading') return <ActivityIndicator accessibilityLabel={t('app.loading')} />;

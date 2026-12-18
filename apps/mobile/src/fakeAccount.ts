@@ -110,7 +110,11 @@ type GroupRow = {
   photo_media_id: string | null;
 };
 
-/** Two English sample groups (K55): a public one the account is in, and a private one. */
+/**
+ * English sample groups: a public one the account is in and a private one
+ * (K55), and a private one the account owns, with a member and a request to
+ * manage (K58).
+ */
 const SAMPLE_GROUPS: GroupRow[] = [
   {
     group_id: 'fake-group',
@@ -123,6 +127,13 @@ const SAMPLE_GROUPS: GroupRow[] = [
     group_id: 'fake-private',
     name: 'Sample Private Group',
     description: 'A private sample group for device tests.',
+    visibility: 'private',
+    join_policy: 'approval',
+  },
+  {
+    group_id: 'fake-club',
+    name: 'Sample Club',
+    description: 'A sample group the account owns, for device tests.',
     visibility: 'private',
     join_policy: 'approval',
   },
@@ -169,8 +180,18 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   };
   let made = 0;
   // My role by group (the sample member owns Sample Group), and my requests.
-  const roles = new Map<string, string>([['fake-group', 'member']]);
+  const roles = new Map<string, string>([
+    ['fake-group', 'member'],
+    ['fake-club', 'owner'],
+  ]);
   const requested = new Set<string>();
+  // Sample Club (K58): its other members' roles, and who is waiting to join.
+  const club = new Map<string, string>([['fake-member', 'member']]);
+  const clubAsks = new Map([['fake-request', 'fake-requester']]);
+  const NAMES: Record<string, string> = {
+    'fake-member': 'Sample Member',
+    'fake-requester': 'Sample Requester',
+  };
   // The sample groups, and groups the account started (K56), which only it is in.
   const groups = [...SAMPLE_GROUPS];
   const started = new Set<string>();
@@ -180,7 +201,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       ? 1
       : g.group_id === 'fake-group'
         ? 1 + (roles.has(g.group_id) ? 1 : 0)
-        : 3,
+        : g.group_id === 'fake-club'
+          ? 1 + club.size
+          : 3,
     my_role: roles.get(g.group_id) ?? null,
   });
   const findGroup = (id: unknown) => groups.find((g) => g.group_id === id);
@@ -274,6 +297,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       });
       const me = row('fake-actor', profile.display_name ?? null, 'owner');
       if (started.has(String(args.group))) return ok(args.cursor_id ? [] : [me]);
+      if (args.group === 'fake-club') {
+        const others = [...club].map(([id, role]) => row(id, NAMES[id], role));
+        return ok(args.cursor_id ? [] : [me, ...others]);
+      }
       return ok(
         args.cursor_id
           ? []
@@ -303,7 +330,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     },
     actor_groups: (args) => {
       if (state !== 'active') return err('not_active');
-      const theirs = args.actor === 'fake-member' ? ['fake-group'] : [...roles.keys()];
+      // Sample Member is in Sample Group, and in Sample Club while a member there.
+      const theirs =
+        args.actor === 'fake-member'
+          ? ['fake-group', ...(club.has('fake-member') ? ['fake-club'] : [])]
+          : [...roles.keys()];
       return ok(
         groups
           .filter(
@@ -312,6 +343,44 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
           )
           .map(groupCard),
       );
+    },
+    // Managing Sample Club (K58): the account owns it, so every step is allowed.
+    list_join_requests: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.group !== 'fake-club') return err('forbidden');
+      return ok(
+        [...clubAsks].map(([id, actor]) => ({
+          request_id: id,
+          actor_id: actor,
+          kind: 'member',
+          name: NAMES[actor],
+          avatar_media_id: null,
+          hidden: false,
+          created_at: now().toISOString(),
+        })),
+      );
+    },
+    decide_join_request: (args) => {
+      if (state !== 'active') return err('not_active');
+      const actor = clubAsks.get(String(args.request));
+      if (!actor) return err('not_found');
+      clubAsks.delete(String(args.request));
+      if (args.approve) club.set(actor, 'member');
+      return ok(null);
+    },
+    remove_member: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.group !== 'fake-club') return err('forbidden');
+      if (args.actor === 'fake-actor') return err('owner_role_fixed');
+      return club.delete(String(args.actor)) ? ok(null) : err('not_found');
+    },
+    set_organizer: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.group !== 'fake-club') return err('forbidden');
+      if (args.actor === 'fake-actor') return err('owner_role_fixed');
+      if (!club.has(String(args.actor))) return err('not_found');
+      club.set(String(args.actor), args.on ? 'organizer' : 'member');
+      return ok(null);
     },
     can_create_group: () =>
       state === 'active'

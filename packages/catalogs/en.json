@@ -218,7 +218,8 @@
       "cancel": "Cancel",
       "missing": "This group isn't available",
       "hiddenMember": "Unavailable",
-      "moreMembers": "Show more members"
+      "moreMembers": "Show more members",
+      "manage": "Manage group"
     },
     "moderation": {
       "case": {
@@ -273,6 +274,25 @@
       "title": "Edit profile",
       "save": "Save",
       "saved": "Your profile is saved."
+    },
+    "groupManage": {
+      "title": "Manage group",
+      "notOrganizer": "Only the group's organizers can manage it.",
+      "requests": "Join requests",
+      "noRequests": "No one is waiting to join.",
+      "approve": "Approve",
+      "approveName": "Approve {{name}}",
+      "decline": "Decline",
+      "declineName": "Decline {{name}}",
+      "members": "Members",
+      "makeOrganizer": "Make organizer",
+      "makeOrganizerName": "Make {{name}} an organizer",
+      "removeOrganizer": "Remove organizer",
+      "removeOrganizerName": "Remove {{name}} as organizer",
+      "remove": "Remove",
+      "removeName": "Remove {{name}}",
+      "removeTitle": "Remove {{name}} from {{group}}?",
+      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again later."
     }
   },
   "errors": {
