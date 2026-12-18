@@ -19,6 +19,15 @@ describe('identity gate client', () => {
     expect(rpc).toHaveBeenCalledWith('get_gate', {});
   });
 
+  it('reads a saved Spanish UI language', async () => {
+    const { client } = fakeClient(
+      ok([{ state: 'active', rules_version_due: null, ui_language: 'es' }]),
+    );
+    await expect(getGate(client)).resolves.toEqual(
+      ok({ state: 'active', rulesVersionDue: null, uiLanguage: 'es' }),
+    );
+  });
+
   it('maps a missing due version and an unknown language to null', async () => {
     const { client } = fakeClient(
       ok([{ state: 'active', rules_version_due: null, ui_language: 'de' }]),

@@ -10,7 +10,7 @@ Louisiana Creole people, Kouri-Vini speakers and learners, and the organizations
 - Invite-only beta first, then open sign-up.
 - Members are 18 or older at launch.
 - Moderation, reporting, blocking, and in-app account deletion are part of v1.
-- The interface ships in English; French and Kouri-Vini fall back to English with a marker until checked strings exist.
+- The interface ships in English; French, Kouri-Vini and Spanish fall back to English with a marker until checked strings exist.
 
 ## What v1 is not
 

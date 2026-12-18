@@ -1,18 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term } from '@kv/localization';
-import { LanguageSwitch, Term } from '@kv/localization/native';
+import { LanguageButton, LanguageSwitch, Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Text } from '@kv/ui/native';
+import { Button, Sheet, Text } from '@kv/ui/native';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The header on every tab, from the approved design: the flag dots and the
-// app's name, the EN, FR, KV switch, and Settings one tap away. Each screen
-// shows its own title under it.
+// app's name, the language, and Settings one tap away. Each screen shows its own
+// title under it. The language is one pill with the current code that opens a
+// sheet with the four languages, so the name keeps its room on a 320pt screen.
 export function AppHeader() {
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
+  const [choosing, setChoosing] = useState(false);
   return (
     <View
       className="flex-row items-center gap-1 bg-background px-2.5 pb-1.5 dark:bg-background-dark"
@@ -24,7 +27,11 @@ export function AppHeader() {
           <Term k="app.name" />
         </Text>
       </View>
-      <LanguageSwitch compact />
+      <LanguageButton onPress={() => setChoosing(true)} />
+      <Sheet open={choosing} onOpenChange={setChoosing} title={term('language.label')}>
+        <LanguageSwitch onChange={() => setChoosing(false)} />
+        <Button variant="ghost" label={term('language.close')} onPress={() => setChoosing(false)} />
+      </Sheet>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={shownLabel(term('screens.settings.title'))}

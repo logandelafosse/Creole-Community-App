@@ -41,12 +41,12 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 
 ## UI strings
 
-Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or `t()` from `@kv/localization`; see the `i18n-strings` skill. With French or Kouri-Vini selected and a key not in `checked.json`, text shows in English with a marker (ADR 0007).
+Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or `t()` from `@kv/localization`; see the `i18n-strings` skill. With French, Kouri-Vini or Spanish selected and a key not in `checked.json`, text shows in English with a marker (ADR 0007).
 
 - ESLint (`i18next/no-literal-string`) fails on literal text in JSX in apps and module components: text children and props such as `title`, `label`, `body`, `placeholder` and `*Label`. Tests are exempt.
 - `t()` only takes keys that exist in `en.json`, so a wrong key fails `tsc`.
-- `scripts/check-i18n.mjs` fails when `fr.json` or `lou.json` has a key English lacks or different `{{variables}}`, when `checked.json` lists a key with no text, or when an English key is never used outside tests. A key built from a prefix (`` `errors.${code}` ``) counts as used.
-- Agents add English keys only. `fr.json`, `lou.json` and `checked.json` stay empty until a qualified speaker adds checked strings.
+- `scripts/check-i18n.mjs` fails when `fr.json`, `lou.json` or `es.json` has a key English lacks or different `{{variables}}`, when `checked.json` lists a key with no text, or when an English key is never used outside tests. A key built from a prefix (`` `errors.${code}` ``) counts as used.
+- Agents add English keys only. `fr.json`, `lou.json`, `es.json` and `checked.json` stay empty until a qualified speaker adds checked strings. Spanish strings wait on the owner's decision whether Spanish follows the same rule.
 
 ## Test rules
 

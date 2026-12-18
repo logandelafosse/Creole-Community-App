@@ -1,8 +1,11 @@
 import { setUiLanguage, t } from '@kv/localization';
-import { act } from '@testing-library/react-native';
+import { PortalHost } from '@kv/ui/native';
+import { act, fireEvent } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
+
+import { smallTouchTargets } from '../../../tools/jest/a11y-helpers';
 
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { ErrorBoundary } from '../app/_layout';
@@ -14,12 +17,12 @@ const routes = Object.fromEntries(
 );
 
 // The screens here render plain text, so every button on screen but the
-// settings button is a tab.
+// header's language and settings buttons is a tab.
 function tabLabels() {
   return screen
     .getAllByRole('button')
     .map((t) => t.props.accessibilityLabel)
-    .filter((label) => !String(label).startsWith('Settings'));
+    .filter((label) => !/^(Settings|App language)/.test(String(label)));
 }
 
 describe('tab bar', () => {
@@ -67,11 +70,45 @@ test('every tab has a settings button, so the language is two taps away', async 
   expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
 });
 
-test('every tab has the design header: the app name and the language switch', async () => {
+test('every tab has the design header: the app name and one language button', async () => {
   await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
   expect(screen.getByRole('header', { name: t('app.name') })).toBeTruthy();
-  expect(screen.getByLabelText(t('language.label'))).toBeTruthy();
-  expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+  // One pill, not four, so the name keeps its room on a 320pt screen.
+  expect(screen.getByRole('button', { name: 'App language' })).toHaveTextContent('EN');
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
+});
+
+describe('header language menu', () => {
+  afterEach(() => act(() => setUiLanguage('en')));
+  const Layout = () => (
+    <>
+      <TabsLayout />
+      <PortalHost />
+    </>
+  );
+
+  test('opens the four languages with the current one checked, and a choice closes it', async () => {
+    await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
+    await fireEvent.press(screen.getByRole('button', { name: 'App language' }));
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+    const small = smallTouchTargets(screen.toJSON()).map((el) => el.props.accessibilityLabel);
+    expect(
+      small.filter((label) => /^(App language|English|French|Kouri|Spanish)/.test(label)),
+    ).toEqual([]);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Spanish' }));
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /^App language/ })).toHaveTextContent('ES');
+  });
+
+  test('Close shuts the menu without changing the language', async () => {
+    await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
+    await fireEvent.press(screen.getByRole('button', { name: 'App language' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'App language' })).toHaveTextContent('EN');
+  });
 });
 
 describe('UI language', () => {

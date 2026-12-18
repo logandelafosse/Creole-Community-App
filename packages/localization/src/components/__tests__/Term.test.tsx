@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import {
@@ -11,9 +11,9 @@ import {
   type LanguageStore,
   type UiLanguage,
 } from '../../index';
-import { LanguageSwitch, MARK, ShownText, Term } from '../../native';
+import { LanguageButton, LanguageSwitch, MARK, ShownText, Term } from '../../native';
 
-// checked.json is empty, so every key in fr or lou shows English with the marker.
+// checked.json is empty, so every key in fr, lou or es shows English with the marker.
 afterEach(() => act(() => setUiLanguage('en')));
 
 function Labels() {
@@ -39,7 +39,7 @@ describe('Term', () => {
     expect(screen.getByText('Home')).toBeTruthy();
   });
 
-  test.each<UiLanguage>(['lou', 'fr'])(
+  test.each<UiLanguage>(['lou', 'fr', 'es'])(
     'with %s selected, every label shows English with the marker',
     async (lang) => {
       setUiLanguage(lang);
@@ -71,20 +71,29 @@ describe('Term', () => {
 });
 
 describe('LanguageSwitch', () => {
-  test('the compact header form shows codes, named by the full language name', async () => {
-    await render(<LanguageSwitch compact />);
-    expect(screen.getAllByRole('radio')).toHaveLength(3);
-    expect(screen.getByRole('radio', { name: 'English' })).toHaveTextContent('EN');
-    expect(screen.getByRole('radio', { name: 'Kouri-Vini' })).toHaveTextContent('KV');
-    await fireEvent.press(screen.getByRole('radio', { name: 'French' }));
-    expect(uiLanguage()).toBe('fr');
-    await act(() => setUiLanguage('en'));
+  test('the header button shows the current code and is named by the language', async () => {
+    const onPress = jest.fn();
+    await render(<LanguageButton onPress={onPress} />);
+    const button = screen.getByRole('button', { name: 'App language' });
+    expect(button).toHaveTextContent('EN');
+    expect(button).toHaveAccessibilityValue({ text: 'English' });
+    await act(() => setUiLanguage('es'));
+    expect(button).toHaveTextContent('ES');
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalled();
   });
 
-  test('offers English, French and Kouri-Vini, with the current one checked', async () => {
+  test('the full form puts two languages a row, so names never break mid-word', async () => {
+    await render(<LanguageSwitch />);
+    const rows = screen.getAllByTestId('language-row');
+    expect(rows.map((row) => within(row).getAllByRole('radio').length)).toEqual([2, 2]);
+  });
+
+  test('offers English, French, Kouri-Vini and Spanish, with the current one checked', async () => {
     await render(<LanguageSwitch />);
     const radios = screen.getAllByRole('radio');
-    expect(radios).toHaveLength(3);
+    expect(radios).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: 'Spanish' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
     expect(screen.getByLabelText(t('language.label'))).toBeTruthy();
   });
@@ -103,12 +112,29 @@ describe('LanguageSwitch', () => {
 
     expect(uiLanguage()).toBe('lou');
     expect(onChange).toHaveBeenCalledWith('lou');
-    // Three labels above plus the three language names.
-    expect(screen.getAllByTestId('term-marker', HIDDEN)).toHaveLength(6);
+    // Three labels above plus the four language names.
+    expect(screen.getAllByTestId('term-marker', HIDDEN)).toHaveLength(7);
     expect(screen.getByRole('radio', { name: `Kouri-Vini. ${unchecked}` })).toBeChecked();
 
     await fireEvent.press(screen.getByRole('radio', { name: `English. ${unchecked}` }));
     expect(screen.queryAllByTestId('term-marker', HIDDEN)).toHaveLength(0);
+  });
+
+  test('choosing Spanish shows English with the marker, as no Spanish text is checked', async () => {
+    const onChange = jest.fn();
+    await render(
+      <>
+        <Labels />
+        <LanguageSwitch onChange={onChange} />
+      </>,
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: 'Spanish' }));
+
+    expect(uiLanguage()).toBe('es');
+    expect(onChange).toHaveBeenCalledWith('es');
+    expect(screen.getByText(/^Home/)).toBeTruthy();
+    expect(screen.getAllByTestId('term-marker', HIDDEN)).toHaveLength(7);
+    expect(screen.getByRole('radio', { name: `Spanish. ${unchecked}` })).toBeChecked();
   });
 });
 
@@ -131,6 +157,16 @@ describe('device language store', () => {
     act(() => setUiLanguage('lou'));
     expect(store.save).toHaveBeenCalledWith('lou');
     expect(store.saved).toBe('lou');
+  });
+
+  test('saves and restores Spanish', async () => {
+    const store = fakeStore(null);
+    await restoreUiLanguage(store);
+    act(() => setUiLanguage('es'));
+    expect(store.saved).toBe('es');
+    await act(() => setUiLanguage('en'));
+    // Another launch with Spanish saved on the device.
+    await expect(restoreUiLanguage(fakeStore('es'))).resolves.toBe('es');
   });
 
   test('ignores a saved value that is not a UI language', async () => {

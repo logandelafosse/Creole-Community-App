@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Only checked terms, approved by a qualified speaker, appear as Kouri-Vini or French labels. Until checked strings are supplied, the interface ships English only, and French or Kouri-Vini shows English with a marker. Nothing is machine-translated.
+Only checked terms, approved by a qualified speaker, appear as Kouri-Vini or French labels. Until checked strings are supplied, the interface ships English only, and French, Kouri-Vini or Spanish shows English with a marker. Nothing is machine-translated.
 
 Why: wrong words in a revitalization community do real harm.
 

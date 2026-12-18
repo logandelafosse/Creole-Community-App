@@ -89,7 +89,7 @@ Every screen and component follows the approved design in `docs/design/README.md
 
 ## Kouri-Vini and French text
 
-The interface ships in English only until a qualified speaker supplies checked strings. Choosing French or Kouri-Vini shows English with a marker. Never machine-translate, guess, or complete a Kouri-Vini or French label. Content names supplied by Jou Jòrdi or Nouzòt are data and are shown as supplied.
+The interface ships in English only until a qualified speaker supplies checked strings. Choosing French, Kouri-Vini or Spanish shows English with a marker. Never machine-translate, guess, or complete a Kouri-Vini or French label. Content names supplied by Jou Jòrdi or Nouzòt are data and are shown as supplied.
 
 ## Things that need a person
 

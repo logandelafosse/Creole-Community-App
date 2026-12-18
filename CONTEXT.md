@@ -182,7 +182,7 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: A community setting.
 - **Settings**: The one screen that lists every preference (US-63).
   - Not: A module.
-- **UI language**: The language of the app's own labels: `en`, `fr`, or `lou`. Saved on the account (US-10).
+- **UI language**: The language of the app's own labels: `en`, `fr`, `lou`, or `es`. Saved on the account (US-10). Spanish has no strings yet and shows English with the marker.
   - Not: Content language. Locale.
 - **Locale**: The phone's regional formatting for dates and numbers.
   - Not: UI language. No phone offers a Kouri-Vini locale.

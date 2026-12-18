@@ -377,9 +377,11 @@
   },
   "language": {
     "label": "App language",
+    "close": "Close",
     "en": "English",
     "fr": "French",
-    "lou": "Kouri-Vini"
+    "lou": "Kouri-Vini",
+    "es": "Spanish"
   },
   "profile": {
     "name": "Name",

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks the UI string catalogs (CI job `i18n`).
 //
-// - en.json is the source. fr.json and lou.json may hold any subset of its keys, never others.
+// - en.json is the source. fr.json, lou.json and es.json may hold any subset of its keys, never others.
 // - A translated string has the same {{variables}} as the English one.
 // - checked.json lists, per language, keys whose text a qualified speaker has checked;
 //   each must exist in en.json and in that language's catalog.
@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const LANGUAGES = ['fr', 'lou'];
+export const LANGUAGES = ['fr', 'lou', 'es'];
 
 /** A nested catalog as a list of [dotted key, value] pairs. */
 export function flatten(catalog, prefix = '') {
@@ -37,7 +37,7 @@ export function variables(text) {
 }
 
 /** Problems with the catalogs themselves. */
-export function catalogProblems({ en, fr = {}, lou = {}, checked = {} }) {
+export function catalogProblems({ en, fr = {}, lou = {}, es = {}, checked = {} }) {
   const problems = [];
   const english = new Map(flatten(en));
   for (const [key, value] of english) {
@@ -45,7 +45,11 @@ export function catalogProblems({ en, fr = {}, lou = {}, checked = {} }) {
       problems.push(`en: ${key} must be a non-empty string`);
     }
   }
-  const others = { fr: new Map(flatten(fr)), lou: new Map(flatten(lou)) };
+  const others = {
+    fr: new Map(flatten(fr)),
+    lou: new Map(flatten(lou)),
+    es: new Map(flatten(es)),
+  };
   for (const lang of LANGUAGES) {
     for (const [key, value] of others[lang]) {
       if (!english.has(key)) {
@@ -134,6 +138,7 @@ export function check(root) {
     en: read('en.json'),
     fr: read('fr.json'),
     lou: read('lou.json'),
+    es: read('es.json'),
     checked: read('checked.json'),
   };
   const problems = catalogProblems(catalogs);
