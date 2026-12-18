@@ -87,9 +87,9 @@ insert into actors.page_roles (page_actor_id, account_id) values (:'club_id', :'
 select has_table('events', 'events', 'events.events exists');
 select has_table('events', 'rsvps', 'events.rsvps exists');
 select ok(
-  not has_function_privilege('authenticated', 'events.upsert_external(text,text,uuid,jsonb,text)',
+  not has_function_privilege('authenticated', 'events.upsert_external(text,text,uuid,jsonb,text,boolean)',
     'execute')
-  and has_function_privilege('service_role', 'events.upsert_external(text,text,uuid,jsonb,text)',
+  and has_function_privilege('service_role', 'events.upsert_external(text,text,uuid,jsonb,text,boolean)',
     'execute'),
   'only the server can import events');
 select ok(
