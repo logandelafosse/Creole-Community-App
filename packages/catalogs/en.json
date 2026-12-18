@@ -139,7 +139,27 @@
       "title": "Admin"
     },
     "compose": {
-      "title": "New post"
+      "title": "New post",
+      "cancel": "Cancel",
+      "text": "Your post",
+      "placeholder": "What would you like to share?",
+      "postAs": "Post as",
+      "myself": "Myself",
+      "postTo": "Post to",
+      "everyone": "Everyone",
+      "privateGroup": "{{name}} (private)",
+      "groupGone": "That group isn't available. Choose where to post.",
+      "pageGone": "That page isn't available. Choose who to post as.",
+      "groupsError": "Your groups couldn't be loaded, so only Everyone is offered.",
+      "language": "Language of this post",
+      "filterNote": "Posts are checked by a word filter, and new accounts can post a few times a day.",
+      "send": "Post",
+      "sending": "Posting",
+      "errors": {
+        "empty": "Write something, or add a photo or a link.",
+        "textTooLong": "Posts can be up to {{max}} characters. Shorten it and try again.",
+        "forbidden": "You can't post there right now. Check where and who it's posted as, then try again."
+      }
     },
     "event": {
       "title": "Event"

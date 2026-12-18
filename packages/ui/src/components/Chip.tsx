@@ -12,6 +12,8 @@ export type ChipProps = {
   onPress: () => void;
   /** checkbox for multiple choice (default), radio for one of a set. */
   role?: 'checkbox' | 'radio';
+  /** Shown faded and ignores presses (while the screen is busy). */
+  disabled?: boolean;
   testID?: string;
   className?: string;
 };
@@ -23,6 +25,7 @@ export function Chip({
   selected,
   onPress,
   role = 'checkbox',
+  disabled = false,
   testID,
   className,
 }: ChipProps) {
@@ -30,12 +33,14 @@ export function Chip({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={shownLabel(label)}
-      accessibilityState={{ checked: selected }}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       testID={testID}
       className={cn(
         'min-h-11 min-w-11 flex-row items-center justify-center rounded-full px-4 py-2 active:scale-[0.97]',
         selected ? 'bg-selected dark:bg-selected-dark' : 'bg-card dark:bg-card-dark',
+        disabled && 'opacity-50',
         className,
       )}
       style={selected ? undefined : softShadow}
