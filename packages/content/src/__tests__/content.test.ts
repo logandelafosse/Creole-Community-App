@@ -3,6 +3,12 @@ import { err, ok, type Client } from '@kv/kernel';
 import {
   addComment,
   contentStatusKey,
+  CONTENT_LANGUAGES,
+  heldReasonKey,
+  isContentLanguage,
+  MAX_POST_PHOTOS,
+  POST_LIMITS,
+  validatePost,
   createPost,
   deleteComment,
   deletePost,
@@ -441,5 +447,72 @@ describe('contentStatusKey', () => {
 
   it('shows nothing for published content', () => {
     expect(contentStatusKey({ state: 'published' })).toBeNull();
+  });
+});
+
+describe('validatePost', () => {
+  const fields = { text: '', link: '', photoCount: 0 };
+
+  it('needs text, a photo or a link', () => {
+    expect(validatePost(fields)).toEqual({ body: 'empty' });
+    expect(validatePost({ ...fields, text: '   \n ' })).toEqual({ body: 'empty' });
+    expect(validatePost({ ...fields, text: 'Hello' })).toEqual({});
+    expect(validatePost({ ...fields, photoCount: 1 })).toEqual({});
+    expect(validatePost({ ...fields, link: 'https://example.com' })).toEqual({});
+  });
+
+  it('counts text as the server does, after trimming', () => {
+    const max = POST_LIMITS.text;
+    expect(validatePost({ ...fields, text: ` ${'a'.repeat(max)} ` })).toEqual({});
+    expect(validatePost({ ...fields, text: 'a'.repeat(max + 1) })).toEqual({ text: 'too_long' });
+    // An accented letter or an emoji is one character.
+    expect(validatePost({ ...fields, text: 'é'.repeat(max) })).toEqual({});
+    expect(validatePost({ ...fields, text: '🎻'.repeat(max) })).toEqual({});
+  });
+
+  it('takes only a full http or https address as a link', () => {
+    expect(validatePost({ ...fields, text: 'Hi', link: 'example.com' })).toEqual({
+      link: 'invalid',
+    });
+    expect(validatePost({ ...fields, text: 'Hi', link: 'https://a b' })).toEqual({
+      link: 'invalid',
+    });
+    expect(validatePost({ ...fields, link: ' http://example.com/x ' })).toEqual({});
+    const long = `https://example.com/${'a'.repeat(POST_LIMITS.link)}`;
+    expect(validatePost({ ...fields, link: long })).toEqual({ link: 'too_long' });
+  });
+
+  it('allows up to the configured number of photos', () => {
+    expect(MAX_POST_PHOTOS).toBe(4);
+    expect(validatePost({ ...fields, photoCount: MAX_POST_PHOTOS })).toEqual({});
+    expect(validatePost({ ...fields, photoCount: MAX_POST_PHOTOS + 1 })).toEqual({
+      photos: 'too_many',
+    });
+  });
+});
+
+describe('content languages', () => {
+  it('lists the tags a post may carry', () => {
+    expect(CONTENT_LANGUAGES).toEqual(['en', 'fr', 'lou']);
+    expect(['en', 'fr', 'lou', 'es', null].map(isContentLanguage)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe('heldReasonKey', () => {
+  it('says in plain words why a post waits', () => {
+    expect(heldReasonKey({ state: 'held', reason: 'held_term' })).toBe('errors.held_term');
+    expect(heldReasonKey({ state: 'held', reason: 'held_for_review' })).toBe(
+      'errors.held_for_review',
+    );
+    // A reason this build doesn't know still gets the plain note.
+    expect(heldReasonKey({ state: 'held', reason: 'new_reason' })).toBe('errors.held_for_review');
+    expect(heldReasonKey({ state: 'held', reason: null })).toBe('errors.held_for_review');
+    expect(heldReasonKey({ state: 'published', reason: null })).toBeNull();
   });
 });

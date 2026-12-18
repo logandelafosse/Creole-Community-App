@@ -6,6 +6,52 @@ import type { TKey } from '@kv/localization';
 
 export type ContentLanguage = 'en' | 'fr' | 'lou';
 
+/** The languages a post can be tagged with, as the server allows them. */
+export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ['en', 'fr', 'lou'];
+
+export function isContentLanguage(value: unknown): value is ContentLanguage {
+  return CONTENT_LANGUAGES.includes(value as ContentLanguage);
+}
+
+/**
+ * Photos one post may hold. Must match `content.max_photos` in the server's
+ * kernel.config (limits.test.ts checks the migrations); the server refuses
+ * more with `too_many_photos`.
+ */
+export const MAX_POST_PHOTOS = 4;
+
+/** Must match the checks on content.posts: text and link length in characters. */
+export const POST_LIMITS = { text: 5000, link: 2048 } as const;
+
+/** What the composer checks before sending. */
+export type PostFields = { text: string; link: string; photoCount: number };
+
+export type PostErrors = {
+  /** No text, photo or link. */
+  body?: 'empty';
+  text?: 'too_long';
+  link?: 'invalid' | 'too_long';
+  photos?: 'too_many';
+};
+
+// Characters as the server counts them (code points), after trimming.
+const chars = (s: string) => Array.from(s.trim()).length;
+// The server's check on link_url.
+const WEB_ADDRESS = /^https?:\/\/\S+$/;
+
+/** Field errors for a post about to be sent; an empty object when it may go. */
+export function validatePost(fields: PostFields): PostErrors {
+  const errors: PostErrors = {};
+  const text = fields.text.trim();
+  const link = fields.link.trim();
+  if (!text && !link && fields.photoCount === 0) errors.body = 'empty';
+  if (chars(text) > POST_LIMITS.text) errors.text = 'too_long';
+  if (link && !WEB_ADDRESS.test(link)) errors.link = 'invalid';
+  else if (chars(link) > POST_LIMITS.link) errors.link = 'too_long';
+  if (fields.photoCount > MAX_POST_PHOTOS) errors.photos = 'too_many';
+  return errors;
+}
+
 export type NewPost = {
   /** The caller's member actor, or a page they manage. */
   actingAs: string;
@@ -391,6 +437,14 @@ export type ContentStatusKey = Extract<TKey, 'content.status.held'>;
  */
 export function contentStatusKey(item: { state: 'published' | 'held' }): ContentStatusKey | null {
   return item.state === 'held' ? 'content.status.held' : null;
+}
+
+/** Catalog key of why a just-sent post waits, in plain words, or null when it is up. */
+export function heldReasonKey(
+  created: Pick<CreatedPost, 'state' | 'reason'>,
+): Extract<TKey, 'errors.held_term' | 'errors.held_for_review'> | null {
+  if (created.state !== 'held') return null;
+  return created.reason === 'held_term' ? 'errors.held_term' : 'errors.held_for_review';
 }
 
 type Reacted = { reactions: ReactionCounts; myReaction: string | null };
