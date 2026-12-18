@@ -16,6 +16,7 @@
     "@kv/content": "*",
     "@kv/kernel": "*",
     "@kv/localization": "*",
-    "@kv/ui": "*"
+    "@kv/ui": "*",
+    "expo-notifications": "~58.1.11"
   }
 }

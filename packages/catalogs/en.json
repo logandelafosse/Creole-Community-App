@@ -588,6 +588,7 @@
     }
   },
   "push": {
+    "channel": "Notifications",
     "someone": "Someone",
     "new_message": {
       "title": "New message",

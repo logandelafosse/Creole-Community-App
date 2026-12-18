@@ -6,6 +6,7 @@ import { Text } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAskForPush } from '@/push';
 import { getClient } from '@/session';
 
 const TITLE = term('screens.notifications.title');
@@ -18,8 +19,9 @@ function open(target: NotificationTarget) {
   else router.push(`/group/manage/${target.id}`);
 }
 
-// My notifications (K72).
+// My notifications (K72). The first visit asks for push (K71), as Messages does.
 export default function NotificationsScreen() {
+  useAskForPush();
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
       <NotificationList

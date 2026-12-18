@@ -72,6 +72,8 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       'expo-apple-authentication',
       'expo-secure-store',
       'expo-web-browser',
+      // Push (K71): the Android channel is made in code; FCM v1 and APNs keys go in EAS credentials.
+      'expo-notifications',
       // Photos are picked with the system picker; no camera or microphone.
       [
         'expo-image-picker',

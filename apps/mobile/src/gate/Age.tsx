@@ -1,7 +1,6 @@
 import type { Client } from '@kv/kernel';
 import {
   parseBirthMonth,
-  signOut,
   submitAgeCheck,
   type AccessState,
   type AgeSignalReader,
@@ -13,6 +12,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
+import { signOutOfApp } from '@/signOut';
 
 const QUESTION = term('screens.gate.age.question');
 const NOTE = term('screens.gate.age.note');
@@ -49,7 +49,7 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
       return setError(res.code);
     }
     if (res.value === 'age_ineligible') {
-      await signOut(client);
+      await signOutOfApp(client);
       onIneligible();
     } else {
       onDone(res.value);
