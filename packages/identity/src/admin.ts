@@ -83,6 +83,47 @@ export async function listPendingAccounts(client: Client): Promise<Result<Pendin
   );
 }
 
+/** An admin or moderator, or a member a search found, with their community roles. */
+export type StaffMember = {
+  accountId: string;
+  actorId: string | null;
+  name: string | null;
+  roles: CommunityRole[];
+};
+
+/**
+ * Admins and moderators, by name. With `search`, up to 20 active members
+ * whose name holds it, to name a new one. Admins only.
+ */
+export async function listStaff(client: Client, search?: string): Promise<Result<StaffMember[]>> {
+  const q = search?.trim();
+  const res = await client.rpc('list_staff', q ? { search: q } : {});
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((r) => ({
+      accountId: r.account_id,
+      actorId: r.actor_id ?? null,
+      name: r.name ?? null,
+      roles: (r.roles ?? []).filter(isRole),
+    })),
+  );
+}
+
+/**
+ * Names (`granted`) or removes a community role; false when nothing changed.
+ * Errors: `forbidden`, `last_admin` (the last admin keeps their role),
+ * `invalid`, `not_found`, the gate codes.
+ */
+export async function setRole(
+  client: Client,
+  accountId: string,
+  role: CommunityRole,
+  granted: boolean,
+): Promise<Result<boolean>> {
+  const res = await client.rpc('set_role', { account: accountId, role, granted });
+  return res.ok ? ok(res.value) : res;
+}
+
 /** The server's limits on a batch of codes (api.create_invite_codes), and ours on expiry. */
 export const INVITE_LIMITS = { count: 500, uses: 10000, days: 365 } as const;
 

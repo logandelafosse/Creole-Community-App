@@ -6,7 +6,9 @@ import {
   INVITE_PAGE_SIZE,
   listInviteCodes,
   listPendingAccounts,
+  listStaff,
   parseInviteForm,
+  setRole,
 } from '../index';
 
 function clientReturning(value: unknown) {
@@ -147,5 +149,50 @@ describe('parseInviteForm', () => {
     const res = parseInviteForm(form, now);
     expect(res.ok).toBe(false);
     expect(res.ok ? [] : res.fields).toEqual(fields);
+  });
+});
+
+describe('listStaff', () => {
+  const row = { account_id: 'a1', actor_id: 'm1', name: 'Ada', roles: ['admin', 'owner'] };
+
+  it('lists the staff with their known roles', async () => {
+    const { client, rpc } = clientReturning(ok([row, { ...row, actor_id: null, name: null }]));
+    await expect(listStaff(client)).resolves.toEqual(
+      ok([
+        { accountId: 'a1', actorId: 'm1', name: 'Ada', roles: ['admin'] },
+        { accountId: 'a1', actorId: null, name: null, roles: ['admin'] },
+      ]),
+    );
+    expect(rpc).toHaveBeenCalledWith('list_staff', {});
+  });
+
+  it('searches members by a trimmed name, and sends no empty search', async () => {
+    const { client, rpc } = clientReturning(ok([]));
+    await listStaff(client, '  ada ');
+    expect(rpc).toHaveBeenCalledWith('list_staff', { search: 'ada' });
+    await listStaff(client, '   ');
+    expect(rpc).toHaveBeenLastCalledWith('list_staff', {});
+  });
+
+  it('passes on a refusal', async () => {
+    const { client } = clientReturning(err('forbidden'));
+    await expect(listStaff(client)).resolves.toEqual(err('forbidden'));
+  });
+});
+
+describe('setRole', () => {
+  it('names or removes a role and says whether anything changed', async () => {
+    const { client, rpc } = clientReturning(ok(true));
+    await expect(setRole(client, 'a1', 'moderator', true)).resolves.toEqual(ok(true));
+    expect(rpc).toHaveBeenCalledWith('set_role', {
+      account: 'a1',
+      role: 'moderator',
+      granted: true,
+    });
+  });
+
+  it('passes on the last-admin refusal', async () => {
+    const { client } = clientReturning(err('last_admin'));
+    await expect(setRole(client, 'a1', 'admin', false)).resolves.toEqual(err('last_admin'));
   });
 });
