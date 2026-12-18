@@ -11,6 +11,25 @@ export {
   verifyEmailCode,
 } from './emailCode';
 export {
+  COMMUNITY_ROLES,
+  getMyRoles,
+  getSignupMode,
+  INVITE_LIMITS,
+  INVITE_PAGE_SIZE,
+  isSignupMode,
+  listInviteCodes,
+  listPendingAccounts,
+  parseInviteForm,
+} from './admin';
+export type {
+  CommunityRole,
+  InviteCode,
+  InviteField,
+  InviteForm,
+  InviteRequest,
+  PendingAccount,
+} from './admin';
+export {
   approveAccount,
   createInviteCodes,
   redeemInvite,
