@@ -1,9 +1,11 @@
 import { term } from '@kv/localization';
 import { LanguageSwitch } from '@kv/localization/native';
+import { MessagePolicySetting } from '@kv/messaging/native';
 import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { getClient } from '@/session';
 
 export default function SettingsScreen() {
   return (
@@ -14,6 +16,7 @@ export default function SettingsScreen() {
         onPress={() => router.push('/edit-profile')}
       />
       <LanguageSwitch />
+      <MessagePolicySetting client={getClient()} />
     </Placeholder>
   );
 }

@@ -199,6 +199,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   // The suggestions step (K59): a sample page to follow and a group to ask to join.
   const following = new Set<string>();
   let suggestionsDone = false;
+  // Who may message the account (K64): only the setting, no conversations.
+  let messagePolicy = 'everyone';
   // Sample Club (K58): its other members' roles, and who is waiting to join.
   const club = new Map<string, string>([['fake-member', 'member']]);
   const clubAsks = new Map([['fake-request', 'fake-requester']]);
@@ -535,6 +537,13 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       if (!SAMPLE_ACTORS.some((a) => a.actor_id === args.actor)) return err('not_found');
       following.add(String(args.actor));
+      return ok(null);
+    },
+    get_message_policy: () => (state === 'active' ? ok(messagePolicy) : err('not_active')),
+    set_message_policy: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (!['everyone', 'following', 'nobody'].includes(String(args.policy))) return err('invalid');
+      messagePolicy = String(args.policy);
       return ok(null);
     },
     accept_rules: (args) => {

@@ -1,2 +1,5 @@
 // Messaging: React Native entry (module-owned components).
-export {};
+export {
+  MessagePolicySetting,
+  type MessagePolicySettingProps,
+} from './components/MessagePolicySetting';
