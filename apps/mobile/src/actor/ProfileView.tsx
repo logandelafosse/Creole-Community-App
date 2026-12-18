@@ -270,7 +270,7 @@ export function ProfileView({
           {actionError}
         </Text>
       ) : null}
-      <ProfilePosts client={client} actorId={actor.id} onOpenPost={onOpenPost} />
+      <ProfilePosts client={client} id={actor.id} onOpenPost={onOpenPost} />
       <ProfileGroups client={client} actorId={actor.id} onOpenGroup={onOpenGroup} />
       <ReportSheet
         open={reportOpen}

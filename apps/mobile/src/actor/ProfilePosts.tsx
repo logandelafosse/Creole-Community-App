@@ -1,6 +1,7 @@
-// A profile's posts (K54): the actor timeline, newest first, with Show more
-// at the end. The heart works as on Home; a post deleted here drops out at
-// once. The profile scrolls as one page, so the list is not virtualized.
+// A profile's posts (K54), or a group's (K55): the actor or group timeline,
+// newest first, with Show more at the end. The heart works as on Home; a post
+// deleted here drops out at once. The page scrolls as one, so the list is not
+// virtualized.
 import { FeedItem } from '@kv/content/native';
 import { useTimeline, type FeedItem as Item } from '@kv/feed';
 import type { Client } from '@kv/kernel';
@@ -14,17 +15,26 @@ import { useReactions } from '@/feed/useReactions';
 import { useMediaUrls } from '@/media/avatars';
 import { useRemovedPosts } from '@/post/removed';
 
-type Props = { client: Client; actorId: string; onOpenPost: (id: string) => void };
+type Props = {
+  client: Client;
+  kind?: 'actor' | 'group';
+  /** The actor or group. */
+  id: string;
+  onOpenPost: (id: string) => void;
+  onOpenAuthor?: (actorId: string) => void;
+};
 
 function Row({
   client,
   item,
   onOpen,
+  onOpenAuthor,
   onToggle,
 }: {
   client: Client;
   item: Item;
   onOpen: () => void;
+  onOpenAuthor?: () => void;
   onToggle: () => void;
 }) {
   const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
@@ -37,13 +47,14 @@ function Row({
       avatarUri={avatarId ? avatar(avatarId) : null}
       photoUri={photo}
       onOpen={onOpen}
+      onOpenAuthor={onOpenAuthor}
       onToggleLike={onToggle}
     />
   );
 }
 
-export function ProfilePosts({ client, actorId, onOpenPost }: Props) {
-  const tl = useTimeline(client, 'actor', actorId);
+export function ProfilePosts({ client, kind = 'actor', id, onOpenPost, onOpenAuthor }: Props) {
+  const tl = useTimeline(client, kind, id);
   const [reactError, setReactError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const reactions = useReactions(client, 'post', tl.items, setReactError);
@@ -75,6 +86,7 @@ export function ProfilePosts({ client, actorId, onOpenPost }: Props) {
             client={client}
             item={item}
             onOpen={() => onOpenPost(item.id)}
+            onOpenAuthor={onOpenAuthor ? () => onOpenAuthor(item.authorActorId) : undefined}
             onToggle={() => {
               setReactError(null);
               reactions.toggle(item.id);
