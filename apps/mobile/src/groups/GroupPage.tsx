@@ -2,7 +2,8 @@
 // timeline, and the member list for members. What the caller may do comes
 // from the group view, so this screen decides nothing itself. A private group
 // shows a non-member its card and Join only. Organizers and the owner get
-// Manage group (K58); the page reads again when the groups change.
+// Manage group (K58) and Review reports (K89); the page reads again when the
+// groups change.
 import { getGroup, leave, type GroupView } from '@kv/groups';
 import { GroupSummary } from '@kv/groups/native';
 import type { Client } from '@kv/kernel';
@@ -28,6 +29,8 @@ type Props = {
   onCompose: (groupId: string) => void;
   /** Opens the management screen; offered to organizers and the owner. */
   onManage: (groupId: string) => void;
+  /** Opens the group's reports (K89); offered to organizers and the owner. */
+  onReports: (groupId: string) => void;
 };
 
 type State =
@@ -92,12 +95,20 @@ function Ready({
           />
         ) : null}
         {group.myRole === 'organizer' || group.myRole === 'owner' ? (
-          <Button
-            testID="group-manage"
-            variant="secondary"
-            label={term('screens.group.manage')}
-            onPress={() => nav.onManage(group.id)}
-          />
+          <>
+            <Button
+              testID="group-manage"
+              variant="secondary"
+              label={term('screens.group.manage')}
+              onPress={() => nav.onManage(group.id)}
+            />
+            <Button
+              testID="group-reports"
+              variant="secondary"
+              label={term('screens.group.reports')}
+              onPress={() => nav.onReports(group.id)}
+            />
+          </>
         ) : null}
         <JoinButton client={client} group={group} onJoined={reload} />
         {group.may.leave ? (

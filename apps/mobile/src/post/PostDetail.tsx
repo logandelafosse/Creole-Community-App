@@ -1,6 +1,6 @@
 // The post screen (K54): the post, its comments and a comment box. The
 // author's menu edits or deletes the post or their comment; anyone else can
-// report. A post that is gone, or in a private group the caller isn't in,
+// report, and the group's organizers can hide (K89). A post that is gone, or in a private group the caller isn't in,
 // shows that instead (the group's card, with Join). Share (K61) opens the
 // share sheet with the post's link; a private group's post has no Share.
 // An article's post (K76) is the article's preview: the article, with Read
@@ -12,7 +12,7 @@ import { EventDetail } from '@kv/events/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { ReportSheet } from '@kv/moderation/native';
+import { HideSheet, ReportSheet } from '@kv/moderation/native';
 import { ArticlePreview } from '@kv/sources/native';
 import { color, softShadow } from '@kv/ui';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
@@ -32,6 +32,7 @@ import { ActingAsChips, useActingAs } from './ActingAs';
 import { DeleteConfirm, EditPostSheet, ItemMenu, type MenuTarget } from './PostSheets';
 import { PrivateGroupCard } from './PrivateGroupCard';
 import { markPostRemoved } from './removed';
+import { useOrganizer } from './useOrganizer';
 import { usePostDetail } from './usePostDetail';
 
 import { useMediaUrls } from '@/media/avatars';
@@ -100,6 +101,7 @@ function Detail({
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [confirm, setConfirm] = useState<MenuTarget | null>(null);
   const [report, setReport] = useState<MenuTarget | null>(null);
+  const [hiding, setHiding] = useState<MenuTarget | null>(null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // What the last share said: the link was copied (web), or why it failed.
@@ -107,6 +109,7 @@ function Detail({
   const sharing = useRef(false);
 
   const ready = d.state.kind === 'ready' ? d.state : null;
+  const organizer = useOrganizer(client, ready?.post.groupId ?? null);
   const avatarIds = ready
     ? [ready.post.author, ...ready.comments.map((c) => c.author)].map((a) => a.avatarMediaId)
     : [];
@@ -186,6 +189,14 @@ function Detail({
       markPostRemoved(post.id);
       onDeleted();
     }
+  };
+
+  const hidden = () => {
+    const target = hiding;
+    setHiding(null);
+    if (target?.type === 'comment') return void d.refresh();
+    markPostRemoved(post.id);
+    onDeleted();
   };
 
   const header = (
@@ -352,6 +363,14 @@ function Detail({
           setReport(menu);
           setMenu(null);
         }}
+        onHide={
+          organizer
+            ? () => {
+                setHiding(menu);
+                setMenu(null);
+              }
+            : undefined
+        }
       />
       <DeleteConfirm
         target={confirm}
@@ -365,6 +384,14 @@ function Detail({
         client={client}
         subjectType={report?.type ?? 'post'}
         subjectId={report?.type === 'comment' ? report.id : post.id}
+      />
+      <HideSheet
+        open={hiding !== null}
+        onOpenChange={(open) => (open ? undefined : setHiding(null))}
+        client={client}
+        subjectType={hiding?.type ?? 'post'}
+        subjectId={hiding?.type === 'comment' ? hiding.id : post.id}
+        onHidden={hidden}
       />
       {editing ? (
         <EditPostSheet open post={post} onClose={() => setEditing(false)} onSave={d.editPost} />

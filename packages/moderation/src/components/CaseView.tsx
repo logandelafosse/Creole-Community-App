@@ -2,7 +2,10 @@
 // reasons and notes, every past action on the subject, and the decision.
 // Every action needs a note; a suspension also needs one of a few fixed
 // lengths. Deciding an open case closes it on the server and drops it from
-// the queue here at once.
+// the queue here at once. In a group's queue (K89) an organizer may hide,
+// restore and dismiss; a global moderator may also reopen a closed case,
+// which stays on screen, open again. Each past action says whether a group
+// organizer or a moderator took it.
 import type { Client } from '@kv/kernel';
 import { errorText, formatDate, t, term, type TermRef } from '@kv/localization';
 import { Button, Card, Chip, Input, Text } from '@kv/ui/native';
@@ -12,15 +15,17 @@ import { ActivityIndicator, View } from 'react-native';
 import {
   act,
   getCase,
+  GROUP_ACTIONS,
   MAX_ACTION_NOTE,
   SUSPEND_DAYS,
   type CaseDetail,
   type ModerationAction,
+  type Scope,
 } from '../index';
 import { Evidence } from './Evidence';
-import { markDecided, Problem } from './ReviewQueue';
+import { markDecided, markReopened, Problem } from './ReviewQueue';
 
-const ACTIONS: ModerationAction[] = ['hide', 'restore', 'warn', 'suspend', 'dismiss'];
+const ACTIONS: ModerationAction[] = ['hide', 'restore', 'warn', 'suspend', 'dismiss', 'reopen'];
 const LOGGED = [...ACTIONS, 'remove_member'] as const;
 type Logged = (typeof LOGGED)[number];
 const actionName = (a: string): Logged | 'other' =>
@@ -43,11 +48,18 @@ function Heading({ text }: { text: string }) {
   );
 }
 
-/** One report or one past action: what, the note, and when. */
-function LogCard({ title, note, at }: { title: string; note: string | null; at: string }) {
+type LogCardProps = { title: string; note: string | null; at: string; by?: string };
+
+/** One report or one past action: what, who (for an action), the note, and when. */
+function LogCard({ title, note, at, by }: LogCardProps) {
   return (
     <Card className="gap-1">
       <Text variant="label">{title}</Text>
+      {by ? (
+        <Text variant="caption" tone="muted">
+          {by}
+        </Text>
+      ) : null}
       {note ? <Text>{note}</Text> : null}
       <Text variant="caption" tone="muted">
         {when(at)}
@@ -56,9 +68,21 @@ function LogCard({ title, note, at }: { title: string; note: string | null; at: 
   );
 }
 
-type DecideProps = { detail: CaseDetail; client: Client; onDone: () => void };
+type DecideProps = {
+  detail: CaseDetail;
+  client: Client;
+  scope: Scope['kind'];
+  onDone: () => void;
+  onReopened: () => void;
+};
 
-function Decide({ detail, client, onDone }: DecideProps) {
+/** What this screen offers: an organizer's three, or all; dismiss when open, reopen when closed. */
+function offered(scope: Scope['kind'], open: boolean): ModerationAction[] {
+  const all = scope === 'group' ? GROUP_ACTIONS : ACTIONS;
+  return all.filter((a) => (a === 'dismiss' ? open : a === 'reopen' ? !open : true));
+}
+
+function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
   const open = detail.state === 'open';
   const [action, setAction] = useState<ModerationAction | null>(null);
   const [days, setDays] = useState<(typeof SUSPEND_DAYS)[number]>(SUSPEND_DAYS[0]);
@@ -90,6 +114,10 @@ function Decide({ detail, client, onDone }: DecideProps) {
       if (res.code === 'already_decided') markDecided(detail.caseId);
       return setError(res.code);
     }
+    if (action === 'reopen') {
+      markReopened(detail.caseId);
+      return onReopened();
+    }
     markDecided(detail.caseId);
     onDone();
   };
@@ -98,7 +126,7 @@ function Decide({ detail, client, onDone }: DecideProps) {
     <Card>
       <Heading text={t('moderation.case.decide')} />
       <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-        {ACTIONS.filter((a) => open || a !== 'dismiss').map((a) => (
+        {offered(scope, open).map((a) => (
           <Chip
             key={a}
             role="radio"
@@ -151,7 +179,11 @@ function Decide({ detail, client, onDone }: DecideProps) {
           accessibilityLabel={t('moderation.case.applyAction', {
             action: t(`moderation.actionNames.${action}`),
           })}
-          variant={action === 'dismiss' || action === 'restore' ? 'primary' : 'destructive'}
+          variant={
+            action === 'dismiss' || action === 'restore' || action === 'reopen'
+              ? 'primary'
+              : 'destructive'
+          }
           disabled={busy}
           onPress={() => void apply()}
         />
@@ -169,9 +201,11 @@ export type CaseViewProps = {
   /** After a decision: the route goes back to the queue. */
   onDone: () => void;
   onOpenActor: (actorId: string) => void;
+  /** The queue it was opened from: a group's offers an organizer's actions only. */
+  scope?: Scope['kind'];
 };
 
-export function CaseView({ client, caseId, onDone, onOpenActor }: CaseViewProps) {
+export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global' }: CaseViewProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -189,11 +223,12 @@ export function CaseView({ client, caseId, onDone, onOpenActor }: CaseViewProps)
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
   if (state.kind === 'loading') return <ActivityIndicator accessibilityLabel={t('app.loading')} />;
+  const reload = () => {
+    setState({ kind: 'loading' });
+    setAttempt((a) => a + 1);
+  };
   if (state.kind === 'error') {
-    const retry = () => {
-      setState({ kind: 'loading' });
-      setAttempt((a) => a + 1);
-    };
+    const retry = reload;
     return (
       <Problem code={state.code} onRetry={retry} forbidden={term('moderation.case.forbidden')} />
     );
@@ -205,6 +240,9 @@ export function CaseView({ client, caseId, onDone, onOpenActor }: CaseViewProps)
       <Text variant="label">{t(`moderation.subjects.${detail.subjectType}`)}</Text>
       <Text tone="muted">{t('moderation.case.opened', { date: when(detail.openedAt) })}</Text>
       {detail.state !== 'open' ? <Text tone="muted">{t('moderation.case.closed')}</Text> : null}
+      {detail.scope.kind === 'group' && scope !== 'group' ? (
+        <Text tone="muted">{t('moderation.case.inGroup')}</Text>
+      ) : null}
       <Heading text={t('moderation.case.evidence')} />
       <Evidence
         subjectType={detail.subjectType}
@@ -228,11 +266,14 @@ export function CaseView({ client, caseId, onDone, onOpenActor }: CaseViewProps)
         <LogCard
           key={a.actionId}
           title={t(`moderation.actionNames.${actionName(a.action)}`)}
+          by={t(
+            a.scopeKind === 'group' ? 'moderation.case.byOrganizer' : 'moderation.case.byModerator',
+          )}
           note={a.note}
           at={a.createdAt}
         />
       ))}
-      <Decide detail={detail} client={client} onDone={onDone} />
+      <Decide detail={detail} client={client} scope={scope} onDone={onDone} onReopened={reload} />
     </View>
   );
 }

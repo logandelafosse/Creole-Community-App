@@ -1,5 +1,5 @@
 import { err, ok, type Client } from '@kv/kernel';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { CaseView, isDecided } from '../../native';
@@ -170,5 +170,96 @@ describe('CaseView', () => {
     const { client } = fakeClient(() => err('forbidden'));
     await renderCase(client);
     expect(await screen.findByText("You can't review this case.")).toBeTruthy();
+  });
+  test("in a group's queue an organizer is offered hide, restore and dismiss only", async () => {
+    const { client } = reader(
+      caseRow('post', { text: 'x' }, { scope_kind: 'group', scope_id: 'g1' }),
+    );
+    await render(
+      <CaseView
+        client={client}
+        caseId="k1"
+        scope="group"
+        onDone={jest.fn()}
+        onOpenActor={jest.fn()}
+      />,
+    );
+    await screen.findByText('x');
+    const chips = screen.getAllByRole('radio').map((c) => c.props.accessibilityLabel ?? '');
+    expect(screen.getByRole('radio', { name: 'Hide' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Restore' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Dismiss' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Warn' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Suspend' })).toBeNull();
+    expect(chips).toHaveLength(3);
+    // The organizer is in the group already: no note about it.
+    expect(screen.queryByText('Reported in a group. Its organizers can decide it too.')).toBeNull();
+  });
+
+  test('a moderator sees that a case is in a group, and who took each past action', async () => {
+    const { client } = reader(
+      caseRow(
+        'post',
+        { text: 'x' },
+        {
+          scope_kind: 'group',
+          scope_id: 'g1',
+          actions: [
+            { ...logged, action_id: 1, scope_kind: 'group', note: 'Off topic' },
+            { ...logged, action_id: 2, action: 'reopen', note: 'Second look' },
+          ],
+        },
+      ),
+    );
+    await renderCase(client);
+    expect(
+      await screen.findByText('Reported in a group. Its organizers can decide it too.'),
+    ).toBeTruthy();
+    expect(screen.getByText('By a group organizer')).toBeTruthy();
+    expect(screen.getByText('Reopen')).toBeTruthy();
+    expect(screen.getByText('By a moderator')).toBeTruthy();
+  });
+
+  test('a moderator reopens a closed case and sees it open again, without leaving', async () => {
+    let state = 'resolved';
+    const { client, rpc } = fakeClient((name) => {
+      if (name === 'get_case') return ok(caseRow('post', { text: 'x' }, { state }));
+      state = 'open';
+      return ok(10);
+    });
+    const onDone = jest.fn();
+    await renderCase(client, onDone);
+    expect(await screen.findByText('This case is closed.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Reopen' }));
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Look');
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Reopen' }));
+    expect(rpc).toHaveBeenCalledWith('act', {
+      case_or_subject: { case_id: 'k1' },
+      action: 'reopen',
+      note: 'Look',
+    });
+    await waitFor(() => expect(screen.queryByText('This case is closed.')).toBeNull());
+    expect(screen.getByRole('radio', { name: 'Dismiss' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Reopen' })).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test('an open case, or an organizer, is offered no reopen', async () => {
+    const open = reader(caseRow('post', { text: 'x' }));
+    await renderCase(open.client);
+    await screen.findByText('x');
+    expect(screen.queryByRole('radio', { name: 'Reopen' })).toBeNull();
+    const closed = reader(caseRow('post', { text: 'y' }, { state: 'dismissed' }));
+    await render(
+      <CaseView
+        client={closed.client}
+        caseId="k1"
+        scope="group"
+        onDone={jest.fn()}
+        onOpenActor={jest.fn()}
+      />,
+    );
+    await screen.findByText('y');
+    expect(screen.queryByRole('radio', { name: 'Reopen' })).toBeNull();
   });
 });

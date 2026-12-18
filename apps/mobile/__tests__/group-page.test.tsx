@@ -99,6 +99,7 @@ const nav = () => ({
   onOpenAuthor: jest.fn(),
   onCompose: jest.fn(),
   onManage: jest.fn(),
+  onReports: jest.fn(),
 });
 
 // The groups-changed count, as the Community tab and profiles see it.
@@ -243,17 +244,20 @@ describe('group page', () => {
     expect(n.onManage).toHaveBeenCalledWith('g1');
   });
 
-  test('an organizer has Manage group too', async () => {
+  test("an organizer has Manage group too, and opens the group's reports", async () => {
     const { client } = fakeClient({ group_view: () => ok([view({ my_role: 'organizer' })]) });
-    await show(client);
+    const { nav: n } = await show(client);
     expect(await screen.findByRole('button', { name: 'Manage group' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Review reports' }));
+    expect(n.onReports).toHaveBeenCalledWith('g1');
   });
 
-  test('a member has no Manage group', async () => {
+  test('a member has no Manage group and no reports', async () => {
     const { client } = fakeClient({ group_view: () => ok([view()]) });
     await show(client);
     await screen.findByRole('header', { name: 'Porch Talk' });
     expect(screen.queryByRole('button', { name: 'Manage group' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review reports' })).toBeNull();
   });
 
   test('an outsider reads a public group and joins it', async () => {

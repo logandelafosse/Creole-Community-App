@@ -99,4 +99,24 @@ describe('ReviewQueue', () => {
     expect(await screen.findByText('No reports are waiting.')).toBeTruthy();
     expect(screen.getByText('0 waiting more than 24 hours')).toBeTruthy();
   });
+  test("a group's queue reads that group's cases, pages in it, and a refusal names its organizers", async () => {
+    const { client, rpc } = fakeClient((_n, args) =>
+      ok(args.cursor ? [row('g2', 60)] : [row('g1', 60, { next_cursor: 'k' })]),
+    );
+    const scope = { kind: 'group', id: 'grp' } as const;
+    await render(<ReviewQueue client={client} scope={scope} onOpenCase={jest.fn()} />);
+    expect(await screen.findAllByTestId('queue-row')).toHaveLength(1);
+    expect(rpc).toHaveBeenCalledWith('list_queue', { scope_kind: 'group', scope_id: 'grp' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more cases' }));
+    await waitFor(() => expect(screen.getAllByTestId('queue-row')).toHaveLength(2));
+    expect(rpc).toHaveBeenCalledWith('list_queue', {
+      scope_kind: 'group',
+      scope_id: 'grp',
+      cursor: 'k',
+    });
+
+    const refused = fakeClient(() => err('forbidden'));
+    await render(<ReviewQueue client={refused.client} scope={scope} onOpenCase={jest.fn()} />);
+    expect(await screen.findByText("Only this group's organizers can see this.")).toBeTruthy();
+  });
 });

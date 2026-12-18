@@ -1,6 +1,6 @@
 // The sheets on the post screen: the post's and a comment's menu (Edit and
-// Delete for the author, Report for others), the question before a delete,
-// and the post editor.
+// Delete for the author, Report for others, and Hide for the group's
+// organizers), the question before a delete, and the post editor.
 import type { ContentLanguage, Post, PostEdit } from '@kv/content';
 import { errorText, t, term, type TKey } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
@@ -18,10 +18,12 @@ type MenuProps = {
   onEdit: () => void;
   onDelete: () => void;
   onReport: () => void;
+  /** Offered on others' posts and comments to the group's organizers (K89). */
+  onHide?: () => void;
 };
 
-/** The author's choices, or Report for anyone else. */
-export function ItemMenu({ target, mine, onClose, onEdit, onDelete, onReport }: MenuProps) {
+/** The author's choices, or Report (and Hide, for an organizer) for anyone else. */
+export function ItemMenu({ target, mine, onClose, onEdit, onDelete, onReport, onHide }: MenuProps) {
   const post = target?.type === 'post';
   return (
     <Sheet
@@ -53,6 +55,14 @@ export function ItemMenu({ target, mine, onClose, onEdit, onDelete, onReport }: 
             onPress={onReport}
           />
         )}
+        {!mine && onHide ? (
+          <Button
+            testID="post-menu-hide"
+            variant="secondary"
+            label={term(post ? 'screens.post.hidePost' : 'screens.post.hideComment')}
+            onPress={onHide}
+          />
+        ) : null}
         <Button variant="ghost" label={term('screens.post.close')} onPress={onClose} />
       </View>
     </Sheet>
