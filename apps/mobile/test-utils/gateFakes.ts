@@ -12,6 +12,8 @@ export type FakeAccount = {
   uiLanguage: UiLanguage | null;
   /** The profile step was saved or skipped; null makes the profile read fail. */
   profileDone: boolean | null;
+  /** The suggestions step was finished; null makes its read fail. */
+  suggestionsDone: boolean | null;
 };
 
 export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
@@ -22,6 +24,7 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
     rulesVersionDue: null,
     uiLanguage: null,
     profileDone: true,
+    suggestionsDone: true,
     ...start,
   };
   let emit: (event: string, session: object | null) => void = () => undefined;
@@ -36,6 +39,9 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
           ui_language: account.uiLanguage,
         },
       ]);
+    }
+    if (name === 'suggestions_due') {
+      return account.suggestionsDone === null ? err('network') : ok(!account.suggestionsDone);
     }
     if (name === 'save_ui_language') {
       account.uiLanguage = args.lang as UiLanguage;
