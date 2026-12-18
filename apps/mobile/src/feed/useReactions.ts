@@ -1,18 +1,22 @@
-// The heart on timeline items, shown before the server confirms it. Each tap
-// is kept with the item it was made on: once the timeline holds a newer copy
-// of that post (a refresh or a new tab), the server's counts show instead.
-// A tap while one is sending is sent after it, so the last tap wins; but when
-// a send fails, the taps waiting behind it are dropped with it and the heart
-// goes back to what the server has (the error says the tap didn't go through).
+// The heart on posts and comments, shown before the server confirms it. Each
+// tap is kept with the reaction counts it was made on: once the list holds a
+// newer read of that item (a refresh or a new tab), the server's counts show
+// instead. A copy made here with the same counts (a post whose comment count
+// changed) keeps the tap. A tap while one is sending is sent after it, so the
+// last tap wins; but when a send fails, the taps waiting behind it are dropped
+// with it and the heart goes back to what the server has (the error says the
+// tap didn't go through).
 import { react, withLikeToggled, type ReactionCounts } from '@kv/content';
-import type { FeedItem } from '@kv/feed';
 import type { Client } from '@kv/kernel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+/** Anything with a heart: a post or a comment. */
+export type Likeable = { id: string; reactions: ReactionCounts; myReaction: string | null };
+
 type Reacted = { reactions: ReactionCounts; myReaction: string | null };
 type Tap = {
-  /** The timeline's item when the tap was made; the tap shows only on it. */
-  base: FeedItem;
+  /** The item's counts when the tap was made; the tap shows only on them. */
+  base: ReactionCounts;
   value: Reacted;
   /** What the server last took for it, to go back to if a later send fails. */
   confirmed: Reacted | null;
@@ -20,11 +24,12 @@ type Tap = {
 
 const reacted = ({ reactions, myReaction }: Reacted): Reacted => ({ reactions, myReaction });
 
-export function useReactions(
+export function useReactions<T extends Likeable>(
   client: Client,
-  items: FeedItem[],
+  type: 'post' | 'comment',
+  items: T[],
   onError: (code: string) => void,
-): { items: FeedItem[]; toggle: (id: string) => void } {
+): { items: T[]; toggle: (id: string) => void } {
   const [taps, setTaps] = useState<Record<string, Tap>>({});
   // The latest taps and items for the send loop, which outlives a render.
   // Only change() writes the taps, so a newer map is never overwritten.
@@ -44,10 +49,10 @@ export function useReactions(
     setTaps(all);
   }, []);
 
-  // Taps made on an item the timeline no longer holds never show again.
+  // Taps made on counts the list no longer holds never show again.
   const prune = useCallback(
     (ids: string[]) => {
-      const live = new Set(latest.current.items);
+      const live = new Set(latest.current.items.map((i) => i.reactions));
       for (const id of ids) {
         const tap = latest.current.taps[id];
         if (tap && !live.has(tap.base) && !sending.current.has(id)) change(id, () => undefined);
@@ -68,15 +73,15 @@ export function useReactions(
           const tap = latest.current.taps[id];
           if (!tap) return;
           const { base, value: sent } = tap;
-          const res = await react(client, { type: 'post', id }, sent.myReaction);
+          const res = await react(client, { type, id }, sent.myReaction);
           if (!res.ok) {
             // Back to what the server has: the last confirmed tap, or the item itself.
             change(id, (t) => (t?.confirmed ? { ...t, value: t.confirmed } : undefined));
             latest.current.onError(res.code);
             return;
           }
-          // Only a tap on the same item takes it as confirmed; one made on a
-          // newer copy goes back to that copy if its own send fails.
+          // Only a tap on the same counts takes it as confirmed; one made on a
+          // newer read goes back to that read if its own send fails.
           change(id, (t) => (t && t.base === base ? { ...t, confirmed: sent } : t));
           if (latest.current.taps[id]?.value.myReaction === sent.myReaction) return;
         }
@@ -85,17 +90,22 @@ export function useReactions(
         prune([id]);
       }
     },
-    [client, change, prune],
+    [client, type, change, prune],
   );
 
   const toggle = useCallback(
     (id: string) => {
-      const base = latest.current.items.find((i) => i.id === id);
-      if (!base) return;
+      const item = latest.current.items.find((i) => i.id === id);
+      if (!item) return;
+      const base = item.reactions;
       change(id, (tap) => {
-        const shown = tap && tap.base === base ? tap.value : reacted(base);
-        const confirmed = tap && tap.base === base ? tap.confirmed : null;
-        return { base, value: reacted(withLikeToggled(shown)), confirmed };
+        const same = tap && tap.base === base;
+        const shown = same ? tap.value : reacted(item);
+        return {
+          base,
+          value: reacted(withLikeToggled(shown)),
+          confirmed: same ? tap.confirmed : null,
+        };
       });
       void send(id);
     },
@@ -106,7 +116,7 @@ export function useReactions(
     () =>
       items.map((item) => {
         const tap = taps[item.id];
-        return tap && tap.base === item ? { ...item, ...tap.value } : item;
+        return tap && tap.base === item.reactions ? { ...item, ...tap.value } : item;
       }),
     [items, taps],
   );

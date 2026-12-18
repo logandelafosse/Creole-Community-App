@@ -153,7 +153,7 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
   const [kind, setKind] = useState<Kind>('everyone');
   const tl = useTimeline(client, kind);
   const [reactError, setReactError] = useState<string | null>(null);
-  const reactions = useReactions(client, tl.items, setReactError);
+  const reactions = useReactions(client, 'post', tl.items, setReactError);
   // A post just sent from the composer: load the timeline again to show it.
   const posted = usePostedNotice();
   const shownPost = useRef(posted?.id ?? null);
