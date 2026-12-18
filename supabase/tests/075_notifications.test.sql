@@ -5,7 +5,7 @@
 -- within the window. Members read only their own inbox and preferences, and
 -- no other module calls notifications.
 begin;
-select plan(65);
+select plan(66);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -195,9 +195,21 @@ insert into actors.page_roles (page_actor_id, account_id) values (:'page_id', :'
 select pg_temp.post(:'b_id') as id \gset bp_
 select pg_temp.as_account(:'b_id', format(
   'select comment_id::text from api.add_comment(post => %L, text => ''Thanks'', acting_as => %L)',
-  :'bp_id', :'page_id'));
-select is(pg_temp.deliver(pg_temp.last('comment.created')), '0',
-  'a page manager commenting as the page is not told of their own comment');
+  :'bp_id', :'page_id')) as id \gset pc_
+-- add_comment names nobody when the commenter owns the post, so the rule is
+-- tested with events that name a manager of the page, and a control.
+select kernel.emit('comment.created', jsonb_build_object(
+  'comment_id', :'pc_id'::uuid, 'post_id', :'bp_id'::uuid, 'author_actor_id', :'page_id'::uuid,
+  'recipients', jsonb_build_array(jsonb_build_object('account', :'b_id'::uuid, 'role', 'post_author'))
+)) as id \gset pm_
+select is(pg_temp.deliver(:pm_id), '0',
+  'a manager of the page the comment was written as is not told of it');
+select kernel.emit('comment.created', jsonb_build_object(
+  'comment_id', :'pc_id'::uuid, 'post_id', :'bp_id'::uuid, 'author_actor_id', :'page_id'::uuid,
+  'recipients', jsonb_build_array(jsonb_build_object('account', :'a_id'::uuid, 'role', 'post_author'))
+)) as id \gset pa_
+select is(pg_temp.deliver(:pa_id), '1', 'while the same event naming someone else is delivered');
+delete from notifications.notifications where params->>'comment_id' = :'pc_id';
 select is(
   array[pg_temp.as_account(:'a_id', 'select api.set_preference(''sanction'', true)::text'),
         pg_temp.as_account(:'a_id', 'select api.set_preference(''reply'', null)::text')],
