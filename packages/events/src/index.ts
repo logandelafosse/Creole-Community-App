@@ -5,6 +5,18 @@
 // in the phone's zone.
 import type { Author, ContentLanguage } from '@kv/content';
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { formatDate, t } from '@kv/localization';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { eventEnd } from './calendar';
+
+export {
+  DEFAULT_LENGTH_MINUTES,
+  eventEnd,
+  googleCalendarUrl,
+  toIcs,
+  type CalendarEvent,
+} from './calendar';
 
 export type EventMode = 'online' | 'in_person';
 
@@ -192,3 +204,127 @@ export async function setGoing(
   if (!res.ok) return res;
   return Number.isInteger(res.value) ? ok(res.value as number) : err('unknown');
 }
+
+// ── Screen state (K83): the upcoming list, page by page, and one event with a
+// Going toggle that answers at once. ──────────────────────────────────────────
+
+/** Upcoming events for a screen. `failedMore`: the failed load was more at the end. */
+export type EventsState = {
+  items: CommunityEvent[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  failedMore: boolean;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
+  refresh: () => Promise<void>;
+};
+
+type Loaded = Pick<EventsState, 'items' | 'error' | 'failedMore'> & {
+  key: string;
+  cursor: string | null;
+};
+
+/**
+ * Upcoming events of one mode, or of all: the first page, then more on
+ * `loadMore`, and again from the top on `refresh` or a new mode. Pass a
+ * stable `client`.
+ */
+export function useEvents(client: Client, mode: EventMode | null): EventsState {
+  const key = mode ?? '';
+  const [data, setData] = useState<Loaded | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Each load takes a number; the answer to an older load is dropped.
+  const latest = useRef(0);
+  const busy = useRef(false);
+  const current = data?.key === key ? data : null;
+
+  const fetchPage = useCallback(
+    async (from: string | null) => {
+      const ticket = ++latest.current;
+      busy.current = true;
+      const res = await listEvents(client, { mode }, from);
+      if (ticket !== latest.current) return;
+      busy.current = false;
+      setRefreshing(false);
+      setData((prev) => {
+        const base = prev?.key === key ? prev : { key, items: [], cursor: null };
+        if (!res.ok) return { ...base, error: res.code, failedMore: from !== null };
+        const seen = new Set(from ? base.items.map((e) => e.id) : []);
+        const fresh = res.value.items.filter((e) => !seen.has(e.id));
+        const items = from ? [...base.items, ...fresh] : fresh;
+        return { key, items, cursor: res.value.nextCursor, error: null, failedMore: false };
+      });
+    },
+    [client, mode, key],
+  );
+
+  useEffect(() => {
+    void fetchPage(null);
+  }, [fetchPage]);
+
+  const cursor = current?.cursor ?? null;
+  const loadMore = useCallback(async () => {
+    if (!busy.current && cursor) await fetchPage(cursor);
+  }, [cursor, fetchPage]);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPage(null);
+  }, [fetchPage]);
+
+  return {
+    items: current?.items ?? [],
+    loading: current === null,
+    refreshing,
+    error: current?.error ?? null,
+    failedMore: current?.failedMore ?? false,
+    hasMore: cursor !== null,
+    loadMore,
+    refresh,
+  };
+}
+
+/** A time on the event's own clock; null where the phone can't read that zone. */
+function inZone(date: Date, timeZone: string): string | null {
+  try {
+    return formatDate(date, 'dateTime', undefined, timeZone);
+  } catch (e) {
+    // Some phones can't read every IANA name (localtime, Factory, old aliases).
+    if (e instanceof RangeError) return null;
+    throw e;
+  }
+}
+
+/**
+ * When an event happens, in the phone's zone: the day, the hours, and, where
+ * the event's own zone reads another clock, its start there with the zone's
+ * name (America/New_York as America/New York). No note for a zone the phone
+ * can't read.
+ */
+export function eventTimes(event: Pick<CommunityEvent, 'startsAt' | 'endsAt' | 'timeZone'>): {
+  day: string;
+  hours: string;
+  inEventZone: string | null;
+} {
+  const start = new Date(event.startsAt);
+  const end = eventEnd(event);
+  const sameDay = formatDate(start, 'date') === formatDate(end, 'date');
+  const hours = t('screens.events.hours', {
+    start: formatDate(start, 'time'),
+    end: formatDate(end, sameDay ? 'time' : 'dateTime'),
+  });
+  const there = inZone(start, event.timeZone);
+  const here = formatDate(start, 'dateTime');
+  return {
+    day: formatDate(start, 'date'),
+    hours,
+    inEventZone:
+      there === null || there === here
+        ? null
+        : t('screens.events.inZone', { time: there, zone: event.timeZone.replace(/_/g, ' ') }),
+  };
+}
+
+/** The event has ended (or, with no end, its default length has passed). */
+export const isOver = (event: Pick<CommunityEvent, 'startsAt' | 'endsAt'>, now = new Date()) =>
+  eventEnd(event).getTime() <= now.getTime();

@@ -58,7 +58,21 @@
       "readHint": "Opens the article in your browser"
     },
     "events": {
-      "title": "Events"
+      "title": "Events",
+      "modes": "Kind of event",
+      "all": "All",
+      "online": "Online",
+      "inPerson": "In person",
+      "empty": {
+        "title": "No upcoming events",
+        "body": "New events will show here."
+      },
+      "emptyMode": "No upcoming events of this kind",
+      "loadMore": "Loading more events",
+      "going": "{{count}} going",
+      "cancelled": "Cancelled",
+      "hours": "{{start}} – {{end}}",
+      "inZone": "{{time}} ({{zone}})"
     },
     "community": {
       "title": "Community",
