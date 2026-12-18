@@ -73,6 +73,9 @@ export type Database = {
               "active_days": number,"allowed": boolean,"reason": string,"required_days": number
             }[]
                            },
+"can_message":
+{ Args: { "actor": string }; Returns: boolean
+                           },
 "create_group":
 { Args: { "description"?: string,"join_policy"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
                            },
@@ -129,6 +132,9 @@ export type Database = {
               "description": string,"group_id": string,"join_policy": string,"may_post": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
                            },
+"get_message_policy":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "get_post":
 { Args: { "post": string }; Returns: {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"shareable": boolean,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
@@ -181,15 +187,28 @@ export type Database = {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_id": string,"created_at": string,"mine": boolean,"my_reaction": string,"reaction_counts": Json,"state": string,"text": string
             }[]
                            },
+"list_conversations":
+{ Args: { "cursor_at"?: string,"cursor_id"?: string }; Returns: {
+              "conversation_id": string,"kind": string,"last_at": string,"last_message_id": string,"last_sender_actor_id": string,"last_text": string,"other_actor_id": string,"other_avatar_media_id": string,"other_name": string,"unread_count": number
+            }[]
+                           },
 "list_join_requests":
 { Args: { "group": string }; Returns: {
               "actor_id": string,"avatar_media_id": string,"created_at": string,"hidden": boolean,"kind": string,"name": string,"request_id": string
+            }[]
+                           },
+"list_messages":
+{ Args: { "conversation": string,"cursor_at"?: string,"cursor_id"?: string }; Returns: {
+              "created_at": string,"message_id": string,"mine": boolean,"sender_actor_id": string,"state": string,"text": string
             }[]
                            },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string
             }[]
+                           },
+"mark_read":
+{ Args: { "conversation": string,"up_to": string }; Returns: undefined
                            },
 "media_forget":
 { Args: { "ids": (string)[] }; Returns: number
@@ -206,6 +225,9 @@ export type Database = {
 { Args: Record<PropertyKey, never>; Returns: {
               "actor_id": string,"avatar_media_id": string,"blocked_at": string,"kind": string,"name": string
             }[]
+                           },
+"open_direct":
+{ Args: { "actor": string }; Returns: string
                            },
 "outbox_claim":
 { Args: { "n"?: number }; Returns: {
@@ -289,6 +311,12 @@ export type Database = {
 { Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
             }[]
+                           },
+"send":
+{ Args: { "conversation": string,"text": string }; Returns: string
+                           },
+"set_message_policy":
+{ Args: { "policy": string }; Returns: undefined
                            },
 "set_organizer":
 { Args: { "actor": string,"group": string,"on": boolean }; Returns: undefined
