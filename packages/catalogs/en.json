@@ -345,6 +345,7 @@
       "cancel": "Cancel event",
       "cancelConfirm": "Cancel this event? Everyone going gets a notification.",
       "cancelYes": "Yes, cancel it",
+      "cancelling": "Cancelling…",
       "cancelNo": "Keep the event"
     },
     "eventEdit": {

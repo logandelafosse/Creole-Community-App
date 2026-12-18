@@ -52,21 +52,7 @@ describe('EventEdit (K85)', () => {
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
   });
 
-  test('Save sends only what changed, then goes back', async () => {
-    const { client, rpc } = fakeClient();
-    const onSaved = jest.fn();
-    await show(client, onSaved);
-    await screen.findByDisplayValue('Bal de maison');
-    await fireEvent.changeText(field('starts'), '2030-03-05 20:00');
-    await fireEvent.changeText(field('ends'), '');
-    await fireEvent.press(screen.getByText('Save changes'));
-    expect(updates(rpc)).toEqual([
-      ['update_event', { event: 'e1', patch: { starts_at: '2030-03-05 20:00', ends_at: null } }],
-    ]);
-    expect(onSaved).toHaveBeenCalledTimes(1);
-  });
-
-  test('Save with nothing changed goes back without sending', async () => {
+  test('Save sends only what changed (nothing when nothing did), then goes back', async () => {
     const { client, rpc } = fakeClient();
     const onSaved = jest.fn();
     await show(client, onSaved);
@@ -74,6 +60,13 @@ describe('EventEdit (K85)', () => {
     await fireEvent.press(screen.getByText('Save changes'));
     expect(updates(rpc)).toEqual([]);
     expect(onSaved).toHaveBeenCalledTimes(1);
+    await fireEvent.changeText(field('starts'), '2030-03-05 20:00');
+    await fireEvent.changeText(field('ends'), '');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(updates(rpc)).toEqual([
+      ['update_event', { event: 'e1', patch: { starts_at: '2030-03-05 20:00', ends_at: null } }],
+    ]);
+    expect(onSaved).toHaveBeenCalledTimes(2);
   });
 
   test('says what to fix, by field, and sends nothing', async () => {

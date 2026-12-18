@@ -1,7 +1,8 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { eventsChanged } from '../../index';
 import { EventList } from '../../native';
 
 jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
@@ -138,5 +139,17 @@ describe('EventList', () => {
     // A notice cleared (no version) reads nothing again.
     await view.rerender(<EventList client={client} onOpenEvent={jest.fn()} onCreate={onCreate} />);
     expect(calls).toHaveLength(2);
+  });
+
+  test('a change elsewhere reads page one again: a cancelled event leaves', async () => {
+    let rows = [row('e1', 'in_person'), row('e3', 'online')];
+    const { client, calls } = fakeClient(() => ok(rows));
+    await render(<EventList client={client} onOpenEvent={jest.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+    rows = [rows[0]!];
+    await act(async () => eventsChanged());
+    await waitFor(() => expect(screen.queryByText('Event e3')).toBeNull());
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(calls[0]);
   });
 });

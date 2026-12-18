@@ -59,6 +59,7 @@ export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventD
   const ev = useEvent(client, eventId);
   const [note, setNote] = useState<{ error: string } | { downloaded: true } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const adding = useRef(false);
 
   if (ev.load.kind === 'loading') {
@@ -97,7 +98,9 @@ export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventD
   const failure = ev.goingError ?? (note && 'error' in note ? note.error : null);
   const cancel = () =>
     act(async () => {
+      setSaving(true);
       const res = await cancelEvent(client, event.id);
+      setSaving(false);
       if (res.ok) {
         setConfirming(false);
         eventsChanged();
@@ -183,11 +186,14 @@ export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventD
       ) : null}
       {confirming && open ? (
         <View testID="event-cancel-confirm" className="gap-2">
-          <Text>{t('screens.event.cancelConfirm')}</Text>
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {t('screens.event.cancelConfirm')}
+          </Text>
           <View className="flex-row flex-wrap gap-2">
             <Button
               variant="destructive"
-              label={term('screens.event.cancelYes')}
+              label={term(saving ? 'screens.event.cancelling' : 'screens.event.cancelYes')}
+              disabled={saving}
               onPress={() => void cancel()}
             />
             <Button
