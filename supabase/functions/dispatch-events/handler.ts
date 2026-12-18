@@ -15,6 +15,11 @@
 //   that is down or refuses the key), later events skip that route for the
 //   rest of the run and fail with `circuit_open`, so they wait for their retry
 //   instead of waiting on the outage one by one.
+//
+// Push is not a route: once a run has delivered an event that may notify
+// someone, it calls send-push once, after the loop, if time is left. A push
+// failure never fails an event (its inbox rows are already made), and
+// send-push's own cron tick sends anything left within a minute.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -27,16 +32,28 @@ export interface OutboxEvent {
   created_at: string;
 }
 
-export type RouteName = 'notifications.deliver' | 'screen-content';
+export type RouteName = 'notifications.deliver' | 'screen-content' | 'notifications.forget_devices';
 
-/** Every event goes to notifications; some also go to content screening. */
+/**
+ * Every event goes to notifications; some also go to content screening; a
+ * deletion request also forgets the account's devices.
+ */
 export const DEFAULT_ROUTES: readonly RouteName[] = ['notifications.deliver'];
 
 export const ROUTES: Readonly<Record<string, readonly RouteName[]>> = {
   'post.published': ['notifications.deliver', 'screen-content'],
   'post.edited': ['notifications.deliver', 'screen-content'],
   'comment.created': ['notifications.deliver', 'screen-content'],
+  'account.deletion_requested': ['notifications.deliver', 'notifications.forget_devices'],
 };
+
+/** Events that may queue a push: a run that delivers one calls send-push once. */
+export const PUSH_EVENTS: ReadonlySet<string> = new Set([
+  'message.sent',
+  'comment.created',
+  'follow.created',
+  'group.join_requested',
+]);
 
 export function routesFor(eventType: string): readonly RouteName[] {
   return ROUTES[eventType] ?? DEFAULT_ROUTES;
@@ -74,6 +91,8 @@ export interface DispatchAdapter {
   failed(event: OutboxEvent, code: string): Promise<Result<FailOutcome>>;
   /** Hands back claimed events the run never tried; returns how many. */
   release(ids: number[]): Promise<Result<number>>;
+  /** Asks send-push to send what the inbox queued. Best effort; the adapter logs a failure. */
+  sendPushes(): Promise<void>;
   finishRun(
     runId: number,
     status: 'ok' | 'failed',
@@ -145,6 +164,7 @@ export async function handle(
 
   let markFailure: string | null = null;
   let tried = 0;
+  let pushes = false;
   for (const event of claimed.value) {
     if (adapter.now() - started >= RUN_BUDGET_MS) break;
     tried++;
@@ -157,6 +177,7 @@ export async function handle(
       continue;
     }
     done.push(event.id);
+    if (PUSH_EVENTS.has(event.event_type)) pushes = true;
     if (done.length >= DELIVER_CHUNK) {
       markFailure = await markDone();
       if (markFailure !== null) break;
@@ -166,6 +187,8 @@ export async function handle(
   const untried = claimed.value.slice(tried).map((e) => e.id);
   // Best effort: if this fails, the leases run out and the rows go out later.
   if (untried.length > 0) await adapter.release(untried);
+  // Once per run, and only with time left; the cron tick covers the rest.
+  if (pushes && adapter.now() - started < RUN_BUDGET_MS) await adapter.sendPushes();
   if (markFailure !== null) {
     // The leases run out and the rows are claimed again: at least once.
     await adapter.finishRun(run.value, 'failed', stats, `delivered:${markFailure}`);
