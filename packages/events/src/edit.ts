@@ -14,7 +14,7 @@ export type EditableEvent = {
   onlineUrl: string | null;
 };
 
-export type EventDraft = {
+export type EditDraft = {
   title: string;
   description: string;
   /** On the event's clock: "YYYY-MM-DD HH:MM". */
@@ -26,8 +26,8 @@ export type EventDraft = {
 };
 
 /** Why a field is refused: a key under screens.eventEdit.errors. */
-export type EventDraftErrors = Partial<
-  Record<keyof EventDraft, 'required' | 'time' | 'endBeforeStart' | 'link' | 'tooLong'>
+export type EditDraftErrors = Partial<
+  Record<keyof EditDraft, 'required' | 'time' | 'endBeforeStart' | 'link' | 'tooLong'>
 >;
 
 /** The fields to change; null clears. */
@@ -69,7 +69,7 @@ export function wallTime(iso: string, timeZone: string): string {
 }
 
 /** The form's starting draft: the event as it is. */
-export function draftOf(event: EditableEvent): EventDraft {
+export function draftOf(event: EditableEvent): EditDraft {
   return {
     title: event.title,
     description: event.description ?? '',
@@ -80,8 +80,8 @@ export function draftOf(event: EditableEvent): EventDraft {
 }
 
 /** The draft's problems, by field; empty when it can be sent. Limits as the server's. */
-export function checkDraft(event: EditableEvent, draft: EventDraft): EventDraftErrors {
-  const errors: EventDraftErrors = {};
+export function checkDraft(event: EditableEvent, draft: EditDraft): EditDraftErrors {
+  const errors: EditDraftErrors = {};
   const title = draft.title.trim();
   const where = draft.where.trim();
   const starts = draft.starts.trim();
@@ -107,7 +107,7 @@ export function checkDraft(event: EditableEvent, draft: EventDraft): EventDraftE
 }
 
 /** What the draft changes, field by field; empty when nothing changed. */
-export function patchOf(event: EditableEvent, draft: EventDraft): EventPatch {
+export function patchOf(event: EditableEvent, draft: EditDraft): EventPatch {
   const was = draftOf(event);
   const now = {
     title: draft.title.trim(),

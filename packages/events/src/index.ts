@@ -36,8 +36,8 @@ export {
   patchOf,
   wallTime,
   type EditableEvent,
-  type EventDraft,
-  type EventDraftErrors,
+  type EditDraft,
+  type EditDraftErrors,
   type EventPatch,
 } from './edit';
 

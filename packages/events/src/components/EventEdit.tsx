@@ -17,8 +17,8 @@ import {
   updateEvent,
   useEvent,
   type CommunityEvent,
-  type EventDraft,
-  type EventDraftErrors,
+  type EditDraft,
+  type EditDraftErrors,
 } from '../index';
 
 export type EventEditProps = { client: Client; eventId: string; onSaved: () => void };
@@ -26,13 +26,13 @@ export type EventEditProps = { client: Client; eventId: string; onSaved: () => v
 type FormProps = { client: Client; event: CommunityEvent; onSaved: () => void };
 
 function Form({ client, event, onSaved }: FormProps) {
-  const [draft, setDraft] = useState<EventDraft>(() => draftOf(event));
-  const [errors, setErrors] = useState<EventDraftErrors>({});
+  const [draft, setDraft] = useState<EditDraft>(() => draftOf(event));
+  const [errors, setErrors] = useState<EditDraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const online = event.mode === 'online';
 
-  const field = (name: keyof EventDraft) => ({
+  const field = (name: keyof EditDraft) => ({
     value: draft[name],
     onChangeText: (value: string) => setDraft((d) => ({ ...d, [name]: value })),
     error: errors[name] ? term(`screens.eventEdit.errors.${errors[name]}`) : undefined,
