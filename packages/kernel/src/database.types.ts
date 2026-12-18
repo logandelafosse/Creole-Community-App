@@ -46,6 +46,14 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"organization_types": {
+                  Row: {
+                    "code": string,"sort": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Functions: {
@@ -268,6 +276,11 @@ export type Database = {
               "actor_id": string,"created_at": string,"notification_id": string,"params": Json,"seen_at": string,"subject_id": string,"subject_type": string,"type": string
             }[]
                            },
+"list_organizations":
+{ Args: { "cursor"?: string,"search"?: string,"type"?: string }; Returns: {
+              "actor_id": string,"claimed": boolean,"description": string,"following": boolean,"name": string,"next_cursor": string,"organization_type": string
+            }[]
+                           },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string
@@ -452,6 +465,9 @@ export type Database = {
                            },
 "update_my_profile":
 { Args: { "patch": Json }; Returns: undefined
+                           },
+"update_page":
+{ Args: { "page": string,"patch": Json }; Returns: undefined
                            }
           }
           Enums: {
