@@ -68,6 +68,14 @@ export type Database = {
 "block":
 { Args: { "actor": string }; Returns: undefined
                            },
+"can_create_group":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "active_days": number,"allowed": boolean,"reason": string,"required_days": number
+            }[]
+                           },
+"create_group":
+{ Args: { "description"?: string,"join_policy"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
+                           },
 "create_invite_codes":
 { Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
                            },

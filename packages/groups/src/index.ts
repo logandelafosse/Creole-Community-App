@@ -2,6 +2,7 @@
 // Groups, joining and search (K44). The server decides what a caller may see;
 // this file calls the api functions and shapes their rows.
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { term, type TermRef } from '@kv/localization';
 
 export type Visibility = 'public' | 'private';
 export type JoinPolicy = 'open' | 'approval';
@@ -223,4 +224,83 @@ export async function listPostableGroups(client: Client): Promise<Result<Postabl
         : [],
     ),
   );
+}
+
+// Starting a group (K56) -----------------------------------------------------------
+
+/** Must match the checks on groups.groups: name and description length in characters. */
+export const GROUP_LIMITS = { name: 80, description: 1000 } as const;
+
+/** Why I may not start a group: the server's reason, my active days and the days needed. */
+export type CreateRefusal = { reason: string; activeDays: number; requiredDays: number };
+
+/**
+ * Whether I may start a group: null when I may, otherwise why not. An admin,
+ * an owner of a group, or a member with enough active days and no current
+ * sanction may.
+ */
+export async function canCreateGroup(client: Client): Promise<Result<CreateRefusal | null>> {
+  const res = await client.rpc('can_create_group', {});
+  if (!res.ok) return res;
+  const row = res.value[0];
+  if (!row) return err('unknown');
+  if (row.allowed) return ok(null);
+  return ok({
+    reason: row.reason ?? 'unknown',
+    activeDays: row.active_days ?? 0,
+    requiredDays: row.required_days ?? 0,
+  });
+}
+
+/** The refusal in plain words, for the create screen. */
+export function createRefusal(refusal: CreateRefusal): TermRef {
+  if (refusal.reason === 'too_few_active_days') {
+    return term('groups.create.tooFewDays', {
+      days: refusal.activeDays,
+      needed: refusal.requiredDays,
+    });
+  }
+  return term(
+    refusal.reason === 'sanctioned' ? 'groups.create.sanctioned' : 'groups.create.notNow',
+  );
+}
+
+export type GroupFields = { name: string; description: string };
+
+export type GroupErrors = { name?: 'empty' | 'too_long'; description?: 'too_long' };
+
+// Characters as the server counts them (code points), after trimming.
+const chars = (s: string) => Array.from(s.trim()).length;
+
+/** Field errors for a group about to be made; an empty object when it may go. */
+export function validateGroup(fields: GroupFields): GroupErrors {
+  const errors: GroupErrors = {};
+  const name = chars(fields.name);
+  if (name === 0) errors.name = 'empty';
+  else if (name > GROUP_LIMITS.name) errors.name = 'too_long';
+  if (chars(fields.description) > GROUP_LIMITS.description) errors.description = 'too_long';
+  return errors;
+}
+
+export type NewGroup = {
+  name: string;
+  description?: string | null;
+  /** A group photo I uploaded (media purpose 'group'). */
+  photoId?: string | null;
+  visibility: Visibility;
+  joinPolicy: JoinPolicy;
+};
+
+/** Start a group; I become its owner. Returns the new group's id. */
+export async function createGroup(client: Client, group: NewGroup): Promise<Result<string>> {
+  const description = group.description?.trim();
+  const res = await client.rpc('create_group', {
+    name: group.name.trim(),
+    ...(description ? { description } : {}),
+    ...(group.photoId ? { photo: group.photoId } : {}),
+    visibility: group.visibility,
+    join_policy: group.joinPolicy,
+  });
+  if (!res.ok) return res;
+  return typeof res.value === 'string' ? ok(res.value) : err('unknown');
 }
