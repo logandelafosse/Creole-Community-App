@@ -62,6 +62,9 @@ export type Database = {
               "comment_id": string,"reason": string,"state": string
             }[]
                            },
+"add_to_group_chat":
+{ Args: { "actor": string,"conversation": string }; Returns: undefined
+                           },
 "approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
@@ -78,6 +81,9 @@ export type Database = {
                            },
 "create_group":
 { Args: { "description"?: string,"join_policy"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
+                           },
+"create_group_chat":
+{ Args: { "actor_ids": (string)[],"title": string }; Returns: string
                            },
 "create_invite_codes":
 { Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
@@ -168,6 +174,9 @@ export type Database = {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"next_cursor": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string
             }[]
                            },
+"group_chat_max":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "group_members":
 { Args: { "cursor_at"?: string,"cursor_id"?: string,"group": string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"hidden": boolean,"joined_at": string,"kind": string,"name": string,"role": string
@@ -190,6 +199,9 @@ export type Database = {
 "leave":
 { Args: { "group": string }; Returns: undefined
                            },
+"leave_conversation":
+{ Args: { "conversation": string }; Returns: undefined
+                           },
 "list_comments":
 { Args: { "cursor_at"?: string,"cursor_id"?: string,"page_size"?: number,"post": string }; Returns: {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_id": string,"created_at": string,"mine": boolean,"my_reaction": string,"reaction_counts": Json,"state": string,"text": string
@@ -197,7 +209,7 @@ export type Database = {
                            },
 "list_conversations":
 { Args: { "cursor_at"?: string,"cursor_id"?: string }; Returns: {
-              "conversation_id": string,"kind": string,"last_at": string,"last_message_id": string,"last_sender_actor_id": string,"last_text": string,"other_actor_id": string,"other_avatar_media_id": string,"other_name": string,"unread_count": number
+              "closed": boolean,"conversation_id": string,"kind": string,"last_at": string,"last_message_id": string,"last_sender_actor_id": string,"last_text": string,"other_actor_id": string,"other_avatar_media_id": string,"other_name": string,"title": string,"unread_count": number
             }[]
                            },
 "list_join_requests":
