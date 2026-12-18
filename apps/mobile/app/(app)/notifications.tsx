@@ -16,6 +16,7 @@ function open(target: NotificationTarget) {
   if (target.kind === 'conversation') router.push(`/conversation/${target.id}`);
   else if (target.kind === 'post') router.push(`/post/${target.id}`);
   else if (target.kind === 'actor') router.push(`/actor/${target.id}`);
+  else if (target.kind === 'claims') router.push('/moderation/claims');
   else router.push(`/group/manage/${target.id}`);
 }
 

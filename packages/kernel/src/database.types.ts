@@ -38,6 +38,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"my_claims": {
+                  Row: {
+                    "claim_id": string,"created_at": string,"decided_at": string | null,"note": string | null,"page_id": string,"state": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "claim_id"?: string | null,"created_at"?: string | null,"decided_at"?: string | null,"note"?: string | null,"page_id"?: string | null,"state"?: string | null
+                         }
+                        Update: {
+                           "claim_id"?: string | null,"created_at"?: string | null,"decided_at"?: string | null,"note"?: string | null,"page_id"?: string | null,"state"?: string | null
+                         }
+                        Relationships: [
+                    
+                  ]
                 },"my_profile": {
                   Row: {
                     "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[],"place": string | null,"setup_done": boolean | null
@@ -111,6 +125,9 @@ export type Database = {
 { Args: { "acting_as": string,"content_language": string,"group"?: string,"link"?: string,"photo_ids"?: (string)[],"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
             }[]
+                           },
+"decide_claim":
+{ Args: { "approve": boolean,"claim": string,"note"?: string }; Returns: undefined
                            },
 "decide_join_request":
 { Args: { "approve": boolean,"request": string }; Returns: undefined
@@ -250,6 +267,11 @@ export type Database = {
 "list_articles":
 { Args: { "cursor"?: string,"section"?: string }; Returns: {
               "article_id": string,"author": string,"headline": string,"image_url": string,"next_cursor": string,"post_id": string,"published_at": string,"section_code": string,"source_key": string,"teaser": string,"url": string
+            }[]
+                           },
+"list_claims":
+{ Args: { "cursor"?: string }; Returns: {
+              "claim_id": string,"claimant_actor_id": string,"claimant_name": string,"created_at": string,"next_cursor": string,"page_id": string,"page_name": string,"proof_media_ids": (string)[],"proof_text": string
             }[]
                            },
 "list_comments":
@@ -453,6 +475,9 @@ export type Database = {
                            },
 "submit_age_check":
 { Args: { "birth_month": number,"birth_year": number,"store_signal"?: string }; Returns: string
+                           },
+"submit_claim":
+{ Args: { "media_ids"?: (string)[],"page": string,"proof_text": string }; Returns: string
                            },
 "suggestions_due":
 { Args: Record<PropertyKey, never>; Returns: boolean

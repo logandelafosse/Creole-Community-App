@@ -90,8 +90,9 @@ select actors.actor_of(:'a_id') as aa_id, actors.actor_of(:'b_id') as ba_id,
 
 select is(
   array(select t.type || '=' || t.default_on from notifications.notification_types t order by 1),
-  array['join_request=true', 'new_follower=true', 'new_message=true', 'reply=true'],
-  'four types exist now, all on by default');
+  array['claim_decided=true', 'claim_submitted=true', 'join_request=true', 'new_follower=true',
+        'new_message=true', 'reply=true'],
+  'six types exist now (claims from K81), all on by default');
 
 -- New follower, repeats, the actor ------------------------------------------------------
 
@@ -182,7 +183,7 @@ select is(pg_temp.deliver(:dc_id), '0', 'a comment by someone I blocked creates 
 
 select is(pg_temp.as_account(:'a_id', 'select api.set_preference(''reply'', false)::text'), '',
   'a member switches replies off');
-select is(pg_temp.prefs(:'a_id'), 'join_request=true,new_follower=true,new_message=true,reply=false',
+select is(pg_temp.prefs(:'a_id'), 'claim_decided=true,claim_submitted=true,join_request=true,new_follower=true,new_message=true,reply=false',
   'get_preferences lists every type with the member''s choice');
 select pg_temp.comment(:'e_id', :'p1_id');
 select is(pg_temp.deliver(pg_temp.last('comment.created')), '0', 'a type switched off stops the inbox row');
@@ -258,7 +259,7 @@ select is(pg_temp.row_of(:'d_id', 'join_request'), null, 'not one who stepped do
 select is(pg_temp.inbox(:'a_id'), 'reply reply new_message new_follower',
   'a member lists their own notifications, newest first');
 select is(pg_temp.inbox(:'b_id'), '', 'another member sees none of them');
-select is(pg_temp.prefs(:'b_id'), 'join_request=true,new_follower=true,new_message=true,reply=true',
+select is(pg_temp.prefs(:'b_id'), 'claim_decided=true,claim_submitted=true,join_request=true,new_follower=true,new_message=true,reply=true',
   'and keeps their own preferences');
 select is(pg_temp.as_account(:'b_id', 'select count(*)::text from notifications.notifications'),
   'permission denied for schema notifications', 'members cannot read the tables directly');

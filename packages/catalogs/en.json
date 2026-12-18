@@ -630,7 +630,10 @@
       "new_message": "{{name}} sent you a message",
       "reply": "{{name}} commented on your post",
       "new_follower": "{{name}} started following you",
-      "join_request": "{{name}} asked to join a group you organize"
+      "join_request": "{{name}} asked to join a group you organize",
+      "claim_submitted": "Someone claimed {{name}}. Review the claim.",
+      "claim_decided_approved": "Your claim for {{name}} was approved",
+      "claim_decided_rejected": "Your claim for {{name}} was not approved"
     },
     "someone": "Someone",
     "unseen": "New",
@@ -645,7 +648,9 @@
         "new_message": "Messages",
         "reply": "Comments on my posts",
         "new_follower": "New followers",
-        "join_request": "Requests to join my groups"
+        "join_request": "Requests to join my groups",
+        "claim_decided": "Answers to my page claims",
+        "claim_submitted": "Page claims to review (moderators)"
       }
     }
   },
