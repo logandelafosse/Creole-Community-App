@@ -312,7 +312,9 @@
     "too_many_photos": "That's more photos than one post can hold. Remove some and try again.",
     "private_group": "This group is private. Join it to see its posts.",
     "too_few_active_days": "You need to use the app on more days before you can start a group.",
-    "sanctioned": "Because of a recent moderation step on your account, you can't do that for now."
+    "sanctioned": "Because of a recent moderation step on your account, you can't do that for now.",
+    "already_decided": "Another organizer already answered this request.",
+    "owner_role_fixed": "The group's owner can't be removed or made a member."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

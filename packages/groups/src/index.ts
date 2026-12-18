@@ -304,3 +304,77 @@ export async function createGroup(client: Client, group: NewGroup): Promise<Resu
   if (!res.ok) return res;
   return typeof res.value === 'string' ? ok(res.value) : err('unknown');
 }
+
+// Managing members (K58) -------------------------------------------------------------
+// For a group's organizers; the server refuses anyone else with `forbidden`.
+
+/** Someone waiting to join; a hidden profile has no name or photo. */
+export type JoinRequest = {
+  id: string;
+  actorId: string;
+  kind: string;
+  name: string | null;
+  avatarMediaId: string | null;
+  hidden: boolean;
+  askedAt: string;
+};
+
+/** A group's pending join requests, oldest first. */
+export async function listJoinRequests(
+  client: Client,
+  groupId: string,
+): Promise<Result<JoinRequest[]>> {
+  const res = await client.rpc('list_join_requests', { group: groupId });
+  if (!res.ok) return res;
+  return ok(
+    res.value.flatMap((r): JoinRequest[] =>
+      r.request_id && r.actor_id && r.kind && r.created_at
+        ? [
+            {
+              id: r.request_id,
+              actorId: r.actor_id,
+              kind: r.kind,
+              name: r.name ?? null,
+              avatarMediaId: r.avatar_media_id ?? null,
+              hidden: r.hidden ?? false,
+              askedAt: r.created_at,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
+/** Let someone in (approve) or not. `already_decided` when another organizer answered first. */
+export async function decideJoinRequest(
+  client: Client,
+  requestId: string,
+  approve: boolean,
+): Promise<Result<null>> {
+  const res = await client.rpc('decide_join_request', { request: requestId, approve });
+  return res.ok ? ok(null) : res;
+}
+
+/**
+ * Remove a member. Only the owner removes an organizer; nobody removes the
+ * owner (`owner_role_fixed`).
+ */
+export async function removeMember(
+  client: Client,
+  groupId: string,
+  actorId: string,
+): Promise<Result<null>> {
+  const res = await client.rpc('remove_member', { group: groupId, actor: actorId });
+  return res.ok ? ok(null) : res;
+}
+
+/** Make a member an organizer (`on`), or an organizer a member again. Owner only. */
+export async function setOrganizer(
+  client: Client,
+  groupId: string,
+  actorId: string,
+  on: boolean,
+): Promise<Result<null>> {
+  const res = await client.rpc('set_organizer', { group: groupId, actor: actorId, on });
+  return res.ok ? ok(null) : res;
+}
