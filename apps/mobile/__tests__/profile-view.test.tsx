@@ -66,6 +66,7 @@ beforeEach(() => {
   setMyProfile(me);
   clearAvatarCache();
 });
+afterEach(() => jest.restoreAllMocks());
 
 function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn()) {
   return render(
@@ -349,10 +350,14 @@ describe('avatar links', () => {
     const storage = { publicUrl: (_b: string, path: string) => `https://cdn/${path}` };
     const client = { view, storage } as unknown as Client;
 
+    let now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
     const first = await renderHook(() => useAvatarUrls(client, ['m1']));
     await waitFor(() => expect(view).toHaveBeenCalledTimes(1));
     expect(first.result.current('m1')).toBeNull();
     await first.unmount();
+    // A failed photo waits a short while before it is asked for again.
+    now += 60_000;
 
     const second = await renderHook(() => useAvatarUrls(client, ['m1']));
     await waitFor(() => expect(second.result.current('m1')).toBe('https://cdn/av/m1/thumb.jpg'));

@@ -2,10 +2,14 @@ import { setUiLanguage, uiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
 import { createGateController } from '@/gate/controller';
+import * as media from '@/media/avatars';
 
 import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
 
-afterEach(() => setUiLanguage('en'));
+afterEach(() => {
+  setUiLanguage('en');
+  jest.restoreAllMocks();
+});
 
 describe('gate controller', () => {
   test('a build without a backend is open', () => {
@@ -91,7 +95,8 @@ describe('gate controller', () => {
     expect(gate.decision()).toEqual({ kind: 'step', step: '/rules?again=1' });
   });
 
-  test('signing out goes back to sign-in', async () => {
+  test('signing out goes back to sign-in and forgets the photos looked up', async () => {
+    const clear = jest.spyOn(media, 'clearAvatarCache');
     const fake = fakeAccountClient();
     const gate = createGateController({
       client: fake.client,
@@ -99,8 +104,10 @@ describe('gate controller', () => {
     });
     gate.start();
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    expect(clear).not.toHaveBeenCalled();
     fake.setSignedIn(false);
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 
   test('an active account sees the profile step once, until it is finished', async () => {
