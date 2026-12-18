@@ -144,6 +144,23 @@ Deno.test('CDATA and comments cannot break items apart', () => {
   );
 });
 
+const itemIn = (inner: string) => {
+  const parsed = parseFeed(rss(`<item><link>https://e.com/1</link>${inner}</item>`), {});
+  return parsed.ok ? parsed.value.items[0] : undefined;
+};
+
+Deno.test('a NUL is dropped, since jsonb would refuse the whole RPC', () => {
+  const item = itemIn('<title>A\u0000B</title><description>t\u0000x</description>');
+  assertEquals([item?.headline, item?.teaser], ['AB', 'tx']);
+});
+
+Deno.test('an http image is left out; only https images are kept', () => {
+  const image = (inner: string) => itemIn(`<title>T</title>${inner}`)?.image_url;
+  assertEquals(image('<enclosure url="http://e.com/i.jpg" type="image/jpeg"/>'), undefined);
+  const img = '<description>&lt;img src="https://e.com/b.jpg"&gt;</description>';
+  assertEquals(image(`<media:content url="http://e.com/a.jpg"/>${img}`), 'https://e.com/b.jpg');
+});
+
 Deno.test('a long teaser is cut on a word, with its markup and scripts gone', () => {
   const words = Array.from({ length: 200 }, (_, i) => `word${i}`).join(' ');
   const parsed = parseFeed(

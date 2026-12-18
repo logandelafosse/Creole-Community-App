@@ -1,10 +1,7 @@
--- 0043 sources sync (K75): Jou Jordi headlines come in on a schedule.
---
--- Each minute pg_cron runs sources.sync_tick(), which posts every rss source
--- due by sources.sync_interval_minutes to the sync-sources Edge Function. The
--- function calls api.sync_source once (service only): it ingests the parsed
--- items through sources.ingest_articles and sets last_ok_at, or keeps the
--- error code of a failed fetch in last_error until the next due run.
+-- 0043 sources sync (K75): each minute pg_cron's sources.sync_tick() posts every rss
+-- source due by sources.sync_interval_minutes to sync-sources, which calls
+-- api.sync_source once (service only): it ingests the items and sets last_ok_at, or
+-- keeps a failed fetch's code in last_error until the next due run.
 -- Placeholders until K74: the interval (30) and the feed URL [verify].
 
 insert into kernel.config (key, value) values
@@ -21,8 +18,7 @@ insert into sources.sync_state (source_key)
 select s.source_key from sources.sources s
 on conflict (source_key) do nothing;
 
--- Sources whose feed is due. A run counts as due 30 seconds early, so a tick
--- each minute keeps the interval instead of drifting by a minute.
+-- Sources whose feed is due, 30 seconds early so a tick each minute doesn't drift.
 create function sources.due_sources()
 returns table (source_key text, feed_url text, last_run_at timestamptz)
 language sql
@@ -50,10 +46,7 @@ begin
   if not exists (select from sources.sources s where s.source_key = record_sync.source_key) then
     raise exception 'kv:not_found';
   end if;
-  ingested := 0;
-  updated := 0;
-  unchanged := 0;
-  skipped := 0;
+  ingested := 0; updated := 0; unchanged := 0; skipped := 0;
   if record_sync.error is not null then
     insert into sources.sync_state as st (source_key, last_run_at, last_error)
     values (record_sync.source_key, now(), left(record_sync.error, 2000))
@@ -70,6 +63,20 @@ begin
   end if;
   return next;
 end
+$$;
+
+-- What the tick posts to sync-sources for one source: key, feed, limits, sections.
+create function sources.sync_request(source_key text)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object('source_key', s.source_key, 'feed_url', s.config ->> 'feed_url',
+    'timeout_ms', kernel.config_int('sources.fetch_timeout_ms', 15000),
+    'max_bytes', kernel.config_int('sources.feed_max_bytes', 2000000),
+    'sections', coalesce(s.config -> 'sections', '{}'))
+  from sources.sources s where s.source_key = sync_request.source_key
 $$;
 
 -- Posts every due source to sync-sources; null until Vault secrets and pg_net exist.
@@ -110,11 +117,7 @@ begin
     end if;
     perform net.http_post(
       url := rtrim(base_url, '/') || '/sync-sources',
-      body := jsonb_build_object(
-        'source_key', due.source_key,
-        'feed_url', due.feed_url,
-        'timeout_ms', kernel.config_int('sources.fetch_timeout_ms', 15000),
-        'max_bytes', kernel.config_int('sources.feed_max_bytes', 2000000)),
+      body := sources.sync_request(due.source_key),
       headers := jsonb_build_object('content-type', 'application/json', 'x-kv-cron-secret', secret),
       timeout_milliseconds := 60000
     );
@@ -136,10 +139,12 @@ end
 $$;
 
 revoke execute on function
-  sources.due_sources(), sources.record_sync(text, jsonb, text), sources.sync_tick()
+  sources.due_sources(), sources.record_sync(text, jsonb, text), sources.sync_tick(),
+  sources.sync_request(text)
 from public, anon, authenticated;
 grant execute on function
-  sources.due_sources(), sources.record_sync(text, jsonb, text), sources.sync_tick()
+  sources.due_sources(), sources.record_sync(text, jsonb, text), sources.sync_tick(),
+  sources.sync_request(text)
 to service_role;
 
 -- api: server only, for sync-sources ---------------------------------------------------

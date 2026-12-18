@@ -55,12 +55,9 @@ export function makeAdapter(deps: SyncDeps): SyncAdapter {
           redirect: 'follow',
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (res.status === 429 || res.status >= 500) {
-          await res.body?.cancel().catch(() => {});
-          return err('provider_unavailable');
-        }
         if (!res.ok) {
           await res.body?.cancel().catch(() => {});
+          if (res.status === 429 || res.status >= 500) return err('provider_unavailable');
           deps.log('warn', 'feed_refused', { status: res.status });
           return err('provider_refused');
         }
@@ -70,11 +67,8 @@ export function makeAdapter(deps: SyncDeps): SyncAdapter {
       }
     },
     sync: async (sourceKey, items, error) => {
-      const rows = await callRpc<SyncCounts[] | null>(deps.service, 'sync_source', {
-        source_key: sourceKey,
-        items,
-        error,
-      });
+      const args = { source_key: sourceKey, items, error };
+      const rows = await callRpc<SyncCounts[] | null>(deps.service, 'sync_source', args);
       if (!rows.ok) return rows;
       return ok(rows.value?.[0] ?? { ingested: 0, updated: 0, unchanged: 0, skipped: 0 });
     },

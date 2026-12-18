@@ -2,7 +2,7 @@
 -- sources.sync_interval_minutes; api.sync_source ingests a parsed feed or
 -- records a failed fetch in sources.sync_state.
 begin;
-select plan(24);
+select plan(25);
 
 -- api.sync_source as the server; the counts as text, or the error.
 create function pg_temp.sync(source_key text, items jsonb, error text default null) returns text
@@ -76,7 +76,8 @@ select matches(
   'permission denied', 'a member calling sync_source is refused');
 select ok(
   not has_function_privilege('authenticated', 'sources.sync_tick()', 'execute')
-  and not has_function_privilege('authenticated', 'sources.due_sources()', 'execute'),
+  and not has_function_privilege('authenticated', 'sources.due_sources()', 'execute')
+  and not has_function_privilege('authenticated', 'sources.sync_request(text)', 'execute'),
   'members cannot run the tick');
 
 -- A successful sync -------------------------------------------------------------------------
@@ -134,8 +135,13 @@ select is(pg_temp.sync('nope', '[]'), 'kv:not_found', 'an unknown source is refu
 
 -- The tick ----------------------------------------------------------------------------------
 select is(sources.sync_tick(), null, 'the sync tick is a no-op until configured');
-select ok(pg_get_functiondef('sources.sync_tick()'::regprocedure) ~ '/sync-sources',
-  'the tick calls sync-sources');
+select ok(pg_get_functiondef('sources.sync_tick()'::regprocedure) ~ '/sync-sources.*sources\.sync_request',
+  'the tick calls sync-sources with sources.sync_request');
+select is(sources.sync_request('jou_jordi'),
+  (select jsonb_build_object('source_key', 'jou_jordi', 'feed_url', config ->> 'feed_url',
+     'timeout_ms', 15000, 'max_bytes', 2000000, 'sections', config -> 'sections')
+   from sources.sources where source_key = 'jou_jordi' and config -> 'sections' <> '{}'),
+  'the tick posts the key, the feed, the fetch limits and the section names');
 
 select * from finish();
 rollback;

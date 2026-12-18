@@ -1,8 +1,6 @@
-// sync-sources (K75): sources.sync_tick() posts one due source (key, feed URL,
-// fetch limits, section names). A run fetches the RSS 2.0 feed, reads each
-// item's metadata (never the body) and calls api.sync_source once: with the
-// items, or with the error code, which waits in sources.sync_state for the next
-// run. The database maps section names to codes and decides what is new.
+// sync-sources (K75): sources.sync_tick() posts one due source (sources.sync_request).
+// A run fetches the RSS 2.0 feed, reads each item's metadata (never the body) and calls
+// api.sync_source once, with the items or the error code. The database does the rest.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -68,10 +66,11 @@ function decode(text: string, names: Record<string, string>): string {
   });
 }
 
-/** CDATA swapped for markers (its markup can't end an element), comments removed. */
+/** CDATA swapped for markers (its markup can't end an element), comments and NULs removed. */
 function mask(xml: string): { body: string; cdata: string[] } {
   const cdata: string[] = [];
   const body = xml
+    .replaceAll('\u0000', '') // jsonb refuses U+0000, which would fail the whole RPC.
     .replace(
       /<!\[CDATA\[([\s\S]*?)\]\]>/g,
       (_, raw: string) => `\ue000${cdata.push(raw) - 1}\ue001`,
@@ -107,6 +106,7 @@ function tags(body: string, name: string): Array<Record<string, string>> {
 
 const isLink = (s: string | undefined): s is string =>
   s !== undefined && /^https?:\/\/\S+$/i.test(s) && s.length <= 2048;
+const isImage = (s: string | undefined): s is string => isLink(s) && /^https:/i.test(s);
 
 // Items ---------------------------------------------------------------------------------
 
@@ -129,13 +129,13 @@ export function teaserOf(html: string): string | undefined {
 function imageOf(body: string, description: string): string | undefined {
   for (const media of tags(body, 'media:content')) {
     const kind = media.medium ?? media.type ?? 'image';
-    if (/^image/i.test(kind) && isLink(media.url)) return media.url;
+    if (/^image/i.test(kind) && isImage(media.url)) return media.url;
   }
   for (const enclosure of tags(body, 'enclosure')) {
-    if (/^image\//i.test(enclosure.type ?? '') && isLink(enclosure.url)) return enclosure.url;
+    if (/^image\//i.test(enclosure.type ?? '') && isImage(enclosure.url)) return enclosure.url;
   }
   const img = tags(description, 'img')[0]?.src;
-  return isLink(img) ? img : undefined;
+  return isImage(img) ? img : undefined;
 }
 
 type Left = Omit<Skip, 'index'>;
@@ -193,13 +193,11 @@ export function parseFeed(
   if (!/<rss[\s>]/.test(body) || channel === undefined) return err('not_rss');
   const items: ArticleItem[] = [];
   const skips: Skip[] = [];
-  children(channel, 'item')
-    .slice(0, MAX_ITEMS)
-    .forEach((itemBody, index) => {
-      const item = itemOf(itemBody, cdata, sections);
-      if ('reason' in item) skips.push({ index, ...item });
-      else items.push(item);
-    });
+  for (const [index, itemBody] of children(channel, 'item').slice(0, MAX_ITEMS).entries()) {
+    const item = itemOf(itemBody, cdata, sections);
+    if ('reason' in item) skips.push({ index, ...item });
+    else items.push(item);
+  }
   return ok({ items, skips });
 }
 
@@ -238,10 +236,8 @@ async function failed(adapter: SyncAdapter, key: string, error: string, code: st
 }
 
 export async function handle(input: SyncInput, adapter: SyncAdapter): Promise<Result<SyncResult>> {
-  const feed = await adapter.fetchFeed(input.feed_url, {
-    timeoutMs: input.timeout_ms,
-    maxBytes: input.max_bytes,
-  });
+  const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
+  const feed = await adapter.fetchFeed(input.feed_url, { timeoutMs, maxBytes });
   if (!feed.ok) return failed(adapter, input.source_key, `fetch:${feed.code}`, feed.code);
   const parsed = parseFeed(feed.value, input.sections);
   if (!parsed.ok) return failed(adapter, input.source_key, `parse:${parsed.code}`, parsed.code);
