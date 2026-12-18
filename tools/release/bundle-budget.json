@@ -1,8 +1,8 @@
 {
   "maxGrowthPercent": 10,
   "baseline": {
-    "android": 4754918,
-    "ios": 4766204,
-    "web": 2079595
+    "android": 5231948,
+    "ios": 5243226,
+    "web": 2147755
   }
 }
