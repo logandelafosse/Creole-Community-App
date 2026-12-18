@@ -395,6 +395,11 @@ export type Database = {
 "suggestions_due":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"sync_source":
+{ Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
+              "ingested": number,"skipped": number,"unchanged": number,"updated": number
+            }[]
+                           },
 "touch_active_day":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },

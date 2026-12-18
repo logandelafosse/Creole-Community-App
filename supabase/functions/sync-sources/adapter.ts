@@ -1,0 +1,85 @@
+// Outside calls for sync-sources: the feed fetch and api.sync_source.
+
+import { callRpc, type RpcCall } from '../_shared/db.ts';
+import type { Logger } from '../_shared/log.ts';
+import { err, ok, type Result } from '../_shared/result.ts';
+import type { SyncAdapter, SyncCounts } from './handler.ts';
+
+export interface SyncDeps {
+  /** RPCs with the service key. */
+  service: RpcCall;
+  fetch: typeof fetch;
+  log: Logger;
+}
+
+const ACCEPT = 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1';
+
+const failure = (e: unknown) => {
+  const name = (e as { name?: unknown } | null)?.name;
+  return err<string>(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network');
+};
+
+/** The body as text, read up to maxBytes; in the encoding the XML declares, else UTF-8. */
+async function readText(res: Response, maxBytes: number): Promise<Result<string>> {
+  const chunks: BlobPart[] = [];
+  let size = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return err('too_large');
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 200));
+  const label = /^\s*<\?xml[^>]*encoding=["']([\w.:-]+)["']/i.exec(head)?.[1] ?? 'utf-8';
+  try {
+    return ok(new TextDecoder(label).decode(bytes));
+  } catch {
+    return ok(new TextDecoder('utf-8').decode(bytes));
+  }
+}
+
+export function makeAdapter(deps: SyncDeps): SyncAdapter {
+  return {
+    fetchFeed: async (url, { timeoutMs, maxBytes }) => {
+      try {
+        const res = await deps.fetch(url, {
+          headers: { accept: ACCEPT, 'user-agent': 'kv-sync-sources' },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (res.status === 429 || res.status >= 500) {
+          await res.body?.cancel().catch(() => {});
+          return err('provider_unavailable');
+        }
+        if (!res.ok) {
+          await res.body?.cancel().catch(() => {});
+          deps.log('warn', 'feed_refused', { status: res.status });
+          return err('provider_refused');
+        }
+        return await readText(res, maxBytes);
+      } catch (e) {
+        return failure(e);
+      }
+    },
+    sync: async (sourceKey, items, error) => {
+      const rows = await callRpc<SyncCounts[] | null>(deps.service, 'sync_source', {
+        source_key: sourceKey,
+        items,
+        error,
+      });
+      if (!rows.ok) return rows;
+      return ok(rows.value?.[0] ?? { ingested: 0, updated: 0, unchanged: 0, skipped: 0 });
+    },
+    skipped: (skips) => {
+      for (const skip of skips) deps.log('warn', 'item_skipped', { ...skip });
+    },
+  };
+}

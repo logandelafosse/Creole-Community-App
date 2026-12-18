@@ -52,7 +52,8 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 3. In the SQL editor, store two Vault secrets: `select vault.create_secret('<functions base URL>', 'kv_functions_url');` and `select vault.create_secret('<same KV_CRON_SECRET value>', 'kv_cron_secret');`.
 4. Check: a new row appears in `kernel.job_runs` each minute, and `select * from api.outbox_status();` shows no growing lag.
    - To confirm by a person on the hosted project: `kernel.dispatch_tick()` (0003) posts with a 5 second request timeout, while a `dispatch-events` run may last about two minutes once screening is on. pg_net then drops the connection. Check that the hosted functions runtime finishes the run after the caller disconnects (a `kernel.job_runs` row ends `ok` with sensible stats, and events keep being delivered). If it doesn't, a new migration must raise that timeout; 0003 itself can't change.
-5. The same Vault secrets turn on the screening sweep (`kv-screening-sweep`, every 15 minutes). Check with `select * from cron.job where jobname = 'kv-screening-sweep';`. It does nothing until screening is on (below).
+5. The same Vault secrets turn on the source sync (`kv-sources-sync`, each minute; a source is fetched every `sources.sync_interval_minutes`). Deploy it like the others: `supabase functions deploy sync-sources --no-verify-jwt`. Before it fetches anything real, set Jou Jòrdi's `feed_url` in `sources.sources.config` (placeholder `https://example.com/jou-jordi/feed.xml`, decision K74) and decide the interval (placeholder 30 minutes). Check `select * from sources.sync_state;`: `last_ok_at` moves and `last_error` stays empty.
+6. The same Vault secrets turn on the screening sweep (`kv-screening-sweep`, every 15 minutes). Check with `select * from cron.job where jobname = 'kv-screening-sweep';`. It does nothing until screening is on (below).
 
 ## Turning on screening (needs Logan; not done yet)
 

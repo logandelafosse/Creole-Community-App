@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample, not a recording. See README.md. -->
+<rss version="2.0">
+<channel>
+  <title>Sample feed</title>
+  <item>
+    <title>Sample good item</title>
+    <link>https://example.com/good/</link>
+    <guid>good-1</guid>
+  </item>
+  <item>
+    <link>https://example.com/no-title/</link>
+    <guid>no-title-2</guid>
+  </item>
+  <item>
+    <title>Sample item without a link</title>
+  </item>
+  <item>
+    <title>Sample item with a bad link</title>
+    <link>javascript:alert(1)</link>
+    <guid>bad-link-4</guid>
+  </item>
+</channel>
+</rss>
