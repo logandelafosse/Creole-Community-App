@@ -3,7 +3,7 @@
 -- case or accents, a page at a time. Only a manager of a page edits it; every
 -- edit passes moderation.admit, shows at once, and emits an event with ids only.
 begin;
-select plan(41);
+select plan(49);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -81,6 +81,8 @@ select is(pg_temp.names(:'b_id', null, '  CAFÉ  '), 'Café Kréyòl', 'and case
 select is(pg_temp.names(:'b_id', 'music', 'temps'), 'Bon Temps Band', 'type and search together');
 select is(pg_temp.names(:'b_id', null, 'coffee'), '', 'search matches the name only');
 select is(pg_temp.names(:'b_id', null, '%'), '', 'a % in the search is a plain character');
+select is(pg_temp.names(:'b_id', null, 'temps_band'), '', 'so is an _');
+select is(pg_temp.names(:'b_id', null, 'band\'), '', 'and a \ at the end');
 select is(pg_temp.names(:'b_id', 'nope'), 'kv:invalid', 'an unknown type is refused');
 select is(pg_temp.names(:'gate_id'), 'kv:not_active', 'an account in the gate lists nothing');
 select ok(not has_function_privilege('anon', 'api.list_organizations(text,text,text)', 'execute'),
@@ -92,6 +94,9 @@ select pg_temp.as_account(:'b_id', format('select api.follow(%L)::text', :'band_
 select is(pg_temp.as_account(:'b_id', format(
     'select following::text from api.list_organizations(''music'', ''temps'')')), 'true',
   'and turns true once I do');
+insert into graph.mutes (muter_actor_id, muted_actor_id) values (actors.actor_of(:'b_id'), :'hall_id');
+select is(pg_temp.names(:'b_id'), 'Bon Temps Band,Café Kréyòl', 'a page I mute is left out');
+delete from graph.mutes where muted_actor_id = :'hall_id';
 
 -- Paging: 31 food pages make a full page with a cursor, then one more.
 insert into actors.actors (actor_id, kind)
@@ -115,8 +120,21 @@ select is(pg_temp.as_account(:'b_id', format(
     :'first_cursor')), '0', 'and the last page carries none');
 select is(pg_temp.names(:'b_id', 'food', 'food 3', :'first_cursor'), 'Food 30,Food 31',
   'search and cursor together');
-select is(pg_temp.names(:'b_id', 'food', null, 'not-a-cursor'), 'kv:invalid',
-  'a malformed cursor is refused');
+select is(array[
+    pg_temp.names(:'b_id', 'food', null, 'not-a-cursor'),
+    pg_temp.names(:'b_id', 'food', null, '!!'),
+    pg_temp.names(:'b_id', 'food', null, '00000000-0000-0000-0000-000000000030'),
+    pg_temp.names(:'b_id', 'food', null,
+      translate(encode(convert_to('{"n": "food 30"}', 'UTF8'), 'base64'), '+/=', '-_'))],
+  array_fill('kv:invalid'::text, array[4]), 'a malformed cursor is refused');
+update actors.pages set name = 'Early Food'
+where actor_id = '00000000-0000-0000-0000-000000000030';
+select is(pg_temp.names(:'b_id', 'food', null, :'first_cursor'), 'Food 31',
+  'renaming the last row shown repeats nothing on the next page');
+update actors.actors set status = 'inactive'
+where actor_id = '00000000-0000-0000-0000-000000000030';
+select is(pg_temp.names(:'b_id', 'food', null, :'first_cursor'), 'Food 31',
+  'nor does it skip anything once that page is gone');
 
 -- Organization types -----------------------------------------------------------------
 
@@ -190,12 +208,27 @@ select is(array[
     pg_temp.edit(:'a_id', :'cafe_id', '{"description": "A badword here"}')],
   array['kv:blocked_term', 'kv:blocked_term'],
   'a blocked term in the name or description is refused by admit');
+select is(array[
+    pg_temp.edit(:'a_id', :'cafe_id', '{"contact": {"address": "1 Badword St"}}'),
+    pg_temp.edit(:'a_id', :'cafe_id', '{"hours": {"mon": "badword hours"}}'),
+    pg_temp.edit(:'a_id', :'cafe_id', '{"links": ["https://example.org/badword"]}')],
+  array_fill('kv:blocked_term'::text, array[3]),
+  'and so is one in the contact, hours or links');
 select is(pg_temp.edit(:'a_id', :'cafe_id', '{"description": "Somewhat iffy"}'), 'ok',
   'a held term saves, as a profile does');
 select is(pg_temp.edit(:'s_id', :'cafe_id', '{"name": "Suspended"}'), 'kv:suspended',
   'a suspended manager is refused by admit');
 select is(pg_temp.edit(:'gate_id', :'cafe_id', '{"name": "Gate"}'), 'kv:not_active',
   'and so is an account in the gate');
+
+-- Reports -------------------------------------------------------------------------------
+select is(pg_temp.as_account(:'b_id', format(
+    'select ''ok'' from (select api.report(''profile'', %L, ''spam'')) x', :'cafe_id')), 'ok',
+  'a member reports a page');
+select is((select e.snapshot ->> 'display_name' from moderation.evidence e
+           join moderation.cases c using (case_id) where c.subject_id = :'cafe_id'),
+  (select name from actors.pages where actor_id = :'cafe_id'),
+  'and the case holds the page as it stood, with its name');
 
 -- Grants and registry --------------------------------------------------------------------
 select is(pg_temp.as_account(:'a_id', format(

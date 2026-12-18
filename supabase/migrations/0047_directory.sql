@@ -4,10 +4,12 @@
 -- * The directory is every active page that has an organization type, by
 --   name, filtered by type and searched by name without case or accents
 --   (kernel.normalize). Pages hidden by moderation, and pages hidden from the
---   caller by a block or mute, are left out. Paging is by an opaque cursor: the
---   last row's id, carried as next_cursor on a full page's last row.
+--   caller by a block or mute, are left out. Paging is by an opaque cursor that
+--   holds the last row's normalized name and id, carried as next_cursor on a
+--   full page's last row, so a rename between pages repeats or skips nothing.
 -- * Only a manager of an active page edits it. Every edit passes
---   moderation.admit('page') with the name and description, and emits
+--   moderation.admit('page') with every text it sets (name, description,
+--   contact, links, hours), and emits
 --   page.updated with the page's id only. Pages are actors, so the 'profile'
 --   subject type already covers reports; nothing new is registered.
 
@@ -19,9 +21,48 @@ create index pages_directory
 
 -- Module functions -------------------------------------------------------------------
 
+-- An opaque page cursor for (normalized name, id); base64url text.
+create function actors.encode_cursor(name_key text, id uuid)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select translate(encode(convert_to(
+    jsonb_build_object('n', encode_cursor.name_key, 'i', encode_cursor.id)::text, 'UTF8'),
+    'base64'), E'+/=\n', '-_')
+$$;
+
+-- The (normalized name, id) a cursor stands for; kv:invalid when it is not one.
+create function actors.decode_cursor(cursor text, out name_key text, out id uuid)
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  b64 text;
+  doc jsonb;
+begin
+  if decode_cursor.cursor !~ '^[A-Za-z0-9_-]+$' or length(decode_cursor.cursor) > 3000 then
+    raise exception 'kv:invalid';
+  end if;
+  b64 := translate(decode_cursor.cursor, '-_', '+/');
+  b64 := b64 || repeat('=', (4 - length(b64) % 4) % 4);
+  doc := convert_from(decode(b64, 'base64'), 'UTF8')::jsonb;
+  name_key := doc ->> 'n';
+  id := (doc ->> 'i')::uuid;
+  if name_key is null or id is null then
+    raise exception 'kv:invalid';
+  end if;
+exception
+  when others then
+    raise exception 'kv:invalid';
+end
+$$;
+
 -- Pages in the directory: active, typed, not hidden. `type` filters by
--- organization type, `search` matches the name, `cursor` is the id of the last
--- page already shown.
+-- organization type, `search` matches the name, `cursor` is the next_cursor of
+-- the last row already shown.
 create function actors.list_organizations(
   account uuid,
   type text default null,
@@ -55,11 +96,8 @@ begin
     raise exception 'kv:invalid';
   end if;
   if list_organizations.cursor is not null then
-    if list_organizations.cursor !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
-      raise exception 'kv:invalid';
-    end if;
-    after_id := list_organizations.cursor::uuid;
-    select kernel.normalize(p.name) into after_name from actors.pages p where p.actor_id = after_id;
+    select c.name_key, c.id into after_name, after_id
+    from actors.decode_cursor(list_organizations.cursor) c;
   end if;
 
   ids := array(
@@ -81,7 +119,8 @@ begin
   return query
   select p.actor_id, p.name, p.description, p.organization_type, p.claimed,
          graph.follows(me, p.actor_id),
-         case when more and u.ord = page_size then p.actor_id::text end
+         case when more and u.ord = page_size
+           then actors.encode_cursor(kernel.normalize(p.name), p.actor_id) end
   from unnest(ids) with ordinality u (actor_id, ord)
   join actors.pages p on p.actor_id = u.actor_id
   order by u.ord;
@@ -110,7 +149,11 @@ declare
 begin
   perform identity.require_participant(update_page.account);
   perform moderation.require(moderation.admit('page', concat_ws(' ',
-    patch ->> 'name', patch ->> 'description')));
+    patch ->> 'name', patch ->> 'description',
+    (select string_agg(v #>> '{}', ' ')
+     from (select jsonb_path_query(patch, 'lax $.contact.*')
+           union all select jsonb_path_query(patch, 'lax $.links[*]')
+           union all select jsonb_path_query(patch, 'lax $.hours.*')) t (v)))));
 
   if not exists (
     select from actors.actors a where a.actor_id = update_page.page and a.kind = 'page'
@@ -195,7 +238,8 @@ end
 $$;
 
 revoke execute on function
-  actors.list_organizations(uuid, text, text, text), actors.update_page(uuid, uuid, jsonb)
+  actors.list_organizations(uuid, text, text, text), actors.update_page(uuid, uuid, jsonb),
+  actors.encode_cursor(text, uuid), actors.decode_cursor(text)
 from public, anon, authenticated;
 grant execute on function
   actors.list_organizations(uuid, text, text, text), actors.update_page(uuid, uuid, jsonb)
