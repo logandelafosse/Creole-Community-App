@@ -32,6 +32,7 @@ const ROUTES = [
     'event/[id]',
     'resource/[id]',
     'learning',
+    'event/new',
     'settings',
     'notifications',
     'moderation/queue',

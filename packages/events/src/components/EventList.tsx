@@ -1,11 +1,12 @@
 // The Events screen (K83): upcoming events, soonest first, all or only online
 // or in-person ones. Times are in the phone's zone. An event opens its screen.
+// Create an event (K84) opens the form; a new `version` reads the list again.
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { softShadow } from '@kv/ui';
 import { Badge, Button, Chip, EmptyState, ErrorState, Text } from '@kv/ui/native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import { eventTimes, useEvents, type CommunityEvent, type EventMode } from '../index';
@@ -14,6 +15,10 @@ import { DatePill, whereText } from './EventParts';
 export type EventListProps = {
   client: Client | null;
   onOpenEvent: (event: CommunityEvent) => void;
+  /** Opens the form to create an event; no button without it. */
+  onCreate?: () => void;
+  /** A new value (an event just made) reads the list again from the top. */
+  version?: unknown;
 };
 
 const TITLE = term('screens.events.title');
@@ -75,21 +80,38 @@ function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
 
 const Gap = () => <View className="h-3" />;
 
-function Events({ client, onOpenEvent }: EventListProps & { client: Client }) {
+function Events({ client, onOpenEvent, onCreate, version }: EventListProps & { client: Client }) {
   const [mode, setMode] = useState<EventMode | null>(null);
   const list = useEvents(client, mode);
-  const { items } = list;
+  const { items, refresh } = list;
+  const seen = useRef(version);
+  // Only a new value reads again: a notice cleared (no value) leaves the list as it is.
+  useEffect(() => {
+    if (version == null || seen.current === version) return;
+    seen.current = version;
+    void refresh();
+  }, [version, refresh]);
 
   const header = (
     <View className="gap-3 pb-3">
-      <Text
-        variant="display"
-        accessibilityRole="header"
-        accessibilityLabel={shownLabel(TITLE)}
-        className="px-4 pt-2"
-      >
-        <ShownText value={TITLE} />
-      </Text>
+      <View className="flex-row flex-wrap items-center gap-2 px-4 pt-2">
+        <Text
+          variant="display"
+          accessibilityRole="header"
+          accessibilityLabel={shownLabel(TITLE)}
+          className="flex-1"
+        >
+          <ShownText value={TITLE} />
+        </Text>
+        {onCreate ? (
+          <Button
+            testID="events-create"
+            variant="secondary"
+            label={term('screens.events.create')}
+            onPress={onCreate}
+          />
+        ) : null}
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

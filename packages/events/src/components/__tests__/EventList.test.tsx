@@ -66,6 +66,8 @@ describe('EventList', () => {
     ).toBeTruthy();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    // No form to open: no Create button.
+    expect(screen.queryByRole('button', { name: 'Create an event' })).toBeNull();
   });
 
   test('Online and In person ask for that mode only; All asks for every event', async () => {
@@ -116,5 +118,25 @@ describe('EventList', () => {
   test('with no connection to the server, says it is unavailable', async () => {
     await render(<EventList client={null} onOpenEvent={jest.fn()} />);
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
+  });
+
+  test('Create an event opens the form; a new version reads the list again', async () => {
+    const { client, calls } = fakeClient();
+    const onCreate = jest.fn();
+    const view = await render(
+      <EventList client={client} onOpenEvent={jest.fn()} onCreate={onCreate} version={0} />,
+    );
+    await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(2));
+    await fireEvent.press(screen.getByRole('button', { name: 'Create an event' }));
+    expect(onCreate).toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    await view.rerender(
+      <EventList client={client} onOpenEvent={jest.fn()} onCreate={onCreate} version={1} />,
+    );
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId('events-list').props.refreshing).toBe(false));
+    // A notice cleared (no version) reads nothing again.
+    await view.rerender(<EventList client={client} onOpenEvent={jest.fn()} onCreate={onCreate} />);
+    expect(calls).toHaveLength(2);
   });
 });
