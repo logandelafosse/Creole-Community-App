@@ -287,7 +287,53 @@
       "claim": "Claim this page"
     },
     "admin": {
-      "title": "Admin"
+      "title": "Admin",
+      "notAllowed": "Only admins can open this screen.",
+      "mode": {
+        "title": "Who can sign up",
+        "intro": "A change applies to the next person who signs up.",
+        "invite_only": "Invite code needed",
+        "approval": "An admin approves each account",
+        "open": "Anyone can join",
+        "saved": "Sign-up mode saved."
+      },
+      "codes": {
+        "title": "Invite codes",
+        "count": "How many codes",
+        "uses": "Uses per code",
+        "days": "Days until they expire (leave empty for never)",
+        "create": "Make codes",
+        "newTitle": "New codes",
+        "newNote": "These codes are shown only this once. Share or copy them now.",
+        "share": "Share codes",
+        "hide": "Hide the new codes",
+        "listTitle": "Codes made",
+        "row": "Code {{id}}",
+        "usage": "Used {{uses}} of {{max}} times",
+        "expires": "Expires {{date}}",
+        "expired": "Expired {{date}}",
+        "noExpiry": "Never expires",
+        "made": "Made {{date}}",
+        "empty": "No codes yet.",
+        "more": "Show more codes",
+        "errors": {
+          "count": "Enter a number from 1 to {{max}}.",
+          "uses": "Enter a number from 1 to {{max}}.",
+          "days": "Enter a number of days from 1 to {{max}}, or leave it empty."
+        }
+      },
+      "pending": {
+        "title": "Waiting for approval",
+        "empty": "No one is waiting.",
+        "since": "Waiting since {{date}}",
+        "noEmail": "No email address",
+        "approve": "Approve",
+        "approveName": "Approve {{name}}",
+        "decline": "Decline",
+        "declineName": "Decline {{name}}",
+        "approved": "{{name}} is approved.",
+        "declined": "{{name}} is declined. The account is removed at the next daily cleanup."
+      }
     },
     "compose": {
       "title": "New post",
@@ -441,7 +487,8 @@
     },
     "settings": {
       "title": "Settings",
-      "editProfile": "Edit profile"
+      "editProfile": "Edit profile",
+      "admin": "Admin"
     },
     "profileEdit": {
       "title": "Edit profile",
