@@ -10,6 +10,7 @@ const mockClient = {
     if (name === 'get_signup_mode') return ok('approval');
     if (name === 'list_invite_codes') return ok([]);
     if (name === 'list_pending_accounts') return ok([]);
+    if (name === 'list_staff') return ok([]);
     if (name === 'get_preferences') return ok([]);
     if (name === 'get_message_policy') return ok('everyone');
     return err('not_found');
@@ -34,13 +35,14 @@ async function open(url: string) {
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 
-test('an admin opens the admin screen with its three parts', async () => {
+test('an admin opens the admin screen with its parts', async () => {
   mockRoles = ['admin'];
   await open('/admin');
   expect(await screen.findByRole('header', { name: 'Who can sign up' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Invite codes' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Waiting for approval' })).toBeTruthy();
   expect(await screen.findByText('No one is waiting.')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Moderators and admins' })).toBeTruthy();
 });
 
 test.each([[['moderator']], [[]]])('roles %j cannot open the admin screen', async (roles) => {
