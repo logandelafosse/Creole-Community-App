@@ -9,6 +9,7 @@ select plan(12);
 select tests.make_member() as id \gset v_
 select actors.actor_of(:'v_id') as id \gset va_
 select actors.upsert_organization('test', 'plan', 'Plan Source') as id \gset page_
+select sources.register_source('test_plan', :'page_id', 'rss', '{"content_language": "en"}');
 insert into groups.groups (name, visibility, join_policy)
 values ('Plan Public', 'public', 'open') returning group_id as id \gset pub_
 insert into groups.groups (name, visibility, join_policy)

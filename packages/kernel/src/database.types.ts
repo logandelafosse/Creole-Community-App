@@ -167,6 +167,9 @@ export type Database = {
               "accepted": boolean,"body": string,"body_lang": string,"version": number
             }[]
                            },
+"get_subscribe_url":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "get_suggestions":
 { Args: Record<PropertyKey, never>; Returns: {
               "description": string,"following": boolean,"join_policy": string,"kind": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"ref_id": string,"requested": boolean,"sort": number,"visibility": string
@@ -204,6 +207,11 @@ export type Database = {
                            },
 "leave_conversation":
 { Args: { "conversation": string }; Returns: undefined
+                           },
+"list_articles":
+{ Args: { "cursor"?: string,"section"?: string }; Returns: {
+              "article_id": string,"author": string,"headline": string,"image_url": string,"next_cursor": string,"post_id": string,"published_at": string,"section_code": string,"source_key": string,"teaser": string,"url": string
+            }[]
                            },
 "list_comments":
 { Args: { "cursor_at"?: string,"cursor_id"?: string,"page_size"?: number,"post": string }; Returns: {

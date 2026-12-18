@@ -118,6 +118,7 @@ insert into groups.memberships (group_id, actor_id, role) values
   (:'priv_id', :'aa_id', 'owner'), (:'priv_id', :'va_id', 'member'), (:'pub_id', :'oa_id', 'owner');
 
 select actors.upsert_organization('test', 'src1', 'Source One') as id \gset page_
+select sources.register_source('test_src1', :'page_id', 'rss', '{"content_language": "en"}');
 
 -- Times on 10 December (UTC) unless said otherwise.
 select pg_temp.mk('a1', :'aa_id', '2026-12-10 11:00Z');
