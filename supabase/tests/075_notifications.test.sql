@@ -298,7 +298,8 @@ select is(
 select is(
   array(select f.name::text from tests.own_functions() f join pg_proc p on p.oid = f.oid
         where f.schema = 'api' and p.prosrc ~ 'notifications\.' order by 1),
-  array['deliver_notifications', 'get_preferences', 'list_notifications', 'mark_seen',
+  array['deliver_notifications', 'drop_push_tokens', 'get_preferences', 'list_notifications',
+        'mark_seen', 'push_claim', 'push_done', 'push_receipts_due', 'record_receipts',
         'register_push_token', 'remove_push_token', 'set_preference'],
   'in api, only its own wrappers do');
 select ok(not has_function_privilege('anon', 'api.list_notifications(timestamptz,uuid)', 'execute')
@@ -353,8 +354,8 @@ select is(
   array[pg_temp.as_account(:'a_id', 'select api.register_push_token(''x'', ''web'')::text'),
         pg_temp.as_account(:'a_id', 'select api.register_push_token(''  '', ''ios'')::text')],
   array['kv:invalid', 'kv:invalid'], 'an unknown platform or a blank token is invalid');
-insert into notifications.push_tokens (token, account_id, platform) values ('tok-z', :'z_id', 'ios');
-select pg_temp.as_account(:'z_id', 'select api.remove_push_token(''tok-z'')::text');
+insert into notifications.push_tokens (token, account_id, platform) values ('ExpoPushToken[z]', :'z_id', 'ios');
+select pg_temp.as_account(:'z_id', 'select api.remove_push_token(''ExpoPushToken[z]'')::text');
 select is((select count(*)::integer from notifications.push_tokens), 0,
   'an account that may not take part can still remove its own token');
 

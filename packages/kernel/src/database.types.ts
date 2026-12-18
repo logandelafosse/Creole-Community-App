@@ -105,6 +105,9 @@ export type Database = {
 "deliver_notifications":
 { Args: { "event_id": number }; Returns: number
                            },
+"drop_push_tokens":
+{ Args: { "event_id": number }; Returns: number
+                           },
 "edit_post":
 { Args: { "content_language"?: string,"post": string,"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
@@ -284,8 +287,22 @@ export type Database = {
 "publish_rules":
 { Args: { "body_en": string,"body_fr"?: string,"body_lou"?: string }; Returns: number
                            },
+"push_claim":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "data": Json,"lang": string,"lease": string,"notification_id": string,"params": Json,"queued_at": string,"tokens": (string)[],"type": string
+            }[]
+                           },
+"push_done":
+{ Args: { "report": Json }; Returns: number
+                           },
+"push_receipts_due":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
 "react":
 { Args: { "kind"?: string,"target_id": string,"target_type": string }; Returns: undefined
+                           },
+"record_receipts":
+{ Args: { "receipts": Json }; Returns: number
                            },
 "record_screening":
 { Args: { "result": Json,"subject_id": string,"subject_type": string,"text_hash": string }; Returns: string
