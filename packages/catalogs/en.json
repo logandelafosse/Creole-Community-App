@@ -296,7 +296,20 @@
       }
     },
     "event": {
-      "title": "Event"
+      "title": "Event",
+      "eventZone": "Where the event is: {{time}}",
+      "over": "This event is over.",
+      "joinOnline": "Join online",
+      "joinHint": "Opens the event's link in your browser",
+      "organizer": "Organized by {{name}}",
+      "organizerHint": "Opens the organizer's profile",
+      "going": "Going",
+      "goingNo": "I'm going",
+      "goingYes": "You're going",
+      "addToCalendar": "Add to calendar",
+      "downloaded": "The calendar file downloaded. Open it to add the event.",
+      "goneTitle": "This event isn't available",
+      "goneBody": "It may have been removed, or it's in a group you're not in."
     },
     "group": {
       "title": "Group",

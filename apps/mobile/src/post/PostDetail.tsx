@@ -4,9 +4,11 @@
 // shows that instead (the group's card, with Join). Share (K61) opens the
 // share sheet with the post's link; a private group's post has no Share.
 // An article's post (K76) is the article's preview: the article, with Read
-// article, above the post and its comments.
+// article, above the post and its comments. An event's post (K83) is the
+// event's screen: the event, Going and Add to calendar, above the same.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
+import { EventDetail } from '@kv/events/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
@@ -42,13 +44,20 @@ type Nav = {
 };
 
 type Props = Nav & { client: Client | null; postId: string };
-type DetailProps = Props & { client: Client; onArticle: (article: boolean) => void };
+type Subject = 'article' | 'event' | null;
+type DetailProps = Props & { client: Client; onSubject: (subject: Subject) => void };
 
 const Separator = () => <View className="h-2" />;
 
-function Header({ onBack, article }: Pick<Nav, 'onBack'> & { article: boolean }) {
+const TITLES = {
+  article: 'screens.article.title',
+  event: 'screens.event.title',
+  post: 'screens.post.title',
+} as const;
+
+function Header({ onBack, subject }: Pick<Nav, 'onBack'> & { subject: Subject }) {
   const scheme = useColorScheme();
-  const title = term(article ? 'screens.article.title' : 'screens.post.title');
+  const title = term(TITLES[subject ?? 'post']);
   return (
     <View className="flex-row items-center gap-1 px-2.5 pb-1.5 pt-2">
       <Pressable
@@ -67,10 +76,11 @@ function Header({ onBack, article }: Pick<Nav, 'onBack'> & { article: boolean })
   );
 }
 
-function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: DetailProps) {
+function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onSubject }: DetailProps) {
   const d = usePostDetail(client, postId);
-  const article = d.state.kind === 'ready' && d.state.post.subject?.type === 'article';
-  useEffect(() => onArticle(article), [article, onArticle]);
+  const type = d.state.kind === 'ready' ? d.state.post.subject?.type : null;
+  const subject: Subject = type === 'article' || type === 'event' ? type : null;
+  useEffect(() => onSubject(subject), [subject, onSubject]);
   const actingAs = useActingAs(client);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -177,6 +187,9 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: 
           preview={post.subject.preview}
         />
       ) : null}
+      {post.subject?.type === 'event' ? (
+        <EventDetail client={client} eventId={post.subject.id} onOpenOrganizer={onOpenAuthor} />
+      ) : null}
       <FeedItem
         post={post}
         author={postAuthor}
@@ -186,7 +199,7 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: 
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
         onMore={() => setMenu({ type: 'post' })}
         onShare={shareable ? () => void share() : undefined}
-        hideTitle={post.subject?.type === 'article'}
+        hideTitle={subject !== null}
       />
       {shared ? (
         <Text
@@ -345,12 +358,12 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: 
 }
 
 export function PostDetail({ client, ...props }: Props) {
-  const [article, setArticle] = useState(false);
+  const [subject, setSubject] = useState<Subject>(null);
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <Header onBack={props.onBack} article={article} />
+      <Header onBack={props.onBack} subject={subject} />
       {client ? (
-        <Detail client={client} onArticle={setArticle} {...props} />
+        <Detail client={client} onSubject={setSubject} {...props} />
       ) : (
         <Text tone="muted" className="px-4">
           {errorText('unavailable')}

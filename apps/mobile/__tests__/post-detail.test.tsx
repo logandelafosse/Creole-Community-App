@@ -877,6 +877,45 @@ describe('post detail', () => {
     expect(screen.getAllByText('Boats')).toHaveLength(1);
   });
 
+  test("an event's post shows the event, Going and Add to calendar, above the post's comments", async () => {
+    const event = {
+      text: null,
+      subject_type: 'event',
+      subject_id: 'e1',
+      subject_preview: { title: 'Bal de maison', starts_at: '2030-03-06T00:00:00Z' },
+    };
+    const eventRow = {
+      event_id: 'e1',
+      post_id: 'p1',
+      organizer_actor_id: 'a1',
+      organizer_kind: 'member',
+      organizer_name: 'Rosa Fontenot',
+      title: 'Bal de maison',
+      starts_at: '2030-03-06T00:00:00Z',
+      ends_at: null,
+      time_zone: 'America/Chicago',
+      event_mode: 'in_person',
+      place: 'Hall',
+      state: 'scheduled',
+      going_count: 2,
+      going: false,
+    };
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow(event)]),
+      get_event: () => ok([eventRow]),
+    });
+    const { n } = await show(client);
+    expect(await screen.findByTestId('event-detail')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Event' })).toBeTruthy();
+    expect(screen.getByText('Add to calendar')).toBeTruthy();
+    expect(screen.getByText('Comment c1')).toBeTruthy();
+    // The event's card names it; the post below doesn't repeat the title.
+    expect(screen.getAllByText('Bal de maison')).toHaveLength(1);
+    expect(calls).toContainEqual(['get_event', { event: 'e1' }]);
+    fireEvent.press(screen.getByLabelText('Organized by Rosa Fontenot'));
+    expect(n.onOpenAuthor).toHaveBeenCalledWith('a1');
+  });
+
   test('without a client it says the app is not set up', async () => {
     await render(<PostDetail client={null} postId="p1" {...nav()} />);
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
