@@ -1,0 +1,56 @@
+Preview walkthrough of claude/arc-1-foundations-pfrdlu at d579b3c, run 50226145008.
+file | screen | reached or missed | url | visible text
+
+== light ==
+01-language.png | Choose a language | reached | /language | Language English French Kouri-Vini Continue
+02-sign-in.png | Sign in | reached | /sign-in | Sign in Sign in to join the Creole community. Continue with email
+03-email-code.png | Email code | reached | /sign-in | Sign in We sent a code to tester@example.com. Enter it below. Code Continue Send a new code You can ask for a new code in 58 seconds. Use a different email
+04-age.png | Age check | reached | /age | About you When were you born? Month (1 to 12) Year You can't change this later, so check it before you continue. Continue
+05-invite.png | Invite code | reached | /invite | Your invite code Creole Community is invite-only for now. Enter the code a member gave you. Invite code Continue
+06-rules.png | Community rules | reached | /rules | Community rules Please read the rules. Everyone here agrees to them before posting, commenting or sending messages. Test rules for device checks. Be kind, and keep to the subject. I agree
+07-profile-setup.png | Set up your profile | reached | /profile | About you Tell the community who you are. Only your name is needed, and you can change the rest any time. Add a photo Name A few words about you Parish or city Languages you speak Kouri-Vini French En
+08-home.png | Home feed | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following SM Sample Member 5 min ago English Sample post for device tests: the dance at the hall starts at s
+09-home-liked.png | Home feed, a post liked | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following SM Sample Member 5 min ago English Sample post for device tests: the dance at the hall starts at s
+10-home-following.png | Home, Following | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Nothing here yet Posts from people, pages and groups you follow will show here. Go to Community  
+11-post.png | Post with comments | reached | /post/fake-post-1 |  Post SM Sample Member 5 min ago English  Sample post for device tests: the dance at the hall starts at seven.  4  2 Comments SM Sample Member 4 min ago  Sample comment for device tests.  0 SM S
+12-post-commented.png | Post, comment added | reached | /post/fake-post-1 |  Post SM Sample Member 5 min ago English  Sample post for device tests: the dance at the hall starts at seven.  4  3 Comments SM Sample Member 4 min ago  Sample comment for device tests.  1 SM S
+13-compose.png | New post | reached | /compose | New post Cancel Your post Add photos Add a link Post to Everyone Sample Group Language of this post English French Kouri-Vini Posts are checked by a word filter, and new accounts can post a few times 
+14-compose-written.png | New post, written | reached | /compose | New post Cancel Your post Add photos Add a link Post to Everyone Sample Group Language of this post English French Kouri-Vini Posts are checked by a word filter, and new accounts can post a few times 
+15-home-posted.png | Home, post sent | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+16-member-profile.png | Member profile | missed | /actor/fake-member | Profile This profile isn't available The account may have been closed, or you can't see it.
+17-member-profile-posts.png | Member profile, posts | missed | /actor/fake-member | Profile This profile isn't available The account may have been closed, or you can't see it.
+18-news.png | News tab | reached | /news | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+19-community.png | Community tab | reached | /community | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+20-library.png | Library tab | reached | /library | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+21-messages.png | Messages tab | reached | /messages | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+22-notifications.png | Notifications | reached | /notifications | Notifications
+23-moderation-queue.png | Moderation queue | reached | /moderation/queue | Moderation queue
+24-moderation-claims.png | Moderation claims | reached | /moderation/claims | Claims
+25-admin.png | Admin | reached | /admin | Admin
+
+== dark ==
+01-language.png | Choose a language | reached | /language | Language English French Kouri-Vini Continue
+02-sign-in.png | Sign in | reached | /sign-in | Sign in Sign in to join the Creole community. Continue with email
+03-email-code.png | Email code | reached | /sign-in | Sign in We sent a code to tester@example.com. Enter it below. Code Continue Send a new code You can ask for a new code in 58 seconds. Use a different email
+04-age.png | Age check | reached | /age | About you When were you born? Month (1 to 12) Year You can't change this later, so check it before you continue. Continue
+05-invite.png | Invite code | reached | /invite | Your invite code Creole Community is invite-only for now. Enter the code a member gave you. Invite code Continue
+06-rules.png | Community rules | reached | /rules | Community rules Please read the rules. Everyone here agrees to them before posting, commenting or sending messages. Test rules for device checks. Be kind, and keep to the subject. I agree
+07-profile-setup.png | Set up your profile | reached | /profile | About you Tell the community who you are. Only your name is needed, and you can change the rest any time. Add a photo Name A few words about you Parish or city Languages you speak Kouri-Vini French En
+08-home.png | Home feed | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following SM Sample Member 5 min ago English Sample post for device tests: the dance at the hall starts at s
+09-home-liked.png | Home feed, a post liked | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following SM Sample Member 5 min ago English Sample post for device tests: the dance at the hall starts at s
+10-home-following.png | Home, Following | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Nothing here yet Posts from people, pages and groups you follow will show here. Go to Community  
+11-post.png | Post with comments | reached | /post/fake-post-1 |  Post SM Sample Member 5 min ago English  Sample post for device tests: the dance at the hall starts at seven.  4  2 Comments SM Sample Member 4 min ago  Sample comment for device tests.  0 SM S
+12-post-commented.png | Post, comment added | reached | /post/fake-post-1 |  Post SM Sample Member 5 min ago English  Sample post for device tests: the dance at the hall starts at seven.  4  3 Comments SM Sample Member 4 min ago  Sample comment for device tests.  1 SM S
+13-compose.png | New post | reached | /compose | New post Cancel Your post Add photos Add a link Post to Everyone Sample Group Language of this post English French Kouri-Vini Posts are checked by a word filter, and new accounts can post a few times 
+14-compose-written.png | New post, written | reached | /compose | New post Cancel Your post Add photos Add a link Post to Everyone Sample Group Language of this post English French Kouri-Vini Posts are checked by a word filter, and new accounts can post a few times 
+15-home-posted.png | Home, post sent | reached | /home | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+16-member-profile.png | Member profile | missed | /actor/fake-member | Profile This profile isn't available The account may have been closed, or you can't see it.
+17-member-profile-posts.png | Member profile, posts | missed | /actor/fake-member | Profile This profile isn't available The account may have been closed, or you can't see it.
+18-news.png | News tab | reached | /news | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+19-community.png | Community tab | reached | /community | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+20-library.png | Library tab | reached | /library | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+21-messages.png | Messages tab | reached | /messages | Creole Community EN FR KV  Good to see you Events What would you like to share?  Everyone Following Your post is up. Dismiss SM Sample Member 5 min ago English Sample post for device tests: the danc
+22-notifications.png | Notifications | reached | /notifications | Notifications
+23-moderation-queue.png | Moderation queue | reached | /moderation/queue | Moderation queue
+24-moderation-claims.png | Moderation claims | reached | /moderation/claims | Claims
+25-admin.png | Admin | reached | /admin | Admin
