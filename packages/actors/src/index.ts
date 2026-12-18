@@ -23,6 +23,8 @@ export type Actor = {
   organizationType: string | null;
   contact: Record<string, string>;
   links: string[];
+  /** A page's opening hours by day (mon..sun), as its managers wrote them. */
+  hours: Record<string, string>;
   claimed: boolean;
 };
 
@@ -34,7 +36,7 @@ type MyActorRow = Database['api']['Views']['my_actors']['Row'];
 const isKind = (v: unknown): v is ActorKind => v === 'member' || v === 'page';
 const isLevel = (v: unknown): v is KvLevel => KV_LEVELS.includes(v as KvLevel);
 
-function contactOf(value: unknown): Record<string, string> {
+function textMap(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string'),
@@ -54,8 +56,9 @@ export function toActor(row: ActorRow): Actor | null {
     kvLevel: isLevel(row.kv_level) ? row.kv_level : null,
     description: row.description,
     organizationType: row.organization_type,
-    contact: contactOf(row.contact),
+    contact: textMap(row.contact),
     links: row.links ?? [],
+    hours: textMap(row.hours),
     claimed: row.claimed ?? false,
   };
 }
@@ -83,6 +86,17 @@ export async function listMyActors(client: Client): Promise<Result<MyActor[]>> {
   );
   return ok(actors);
 }
+
+export {
+  CONTACT_FIELDS,
+  DAYS,
+  listOrganizations,
+  listOrganizationTypes,
+  type ContactField,
+  type Day,
+  type OrganizationCard,
+  type Organizations,
+} from './pages';
 
 export {
   draftOf,

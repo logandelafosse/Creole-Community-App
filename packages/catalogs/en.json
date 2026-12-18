@@ -235,7 +235,9 @@
       "blockNamed": "Block {{name}}",
       "postsEmpty": "No posts yet.",
       "morePosts": "Show more posts",
-      "groupsEmpty": "No groups to show."
+      "groupsEmpty": "No groups to show.",
+      "postAsPage": "Post as this page",
+      "claim": "Claim this page"
     },
     "admin": {
       "title": "Admin"
@@ -367,6 +369,15 @@
       "removeName": "Remove {{name}}",
       "removeTitle": "Remove {{name}} from {{group}}?",
       "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again later."
+    },
+    "directory": {
+      "open": "Directory",
+      "title": "Directory",
+      "search": "Search by name",
+      "allTypes": "All",
+      "none": "No organizations yet.",
+      "noMatch": "No organizations match.",
+      "more": "Show more"
     }
   },
   "errors": {
@@ -650,5 +661,37 @@
       "title": "Join request",
       "body": "{{name}} asked to join {{group}}."
     }
+  },
+  "pages": {
+    "types": {
+      "cultural": "Culture",
+      "language": "Language",
+      "education": "Education",
+      "music": "Music",
+      "media": "Media",
+      "food": "Food",
+      "faith": "Faith",
+      "business": "Business",
+      "government": "Government",
+      "nonprofit": "Nonprofit",
+      "other": "Other"
+    },
+    "days": {
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday",
+      "sun": "Sunday"
+    },
+    "contact": {
+      "email": "Email",
+      "phone": "Phone",
+      "website": "Website",
+      "address": "Address"
+    },
+    "links": "Links",
+    "hours": "Hours"
   }
 }

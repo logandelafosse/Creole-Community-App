@@ -3,14 +3,15 @@ import { router } from 'expo-router';
 import { GroupsBrowser } from '@/groups/GroupsBrowser';
 import { getClient } from '@/session';
 
-// The Community tab (K55): browse and search groups, and start one (K56). The
-// directory comes later.
+// The Community tab (K55): browse and search groups, start one (K56), and open
+// the directory of organizations (K80).
 export default function CommunityScreen() {
   return (
     <GroupsBrowser
       client={getClient()}
       onOpenGroup={(id) => router.push(`/group/${id}`)}
       onEvents={() => router.push('/events')}
+      onDirectory={() => router.push('/directory')}
       onStartGroup={() => router.push('/group/new')}
     />
   );

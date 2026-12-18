@@ -1,9 +1,10 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
-// Edit, Message (K67), the mute and block menu, their posts
-// (K54), and their groups (K55). The action buttons wait
+// Edit, Message (K67), the mute and block menu, their posts (K54), and their
+// groups (K55). A page also shows its details, Post as this page for its
+// managers, and Claim this page while unclaimed (K80). The action buttons wait
 // until the caller's own profile is known, so their own page never offers Follow.
-import { getActor, type Actor } from '@kv/actors';
-import { ActorHeader } from '@kv/actors/native';
+import { getActor, listMyActors, type Actor } from '@kv/actors';
+import { ActorHeader, PageDetails } from '@kv/actors/native';
 import {
   block,
   follow,
@@ -42,9 +43,13 @@ type Props = {
   onOpenGroup: (id: string) => void;
   /** Opens a direct conversation by its id. */
   onMessage: (conversationId: string) => void;
+  /** A page I manage: write a post as it. */
+  onPostAsPage?: () => void;
+  /** Shown on an unclaimed page when given (claims come with K81). */
+  onClaim?: () => void;
 };
 
-type Loaded = { actor: Actor; counts: Counts; relationship: Relationship };
+type Loaded = { actor: Actor; counts: Counts; relationship: Relationship; manages: boolean };
 
 type State =
   | { kind: 'loading' }
@@ -53,10 +58,11 @@ type State =
   | ({ kind: 'ready' } & Loaded);
 
 async function load(client: Client, actorId: string): Promise<State> {
-  const [actor, counts, relationship] = await Promise.all([
+  const [actor, counts, relationship, mine] = await Promise.all([
     getActor(client, actorId),
     getFollowCounts(client, actorId),
     getRelationship(client, actorId),
+    listMyActors(client),
   ]);
   for (const res of [actor, counts, relationship] as Result<unknown>[]) {
     if (!res.ok)
@@ -68,6 +74,7 @@ async function load(client: Client, actorId: string): Promise<State> {
     actor: actor.value,
     counts: counts.value,
     relationship: relationship.value,
+    manages: mine.ok && mine.value.some((a) => a.kind === 'page' && a.id === actorId),
   };
 }
 
@@ -80,6 +87,8 @@ export function ProfileView({
   onOpenPost,
   onOpenGroup,
   onMessage,
+  onPostAsPage,
+  onClaim,
 }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   // Set when the caller blocks from this screen, so they can undo it here.
@@ -196,7 +205,7 @@ export function ProfileView({
     );
   }
 
-  const { actor, counts, relationship } = state;
+  const { actor, counts, relationship, manages } = state;
   const name = actor.name ?? t('profile.noName');
   const mine = me !== null && me.actorId === actor.id;
 
@@ -258,6 +267,23 @@ export function ProfileView({
         <Text tone="destructive" accessibilityRole="alert">
           {actionError}
         </Text>
+      ) : null}
+      {actor.kind === 'page' ? <PageDetails page={actor} /> : null}
+      {manages && onPostAsPage ? (
+        <Button
+          testID="page-post-as"
+          variant="secondary"
+          label={term('screens.actor.postAsPage')}
+          onPress={onPostAsPage}
+        />
+      ) : null}
+      {actor.kind === 'page' && !actor.claimed && onClaim ? (
+        <Button
+          testID="page-claim"
+          variant="secondary"
+          label={term('screens.actor.claim')}
+          onPress={onClaim}
+        />
       ) : null}
       <ProfilePosts client={client} id={actor.id} onOpenPost={onOpenPost} />
       <ProfileGroups client={client} actorId={actor.id} onOpenGroup={onOpenGroup} />

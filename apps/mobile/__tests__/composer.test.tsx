@@ -90,7 +90,7 @@ const onBackground = (listener: () => void) => {
 async function open(
   client: Client | null,
   storageStart: Record<string, string> = {},
-  more: { onDone?: jest.Mock; initialGroupId?: string } = {},
+  more: { onDone?: jest.Mock; initialGroupId?: string; initialActingAs?: string } = {},
 ) {
   const { storage, data } = memoryStorage(storageStart);
   const onDone = more.onDone ?? jest.fn();
@@ -103,6 +103,7 @@ async function open(
       onCancel={onCancel}
       onBackground={onBackground}
       initialGroupId={more.initialGroupId}
+      initialActingAs={more.initialActingAs}
     />,
   );
   if (client) await screen.findByRole('radio', { name: 'Everyone' });
@@ -352,6 +353,19 @@ describe('composer', () => {
       await send();
       await waitFor(() => expect(onDone).toHaveBeenCalled());
       expect(posts()[0]?.[1]).toMatchObject({ acting_as: 'page1' });
+    });
+
+    test('opened from a page I manage, that page is chosen', async () => {
+      const { client } = fakeClient({ actors: [ME, PAGE] });
+      await open(client, {}, { initialActingAs: 'page1' });
+      expect(checked('Parish Hall')).toBe(true);
+    });
+
+    test('a saved draft keeps who it was written as over the page it opened from', async () => {
+      const { client } = fakeClient({ actors: [ME, PAGE] });
+      const saved = { 'kv.compose.draft': draftOf({ text: 'Mine', actingAs: null }) };
+      await open(client, saved, { initialActingAs: 'page1' });
+      expect(checked('Myself')).toBe(true);
     });
   });
 

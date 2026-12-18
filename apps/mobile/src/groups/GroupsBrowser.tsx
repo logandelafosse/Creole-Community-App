@@ -19,6 +19,8 @@ type Props = {
   client: Client | null;
   onOpenGroup: (id: string) => void;
   onEvents: () => void;
+  /** Opens the directory of organizations (K80). */
+  onDirectory?: () => void;
   /** Opens Start a group (K56), which says so when I may not. */
   onStartGroup: () => void;
 };
@@ -126,7 +128,7 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
   );
 }
 
-export function GroupsBrowser({ client, onOpenGroup, onEvents, onStartGroup }: Props) {
+export function GroupsBrowser({ client, onOpenGroup, onEvents, onDirectory, onStartGroup }: Props) {
   const title = term('screens.community.title');
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -140,6 +142,14 @@ export function GroupsBrowser({ client, onOpenGroup, onEvents, onStartGroup }: P
           >
             <ShownText value={title} />
           </Text>
+          {onDirectory ? (
+            <Button
+              testID="community-directory"
+              variant="ghost"
+              label={term('screens.directory.open')}
+              onPress={onDirectory}
+            />
+          ) : null}
           <Button variant="ghost" label={term('screens.community.openEvents')} onPress={onEvents} />
         </View>
         <View className="flex-row flex-wrap items-center gap-2">
