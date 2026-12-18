@@ -1,9 +1,10 @@
--- K78: the Nouzòt import. The first run is a backfill (no posts), counts match
--- the export, a re-run updates rows and adds no duplicates, and a row that
--- fails validation is reported with its external id.
+-- K78: the Nouzòt import. Nothing is announced until a person turns the
+-- source's `announce` on (whatever runs came before), counts match the export,
+-- a re-run updates rows and adds no duplicates, and a row that fails
+-- validation is reported with its external id.
 -- Test data is neutral English; Nouzòt's own names are not written here.
 begin;
-select plan(29);
+select plan(38);
 
 -- api.import_source as the server: (resources, organizations, announced, failed ids), or the error.
 create function pg_temp.run(export jsonb, error text default null, key text default 'nouzot')
@@ -92,8 +93,24 @@ select ok(
   and not has_function_privilege('authenticated', 'sources.start_import(text)', 'execute'),
   'only the service role can import');
 
--- First run: the backfill -----------------------------------------------------------------
+-- Announcing is off until a person turns it on ------------------------------------------
 select pg_temp.posts() as n \gset posts_before_
+select is((select config -> 'announce' from sources.sources where source_key = 'nouzot'),
+  'false'::jsonb, 'announcing starts off (K74: off for the backfill)');
+select is(pg_temp.run(null, 'fetch:timeout'), null, 'a failed fetch returns no counts');
+select is(
+  (select row(last_ok_at is not null, last_error)::text from sources.sync_state
+   where source_key = 'nouzot'),
+  row(false, 'fetch:timeout')::text, 'a failed first fetch records its error and no ok run');
+select is(pg_temp.run('{"resources": [], "organizations": []}'), row(0, 0, false, null::text)::text,
+  'an empty export goes through and announces nothing');
+select is(
+  pg_temp.run(jsonb_build_object(
+    'resources', jsonb_build_array(pg_temp.res('r1', ''), pg_temp.res('r2', 'Lessons', 'poster')),
+    'organizations', '[]'::jsonb)),
+  row(0, 0, false, 'r1,r2')::text, 'a run where every row is refused');
+
+-- The corrected run (the backfill) -----------------------------------------------------------
 select is(
   pg_temp.run(jsonb_build_object(
     'resources', jsonb_build_array(
@@ -115,13 +132,26 @@ select is(
    from actors.pages p where p.source = 'nouzot'),
   '(o1,"Dance hall",cultural,f,https://example.com/o);(s1,"Corner shop",business,f,https://example.com/o)',
   'organizations and shops become unclaimed pages with their details');
-select is(pg_temp.posts(), :posts_before_n, 'the backfill creates no feed post');
+select is(pg_temp.posts(), :posts_before_n,
+  'after a failed, an empty and a refused run, the backfill still creates no feed post');
 select is(
   (select row(last_ok_at is not null, last_error)::text from sources.sync_state
    where source_key = 'nouzot'),
   row(true, null::text)::text, 'a run that went through is marked ok');
 
--- Re-run: updates, no duplicates, new resources announced -----------------------------------
+-- Row shapes ----------------------------------------------------------------------------------
+select is(
+  pg_temp.run(jsonb_build_object(
+    'resources', jsonb_build_array(pg_temp.res('r1', 'First book'), pg_temp.res('r1', 'First book')),
+    'organizations', jsonb_build_array(
+      pg_temp.org('o1', 'Dance hall'), pg_temp.org('o1', 'Dance hall'),
+      pg_temp.org('o6', 'Choir', 'cultural', '{"contact": "info@example.com"}'),
+      pg_temp.org('o7', 'Hall', 'cultural', '{"links": "https://example.com/l"}')))),
+  row(1, 1, false, 'o6,o7')::text,
+  'a row listed twice counts once; a contact that is not an object or links not in a list fail');
+select is(pg_temp.resources(), 2, 'a row listed twice is stored once');
+
+-- Re-runs: updates, no duplicates; only new resources once announcing is on ------------------
 select actor_id as id from actors.pages where source = 'nouzot' and external_id = 'o1' \gset o1_
 select resource_id as id from library.resources where external_id = 'r1' \gset r1_
 select is(
@@ -131,19 +161,29 @@ select is(
       pg_temp.res('r5', 'New video', 'video')),
     'organizations', jsonb_build_array(
       pg_temp.org('o1', 'Dance hall and cafe'), pg_temp.org('s1', 'Corner shop', 'business')))),
-  row(3, 2, true, null::text)::text, 'a re-run reads every row and announces new ones');
+  row(3, 2, false, null::text)::text, 'a re-run reads every row');
 select is(pg_temp.resources(), 3, 're-running adds no duplicate resources');
 select is(pg_temp.pages(), 2, 're-running adds no duplicate pages');
 select is((select title from library.resources where resource_id = :'r1_id'),
   'First book, second edition', 'a changed resource is updated in place');
 select is((select name from actors.pages where actor_id = :'o1_id'), 'Dance hall and cafe',
   'a changed organization is updated in place');
-select is(pg_temp.posts(), :posts_before_n + 1, 'only the new resource gets a post');
+select is(pg_temp.posts(), :posts_before_n, 'with announcing off, a new resource gets no post');
+
+update sources.sources set config = config || '{"announce": true}' where source_key = 'nouzot';
+select is(
+  pg_temp.run(jsonb_build_object(
+    'resources', jsonb_build_array(
+      pg_temp.res('r1', 'First book, third edition'), pg_temp.res('r5', 'New video', 'video'),
+      pg_temp.res('r6', 'Newer song', 'music')),
+    'organizations', '[]'::jsonb)),
+  row(3, 0, true, null::text)::text, 'with announcing on, the run says it announces');
+select is(pg_temp.posts(), :posts_before_n + 1, 'only the resource new to the library gets a post');
 select ok(
-  (select post_id is not null from library.resources where external_id = 'r5')
+  (select post_id is not null from library.resources where external_id = 'r6')
   and (select bool_and(post_id is null) from library.resources
-       where external_id in ('r1', 'r2')),
-  'the announcing post belongs to the new resource');
+       where external_id in ('r1', 'r2', 'r5')),
+  'the announcing post belongs to the new resource, not to known ones');
 
 -- A claimed page keeps the details its managers set.
 update actors.pages set claimed = true, name = 'Managed name' where actor_id = :'o1_id';
@@ -155,11 +195,11 @@ select is((select name from actors.pages where actor_id = :'o1_id'), 'Managed na
   'a claimed page is not overwritten by the import');
 
 -- Failures ----------------------------------------------------------------------------------
-select is(pg_temp.run(null, 'fetch:timeout'), null, 'a failed fetch returns no counts');
+select is(pg_temp.run(null, 'fetch:timeout'), null, 'a later failed fetch returns no counts');
 select is(
   (select row(last_ok_at is not null, last_error)::text from sources.sync_state
    where source_key = 'nouzot'),
-  row(true, 'fetch:timeout')::text, 'a failed fetch is recorded for the next run');
+  row(true, 'fetch:timeout')::text, 'a later failed fetch is recorded and keeps the last ok run');
 select is(pg_temp.run('{"resources": []}'), 'kv:invalid', 'an export without both lists');
 select is(pg_temp.run('{"resources": [], "organizations": []}', null, 'jou_jordi'),
   'kv:not_found', 'an RSS source cannot be imported into');

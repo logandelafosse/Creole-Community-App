@@ -3,7 +3,8 @@
 // once, with the rows or the error code. The database validates every row, reports
 // the rows that fail by list, index and external id, and does the rest.
 //
-// Export format, version 1 (ours, written for Nouzòt; [verify] against a real export):
+// Export format, version 1 (ours, written for Nouzòt; [verify] against a real export).
+// external_id is a string (a number is refused); a row listed twice counts once.
 //   { "resources":     [{ "external_id", "title", "type", "url", "description"?, "image_url"? }],
 //     "organizations": [{ "external_id", "name", "type"?, "description"?,
 //                         "contact"?: { "email"?, "phone"?, "website"?, "address"? },
@@ -36,7 +37,7 @@ export interface RowFailure {
 export interface ImportCounts {
   resources: number;
   organizations: number;
-  /** False on the backfill (the first run that went through): nothing was posted. */
+  /** The source's `announce` switch: false (the default, for the backfill) posts nothing. */
   announced: boolean;
   failed: RowFailure[];
 }
@@ -61,15 +62,20 @@ const CONTACT_KEYS = ['email', 'phone', 'website', 'address'];
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+// Deeper than any row's shape (a row, its contact, a value): cut to null, so a deeply
+// nested export can't overflow the stack. The database reports such a value as invalid.
+const MAX_DEPTH = 3;
+
 // jsonb refuses U+0000, which would fail the whole RPC.
-const clean = (v: unknown): unknown =>
-  typeof v === 'string'
-    ? v.replaceAll('\u0000', '')
-    : Array.isArray(v)
-      ? v.map(clean)
-      : isRecord(v)
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]))
-        : v;
+const clean = (v: unknown, depth = 0): unknown => {
+  if (typeof v === 'string') return v.replaceAll('\u0000', '');
+  if (typeof v !== 'object' || v === null) return v;
+  if (depth >= MAX_DEPTH) return null;
+  if (Array.isArray(v)) return v.map((x) => clean(x, depth + 1));
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k.replaceAll('\u0000', ''), clean(x, depth + 1)]),
+  );
+};
 
 /** The known keys of a row; anything else (a body, a note) is never sent. */
 function pick(row: unknown, keys: string[]): Record<string, unknown> {

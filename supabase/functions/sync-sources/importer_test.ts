@@ -25,6 +25,7 @@ type Fake = SyncAdapter & {
   imported: Array<[string, ExportRows | null, string | null]>;
   failures: RowFailure[][];
   accept?: string;
+  httpsOnly?: boolean;
 };
 
 function fake(doc: Result<string>, reply?: Result<ImportCounts | null>): Fake {
@@ -33,6 +34,7 @@ function fake(doc: Result<string>, reply?: Result<ImportCounts | null>): Fake {
     failures: [],
     fetchFeed: (_url, limits) => {
       f.accept = limits.accept;
+      f.httpsOnly = limits.httpsOnly;
       return Promise.resolve(doc);
     },
     sync: () => Promise.resolve(err('unknown')),
@@ -63,6 +65,10 @@ Deno.test('a request with an export URL is an import run', () => {
   assertEquals(parse({ source_key: 'nouzot', export_url: 'file:///etc/passwd' }), err('invalid'));
   assertEquals(parse({ source_key: 'Bad Key', export_url: input.export_url }), err('invalid'));
   assertEquals(parse({ source_key: 'nouzot', export_url: 7 }), err('invalid'));
+  const plain = { source_key: 'nouzot', export_url: 'http://example.com/nouzot/export.json' };
+  assertEquals(parse(plain), err('invalid'), 'the export is only fetched over https');
+  const both = { ...input, feed_url: 'https://example.com/feed.xml' };
+  assertEquals(parse(both), ok(input), 'a body with both URLs is an import run');
 });
 
 Deno.test('the saved export parses into rows with only the known keys', async () => {
@@ -100,6 +106,31 @@ Deno.test('an export that is not one is refused before anything is sent', () => 
   assertEquals(nul.ok && nul.value.resources[0]?.title, 'ab', 'U+0000 is dropped');
 });
 
+Deno.test('a deeply nested value is cut instead of crashing the run', () => {
+  const deep = '['.repeat(50_000) + ']'.repeat(50_000);
+  const parsed = parseExport(
+    `{"resources": [{"external_id": "r1", "title": ${deep}}],
+      "organizations": [{"external_id": "o1", "contact": {"email": ${deep}}, "links": ${deep}}]}`,
+  );
+  assertEquals(parsed.ok && parsed.value, {
+    resources: [{ external_id: 'r1', title: [[[null]]] }],
+    organizations: [{ external_id: 'o1', contact: { email: [[null]] }, links: [[[null]]] }],
+  });
+});
+
+Deno.test('rows keep their shape for the database to judge', () => {
+  const doc = {
+    resources: [
+      { external_id: 'r1', title: 'A' },
+      { external_id: 'r1', title: 'A' },
+    ],
+    organizations: [{ external_id: 7, contact: 'info@example.com', links: 'https://x.example' }],
+  };
+  // A duplicate, a numeric id, a string contact and string links go as they are; the
+  // database counts the duplicate once and reports the others as invalid (085).
+  assertEquals(parseExport(JSON.stringify(doc)), ok(doc));
+});
+
 Deno.test('an import run sends the rows through one RPC and logs the refused rows', async () => {
   const f = fake(ok(await fixture()));
   const result = await handle(input, f);
@@ -112,7 +143,7 @@ Deno.test('an import run sends the rows through one RPC and logs the refused row
       { list: 'resources', index: 3, external_id: null, reason: 'invalid' },
     ],
   });
-  assertEquals(f.accept?.startsWith('application/json'), true);
+  assertEquals([f.accept?.startsWith('application/json'), f.httpsOnly], [true, true]);
   assertEquals(f.imported.length, 1);
   assertEquals([f.imported[0]?.[0], f.imported[0]?.[2]], ['nouzot', null]);
   assertEquals(
@@ -160,4 +191,24 @@ Deno.test('the adapter calls api.import_source and logs refused rows by id only'
     [line.event, line.list, line.index, line.id, line.reason],
     ['row_failed', 'organizations', 4, 'org-9', 'invalid'],
   );
+});
+
+Deno.test('an https-only fetch refuses a redirect that leaves https', async () => {
+  const adapter = (servedFrom: string) =>
+    makeAdapter({
+      service: () => Promise.resolve({ data: null, error: null }),
+      fetch: (() => {
+        const res = new Response('{}');
+        Object.defineProperty(res, 'url', { value: servedFrom });
+        return Promise.resolve(res);
+      }) as typeof fetch,
+      log: makeLogger('sync-sources', () => {}),
+    });
+  const limits = { timeoutMs: 1000, maxBytes: 1000 };
+  const url = input.export_url;
+  const downgraded = adapter('http://example.com/export.json');
+  assertEquals(await downgraded.fetchFeed(url, { ...limits, httpsOnly: true }), err('not_https'));
+  assertEquals(await downgraded.fetchFeed(url, limits), ok('{}'), 'a feed fetch is unchanged');
+  const moved = adapter('https://cdn.example.com/export.json');
+  assertEquals(await moved.fetchFeed(url, { ...limits, httpsOnly: true }), ok('{}'));
 });

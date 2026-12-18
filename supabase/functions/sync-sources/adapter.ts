@@ -50,13 +50,18 @@ async function readText(res: Response, maxBytes: number): Promise<Result<string>
 
 export function makeAdapter(deps: SyncDeps): SyncAdapter {
   return {
-    fetchFeed: async (url, { timeoutMs, maxBytes, accept = ACCEPT }) => {
+    fetchFeed: async (url, { timeoutMs, maxBytes, accept = ACCEPT, httpsOnly = false }) => {
       try {
         const res = await deps.fetch(url, {
           headers: { accept, 'user-agent': 'kv-sync-sources' },
           redirect: 'follow',
           signal: AbortSignal.timeout(timeoutMs),
         });
+        // Redirects are followed; an https-only fetch must still end on https.
+        if (httpsOnly && !/^https:\/\//i.test(res.url || url)) {
+          await res.body?.cancel().catch(() => {});
+          return err('not_https');
+        }
         if (!res.ok) {
           await res.body?.cancel().catch(() => {});
           if (res.status === 429 || res.status >= 500) return err('provider_unavailable');

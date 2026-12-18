@@ -8,8 +8,11 @@
 --   resource into library.upsert_resource (source key 'nouzot') and each
 --   organization or shop into actors.upsert_organization (page source
 --   'nouzot', Nouzòt's own ids), so they become unclaimed directory pages.
--- * The first successful run is the backfill: announce = false, so it posts
---   nothing. Later runs announce resources that are new to the library.
+-- * Announcing is a switch in the source's config, `announce`, off by default
+--   (K74: announce off for the backfill). While it is off a run posts nothing.
+--   A person turns it on after checking the backfill; from then on a run
+--   announces only resources new to the library. It is never decided from the
+--   run history, so a failed, empty or refused run can't turn it on.
 --   Re-running updates rows by external id and adds no duplicates.
 -- * A row that fails validation is skipped and returned with its list, index
 --   and external id (never its text); the rest of the run goes on.
@@ -25,13 +28,14 @@ select sources.register_source(
   (select p.actor_id from actors.pages p
    where p.source = 'nouzot_page' and p.external_id = 'nouzot'),
   'import',
-  '{"content_language": "lou", "export_url": "https://example.com/nouzot/export.json"}');
+  '{"content_language": "lou", "export_url": "https://example.com/nouzot/export.json",
+    "announce": false}');
 
 insert into sources.sync_state (source_key) values ('nouzot')
 on conflict (source_key) do nothing;
 
 -- A string value of an export row, trimmed; null when absent, empty or not a string.
-create function sources.row_text(r jsonb, key text)
+create function sources.import_row_text(r jsonb, key text)
 returns text
 language sql
 immutable
@@ -41,7 +45,7 @@ as $$
 $$;
 
 -- A failed row's reason: the kv code it raised ('invalid', 'not_found'), else 'invalid'.
-create function sources.reason(message text)
+create function sources.import_reason(message text)
 returns text
 language sql
 immutable
@@ -70,15 +74,18 @@ begin
     return null;
   end if;
   return jsonb_strip_nulls(jsonb_build_object(
-    'email', sources.row_text(c, 'email'), 'phone', sources.row_text(c, 'phone'),
-    'website', sources.row_text(c, 'website'), 'address', sources.row_text(c, 'address')));
+    'email', sources.import_row_text(c, 'email'),
+    'phone', sources.import_row_text(c, 'phone'),
+    'website', sources.import_row_text(c, 'website'),
+    'address', sources.import_row_text(c, 'address')));
 end
 $$;
 
 -- Imports an export, or records a failed fetch by its code ('fetch:timeout').
 -- export is {"resources": [...], "organizations": [...]}; see functions.md for
--- the row keys. Returns how many rows went in, whether new resources were
--- announced, and the rows that failed: [{list, index, external_id, reason}].
+-- the row keys. Returns how many distinct rows (by external id) went in,
+-- whether new resources were announced (the config's `announce`), and the rows
+-- that failed: [{list, index, external_id, reason}].
 -- kv:not_found for an unknown or non-import source; kv:invalid for a bad export.
 create function sources.record_import(source_key text, export jsonb, error text)
 returns table (resources integer, organizations integer, announced boolean, failed jsonb)
@@ -87,7 +94,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  backfill boolean;
+  announce boolean;
+  res_ids text[] := '{}';
+  org_ids text[] := '{}';
   r jsonb;
   i bigint;
   ext text;
@@ -111,36 +120,37 @@ begin
     raise exception 'kv:invalid';
   end if;
 
-  -- The backfill is the first run that succeeds.
-  select st.last_ok_at is null into backfill
-  from sources.sync_state st where st.source_key = record_import.source_key;
-  resources := 0; organizations := 0; announced := not backfill; failed := '[]';
+  -- Only a person turns announcing on (config "announce": true), after the backfill.
+  select coalesce(s.config -> 'announce' = 'true'::jsonb, false) into announce
+  from sources.sources s where s.source_key = record_import.source_key;
+  announced := announce; failed := '[]';
 
   for r, i in select e.value, e.ord - 1
               from jsonb_array_elements(record_import.export -> 'resources')
                    with ordinality e (value, ord) loop
-    ext := sources.row_text(r, 'external_id');
+    ext := sources.import_row_text(r, 'external_id');
     begin
       if ext is null or length(ext) > 500 then
         raise exception 'kv:invalid';
       end if;
       perform library.upsert_resource(
-        ext, sources.row_text(r, 'title'), sources.row_text(r, 'type'),
-        description => sources.row_text(r, 'description'), url => sources.row_text(r, 'url'),
-        image_url => sources.row_text(r, 'image_url'), announce => not backfill,
+        ext, sources.import_row_text(r, 'title'), sources.import_row_text(r, 'type'),
+        description => sources.import_row_text(r, 'description'),
+        url => sources.import_row_text(r, 'url'),
+        image_url => sources.import_row_text(r, 'image_url'), announce => announce,
         source_key => record_import.source_key);
-      resources := resources + 1;
+      res_ids := res_ids || ext;
     exception
       when raise_exception or data_exception or integrity_constraint_violation then
         failed := failed || jsonb_build_object('list', 'resources', 'index', i,
-          'external_id', left(ext, 500), 'reason', sources.reason(sqlerrm));
+          'external_id', left(ext, 500), 'reason', sources.import_reason(sqlerrm));
     end;
   end loop;
 
   for r, i in select e.value, e.ord - 1
               from jsonb_array_elements(record_import.export -> 'organizations')
                    with ordinality e (value, ord) loop
-    ext := sources.row_text(r, 'external_id');
+    ext := sources.import_row_text(r, 'external_id');
     contact := sources.row_contact(r);
     links := case when jsonb_typeof(coalesce(r -> 'links', '[]')) = 'array'
       then array(select case when jsonb_typeof(l) = 'string' then nullif(btrim(l #>> '{}'), '') end
@@ -150,21 +160,25 @@ begin
          or cardinality(links) > 10
          or exists (select from unnest(links) l where l is null or l !~ '^https?://\S+$'
                     or length(l) > 2048)
-         or length(sources.row_text(r, 'description')) > 2000 then
+         or length(sources.import_row_text(r, 'description')) > 2000 then
         raise exception 'kv:invalid';
       end if;
       perform actors.upsert_organization(
-        record_import.source_key, ext, sources.row_text(r, 'name'),
-        description => sources.row_text(r, 'description'),
-        organization_type => sources.row_text(r, 'type'), contact => contact, links => links);
-      organizations := organizations + 1;
+        record_import.source_key, ext, sources.import_row_text(r, 'name'),
+        description => sources.import_row_text(r, 'description'),
+        organization_type => sources.import_row_text(r, 'type'), contact => contact,
+        links => links);
+      org_ids := org_ids || ext;
     exception
       when raise_exception or data_exception or integrity_constraint_violation then
         failed := failed || jsonb_build_object('list', 'organizations', 'index', i,
-          'external_id', left(ext, 500), 'reason', sources.reason(sqlerrm));
+          'external_id', left(ext, 500), 'reason', sources.import_reason(sqlerrm));
     end;
   end loop;
 
+  -- A row listed twice in one export is one row.
+  resources := (select count(distinct x) from unnest(res_ids) x);
+  organizations := (select count(distinct x) from unnest(org_ids) x);
   update sources.sync_state st
   set last_run_at = now(), last_ok_at = now(), last_error = null
   where st.source_key = record_import.source_key;
@@ -184,7 +198,7 @@ as $$
     'max_bytes', kernel.config_int('sources.import_max_bytes', 10000000))
   from sources.sources s
   where s.source_key = import_request.source_key and s.kind = 'import'
-    and coalesce(s.config ->> 'export_url', '') ~ '^https?://\S+$'
+    and coalesce(s.config ->> 'export_url', '') ~ '^https://\S+$'
 $$;
 
 -- Starts one run of an import (server only, e.g. from the SQL editor). Null
@@ -227,12 +241,12 @@ end
 $$;
 
 revoke execute on function
-  sources.row_text(jsonb, text), sources.row_contact(jsonb), sources.reason(text),
+  sources.import_row_text(jsonb, text), sources.row_contact(jsonb), sources.import_reason(text),
   sources.record_import(text, jsonb, text), sources.import_request(text),
   sources.start_import(text)
 from public, anon, authenticated;
 grant execute on function
-  sources.row_text(jsonb, text), sources.row_contact(jsonb), sources.reason(text),
+  sources.import_row_text(jsonb, text), sources.row_contact(jsonb), sources.import_reason(text),
   sources.record_import(text, jsonb, text), sources.import_request(text),
   sources.start_import(text)
 to service_role;
