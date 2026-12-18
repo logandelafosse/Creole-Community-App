@@ -12,6 +12,17 @@ export const FAKE_EMAIL_CODE = '000000';
 export const FAKE_INVITE_CODE = 'TEST-INVITE';
 const RULES_VERSION = 1;
 
+/** A UUID for a fake row: posts are UUIDs, so their share links can be built. */
+const fakeUuid = (series: number, n: number) =>
+  `00000000-0000-4000-8${series}00-${String(n).padStart(12, '0')}`;
+/** The sample posts' ids: the first has sample comments; the last is the group's. */
+export const FAKE_POST_IDS = [1, 2, 3, 4].map((n) => fakeUuid(0, n)) as [
+  string,
+  string,
+  string,
+  string,
+];
+
 /** A few English sample posts for the Home tab on device tests (K52). */
 function samplePosts(now: Date) {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
@@ -40,12 +51,12 @@ function samplePosts(now: Date) {
     ...more,
   });
   return [
-    post('fake-post-1', 5, {
+    post(FAKE_POST_IDS[0], 5, {
       text: 'Sample post for device tests: the dance at the hall starts at seven.',
       comment_count: 2,
       reaction_counts: { like: 4 },
     }),
-    post('fake-post-2', 90, {
+    post(FAKE_POST_IDS[1], 90, {
       author_actor_id: 'fake-page',
       author_kind: 'page',
       author_name: 'Sample Page',
@@ -53,7 +64,7 @@ function samplePosts(now: Date) {
       subject_id: 'fake-article',
       subject_preview: { title: 'Sample article for device tests' },
     }),
-    post('fake-post-3', 60 * 30, {
+    post(FAKE_POST_IDS[2], 60 * 30, {
       text: 'Another sample post, with a link.',
       link_url: 'https://example.com/sample',
       edited_at: ago(60 * 20),
@@ -145,7 +156,7 @@ function groupPosts(now: Date) {
   return [
     {
       ...first,
-      post_id: 'fake-group-post',
+      post_id: FAKE_POST_IDS[3],
       group_id: 'fake-group',
       text: 'Sample group post for device tests.',
       comment_count: 0,
@@ -175,7 +186,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   const comments = new Map<string, Record<string, unknown>[]>();
   const commentsOn = (post: string) => {
     if (!comments.has(post))
-      comments.set(post, post === 'fake-post-1' ? sampleComments(now()) : []);
+      comments.set(post, post === FAKE_POST_IDS[0] ? sampleComments(now()) : []);
     return comments.get(post) ?? [];
   };
   let made = 0;
@@ -423,7 +434,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       if (args.acting_as !== 'fake-actor') return err('forbidden');
       const [sample] = samplePosts(now());
-      const id = `fake-mine-${mine.length + 1}`;
+      const id = fakeUuid(1, mine.length + 1);
       mine.unshift({
         ...sample,
         post_id: id,
@@ -449,7 +460,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       );
       if (!row) return ok([]);
       const count = commentsOn(String(row.post_id)).length;
-      return ok([{ ...row, unavailable: null, comment_count: count }]);
+      const group = groups.find((g) => g.group_id === row.group_id);
+      const shareable = !row.group_id || group?.visibility === 'public';
+      return ok([{ ...row, unavailable: null, comment_count: count, shareable }]);
     },
     list_comments: (args) => {
       if (state !== 'active') return err('not_active');

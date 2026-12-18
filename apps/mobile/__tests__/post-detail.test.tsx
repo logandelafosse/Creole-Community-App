@@ -1,4 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { shareUrl } from '@kv/kernel/native';
 import { PortalHost } from '@kv/ui/native';
 import {
   act,
@@ -18,6 +19,9 @@ import { clearRemovedPosts, useRemovedPosts } from '@/post/removed';
 
 // The post's parts are hidden from screen readers (it speaks as one).
 configure({ defaultIncludeHiddenElements: true });
+
+jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn() }));
+const shareSheet = shareUrl as jest.MockedFunction<typeof shareUrl>;
 
 const postRow = (over: Record<string, unknown> = {}) => ({
   post_id: 'p1',
@@ -41,6 +45,7 @@ const postRow = (over: Record<string, unknown> = {}) => ({
   reaction_counts: { like: 3 },
   my_reaction: null,
   unavailable: null,
+  shareable: true,
   ...over,
 });
 
@@ -123,6 +128,7 @@ const moreFor = (name: string) => screen.getByRole('button', { name: `More optio
 beforeEach(() => {
   clearAvatarCache();
   clearRemovedPosts();
+  shareSheet.mockReset();
 });
 
 describe('post detail', () => {
@@ -799,6 +805,48 @@ describe('post detail', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Ask to join' }));
     expect(await screen.findByRole('button', { name: 'Requested' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Ask to join' })).toBeNull();
+  });
+
+  test("Share asks the server again, then opens the share sheet with the post's link", async () => {
+    const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+    shareSheet.mockResolvedValue(ok('shared'));
+    const { client, calls } = fakeClient({ get_post: () => ok([postRow({ post_id: id })]) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getByRole('button', { name: "Share Rosa Fontenot's post" }));
+    await waitFor(() =>
+      expect(shareSheet).toHaveBeenCalledWith(`https://links.example.com/p/${id}`),
+    );
+    expect(calls.filter(([name]) => name === 'get_post')).toHaveLength(2);
+    expect(screen.queryByText('Link copied.')).toBeNull();
+  });
+
+  test('on the web a copied link says so; a failed share says why', async () => {
+    const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+    shareSheet.mockResolvedValueOnce(ok('copied')).mockResolvedValueOnce(err('share_failed'));
+    const { client } = fakeClient({ get_post: () => ok([postRow({ post_id: id })]) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    const share = screen.getByRole('button', { name: "Share Rosa Fontenot's post" });
+    await fireEvent.press(share);
+    expect(await screen.findByText('Link copied.')).toBeTruthy();
+    await fireEvent.press(share);
+    expect(await screen.findByText("Sharing didn't open. Try again.")).toBeTruthy();
+    expect(screen.queryByText('Link copied.')).toBeNull();
+  });
+
+  test('a post in a private group has no Share button, even for a member', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1', shareable: false })]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    expect(screen.queryByTestId('feed-item-share')).toBeNull();
+    expect(
+      screen
+        .getByTestId('feed-item')
+        .props.accessibilityActions.some((a: { name: string }) => a.name === 'share'),
+    ).toBe(false);
   });
 
   test('every control is named and large enough', async () => {

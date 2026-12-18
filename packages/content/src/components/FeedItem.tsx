@@ -44,6 +44,8 @@ export type FeedItemProps = {
   onOpenAuthor?: () => void;
   /** Adds a More button: the app shows the post's menu (edit and delete, or report). */
   onMore?: () => void;
+  /** Adds a Share button. Left out where the post may not be shared (a private group's). */
+  onShare?: () => void;
 };
 
 const LANGUAGES: Record<string, TKey> = {
@@ -114,6 +116,7 @@ export function FeedItem({
   onToggleLike,
   onOpenAuthor,
   onMore,
+  onShare,
 }: FeedItemProps) {
   const scheme = useColorScheme();
   const hidden = author.hidden;
@@ -161,6 +164,7 @@ export function FeedItem({
     { name: 'like', label: likeLabel },
     ...(canOpenAuthor ? [{ name: 'author', label: t('content.feedItem.openAuthor') }] : []),
     ...(onMore ? [{ name: 'more', label: t('content.feedItem.more') }] : []),
+    ...(onShare ? [{ name: 'share', label: t('content.feedItem.share') }] : []),
   ];
   const onAction = (e: AccessibilityActionEvent) => {
     const action = e.nativeEvent.actionName;
@@ -168,6 +172,7 @@ export function FeedItem({
     else if (action === 'like') onToggleLike();
     else if (action === 'author' && canOpenAuthor) onOpenAuthor?.();
     else if (action === 'more') onMore?.();
+    else if (action === 'share') onShare?.();
   };
 
   // Only the body is a screen-reader element; the author row and the heart
@@ -360,6 +365,22 @@ export function FeedItem({
             {post.commentCount}
           </Text>
         </View>
+        {onShare ? (
+          <Pressable
+            testID="feed-item-share"
+            accessibilityRole="button"
+            accessibilityLabel={
+              named
+                ? t('content.feedItem.shareOf', { name: nameText })
+                : t('content.feedItem.shareUnnamed')
+            }
+            onPress={onShare}
+            className="active:bg-muted dark:active:bg-muted-dark ml-auto min-h-11 min-w-11 items-center justify-center rounded-full"
+            {...silent}
+          >
+            <Ionicons name="share-outline" size={22} color={color('foreground', scheme)} />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

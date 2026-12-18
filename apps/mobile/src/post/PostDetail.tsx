@@ -1,9 +1,10 @@
 // The post screen (K54): the post, its comments and a comment box. The
 // author's menu edits or deletes the post or their comment; anyone else can
 // report. A post that is gone, or in a private group the caller isn't in,
-// shows that instead (the group's card, with Join).
+// shows that instead (the group's card, with Join). Share (K61) opens the
+// share sheet with the post's link; a private group's post has no Share.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { CommentItem, FeedItem } from '@kv/content/native';
+import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
@@ -74,6 +75,9 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { c
   const [report, setReport] = useState<MenuTarget | null>(null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // What the last share said: the link was copied (web), or why it failed.
+  const [shared, setShared] = useState<{ copied: true } | { error: string } | null>(null);
+  const sharing = useRef(false);
 
   const ready = d.state.kind === 'ready' ? d.state : null;
   const avatarIds = ready
@@ -112,7 +116,17 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { c
     );
   }
 
-  const { post, comments, next } = d.state;
+  const { post, comments, next, shareable } = d.state;
+
+  const share = async () => {
+    if (sharing.current) return;
+    sharing.current = true;
+    setShared(null);
+    const res = await shareOut(client, post.id);
+    sharing.current = false;
+    if (!res.ok) setShared({ error: res.code });
+    else if (res.value === 'copied') setShared({ copied: true });
+  };
   const postAuthor = post.author;
   const menuMine =
     menu?.type === 'post' ? post.mine : !!comments.find((c) => c.id === menu?.id)?.mine;
@@ -157,7 +171,21 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { c
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
         onMore={() => setMenu({ type: 'post' })}
+        onShare={shareable ? () => void share() : undefined}
       />
+      {shared ? (
+        <Text
+          tone={'error' in shared ? 'destructive' : 'muted'}
+          accessibilityRole="alert"
+          className="px-4"
+        >
+          {'error' in shared ? (
+            errorText(shared.error)
+          ) : (
+            <ShownText value={term('screens.post.linkCopied')} />
+          )}
+        </Text>
+      ) : null}
       {d.actionError ? (
         <Text tone="destructive" accessibilityRole="alert" className="px-4">
           {errorText(d.actionError)}

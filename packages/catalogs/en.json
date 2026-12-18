@@ -273,7 +273,8 @@
       "goneTitle": "This post isn't available",
       "goneBody": "It may have been deleted, or you can't see it.",
       "privateTitle": "This post is in a private group",
-      "privateBody": "Join the group to see its posts and comments."
+      "privateBody": "Join the group to see its posts and comments.",
+      "linkCopied": "Link copied."
     },
     "settings": {
       "title": "Settings",
@@ -343,7 +344,8 @@
     "too_few_active_days": "You need to use the app on more days before you can start a group.",
     "sanctioned": "Because of a recent moderation step on your account, you can't do that for now.",
     "already_decided": "Another organizer already answered this request.",
-    "owner_role_fixed": "The group's owner can't be removed or made a member."
+    "owner_role_fixed": "The group's owner can't be removed or made a member.",
+    "share_failed": "Sharing didn't open. Try again."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
@@ -456,7 +458,10 @@
       "noText": "Photo or link post.",
       "more": "More options",
       "moreOf": "More options for {{name}}'s post",
-      "moreUnnamed": "More options for this post"
+      "moreUnnamed": "More options for this post",
+      "share": "Share",
+      "shareOf": "Share {{name}}'s post",
+      "shareUnnamed": "Share this post"
     },
     "subject": {
       "article": "Article",

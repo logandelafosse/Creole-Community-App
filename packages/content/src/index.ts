@@ -1,7 +1,7 @@
 // Content: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // Posts (K45), comments and reactions (K46), post edits (K47), screening notes (K49). The server decides who sees a post;
 // this file calls the api functions and shapes their rows.
-import { err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
+import { buildShareLink, err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
 import type { TKey } from '@kv/localization';
 
 export type ContentLanguage = 'en' | 'fr' | 'lou';
@@ -159,9 +159,13 @@ export type CommentPage = { items: Comment[]; next: CommentCursor | null };
 
 export const COMMENT_PAGE_SIZE = 30;
 
-/** A post, or why it can't be shown: deleted or hidden (`gone`), or in a private group. */
+/**
+ * A post, or why it can't be shown: deleted or hidden (`gone`), or in a private
+ * group. `shareable` is the server's word on sharing it outside the app: never
+ * for a post in a private group.
+ */
 export type PostLookup =
-  | { available: true; post: AuthoredPost }
+  | { available: true; post: AuthoredPost; shareable: boolean }
   | { available: false; reason: 'private_group'; groupId: string }
   | { available: false; reason: 'gone' };
 
@@ -308,13 +312,38 @@ export function authorFromRow(actorId: string, row: AuthorRow): Author {
 export async function getPost(client: Client, postId: string): Promise<Result<PostLookup>> {
   const res = await client.rpc('get_post', { post: postId });
   if (!res.ok) return res;
-  const row: (PostRow & AuthorRow & { unavailable: string | null }) | undefined = res.value[0];
+  const row:
+    (PostRow & AuthorRow & { unavailable: string | null; shareable?: boolean | null }) | undefined =
+    res.value[0];
   if (row?.unavailable === 'private_group' && row.group_id) {
     return ok({ available: false, reason: 'private_group', groupId: row.group_id });
   }
   const post = row && !row.unavailable ? postFromRow(row) : null;
   if (!post || !row) return ok(GONE);
-  return ok({ available: true, post: { ...post, author: authorFromRow(post.authorActorId, row) } });
+  return ok({
+    available: true,
+    post: { ...post, author: authorFromRow(post.authorActorId, row) },
+    shareable: row.shareable === true,
+  });
+}
+
+/**
+ * The link to share a post outside the app. Asks the server each time, so a
+ * caller can't skip the rule: `private_group` for a post in a private group
+ * (even one the caller reads), `not_found` for one that is gone.
+ */
+export async function shareLink(client: Client, postId: string): Promise<Result<string>> {
+  const res = await getPost(client, postId);
+  if (!res.ok) return res;
+  const found = res.value;
+  if (!found.available) return err(found.reason === 'gone' ? 'not_found' : 'private_group');
+  if (!found.shareable) return err('private_group');
+  try {
+    return ok(buildShareLink('post', found.post.id));
+  } catch {
+    // Not a post id a link can carry.
+    return err('invalid');
+  }
 }
 
 export async function addComment(
