@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { getGroup, join, leave, searchGroups } from '../index';
+import { getGroup, join, leave, listPostableGroups, searchGroups } from '../index';
 
 function fakeClient(result: unknown = ok(null)) {
   const rpc = jest.fn(async () => result);
@@ -114,5 +114,47 @@ describe('join and leave', () => {
   it('passes the owner hand-over error through', async () => {
     const { client } = fakeClient(err('owner_must_hand_over'));
     await expect(leave(client, 'g')).resolves.toEqual(err('owner_must_hand_over'));
+  });
+});
+
+describe('listPostableGroups', () => {
+  it('reads the groups I may post in, keeping their order and dropping malformed rows', async () => {
+    const { client, rpc } = fakeClient(
+      ok([
+        {
+          group_id: 'b',
+          name: 'Bayou',
+          photo_media_id: 'p1',
+          visibility: 'public',
+          my_role: 'member',
+        },
+        {
+          group_id: null,
+          name: 'Broken',
+          photo_media_id: null,
+          visibility: 'public',
+          my_role: null,
+        },
+        {
+          group_id: 'a',
+          name: 'Owls',
+          photo_media_id: null,
+          visibility: 'private',
+          my_role: 'owner',
+        },
+      ]),
+    );
+    expect(await listPostableGroups(client)).toEqual(
+      ok([
+        { id: 'b', name: 'Bayou', photoMediaId: 'p1', visibility: 'public', myRole: 'member' },
+        { id: 'a', name: 'Owls', photoMediaId: null, visibility: 'private', myRole: 'owner' },
+      ]),
+    );
+    expect(rpc).toHaveBeenCalledWith('postable_groups', {});
+  });
+
+  it('passes a refusal on', async () => {
+    const { client } = fakeClient(err('not_active'));
+    expect(await listPostableGroups(client)).toEqual(err('not_active'));
   });
 });

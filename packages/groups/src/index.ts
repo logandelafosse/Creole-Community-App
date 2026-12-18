@@ -117,3 +117,30 @@ export async function leave(client: Client, groupId: string): Promise<Result<nul
   const res = await client.rpc('leave', { group: groupId });
   return res.ok ? ok(null) : res;
 }
+
+/** A group the caller may post in, for the composer's choices. */
+export type PostableGroup = Pick<
+  GroupCard,
+  'id' | 'name' | 'photoMediaId' | 'visibility' | 'myRole'
+>;
+
+/** The active groups I belong to and may post in, by name. */
+export async function listPostableGroups(client: Client): Promise<Result<PostableGroup[]>> {
+  const res = await client.rpc('postable_groups', {});
+  if (!res.ok) return res;
+  return ok(
+    res.value.flatMap((r): PostableGroup[] =>
+      r.group_id && r.name && isVisibility(r.visibility)
+        ? [
+            {
+              id: r.group_id,
+              name: r.name,
+              photoMediaId: r.photo_media_id ?? null,
+              visibility: r.visibility,
+              myRole: isRole(r.my_role) ? r.my_role : null,
+            },
+          ]
+        : [],
+    ),
+  );
+}

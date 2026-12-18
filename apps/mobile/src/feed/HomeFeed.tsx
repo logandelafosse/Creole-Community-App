@@ -2,6 +2,7 @@
 // the timeline. Reads come from useTimeline only; the heart changes at once
 // and goes back if the reaction fails (useReactions).
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { contentStatusKey, heldReasonKey, type CreatedPost } from '@kv/content';
 import { FeedItem } from '@kv/content/native';
 import { useTimeline, type FeedItem as Item } from '@kv/feed';
 import type { Client } from '@kv/kernel';
@@ -10,11 +11,12 @@ import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
 import { Button, EmptyState, ErrorState, Tabs, Text } from '@kv/ui/native';
 import { FlashList } from '@shopify/flash-list';
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, useColorScheme, View } from 'react-native';
 
 import { useReactions } from './useReactions';
 
+import { setPostedNotice, usePostedNotice } from '@/compose/posted';
 import { retryFailedMedia, useMediaUrls } from '@/media/avatars';
 
 type Nav = {
@@ -117,6 +119,32 @@ function LoadError({
   );
 }
 
+// What became of the post just sent: up, or held with why it waits.
+function PostedNote({ created }: { created: CreatedPost }) {
+  const held = heldReasonKey(created);
+  const status = contentStatusKey(created);
+  const words =
+    held && status
+      ? t('screens.home.postedHeld', { reason: t(held), status: t(status) })
+      : t('screens.home.posted');
+  return (
+    <View
+      testID="feed-posted-note"
+      className="mx-4 gap-3 rounded-card bg-muted p-4 dark:bg-muted-dark"
+    >
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
+        {words}
+      </Text>
+      <Button
+        variant="secondary"
+        label={term('screens.home.dismissNote')}
+        onPress={() => setPostedNotice(null)}
+        className="self-start"
+      />
+    </View>
+  );
+}
+
 function Gap() {
   return <View className="h-3" />;
 }
@@ -126,6 +154,15 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
   const tl = useTimeline(client, kind);
   const [reactError, setReactError] = useState<string | null>(null);
   const reactions = useReactions(client, tl.items, setReactError);
+  // A post just sent from the composer: load the timeline again to show it.
+  const posted = usePostedNotice();
+  const shownPost = useRef(posted?.id ?? null);
+  const { refresh: reload } = tl;
+  useEffect(() => {
+    if (!posted || posted.id === shownPost.current) return;
+    shownPost.current = posted.id;
+    void reload();
+  }, [posted, reload]);
   const items = reactions.items;
   const { toggle: toggleLike } = reactions;
   const toggle = useCallback(
@@ -219,6 +256,7 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
             >
               {null}
             </Tabs>
+            {posted ? <PostedNote created={posted} /> : null}
             {failedRefresh ? (
               <LoadError testID="feed-refresh-error" code={failedRefresh} onRetry={refresh} />
             ) : null}

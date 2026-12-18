@@ -1,4 +1,7 @@
-import { updateMyProfile, draftOf } from '@kv/actors';
+import { listMyActors, updateMyProfile, draftOf } from '@kv/actors';
+import { createPost, unfurlLink } from '@kv/content';
+import { listPostableGroups } from '@kv/groups';
+import { uploadPhoto } from '@kv/media';
 import {
   acceptRules,
   getRules,
@@ -27,6 +30,10 @@ afterEach(() => {
 });
 
 const NOW = () => new Date(2026, 11, 15);
+
+// The smallest JPEG uploadPhoto accepts: start and end of image.
+const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 });
+const photoOf = () => ({ full: jpeg(), feed: jpeg(), thumb: jpeg() });
 
 describe('fake account client', () => {
   test('walks one account through the gate the way the device flow does', async () => {
@@ -99,6 +106,49 @@ describe('fake account client', () => {
       ok: true,
       value: { items: [], nextCursor: null },
     });
+  });
+
+  test('lets an active account write a post that then shows first on Everyone', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    await acceptRules(client, 1);
+    await updateMyProfile(client, null, { ...draftOf(null), displayName: 'Tester' });
+
+    expect(await listMyActors(client)).toEqual({
+      ok: true,
+      value: [{ id: 'fake-actor', kind: 'member', name: 'Tester', avatarMediaId: null }],
+    });
+    const groups = await listPostableGroups(client);
+    expect(groups.ok && groups.value.map((g) => g.name)).toEqual(['Sample Group']);
+    const photo = await uploadPhoto(client, 'post', photoOf(), () => 'fake-media');
+    expect(photo).toEqual({ ok: true, value: 'fake-media' });
+    expect(await unfurlLink(client, 'https://example.com')).toEqual({ ok: true, value: null });
+
+    const created = await createPost(client, {
+      actingAs: 'fake-actor',
+      contentLanguage: 'en',
+      text: 'Hello from the device test.',
+      photoIds: ['fake-media'],
+    });
+    expect(created).toEqual({
+      ok: true,
+      value: { id: 'fake-mine-1', state: 'published', reason: null },
+    });
+    const everyone = await getTimeline(client, 'everyone');
+    if (!everyone.ok) throw new Error(everyone.code);
+    expect(everyone.value.items[0]).toMatchObject({
+      text: 'Hello from the device test.',
+      mine: true,
+      photoMediaIds: ['fake-media'],
+      author: { name: 'Tester' },
+    });
+    expect(
+      await createPost(client, { actingAs: 'someone-else', contentLanguage: 'en', text: 'x' }),
+    ).toEqual({ ok: false, code: 'forbidden' });
   });
 
   test('refuses account calls before sign-in', async () => {

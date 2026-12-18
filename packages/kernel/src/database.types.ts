@@ -187,6 +187,11 @@ export type Database = {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
                            },
+"postable_groups":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "group_id": string,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
+            }[]
+                           },
 "publish_rules":
 { Args: { "body_en": string,"body_fr"?: string,"body_lou"?: string }; Returns: number
                            },

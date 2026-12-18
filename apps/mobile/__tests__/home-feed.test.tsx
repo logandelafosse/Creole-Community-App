@@ -3,6 +3,7 @@ import { act, configure, fireEvent, render, screen, waitFor } from '@testing-lib
 import { renderRouter, screen as routerScreen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
+import { setPostedNotice } from '@/compose/posted';
 import { HomeFeed } from '@/feed/HomeFeed';
 import { clearAvatarCache } from '@/media/avatars';
 
@@ -356,6 +357,30 @@ describe('home feed', () => {
     fail = false;
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Post p1')).toBeTruthy();
+  });
+
+  test('a post just sent loads the timeline again; a held one says why it waits', async () => {
+    let page = [row('p1')];
+    const { client, calls } = fakeClient({ get_timeline: () => ok(page) });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Post p1')).toBeTruthy();
+
+    page = [row('mine', { mine: true, state: 'held' }), row('p1')];
+    await act(async () => setPostedNotice({ id: 'mine', state: 'held', reason: 'held_term' }));
+    expect(await screen.findByText('Post mine')).toBeTruthy();
+    expect(calls.filter(([name]) => name === 'get_timeline')).toHaveLength(2);
+    expect(
+      screen.getByText(
+        'Thanks. A moderator will look at this before others see it. ' +
+          'Only you can see this for now. Others will see it once it has been checked.',
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(/A moderator will look at this/)).toBeNull();
+
+    await act(async () => setPostedNotice({ id: 'next', state: 'published', reason: null }));
+    expect(await screen.findByText('Your post is up.')).toBeTruthy();
+    await act(async () => setPostedNotice(null));
   });
 
   test('a build with no backend says so under the write bar', async () => {
