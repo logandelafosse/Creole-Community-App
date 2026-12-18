@@ -1,5 +1,6 @@
 // Outside calls for dispatch-events: the outbox RPCs and the routes.
-// notifications.deliver is a no-op until K71. screen-content calls that
+// notifications.deliver calls api.deliver_notifications with the event's id
+// (the database decides who is told and records each event once). screen-content calls that
 // function as the server with the event's type and payload (ids only), and
 // waits INVOKE_MARGIN_MS past the provider time limit
 // (moderation.screening_timeout_ms, read once per run) for the RPCs around the
@@ -19,8 +20,6 @@ import type {
 
 export type RouteImpl = (event: OutboxEvent) => Promise<Result<null>>;
 
-const noop: RouteImpl = () => Promise.resolve(ok(null));
-
 /** What screen-content may take beyond the provider's own time limit. */
 export const INVOKE_MARGIN_MS = 7_000;
 /** The provider time limit when it can't be read. */
@@ -29,10 +28,14 @@ export const DEFAULT_SCREENING_TIMEOUT_MS = 8_000;
 export function makeRoutes(
   invoke: Invoke,
   screeningTimeoutMs: () => Promise<Result<number>>,
+  deliver: (eventId: number) => Promise<Result<unknown>>,
 ): Record<RouteName, RouteImpl> {
   let limit: Promise<number> | null = null;
   return {
-    'notifications.deliver': noop,
+    'notifications.deliver': async (event) => {
+      const res = await deliver(event.id);
+      return res.ok ? ok(null) : res;
+    },
     'screen-content': async (event) => {
       limit ??= screeningTimeoutMs().then((r) => (r.ok ? r.value : DEFAULT_SCREENING_TIMEOUT_MS));
       const res = await invoke(

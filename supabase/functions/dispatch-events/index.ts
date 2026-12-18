@@ -21,7 +21,11 @@ serve(spec, () => {
     adapter: makeAdapter(
       call,
       log,
-      makeRoutes(invoke, () => callRpc<number>(call, 'screening_timeout_ms', {})),
+      makeRoutes(
+        invoke,
+        () => callRpc<number>(call, 'screening_timeout_ms', {}),
+        (id) => callRpc<number>(call, 'deliver_notifications', { event_id: id }),
+      ),
     ),
     log,
   };
