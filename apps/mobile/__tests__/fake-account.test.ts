@@ -30,7 +30,8 @@ import {
   submitAgeCheck,
   verifyEmailCode,
 } from '@kv/identity';
-import { getTimeline } from '@kv/feed';
+import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
+import { follow } from '@kv/graph';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -54,6 +55,18 @@ const NOW = () => new Date(2026, 11, 15);
 // The smallest JPEG uploadPhoto accepts: start and end of image.
 const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 });
 const photoOf = () => ({ full: jpeg(), feed: jpeg(), thumb: jpeg() });
+
+/** A fake account signed in and through the gate's server steps. */
+async function activeClient() {
+  const client = createFakeAccountClient(NOW);
+  const sent = await requestEmailCode(client, 'tester@example.com');
+  if (sent.ok) await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+  expect(await getSuggestions(client)).toEqual({ ok: false, code: 'not_active' });
+  await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+  await redeemInvite(client, FAKE_INVITE_CODE);
+  await acceptRules(client, 1);
+  return client;
+}
 
 describe('fake account client', () => {
   test('walks one account through the gate the way the device flow does', async () => {
@@ -90,7 +103,32 @@ describe('fake account client', () => {
     const saved = await updateMyProfile(client, null, { ...draftOf(null), displayName: 'Tester' });
     expect(saved).toEqual({ ok: true, value: expect.objectContaining({ displayName: 'Tester' }) });
     gate.finishProfile();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/suggestions' });
+
+    expect(await finishSuggestions(client)).toEqual({ ok: true, value: null });
+    gate.finishSuggestions();
     expect(gate.decision()).toEqual({ kind: 'app' });
+    expect(await suggestionsDue(client)).toEqual({ ok: true, value: false });
+  });
+
+  test('suggests an English sample page and group, followed or joined with one tap', async () => {
+    const client = await activeClient();
+    const before = await getSuggestions(client);
+    expect(
+      before.ok &&
+        before.value.map((s) =>
+          s.kind === 'page' ? [s.name, s.following] : [s.group.name, s.membership],
+        ),
+    ).toEqual([
+      ['Sample Page', false],
+      ['Sample Private Group', 'none'],
+    ]);
+    expect(await follow(client, 'fake-page')).toEqual({ ok: true, value: null });
+    expect(await join(client, 'fake-private')).toEqual({ ok: true, value: 'requested' });
+    const after = await getSuggestions(client);
+    expect(
+      after.ok && after.value.map((s) => (s.kind === 'page' ? s.following : s.membership)),
+    ).toEqual([true, 'requested']);
   });
 
   test('someone under 18 is closed out; the birthday month counts as 18', async () => {

@@ -142,7 +142,16 @@
         "skip": "Skip for now"
       },
       "suggestions": {
-        "title": "Suggestions"
+        "title": "Suggestions",
+        "intro": "Follow a few pages and join a few groups, so your Home feed has something in it from the start. You can change this any time.",
+        "empty": "There are no suggestions right now. You can find groups later in Community.",
+        "page": "Page",
+        "followNamed": "Follow {{name}}",
+        "joinNamed": "Join {{name}}",
+        "askNamed": "Ask to join {{name}}",
+        "joined": "Joined",
+        "skip": "Skip for now",
+        "continue": "Continue"
       }
     },
     "actor": {

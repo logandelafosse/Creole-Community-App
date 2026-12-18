@@ -185,6 +185,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     ['fake-club', 'owner'],
   ]);
   const requested = new Set<string>();
+  // The suggestions step (K59): a sample page to follow and a group to ask to join.
+  const following = new Set<string>();
+  let suggestionsDone = false;
   // Sample Club (K58): its other members' roles, and who is waiting to join.
   const club = new Map<string, string>([['fake-member', 'member']]);
   const clubAsks = new Map([['fake-request', 'fake-requester']]);
@@ -483,6 +486,43 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         }
       }
       return err('not_found');
+    },
+    suggestions_due: () => (state === 'active' ? ok(!suggestionsDone) : err('not_active')),
+    finish_suggestions: () => {
+      if (state !== 'active') return err('not_active');
+      suggestionsDone = true;
+      return ok(null);
+    },
+    get_suggestions: () => {
+      if (state !== 'active') return err('not_active');
+      const group = findGroup('fake-private');
+      return ok([
+        {
+          kind: 'actor',
+          ref_id: 'fake-page',
+          sort: 1,
+          name: 'Sample Page',
+          description: 'A sample page for device tests.',
+          following: following.has('fake-page'),
+        },
+        ...(group
+          ? [
+              {
+                ...groupCard(group),
+                kind: 'group',
+                ref_id: group.group_id,
+                sort: 2,
+                requested: requested.has(group.group_id),
+              },
+            ]
+          : []),
+      ]);
+    },
+    follow: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (!SAMPLE_ACTORS.some((a) => a.actor_id === args.actor)) return err('not_found');
+      following.add(String(args.actor));
+      return ok(null);
     },
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');

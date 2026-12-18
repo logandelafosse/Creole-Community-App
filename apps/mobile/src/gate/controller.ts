@@ -1,9 +1,11 @@
 // The gate's state on this phone: is a language chosen, is someone signed in,
 // and what the server says about their account. Layouts read one Decision
 // from it; gate screens call refresh() after each step. After identity lets an
-// active account in, the profile step (K36) shows once, until it is saved or
-// skipped; identity does not know about profiles, so the app adds that step.
+// active account in, the profile step (K36) and then the suggestions step
+// (K59) each show once, until finished; identity knows about neither, so the
+// app adds them.
 import { getMyProfile } from '@kv/actors';
+import { suggestionsDue } from '@kv/feed';
 import type { Client } from '@kv/kernel';
 import {
   getGate,
@@ -27,8 +29,8 @@ import {
 import { clearAvatarCache } from '@/media/avatars';
 import { clearRemovedPosts } from '@/post/removed';
 
-/** A gate screen: identity's steps, then the app's own profile step. */
-export type AppStep = GateStep | '/profile';
+/** A gate screen: identity's steps, then the app's own profile and suggestions steps. */
+export type AppStep = GateStep | '/profile' | '/suggestions';
 
 export type Decision =
   /** Still reading the device and the account. */
@@ -48,6 +50,8 @@ export type GateController = {
   chooseLanguage(): void;
   /** The profile step was saved or skipped; the app opens. */
   finishProfile(): void;
+  /** The suggestions step was skipped or continued; the app opens. */
+  finishSuggestions(): void;
   decision(): Decision;
   subscribe(listener: () => void): () => void;
   /** A screen opened before the gate let the account in, to open after it. */
@@ -77,6 +81,8 @@ export function createGateController({
   let gate: Gate | null = null;
   /** Null until read for an active account. A failed read never holds the app back. */
   let profileDue: boolean | null = null;
+  /** The same for the suggestions step. */
+  let suggestionsLeft: boolean | null = null;
   let error: string | null = null;
   let reads = 0;
   let resumePath: string | null = null;
@@ -89,14 +95,16 @@ export function createGateController({
     const step = nextGateStep({ languageChosen, gate: signedIn ? gate : null });
     if (step !== 'app') return { kind: 'step', step };
     if (gate?.state !== 'active') return { kind: 'app' };
-    if (profileDue === null) return { kind: 'loading' };
-    return profileDue ? { kind: 'step', step: '/profile' } : { kind: 'app' };
+    if (profileDue === null || suggestionsLeft === null) return { kind: 'loading' };
+    if (profileDue) return { kind: 'step', step: '/profile' };
+    return suggestionsLeft ? { kind: 'step', step: '/suggestions' } : { kind: 'app' };
   }
 
-  async function readProfile(c: Client, mine: number) {
-    const res = await getMyProfile(c);
+  async function readSteps(c: Client, mine: number) {
+    const [profile, suggestions] = await Promise.all([getMyProfile(c), suggestionsDue(c)]);
     if (mine !== reads) return;
-    profileDue = res.ok ? !res.value.setupDone : false;
+    profileDue = profile.ok ? !profile.value.setupDone : false;
+    suggestionsLeft = suggestions.ok ? suggestions.value : false;
     update();
   }
 
@@ -135,7 +143,9 @@ export function createGateController({
       error = null;
       if (gate.state === 'deletion_pending') forgetAccount();
       update();
-      if (res.value.state === 'active' && profileDue === null) await readProfile(client, mine);
+      if (res.value.state === 'active' && (profileDue === null || suggestionsLeft === null)) {
+        await readSteps(client, mine);
+      }
       await syncLanguage(client, res.value);
     } else {
       error = res.code;
@@ -158,6 +168,7 @@ export function createGateController({
       clearRemovedPosts();
       gate = null;
       profileDue = null;
+      suggestionsLeft = null;
       error = null;
       reads += 1;
     }
@@ -203,6 +214,10 @@ export function createGateController({
     },
     finishProfile() {
       profileDue = false;
+      update();
+    },
+    finishSuggestions() {
+      suggestionsLeft = false;
       update();
     },
     decision: () => current,

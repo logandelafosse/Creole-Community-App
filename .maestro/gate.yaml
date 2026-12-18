@@ -1,5 +1,6 @@
 # The sign-up path on a fake-account build (K33): language, sign-in by email
-# code, age, invite code, rules, profile with only a name (K36), then the tabs. Build with
+# code, age, invite code, rules, profile with only a name (K36), suggestions
+# skipped (K59), then the tabs. Build with
 # EXPO_PUBLIC_FAKE_ACCOUNT=1 (docs/testing.md); the fake accepts the email
 # code 000000 and the invite code TEST-INVITE.
 appId: org.creolecommunity.app.dev
@@ -70,6 +71,17 @@ appId: org.creolecommunity.app.dev
       id: 'profile-save'
 - tapOn:
     id: 'profile-save'
+
+# Suggestions (K59): the sample page and group, then Skip finishes the step.
+- extendedWaitUntil:
+    visible: '.*Sample Page.*'
+    timeout: 10000
+- takeScreenshot: 06b-suggestions
+- scrollUntilVisible:
+    element:
+      id: 'suggestions-finish'
+- tapOn:
+    id: 'suggestions-finish'
 
 - extendedWaitUntil:
     visible: 'Home'

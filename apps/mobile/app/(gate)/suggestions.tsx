@@ -1,6 +1,8 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { appGate } from '@/gate/appGate';
+import { Suggestions } from '@/gate/Suggestions';
+import { getClient } from '@/session';
 
+// The sign-up suggestions step (K59): follow or join, then Skip or Continue.
 export default function SuggestionsScreen() {
-  return <Placeholder title={term('screens.gate.suggestions.title')} />;
+  return <Suggestions client={getClient()} onDone={() => appGate.finishSuggestions()} />;
 }

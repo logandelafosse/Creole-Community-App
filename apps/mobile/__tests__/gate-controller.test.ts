@@ -212,4 +212,51 @@ describe('gate controller', () => {
     fake.setSignedIn(true);
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' }));
   });
+
+  test('after the profile, the suggestions step shows once, until it is finished', async () => {
+    const fake = fakeAccountClient({ profileDone: false, suggestionsDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' }));
+    gate.finishProfile();
+    expect(gate.decision()).toEqual({ kind: 'step', step: '/suggestions' });
+    gate.finishSuggestions();
+    expect(gate.decision()).toEqual({ kind: 'app' });
+    await gate.refresh();
+    expect(gate.decision()).toEqual({ kind: 'app' });
+  });
+
+  test('a saved profile with suggestions still to do opens the suggestions step', async () => {
+    const fake = fakeAccountClient({ suggestionsDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/suggestions' }));
+  });
+
+  test('suggestions that cannot be read do not keep the account out', async () => {
+    const fake = fakeAccountClient({ suggestionsDone: null });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+  });
+
+  test('a suspended account is not shown suggestions', async () => {
+    const fake = fakeAccountClient({ state: 'suspended', suggestionsDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    expect(fake.calls.map(([name]) => name)).not.toContain('suggestions_due');
+  });
 });
