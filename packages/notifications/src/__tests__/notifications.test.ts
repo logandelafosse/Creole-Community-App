@@ -1,11 +1,188 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { getPreferences, NOTIFICATION_TYPES, setPreference } from '../index';
+import {
+  getPreferences,
+  listNotifications,
+  markSeen,
+  NOTIFICATION_PAGE,
+  NOTIFICATION_TYPES,
+  setPreference,
+} from '../index';
 
 function fakeClient(result: unknown = ok(null)) {
   const rpc = jest.fn(async () => result);
   return { client: { rpc } as unknown as Client, rpc };
 }
+
+const row = (n: number, over: Record<string, unknown> = {}) => ({
+  notification_id: `n${n}`,
+  type: 'reply',
+  params: { post_id: `p${n}`, comment_id: `c${n}` },
+  actor_id: 'a1',
+  subject_type: 'post',
+  subject_id: `p${n}`,
+  seen_at: null,
+  created_at: `2026-12-18T10:00:${String(n % 60).padStart(2, '0')}.000Z`,
+  ...over,
+});
+
+/** A client whose list_notifications answers `rows`, and whose actor_view knows `names`. */
+function listClient(rows: unknown, names: Record<string, string | null> = { a1: 'Ada' }) {
+  const asked: unknown[][] = [];
+  const rpc = jest.fn(async () => rows);
+  const view = jest.fn(async (_name: string, query: (q: unknown) => unknown) => {
+    let ids: string[] = [];
+    const q = {
+      in: (_c: string, v: string[]) => {
+        ids = v;
+        asked.push(v);
+        return q;
+      },
+    };
+    query(q);
+    return ok(
+      ids
+        .filter((id) => id in names)
+        .map((id) => ({ actor_id: id, kind: 'member', name: names[id] })),
+    );
+  });
+  return { client: { rpc, view } as unknown as Client, rpc, view, asked };
+}
+
+describe('listNotifications', () => {
+  test('shapes each type with its actor name and where it leads', async () => {
+    const { client, rpc, view, asked } = listClient(
+      ok([
+        row(4, {
+          type: 'new_message',
+          params: { conversation_id: 'v1', message_id: 'm1' },
+          subject_type: 'conversation',
+          subject_id: 'v1',
+          seen_at: '2026-12-18T11:00:00Z',
+        }),
+        row(3),
+        row(2, {
+          type: 'new_follower',
+          actor_id: 'a2',
+          params: {},
+          subject_type: 'actor',
+          subject_id: 'me',
+        }),
+        row(1, {
+          type: 'join_request',
+          actor_id: 'a3',
+          params: { group_id: 'g1', request_id: 'r1' },
+          subject_type: 'group',
+          subject_id: 'g1',
+        }),
+      ]),
+      { a1: 'Ada', a2: null },
+    );
+    const res = await listNotifications(client);
+    expect(rpc).toHaveBeenCalledWith('list_notifications', {});
+    expect(view).toHaveBeenCalledTimes(1);
+    expect(view.mock.calls[0]?.[0]).toBe('actor_view');
+    expect(asked[0]).toEqual(['a1', 'a2', 'a3']);
+    expect(res).toEqual(
+      ok({
+        items: [
+          {
+            id: 'n4',
+            type: 'new_message',
+            actor: { id: 'a1', name: 'Ada' },
+            target: { kind: 'conversation', id: 'v1' },
+            seenAt: '2026-12-18T11:00:00Z',
+            createdAt: '2026-12-18T10:00:04.000Z',
+          },
+          {
+            id: 'n3',
+            type: 'reply',
+            actor: { id: 'a1', name: 'Ada' },
+            target: { kind: 'post', id: 'p3' },
+            seenAt: null,
+            createdAt: '2026-12-18T10:00:03.000Z',
+          },
+          // No name set, and a hidden or gone actor: both have no name.
+          {
+            id: 'n2',
+            type: 'new_follower',
+            actor: { id: 'a2', name: null },
+            target: { kind: 'actor', id: 'a2' },
+            seenAt: null,
+            createdAt: '2026-12-18T10:00:02.000Z',
+          },
+          {
+            id: 'n1',
+            type: 'join_request',
+            actor: { id: 'a3', name: null },
+            target: { kind: 'group', id: 'g1' },
+            seenAt: null,
+            createdAt: '2026-12-18T10:00:01.000Z',
+          },
+        ],
+        newestId: 'n4',
+        anyUnseen: true,
+      }),
+    );
+  });
+
+  test('leaves out types this build does not know, and rows with no subject', async () => {
+    const { client } = listClient(
+      ok([row(2, { type: 'event_reminder' }), row(1, { params: {}, subject_id: null })]),
+    );
+    const res = await listNotifications(client);
+    expect(res.ok && res.value.items).toEqual([
+      expect.objectContaining({ id: 'n1', target: null }),
+    ]);
+  });
+
+  test('says the newest row and whether any is unseen from what the server sent', async () => {
+    const { client } = listClient(
+      ok([row(2, { type: 'event_reminder' }), row(1, { seen_at: '2026-12-18T11:00:00Z' })]),
+    );
+    const res = await listNotifications(client);
+    // The unknown type is not shown, but marking seen still covers it.
+    expect(res.ok && [res.value.items.length, res.value.newestId, res.value.anyUnseen]).toEqual([
+      1,
+      'n2',
+      true,
+    ]);
+  });
+
+  test('a full page gives a cursor that asks for the rows after its last one', async () => {
+    const rows = Array.from({ length: NOTIFICATION_PAGE }, (_, i) => row(NOTIFICATION_PAGE - i));
+    const { client, rpc } = listClient(ok(rows));
+    const res = await listNotifications(client);
+    const cursor = res.ok ? res.value.cursor : undefined;
+    expect(cursor).toBe('2026-12-18T10:00:01.000Z|n1');
+    await listNotifications(client, cursor);
+    expect(rpc).toHaveBeenLastCalledWith('list_notifications', {
+      cursor_at: '2026-12-18T10:00:01.000Z',
+      cursor_id: 'n1',
+    });
+  });
+
+  test('a short page has no cursor; a bad cursor and refusals come back as errors', async () => {
+    const short = await listNotifications(listClient(ok([row(1)])).client);
+    expect(short.ok && short.value.cursor).toBeUndefined();
+    expect(await listNotifications(listClient(ok([])).client, 'nope')).toEqual(err('invalid'));
+    expect(await listNotifications(listClient(err('network')).client)).toEqual(err('network'));
+  });
+
+  test('still lists when the names cannot be read', async () => {
+    const { client } = listClient(ok([row(1)]));
+    (client.view as jest.Mock).mockResolvedValue(err('network'));
+    const res = await listNotifications(client);
+    expect(res.ok && res.value.items[0]?.actor).toEqual({ id: 'a1', name: null });
+  });
+});
+
+test('markSeen marks the newest shown and every older one', async () => {
+  const { client, rpc } = fakeClient(ok(undefined));
+  expect(await markSeen(client, 'n9')).toEqual(ok(null));
+  expect(rpc).toHaveBeenCalledWith('mark_seen', { up_to: 'n9' });
+  expect(await markSeen(fakeClient(err('not_found')).client, 'n9')).toEqual(err('not_found'));
+});
 
 describe('preferences', () => {
   test('gives one switch per known type, in the fixed order, leaving out unknown types', async () => {

@@ -15,6 +15,7 @@
     "/events",
     "/language",
     "/settings",
+    "/notifications",
     "/sign-in",
     "/age",
     "/closed",

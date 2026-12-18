@@ -1,6 +1,41 @@
-import { term } from '@kv/localization';
-import { Placeholder } from '@/components/Placeholder';
+import { shownLabel, term } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import type { NotificationTarget } from '@kv/notifications';
+import { NotificationList } from '@kv/notifications/native';
+import { Text } from '@kv/ui/native';
+import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getClient } from '@/session';
+
+const TITLE = term('screens.notifications.title');
+
+// Each notification opens its subject; that screen shows when it is gone.
+function open(target: NotificationTarget) {
+  if (target.kind === 'conversation') router.push(`/conversation/${target.id}`);
+  else if (target.kind === 'post') router.push(`/post/${target.id}`);
+  else if (target.kind === 'actor') router.push(`/actor/${target.id}`);
+  else router.push(`/group/manage/${target.id}`);
+}
+
+// My notifications (K72).
 export default function NotificationsScreen() {
-  return <Placeholder title={term('screens.notifications.title')} />;
+  return (
+    <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
+      <NotificationList
+        client={getClient()}
+        onOpen={open}
+        header={
+          <Text
+            variant="display"
+            className="mb-4"
+            accessibilityRole="header"
+            accessibilityLabel={shownLabel(TITLE)}
+          >
+            <ShownText value={TITLE} />
+          </Text>
+        }
+      />
+    </SafeAreaView>
+  );
 }

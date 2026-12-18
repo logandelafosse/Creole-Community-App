@@ -43,7 +43,7 @@ import {
   send,
   setMessagePolicy,
 } from '@kv/messaging';
-import { getPreferences, setPreference } from '@kv/notifications';
+import { getPreferences, listNotifications, markSeen, setPreference } from '@kv/notifications';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -480,6 +480,28 @@ describe('fake account client', () => {
       ok: false,
       code: 'invalid',
     });
+  });
+
+  test('shows sample notifications for the Notifications screen, and marks them seen', async () => {
+    const client = await activeClient();
+    const first = await listNotifications(client);
+    const items = first.ok ? first.value.items : [];
+    const unseen = async () => {
+      const res = await listNotifications(client);
+      return res.ok ? res.value.items.map((n) => n.seenAt === null) : [];
+    };
+    expect(items.map((n) => [n.type, n.actor?.name])).toEqual([
+      ['reply', 'Sample Member'],
+      ['new_follower', 'Sample Member'],
+      ['join_request', 'Sample Member'],
+    ]);
+    expect(await unseen()).toEqual([true, true, false]);
+    // Only the given one and older ones are marked.
+    expect(await markSeen(client, items[1]!.id)).toEqual({ ok: true, value: null });
+    expect(await unseen()).toEqual([true, false, false]);
+    expect(await markSeen(client, items[0]!.id)).toEqual({ ok: true, value: null });
+    expect(await unseen()).toEqual([false, false, false]);
+    expect(await markSeen(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
   });
 
   test('refuses account calls before sign-in', async () => {
