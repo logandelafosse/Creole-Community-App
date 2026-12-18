@@ -188,6 +188,7 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
         let left = false;
         // Realtime hands back a channel on the same topic even while it is still
         // leaving, and that one never reports to a new subscriber: remove it first.
+        // So keep one caller per topic: a second listen would close the first.
         const stale = supabase.getChannels().filter((c) => c.topic === `realtime:${topic}`);
         // Set the session's token first: a private join without it is refused.
         void Promise.all(stale.map((c) => supabase.removeChannel(c)))

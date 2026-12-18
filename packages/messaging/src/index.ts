@@ -270,8 +270,10 @@ function join(client: Client, hub: Hub, account: string): void {
 
 /** Join the signed-in account's inbox, unless the hub is already on it. */
 async function joinInbox(client: Client, hub: Hub): Promise<void> {
+  // An auth change while the session is read wins: it has already moved the hub.
+  const gen = hub.gen;
   const now = await signedInAccount(client);
-  if (hubs.get(client) !== hub) return;
+  if (hubs.get(client) !== hub || hub.gen !== gen) return;
   if (now && now === hub.account && (hub.leave || hub.timer)) return;
   drop(hub);
   if (now) join(client, hub, now);
@@ -383,7 +385,8 @@ export function watchConversation(
   let stopped = false;
 
   const refresh = serial(async () => {
-    const bound = older(target, latest);
+    const want = target;
+    const bound = older(want, latest);
     target = null;
     const found = new Map<string, Message>();
     let cursor: string | undefined;
@@ -391,7 +394,11 @@ export function watchConversation(
     for (let n = 0; n < CATCH_UP_PAGES; n++) {
       const res = await listMessages(client, conversationId, cursor);
       if (stopped) return;
-      if (!res.ok) return onError?.(res.code);
+      if (!res.ok) {
+        // Keep the announced place, so the next refresh still reads back to it.
+        target = older(target, want);
+        return onError?.(res.code);
+      }
       const items = res.value.items;
       items.forEach((m) => seen.has(m.id) || found.set(m.id, m));
       // Newest first: stop once a page reaches the bound, or at the end.

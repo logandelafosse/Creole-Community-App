@@ -150,6 +150,20 @@ describe('subscribe', () => {
     expect(authListeners.size).toBe(0);
   });
 
+  it('lets a sign-in win over a session read that started before it', async () => {
+    const { client, joins, signIn } = fakeLive(null);
+    let release: (v: unknown) => void = () => undefined;
+    const auth = client.auth as unknown as { getSession: () => Promise<unknown> };
+    auth.getSession = () => new Promise((r) => (release = r));
+    const stop = subscribe(client, { onEvent: jest.fn() });
+    signIn('acct-1');
+    release({ data: { session: null }, error: null });
+    await settle();
+    expect(joins.map((j) => j.topic)).toEqual(['inbox:acct-1']);
+    expect(joins[0]?.leave).not.toHaveBeenCalled();
+    stop();
+  });
+
   it('schedules one rejoin when leaving a closed channel reports CLOSED again', async () => {
     jest.useFakeTimers();
     try {
