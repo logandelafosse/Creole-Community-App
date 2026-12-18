@@ -124,8 +124,8 @@ update moderation.cases set opened_at = now() - interval '1 hour' where case_id 
 
 select is(pg_temp.queue(:'m_id', 'global', null),
   (select string_agg(case_id::text, ' ' order by opened_at, case_id) from moderation.cases
-   where case_id in (:'gpc_id', :'mpc_id', :'cmc_id')),
-  'a moderator lists the global queue, oldest first');
+   where state = 'open'),
+  'a moderator lists the global queue, oldest first (group cases too, K89)');
 select cmp_ok(
   pg_temp.as_account(:'m_id', format(
     'select wait_seconds::text from api.list_queue(''global'', null) where case_id = %L', :'gpc_id'))
