@@ -101,7 +101,21 @@ describe('validatePage', () => {
       sun: 'too_long',
     });
     const many = Array.from({ length: 11 }, (_, i) => `https://e.org/${i}`).join('\n');
-    expect(validatePage({ ...draft, links: many }).links).toBe('too_long');
+    expect(validatePage({ ...draft, links: many }).links).toBe('too_many');
+    const long = `https://e.org/${'x'.repeat(487)}`;
+    expect(validatePage({ ...draft, links: long }).links).toBe('too_long');
+    expect(validatePage({ ...draft, links: long.slice(0, 500) })).toEqual({});
+  });
+
+  it('counts the characters it sends, as the server does', () => {
+    const draft = pageDraftOf(page);
+    const hours = { ...draft.hours, mon: ` ${'x'.repeat(60)} ` };
+    expect(validatePage({ ...draft, hours })).toEqual({});
+    // A decomposed accent is two characters to the server, so it is two here.
+    const address = 'e\u0301'.repeat(100);
+    expect(validatePage({ ...draft, contact: { ...draft.contact, address } })).toEqual({});
+    const over = { ...draft.contact, address: `${address}x` };
+    expect(validatePage({ ...draft, contact: over }).address).toBe('too_long');
   });
 });
 

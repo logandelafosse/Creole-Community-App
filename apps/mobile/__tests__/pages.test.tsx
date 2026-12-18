@@ -2,6 +2,7 @@ import { err, ok, type Client } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { pagesChanged } from '@/actor/changed';
 import { EditPage } from '@/actor/EditPage';
 import { ProfileView } from '@/actor/ProfileView';
 import { Directory } from '@/directory/Directory';
@@ -111,6 +112,16 @@ describe('Directory', () => {
     expect(rpc).toHaveBeenLastCalledWith('list_organizations', { type: 'music', search: 'temps' });
     await fireEvent.press(screen.getByText('Bon Temps'));
     expect(onOpenPage).toHaveBeenCalledWith('p2');
+  });
+
+  test('reads the list again after a page is edited', async () => {
+    let name = 'Accordion Club';
+    const { client } = fakeClient(() => ok([card('p1', name)]), { organization_types: types });
+    await render(<Directory client={client} onOpenPage={jest.fn()} />);
+    expect(await screen.findByText('Accordion Club')).toBeTruthy();
+    name = 'Accordion Club of Lafayette';
+    await act(async () => pagesChanged());
+    expect(await screen.findByText('Accordion Club of Lafayette')).toBeTruthy();
   });
 
   test('says when nothing matches, and retries a failed read', async () => {

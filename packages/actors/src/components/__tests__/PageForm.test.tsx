@@ -62,4 +62,9 @@ describe('PageForm', () => {
     expect(screen.getByText('Enter a name.')).toBeTruthy();
     expect(screen.getByText("This doesn't look right. Check it and try again.")).toBeTruthy();
   });
+
+  test('says when there are too many links', async () => {
+    await render(<Harness errors={{ links: 'too_many' }} onSubmit={jest.fn()} />);
+    expect(screen.getByText('Too many links. A page can have up to ten.')).toBeTruthy();
+  });
 });

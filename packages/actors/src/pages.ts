@@ -8,7 +8,14 @@ export type Day = (typeof DAYS)[number];
 export const CONTACT_FIELDS = ['email', 'phone', 'website', 'address'] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
 
-export const PAGE_LIMITS = { name: 120, description: 2000, field: 200, hours: 60, links: 10 };
+export const PAGE_LIMITS = {
+  name: 120,
+  description: 2000,
+  field: 200,
+  hours: 60,
+  link: 500,
+  links: 10,
+};
 
 /** A page as the directory lists it. */
 export type OrganizationCard = {
@@ -81,7 +88,9 @@ export type PageDraft = {
 };
 
 export type PageField = 'name' | 'description' | 'links' | ContactField | Day;
-export type PageErrors = Partial<Record<PageField, 'required' | 'too_long' | 'invalid'>>;
+export type PageErrors = Partial<
+  Record<PageField, 'required' | 'too_long' | 'too_many' | 'invalid'>
+>;
 
 const fill = <K extends string>(keys: readonly K[], from: Record<string, string>) =>
   Object.fromEntries(keys.map((k) => [k, from[k] ?? ''])) as Record<K, string>;
@@ -97,7 +106,9 @@ export function pageDraftOf(page: PageFields): PageDraft {
   };
 }
 
-const length = (s: string) => Array.from(s.trim().normalize('NFC')).length;
+// The characters of a value as sent: pagePatch sends it trimmed, and the server
+// counts what it receives.
+const length = (s: string) => Array.from(s.trim()).length;
 const URL = /^https?:\/\/\S+$/;
 const lines = (s: string) =>
   s
@@ -121,7 +132,8 @@ export function validatePage(draft: PageDraft): PageErrors {
   if (website && !URL.test(website)) errors.website = 'invalid';
   const links = lines(draft.links);
   if (links.some((l) => !URL.test(l))) errors.links = 'invalid';
-  else if (links.length > PAGE_LIMITS.links) errors.links = 'too_long';
+  else if (links.length > PAGE_LIMITS.links) errors.links = 'too_many';
+  else if (links.some((l) => length(l) > PAGE_LIMITS.link)) errors.links = 'too_long';
   return errors;
 }
 
