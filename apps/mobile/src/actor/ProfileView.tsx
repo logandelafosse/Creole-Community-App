@@ -2,7 +2,8 @@
 // Edit, Message (K67), the mute and block menu, their posts (K54), and their
 // groups (K55). A page also shows its details, Post as this page for its
 // managers, and Claim this page while unclaimed (K80). The action buttons wait
-// until the caller's own profile is known, so their own page never offers Follow.
+// until the caller's own profile is known, so their own profile, or a page they
+// manage, never offers Follow.
 import { getActor, listMyActors, type Actor } from '@kv/actors';
 import { ActorHeader, PageDetails } from '@kv/actors/native';
 import {
@@ -208,6 +209,8 @@ export function ProfileView({
   const { actor, counts, relationship, manages } = state;
   const name = actor.name ?? t('profile.noName');
   const mine = me !== null && me.actorId === actor.id;
+  // A page I manage is mine too: no Follow, Message or report on it.
+  const own = mine || manages;
 
   return (
     <View className="gap-4">
@@ -233,7 +236,7 @@ export function ProfileView({
         ) : null
       ) : mine ? (
         <Button testID="profile-edit" label={term('screens.actor.edit')} onPress={onEdit} />
-      ) : (
+      ) : own ? null : (
         <View className="gap-2">
           <FollowButton
             relationship={relationship}

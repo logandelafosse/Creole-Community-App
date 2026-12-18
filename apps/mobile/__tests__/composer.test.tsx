@@ -366,6 +366,19 @@ describe('composer', () => {
       const saved = { 'kv.compose.draft': draftOf({ text: 'Mine', actingAs: null }) };
       await open(client, saved, { initialActingAs: 'page1' });
       expect(checked('Myself')).toBe(true);
+      expect(
+        screen.getByText('Your saved draft still posts as who you chose before.'),
+      ).toBeTruthy();
+    });
+
+    test('an empty saved draft gives way to the page, with no notice', async () => {
+      const { client } = fakeClient({ actors: [ME, PAGE] });
+      const saved = { 'kv.compose.draft': draftOf({ text: '', actingAs: null }) };
+      await open(client, saved, { initialActingAs: 'page1' });
+      expect(checked('Parish Hall')).toBe(true);
+      expect(
+        screen.queryByText('Your saved draft still posts as who you chose before.'),
+      ).toBeNull();
     });
   });
 

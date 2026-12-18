@@ -88,6 +88,9 @@ describe('Directory', () => {
     await render(<Directory client={client} onOpenPage={onOpenPage} />);
     expect(await screen.findByText('Accordion Club')).toBeTruthy();
     expect(screen.getAllByText('Music').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Type of organization').props.accessibilityRole).toBe(
+      'radiogroup',
+    );
     expect(screen.getByTestId('directory-type-cultural')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('directory-more'));
@@ -166,7 +169,7 @@ describe('page view', () => {
     expect(screen.queryByTestId('page-claim')).toBeNull();
   });
 
-  test('a manager can post as the page', async () => {
+  test('a manager can post as the page, and is not offered Follow, Message or More', async () => {
     const { client } = fakeClient(() => ok([]), {
       actor_view: () => [pageRow],
       my_actors: () => [
@@ -176,5 +179,9 @@ describe('page view', () => {
     const props = await renderPage(client);
     await fireEvent.press(await screen.findByTestId('page-post-as'));
     expect(props.onPostAsPage).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
+    expect(screen.queryByTestId('profile-message')).toBeNull();
+    expect(screen.queryByTestId('profile-more')).toBeNull();
+    expect(screen.queryByTestId('profile-edit')).toBeNull();
   });
 });

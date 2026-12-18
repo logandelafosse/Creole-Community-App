@@ -4,7 +4,7 @@
 import { listOrganizations, listOrganizationTypes, type OrganizationCard } from '@kv/actors';
 import { organizationTypeLabel } from '@kv/actors/native';
 import type { Client } from '@kv/kernel';
-import { errorText, t, term } from '@kv/localization';
+import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, ErrorState, Input, ListRow, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
@@ -76,7 +76,11 @@ export function Directory({ client, onOpenPage }: Props) {
         autoCorrect={false}
         returnKeyType="search"
       />
-      <View className="flex-row flex-wrap gap-2">
+      <View
+        className="flex-row flex-wrap gap-2"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={shownLabel(term('screens.directory.type'))}
+      >
         {[null, ...types].map((code) => (
           <Chip
             key={code ?? 'all'}

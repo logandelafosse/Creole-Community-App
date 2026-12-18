@@ -118,6 +118,8 @@ export function Composer({
   // A saved draft kept its own group over the one the composer was opened with.
   const [draftKept, setDraftKept] = useState(false);
   const [actingAs, setActingAs] = useState<string | null>(initialActingAs);
+  // The same, for who a saved draft posts as over the page it was opened from.
+  const [actingKept, setActingKept] = useState(false);
   const [language, setLanguage] = useState<ContentLanguage>(() => {
     const ui = uiLanguage();
     return isContentLanguage(ui) ? ui : 'en';
@@ -229,6 +231,7 @@ export function Composer({
         setDraftKept(initialGroupId !== null && keep);
         const keepAs = !isEmptyDraft(saved) && saved.actingAs !== initialActingAs;
         setActingAs(initialActingAs === null || keepAs ? saved.actingAs : initialActingAs);
+        setActingKept(initialActingAs !== null && keepAs);
         setLanguage(saved.language);
       }
       setRestored(true);
@@ -424,7 +427,10 @@ export function Composer({
                   disabled={busy}
                   label={term('screens.compose.myself')}
                   selected={actingAs === null}
-                  onPress={() => setActingAs(null)}
+                  onPress={() => {
+                    setActingAs(null);
+                    setActingKept(false);
+                  }}
                 />
                 {pages.map((page) => (
                   <Chip
@@ -433,11 +439,15 @@ export function Composer({
                     disabled={busy}
                     label={page.name ?? ''}
                     selected={actingAs === page.id}
-                    onPress={() => setActingAs(page.id)}
+                    onPress={() => {
+                      setActingAs(page.id);
+                      setActingKept(false);
+                    }}
                   />
                 ))}
               </Section>
             ) : null}
+            {actingKept ? <Text tone="muted">{t('screens.compose.actingKept')}</Text> : null}
             {pageGone ? <Alert>{t('screens.compose.pageGone')}</Alert> : null}
 
             <Section label={term('screens.compose.postTo')}>
