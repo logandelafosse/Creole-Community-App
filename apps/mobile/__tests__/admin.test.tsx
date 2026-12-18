@@ -1,4 +1,5 @@
 import { err, ok, type Client } from '@kv/kernel';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
@@ -11,6 +12,7 @@ const mockClient = {
     if (name === 'list_invite_codes') return ok([]);
     if (name === 'list_pending_accounts') return ok([]);
     if (name === 'list_staff') return ok([]);
+    if (name === 'list_actions') return ok([]);
     if (name === 'get_preferences') return ok([]);
     if (name === 'get_message_policy') return ok('everyone');
     return err('not_found');
@@ -26,6 +28,7 @@ async function open(url: string) {
     {
       '(app)/admin/_layout': require('../app/(app)/admin/_layout').default,
       '(app)/admin/index': require('../app/(app)/admin/index').default,
+      '(app)/admin/log': require('../app/(app)/admin/log').default,
       '(app)/settings': require('../app/(app)/settings').default,
       '(app)/moderation/_layout': require('../app/(app)/moderation/_layout').default,
       '(app)/moderation/claims': () => <Text>Claims</Text>,
@@ -43,6 +46,29 @@ test('an admin opens the admin screen with its parts', async () => {
   expect(screen.getByRole('header', { name: 'Waiting for approval' })).toBeTruthy();
   expect(await screen.findByText('No one is waiting.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Moderators and admins' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Action log' })).toBeTruthy();
+});
+
+test('the Action log button opens the action log', async () => {
+  mockRoles = ['admin'];
+  await open('/admin');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Action log' }));
+  await waitFor(() => expect(screen).toHavePathname('/admin/log'));
+  expect(await screen.findByText('No actions match.')).toBeTruthy();
+});
+
+test('an admin opens the action log', async () => {
+  mockRoles = ['admin'];
+  await open('/admin/log');
+  expect(await screen.findByRole('header', { name: 'Action log' })).toBeTruthy();
+  expect(await screen.findByText('No actions match.')).toBeTruthy();
+});
+
+test('a moderator cannot open the action log', async () => {
+  mockRoles = ['moderator'];
+  await open('/admin/log');
+  expect(await screen.findByText('Only admins can open this screen.')).toBeTruthy();
+  expect(screen.queryByText('No actions match.')).toBeNull();
 });
 
 test.each([[['moderator']], [[]]])('roles %j cannot open the admin screen', async (roles) => {
