@@ -9,3 +9,4 @@ export {
   ReviewQueue,
   type ReviewQueueProps,
 } from './components/ReviewQueue';
+export { WordFilterEditor } from './components/WordFilterEditor';

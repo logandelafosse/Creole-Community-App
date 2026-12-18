@@ -98,3 +98,4 @@ export { PendingAccounts } from './components/PendingAccounts';
 export { SignupModeSetting } from './components/SignupModeSetting';
 export { SignOutButton, type SignOutButtonProps } from './components/SignOutButton';
 export { Moderators, type ModeratorsProps } from './components/Moderators';
+export { RulesPublisher } from './components/RulesPublisher';

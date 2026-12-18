@@ -22,8 +22,10 @@ const ACTIONS = [
   'grant_moderator',
   'revoke_admin',
   'revoke_moderator',
+  'update_word_filter',
+  'publish_rules',
 ] as const;
-const SUBJECTS = ['profile', 'post', 'comment', 'message'] as const;
+const SUBJECTS = ['profile', 'post', 'comment', 'message', 'community'] as const;
 const SCOPES = ['all', 'global', 'group'] as const;
 
 /** `value` if it is one of `known`, else 'other'. */
