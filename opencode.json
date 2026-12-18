@@ -7,6 +7,9 @@
     "explore": {
       "permission": { "edit": "deny", "bash": "deny", "webfetch": "deny" }
     },
+    "fixer": {
+      "permission": { "edit": "allow", "bash": "ask", "webfetch": "ask" }
+    },
     "general": {
       "permission": { "edit": "deny", "bash": "ask", "webfetch": "ask" }
     },
