@@ -1,8 +1,11 @@
-import { term } from '@kv/localization';
+import { router, useLocalSearchParams } from 'expo-router';
 
-import { Placeholder } from '@/components/Placeholder';
+import { ChatScreen } from '@/messages/ChatScreen';
+import { getClient } from '@/session';
 
-// One conversation (K67). The messages and the composer come in the next change.
+// One conversation (K67).
 export default function ConversationScreen() {
-  return <Placeholder title={term('screens.conversation.title')} />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/messages'));
+  return <ChatScreen key={id} client={getClient()} conversationId={id} onBack={back} />;
 }

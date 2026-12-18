@@ -592,6 +592,29 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       talks.set(`fake-talk-${actor}`, { with: actor, messages: [], read: 0 });
       return ok(`fake-talk-${actor}`);
     },
+    list_messages: (args) => {
+      const talk = talks.get(String(args.conversation));
+      if (state !== 'active' || !talk) return err('not_found');
+      return ok([...talk.messages].reverse());
+    },
+    send: (args) => {
+      const talk = talks.get(String(args.conversation));
+      if (state !== 'active' || !talk) return err('not_found');
+      if (messagePolicy === 'nobody') return err('messages_off');
+      const message_id = `fake-message-mine-${++made}`;
+      const text = String(args.text);
+      const created_at = now().toISOString();
+      const row = { message_id, sender_actor_id: 'fake-actor', text, state: 'sent', created_at };
+      talk.messages.push({ ...row, mine: true });
+      return ok(message_id);
+    },
+    mark_read: (args) => {
+      const talk = talks.get(String(args.conversation));
+      const at = talk?.messages.findIndex((m) => m.message_id === args.up_to) ?? -1;
+      if (!talk || at < 0) return err('not_found');
+      talk.read = Math.max(talk.read, at + 1);
+      return ok(null);
+    },
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');
       state = 'active';

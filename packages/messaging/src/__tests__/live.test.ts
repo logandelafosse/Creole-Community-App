@@ -6,6 +6,7 @@ import {
   conversationStore,
   GAP,
   INBOX_REJOIN_MS,
+  insertMessages,
   sharedConversations,
   subscribe,
   useConversations,
@@ -417,5 +418,12 @@ describe('shared conversation list and unread total', () => {
   it('is zero without a client', async () => {
     const { result } = await renderHook(() => useUnreadTotal(null));
     expect(result.current).toBe(0);
+  });
+});
+
+describe('insertMessages', () => {
+  it('puts new messages in time order, newest first, once each', () => {
+    const list = insertMessages([shown(5), shown(3)], [shown(4), shown(6), shown(3)]);
+    expect(list.map((m) => m.id)).toEqual(['m6', 'm5', 'm4', 'm3']);
   });
 });

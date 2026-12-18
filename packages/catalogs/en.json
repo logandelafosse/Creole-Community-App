@@ -82,7 +82,8 @@
       "title": "Messages"
     },
     "conversation": {
-      "title": "Conversation"
+      "title": "Conversation",
+      "back": "Back"
     },
     "gate": {
       "language": {
@@ -523,6 +524,16 @@
       "you": "You: {{text}}",
       "unread": "{{count}} unread",
       "more": "Show more conversations"
+    },
+    "thread": {
+      "composer": "Write a message",
+      "send": "Send",
+      "you": "You",
+      "label": "{{author}}: {{text}}. {{time}}",
+      "report": "Report message",
+      "earlier": "Show earlier messages",
+      "held": "Only you can see this until it's checked.",
+      "empty": "No messages yet."
     }
   }
 }

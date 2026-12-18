@@ -37,7 +37,10 @@ import {
   canMessage,
   getMessagePolicy,
   listConversations,
+  listMessages,
+  markRead,
   openDirect,
+  send,
   setMessagePolicy,
 } from '@kv/messaging';
 import { setUiLanguage } from '@kv/localization';
@@ -444,6 +447,22 @@ describe('fake account client', () => {
       ok: false,
       code: 'not_accepting_messages',
     });
+  });
+
+  test('reads, answers and marks read the sample conversation', async () => {
+    const client = await activeClient();
+    expect(await send(client, 'fake-talk', 'Thanks!')).toMatchObject({ ok: true });
+    const page = await listMessages(client, 'fake-talk');
+    expect(page.ok && page.value.items.map((m) => [m.text, m.mine])).toEqual([
+      ['Thanks!', true],
+      ['Welcome! Write back any time.', false],
+    ]);
+    const newest = page.ok ? (page.value.items[0]?.id ?? '') : '';
+    expect(await markRead(client, 'fake-talk', newest)).toEqual({ ok: true, value: null });
+    const list = await listConversations(client);
+    expect(list.ok && list.value.items[0]?.unreadCount).toBe(0);
+    await setMessagePolicy(client, 'nobody');
+    expect(await send(client, 'fake-talk', 'Again')).toEqual({ ok: false, code: 'messages_off' });
   });
 
   test('refuses account calls before sign-in', async () => {
