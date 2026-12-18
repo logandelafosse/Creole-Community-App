@@ -127,6 +127,15 @@ describe('queries by role and label', () => {
     expect(screen.getByRole('radio', { name: 'Fluent' })).not.toBeChecked();
   });
 
+  test('a disabled Chip says so and ignores presses', async () => {
+    const onPress = jest.fn();
+    await render(<Chip role="radio" label="Fluent" selected={false} disabled onPress={onPress} />);
+    const chip = screen.getByRole('radio', { name: 'Fluent' });
+    expect(chip).toBeDisabled();
+    fireEvent.press(chip);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
   test('Avatar is an image named after the person', async () => {
     await render(<Avatar name="Ada Lovelace" />);
     expect(screen.getByRole('image', { name: 'Ada Lovelace' })).toBeTruthy();

@@ -6,6 +6,7 @@
   "colorSchemes": ["light", "dark"],
   "routes": [
     "/home",
+    "/compose",
     "/news",
     "/community",
     "/library",

@@ -93,3 +93,24 @@ appId: org.creolecommunity.app.dev
 - extendedWaitUntil:
     visible: 'New post'
     timeout: 10000
+- takeScreenshot: 10-compose
+
+# Write and send a short post (K53): back on Home, it shows first on Everyone
+# with the note that it is up.
+- tapOn:
+    id: 'compose-text'
+- inputText: 'Hello from the device test.'
+- hideKeyboard
+- takeScreenshot: 11-compose-written
+- scrollUntilVisible:
+    element:
+      id: 'compose-send'
+- tapOn:
+    id: 'compose-send'
+- extendedWaitUntil:
+    visible: 'Your post is up.'
+    timeout: 10000
+- extendedWaitUntil:
+    visible: '.*Hello from the device test.*'
+    timeout: 10000
+- takeScreenshot: 12-home-posted
