@@ -19,6 +19,7 @@ import {
   listComments,
   react,
   safeImageUrl,
+  shareLink,
   unfurlLink,
 } from '../index';
 
@@ -50,6 +51,7 @@ const row = {
   comment_count: 2,
   reaction_counts: { like: 3, love: 1 },
   my_reaction: 'like',
+  shareable: true,
 };
 
 describe('createPost', () => {
@@ -131,6 +133,7 @@ describe('getPost', () => {
             hidden: false,
           },
         },
+        shareable: true,
       }),
     );
   });
@@ -197,6 +200,48 @@ describe('getPost', () => {
       );
     },
   );
+});
+
+describe('shareLink', () => {
+  const ID = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+
+  it("gives the post's share link when the server says it may be shared", async () => {
+    const { client, rpc } = fakeClient(ok([{ ...row, post_id: ID }]));
+    await expect(shareLink(client, ID)).resolves.toEqual(ok(`https://links.example.com/p/${ID}`));
+    expect(rpc).toHaveBeenCalledWith('get_post', { post: ID });
+  });
+
+  it('refuses a post in a private group, even one the caller can read', async () => {
+    const { client } = fakeClient(ok([{ ...row, post_id: ID, group_id: 'g1', shareable: false }]));
+    await expect(shareLink(client, ID)).resolves.toEqual(err('private_group'));
+  });
+
+  it("refuses a private group's post the caller can't read", async () => {
+    const { client } = fakeClient(
+      ok([
+        { ...row, post_id: null, group_id: 'g1', unavailable: 'private_group', shareable: null },
+      ]),
+    );
+    await expect(shareLink(client, ID)).resolves.toEqual(err('private_group'));
+  });
+
+  it('refuses a post that is gone, or a row with no answer', async () => {
+    const gone = { ...row, post_id: null, unavailable: 'gone', shareable: null };
+    await expect(shareLink(fakeClient(ok([gone])).client, ID)).resolves.toEqual(err('not_found'));
+    const silent = { ...row, post_id: ID, shareable: undefined };
+    await expect(shareLink(fakeClient(ok([silent])).client, ID)).resolves.toEqual(
+      err('private_group'),
+    );
+  });
+
+  it('refuses an id a link cannot carry', async () => {
+    const { client } = fakeClient(ok([{ ...row, post_id: 'not-a-uuid' }]));
+    await expect(shareLink(client, 'not-a-uuid')).resolves.toEqual(err('invalid'));
+  });
+
+  it('passes on a failed read', async () => {
+    await expect(shareLink(fakeClient(err('network')).client, ID)).resolves.toEqual(err('network'));
+  });
 });
 
 describe('addComment', () => {

@@ -1,3 +1,4 @@
+import { buildShareLink } from '@kv/kernel';
 import { act, waitFor } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
@@ -21,6 +22,7 @@ jest.mock('@/gate/appGate', () => {
 });
 
 /* eslint-disable import/first -- the layouts load after the mock above */
+import { redirectSystemPath } from '../app/+native-intent';
 import AppLayout from '../app/(app)/_layout';
 import GateLayout from '../app/(gate)/_layout';
 import Index from '../app/index';
@@ -45,6 +47,8 @@ const routes = {
   '(gate)/invite': screenText('invite'),
   '(gate)/rules': screenText('rules'),
   '(gate)/closed': screenText('closed'),
+  '(gate)/profile': screenText('profile'),
+  '(gate)/suggestions': screenText('suggestions'),
 };
 
 async function open(url: string, account: Parameters<typeof fakeAccountClient>[0], lang = 'en') {
@@ -93,5 +97,39 @@ describe('gate routing', () => {
     await act(() => mockGate.refresh());
     await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
     expect(screen).toHavePathname('/post/7');
+  });
+
+  test('a shared link opens the post for a member', async () => {
+    const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+    const path = redirectSystemPath({ path: buildShareLink('post', id), initial: true });
+    await open(path, { state: 'active' });
+    expect(await screen.findByText('post screen')).toBeTruthy();
+    expect(screen).toHavePathname(`/post/${id}`);
+  });
+
+  test('with no session, a shared link is kept through sign-in and every gate step', async () => {
+    const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+    const path = redirectSystemPath({ path: buildShareLink('post', id), initial: true });
+    const fake = await open(path, {
+      signedIn: false,
+      state: 'pending_rules',
+      profileDone: false,
+      suggestionsDone: false,
+    });
+    expect(await screen.findByText('sign-in screen')).toBeTruthy();
+    expect(screen.queryByText('post screen')).toBeNull();
+
+    await act(async () => fake.setSignedIn(true));
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    fake.account.state = 'active';
+    await act(() => mockGate.refresh());
+    expect(await screen.findByText('profile screen')).toBeTruthy();
+    await act(async () => mockGate.finishProfile());
+    // The K59 suggestions step comes last; the post opens after it.
+    expect(await screen.findByText('suggestions screen')).toBeTruthy();
+    expect(screen.queryByText('post screen')).toBeNull();
+    await act(async () => mockGate.finishSuggestions());
+    await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
+    expect(screen).toHavePathname(`/post/${id}`);
   });
 });

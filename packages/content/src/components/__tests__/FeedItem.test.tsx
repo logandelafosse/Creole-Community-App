@@ -222,6 +222,32 @@ describe('FeedItem', () => {
     expect(unlabeledControls(tree)).toEqual([]);
   });
 
+  test('a Share button and action only when sharing is offered', async () => {
+    await show();
+    expect(screen.queryByTestId('feed-item-share')).toBeNull();
+    expect(
+      screen
+        .getByTestId('feed-item')
+        .props.accessibilityActions.some((a: { name: string }) => a.name === 'share'),
+    ).toBe(false);
+
+    const onShare = jest.fn();
+    const { view } = await show({ onOpen: undefined, onShare });
+    const el = screen.getByTestId('feed-item');
+    expect(el.props.accessibilityActions).toContainEqual({ name: 'share', label: 'Share' });
+    await fireEvent(el, 'accessibilityAction', { nativeEvent: { actionName: 'share' } });
+    await fireEvent.press(screen.getByRole('button', { name: "Share Ada Broussard's post" }));
+    expect(onShare).toHaveBeenCalledTimes(2);
+    const tree = view.toJSON();
+    expect(smallTouchTargets(tree)).toEqual([]);
+    expect(unlabeledControls(tree)).toEqual([]);
+  });
+
+  test("a hidden profile's Share button does not name it", async () => {
+    await show({ author: { kind: 'member', name: null, hidden: true }, onShare: jest.fn() });
+    expect(screen.getByRole('button', { name: 'Share this post' })).toBeTruthy();
+  });
+
   test('another kind of reaction leaves the heart as Like', async () => {
     await show({ post: { ...post, myReaction: 'love' } });
     expect(screen.getByTestId('feed-item-like').props.accessibilityState).toEqual({

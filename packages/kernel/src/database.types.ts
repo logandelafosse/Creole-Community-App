@@ -131,7 +131,7 @@ export type Database = {
                            },
 "get_post":
 { Args: { "post": string }; Returns: {
-              "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
+              "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"shareable": boolean,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
             }[]
                            },
 "get_revisions":

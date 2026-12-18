@@ -40,9 +40,10 @@ test.each(ROUTES)('route %s exists', (route) => {
 
 // Only the gate and the entry point live outside the (app) group, whose layout
 // keeps every other screen from showing until the account is allowed in.
+// +native-intent is not a screen: it turns incoming links into routes (K61).
 test('every screen outside the gate is inside the guarded (app) group', () => {
   const top = fs.readdirSync(app).sort();
-  expect(top).toEqual(['(app)', '(gate)', '_layout.tsx', 'index.tsx']);
+  expect(top).toEqual(['(app)', '(gate)', '+native-intent.tsx', '_layout.tsx', 'index.tsx']);
 });
 
 test('the tab bar has five tabs at most, each a known section', () => {

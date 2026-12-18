@@ -5,6 +5,7 @@ import {
   deleteComment,
   getPost,
   listComments,
+  shareLink,
   unfurlLink,
 } from '@kv/content';
 import {
@@ -40,6 +41,7 @@ import {
   FAKE_ACCOUNT_CLIENT_MARKER,
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
+  FAKE_POST_IDS,
 } from '@/fakeAccount';
 import { createGateController } from '@/gate/controller';
 
@@ -194,7 +196,7 @@ describe('fake account client', () => {
     });
     expect(created).toEqual({
       ok: true,
-      value: { id: 'fake-mine-1', state: 'published', reason: null },
+      value: { id: '00000000-0000-4000-8100-000000000001', state: 'published', reason: null },
     });
     const everyone = await getTimeline(client, 'everyone');
     if (!everyone.ok) throw new Error(everyone.code);
@@ -208,10 +210,17 @@ describe('fake account client', () => {
       await createPost(client, { actingAs: 'someone-else', contentLanguage: 'en', text: 'x' }),
     ).toEqual({ ok: false, code: 'forbidden' });
     // The post opens on its own screen, too.
-    const opened = await getPost(client, 'fake-mine-1');
+    const opened = await getPost(client, '00000000-0000-4000-8100-000000000001');
     expect(opened.ok && opened.value.available && opened.value.post.text).toBe(
       'Hello from the device test.',
     );
+    // Post ids are UUIDs, so Share builds a link for the sample posts and mine.
+    for (const id of ['00000000-0000-4000-8100-000000000001', ...FAKE_POST_IDS]) {
+      expect(await shareLink(client, id)).toEqual({
+        ok: true,
+        value: `https://links.example.com/p/${id}`,
+      });
+    }
   });
 
   test('opens a sample post with English comments, takes a comment and deletes it', async () => {
@@ -227,14 +236,14 @@ describe('fake account client', () => {
     });
     await acceptRules(client, 1);
 
-    const post = await getPost(client, 'fake-post-1');
+    const post = await getPost(client, FAKE_POST_IDS[0]);
     expect(post.ok && post.value.available && post.value.post.commentCount).toBe(2);
     expect(post.ok && post.value.available && post.value.post.author.name).toBe('Sample Member');
     expect(await getPost(client, 'nope')).toEqual({
       ok: true,
       value: { available: false, reason: 'gone' },
     });
-    const first = await listComments(client, 'fake-post-1');
+    const first = await listComments(client, FAKE_POST_IDS[0]);
     expect(first.ok && first.value.items.map((c) => c.author.name)).toEqual([
       'Sample Member',
       'Sample Member',
@@ -245,12 +254,12 @@ describe('fake account client', () => {
     expect(me.ok && me.value.map((a) => a.id)).toEqual(['fake-actor']);
 
     const added = await addComment(client, {
-      postId: 'fake-post-1',
+      postId: FAKE_POST_IDS[0],
       text: 'Test comment',
       actingAs: 'fake-actor',
     });
     if (!added.ok) throw new Error(added.code);
-    const after = await listComments(client, 'fake-post-1');
+    const after = await listComments(client, FAKE_POST_IDS[0]);
     expect(after.ok && after.value.items.at(-1)).toMatchObject({
       text: 'Test comment',
       mine: true,

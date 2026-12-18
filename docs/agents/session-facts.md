@@ -39,7 +39,7 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 - `EXPO_PUBLIC_SUPABASE_URL`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `EXPO_PUBLIC_LINK_DOMAIN`
+- `EXPO_PUBLIC_LINK_DOMAIN`: the share link domain (Decision K62, waiting on Logan). Read in one place, `LINK_DOMAIN` in `packages/kernel/src/links.ts`; unset, share links use the placeholder `links.example.com`. The link site (K63) and the app's associated domains must use the same value.
 
 ## Error reporting
 

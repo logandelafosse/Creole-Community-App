@@ -29,7 +29,14 @@ export type PostDetailState =
   | { kind: 'error'; code: string }
   | { kind: 'gone' }
   | { kind: 'private_group'; groupId: string }
-  | { kind: 'ready'; post: AuthoredPost; comments: Comment[]; next: CommentCursor | null };
+  | {
+      kind: 'ready';
+      post: AuthoredPost;
+      /** The server allows sharing it outside the app (never a private group's post). */
+      shareable: boolean;
+      comments: Comment[];
+      next: CommentCursor | null;
+    };
 
 type Ready = Extract<PostDetailState, { kind: 'ready' }>;
 type LikeTarget = { type: 'post' | 'comment'; id: string };
@@ -81,7 +88,13 @@ export function usePostDetail(client: Client, postId: string) {
     if (!page.ok) {
       return page.code === 'not_found' ? { kind: 'gone' } : { kind: 'error', code: page.code };
     }
-    return { kind: 'ready', post: found.post, comments: page.value.items, next: page.value.next };
+    return {
+      kind: 'ready',
+      post: found.post,
+      shareable: found.shareable,
+      comments: page.value.items,
+      next: page.value.next,
+    };
   }, [client, postId]);
 
   const apply = useCallback((next: PostDetailState | null) => {
