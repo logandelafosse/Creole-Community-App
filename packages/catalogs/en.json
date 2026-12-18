@@ -45,7 +45,12 @@
     },
     "community": {
       "title": "Community",
-      "openEvents": "Events"
+      "openEvents": "Events",
+      "groupsTitle": "Groups",
+      "search": "Search groups",
+      "noMatch": "No groups match your search.",
+      "none": "No groups yet.",
+      "moreGroups": "Show more groups"
     },
     "library": {
       "title": "Library"
@@ -130,11 +135,11 @@
       "moreShort": "More",
       "postsTitle": "Posts",
       "groupsTitle": "Groups",
-      "groupsSoon": "Groups will show here later.",
       "muteNamed": "Mute {{name}}",
       "blockNamed": "Block {{name}}",
       "postsEmpty": "No posts yet.",
-      "morePosts": "Show more posts"
+      "morePosts": "Show more posts",
+      "groupsEmpty": "No groups to show."
     },
     "admin": {
       "title": "Admin"
@@ -412,7 +417,13 @@
       "members": "Members: {{count}}",
       "join": "Join group",
       "askToJoin": "Ask to join",
-      "requested": "Requested"
+      "requested": "Requested",
+      "public": "Public group"
+    },
+    "role": {
+      "member": "Member",
+      "organizer": "Organizer",
+      "owner": "Owner"
     }
   }
 }
