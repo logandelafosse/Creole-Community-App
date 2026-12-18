@@ -16,3 +16,13 @@ insert into kernel.invariant_exemptions (object, rule, reason) values
    'Admin-only (identity.require_admin); makes invite codes, not member content.'),
   ('api.set_signup_mode(text)', 'admit',
    'Admin-only (identity.require_admin); a sign-up setting, not member content.');
+
+insert into kernel.invariant_exemptions (object, rule, reason) values
+  ('notifications.set_preference(uuid,text,boolean)', 'admit',
+   'A member''s own notification toggle, not content; exempt from admit by spec 4.15.'),
+  ('notifications.set_preference(uuid,text,boolean)', 'emit',
+   'Notifications emit no events (spec 4.15); no other module reads the toggles.'),
+  ('api.set_preference(text,boolean)', 'admit',
+   'Thin wrapper over notifications.set_preference, which is exempt from admit.'),
+  ('api.set_preference(text,boolean)', 'emit',
+   'Thin wrapper over notifications.set_preference, which emits nothing.');
