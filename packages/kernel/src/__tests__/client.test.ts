@@ -1,3 +1,5 @@
+import { RealtimeChannel, RealtimeClient, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
+
 import { createClient, errorCode, storageErrorCode, type StorageAdapter } from '../index';
 
 // A small fake api schema, so the typed helpers can be exercised before real views exist.
@@ -183,5 +185,64 @@ describe('kernel functions', () => {
       ok: false,
       code: 'network',
     });
+  });
+});
+
+describe('kernel realtime', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('joins a private channel with the session token, hears one event, and leaves', async () => {
+    const order: string[] = [];
+    jest.spyOn(RealtimeClient.prototype, 'setAuth').mockImplementation(async () => {
+      order.push('auth');
+    });
+    const channel = jest.spyOn(RealtimeClient.prototype, 'channel');
+    jest.spyOn(RealtimeChannel.prototype, 'subscribe').mockImplementation(function (
+      this: RealtimeChannel,
+      cb,
+    ) {
+      order.push('join');
+      cb?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED);
+      return this;
+    });
+    const remove = jest.spyOn(RealtimeClient.prototype, 'removeChannel').mockResolvedValue('ok');
+    const onEvent = jest.fn();
+    const onStatus = jest.fn();
+    const leave = client(fakeFetch(200, null) as unknown as typeof fetch).realtime.listen(
+      'inbox:a1',
+      'message.sent',
+      onEvent,
+      onStatus,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(order).toEqual(['auth', 'join']);
+    expect(channel.mock.calls[0]?.[0]).toBe('inbox:a1');
+    const ch = channel.mock.results[0]?.value as RealtimeChannel;
+    expect(ch.private).toBe(true);
+    expect(onStatus).toHaveBeenCalledWith('SUBSCRIBED');
+    // The one binding Realtime dispatches `message.sent` broadcasts to.
+    const binds = ch.bindings.broadcast ?? [];
+    expect(binds.map((b) => b.filter)).toEqual([{ event: 'message.sent' }]);
+    const msg = { type: 'broadcast', event: 'message.sent', payload: { id: 'x' } };
+    binds[0]?.callback(msg, 'ref', 'join');
+    expect(onEvent).toHaveBeenCalledWith({ id: 'x' });
+
+    leave();
+    expect(remove).toHaveBeenCalledWith(ch);
+  });
+
+  it('does not join when left before the token is set', async () => {
+    jest.spyOn(RealtimeClient.prototype, 'setAuth').mockResolvedValue(undefined);
+    const channel = jest.spyOn(RealtimeClient.prototype, 'channel');
+    const leave = client(fakeFetch(200, null) as unknown as typeof fetch).realtime.listen(
+      'inbox:a1',
+      'message.sent',
+      jest.fn(),
+      jest.fn(),
+    );
+    leave();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(channel).not.toHaveBeenCalled();
   });
 });

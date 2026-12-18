@@ -625,6 +625,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       publicUrl: () => '',
       signedUrl: async () => err('not_found'),
     },
+    // No live channel on device tests: lists load and refresh on their own.
+    realtime: { listen: () => () => undefined },
     auth,
   } as unknown as Client;
 }
