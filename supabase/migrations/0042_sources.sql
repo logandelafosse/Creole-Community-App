@@ -17,13 +17,16 @@
 --   organization page made by actors.upsert_organization ('jou_jordi',
 --   'jou_jordi'), so the sync (K75) needs no setup step and finds the same
 --   page by its key. sources.register_source binds later sources the same way.
--- * The source cap (0028) now counts only articles by pages bound to a
---   source; another page's articles are not capped.
+-- * The source cap (0028) is left as it is: only this module publishes
+--   'article' subject posts, each from its source's page, so 0028's count of
+--   articles per page per UTC day is already a count per source page. Feed
+--   (L6) does not read sources (L7).
 -- * Reports on an article's post are reports on the post (subject type
 --   'post'), so no subject type is registered here.
 --
--- Placeholders until decision K74: the subscribe link (kernel.config
--- 'sources.subscribe_url') and Jou Jordi's default content language.
+-- Until decision K74: no subscribe link is set (kernel.config
+-- 'sources.subscribe_url' is absent, so api.get_subscribe_url returns null),
+-- and Jou Jordi's default content language is a placeholder.
 
 create schema if not exists sources;
 revoke all on schema sources from public, anon, authenticated;
@@ -31,10 +34,6 @@ grant usage on schema sources to service_role;
 
 alter default privileges in schema sources revoke execute on functions from public;
 alter default privileges in schema sources revoke execute on functions from anon, authenticated;
-
-insert into kernel.config (key, value)
-values ('sources.subscribe_url', '"https://example.com/jou-jordi/subscribe"')
-on conflict (key) do nothing;
 
 -- Tables --------------------------------------------------------------------------------
 
@@ -136,6 +135,8 @@ $$;
 -- new article. Each item is an object with external_id, headline and url
 -- (required) and teaser, author, published_at, image_url, section and
 -- language (optional); any other key is ignored. Returns the counts.
+-- Raises kv:not_found for an unknown source and kv:not_active when its page
+-- is not active, before any item is read; kv:invalid when items is not an array.
 create function sources.ingest_articles(source_key text, items jsonb)
 returns table (ingested integer, updated integer, unchanged integer, skipped integer)
 language plpgsql
@@ -163,6 +164,11 @@ begin
   select * into src from sources.sources s where s.source_key = ingest_articles.source_key;
   if not found then
     raise exception 'kv:not_found';
+  end if;
+  if not exists (
+    select from actors.actors a where a.actor_id = src.page_actor_id and a.status = 'active'
+  ) then
+    raise exception 'kv:not_active';
   end if;
   if jsonb_typeof(ingest_articles.items) is distinct from 'array' then
     raise exception 'kv:invalid';
@@ -258,38 +264,6 @@ select sources.register_source(
     "sections": {"Nouvèl": "news", "Komminiké": "press", "Litérati": "literature",
                  "Lamizik": "music", "Podkast": "podcast", "Résèt": "recipe"}}');
 
--- The source cap counts by source page ------------------------------------------------------
-
--- As 0028, except that an article counts toward the cap, and is capped, only
--- when its page is bound to a source.
-create or replace function feed.everyone(
-  before_at timestamptz, before_id uuid, n integer, cap integer
-)
-returns table (post_id uuid, created_at timestamptz)
-language sql
-stable
-set search_path = ''
-as $$
-  select p.post_id, p.created_at
-  from content.posts_visible p
-  where p.state = 'published'
-    and (p.created_at, p.post_id) < (everyone.before_at, everyone.before_id)
-    and (p.group_id is null or groups.is_public(p.group_id))
-    -- The source cap (0: none): fewer than `cap` earlier articles by this source page that UTC day.
-    and (everyone.cap = 0
-         or p.subject_type is distinct from 'article'
-         or not exists (select from sources.sources s where s.page_actor_id = p.author_actor_id)
-         or (select count(*) from (
-               select from content.posts_visible q
-               where q.author_actor_id = p.author_actor_id
-                 and q.subject_type = 'article' and q.state = 'published'
-                 and q.created_at >= date_trunc('day', p.created_at, 'UTC')
-                 and (q.created_at, q.post_id) < (p.created_at, p.post_id)
-               limit everyone.cap) earlier) < everyone.cap)
-  order by p.created_at desc, p.post_id desc
-  limit everyone.n
-$$;
-
 -- api -------------------------------------------------------------------------------------
 
 -- A page of articles, newest first (by published_at), optionally of one
@@ -342,7 +316,7 @@ begin
 end
 $$;
 
--- The link out to the source's subscription page (US-36).
+-- The link out to the source's subscription page (US-36), or null when none is set.
 create function api.get_subscribe_url()
 returns text
 language plpgsql
