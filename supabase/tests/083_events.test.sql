@@ -1,6 +1,6 @@
 -- K82: events, RSVPs, and one announcing post per event.
 begin;
-select plan(51);
+select plan(63);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -80,6 +80,8 @@ values ('Night Owls', 'private', 'approval') returning group_id as id \gset priv
 insert into groups.memberships (group_id, actor_id, role)
 values (:'priv_id', :'oa_id', 'owner'), (:'priv_id', :'ma_id', 'member');
 select actors.upsert_organization('test', 'cal1', 'Calendar One') as id \gset page_
+select actors.upsert_organization('test', 'club', 'Supper Club') as id \gset club_
+insert into actors.page_roles (page_actor_id, account_id) values (:'club_id', :'o_id');
 
 -- Schema and privileges ---------------------------------------------------------------
 select has_table('events', 'events', 'events.events exists');
@@ -142,6 +144,12 @@ select is(
 -- Refusals.
 select is(pg_temp.mk(:'o_id', pg_temp.input('Bad zone', '{"time_zone": "Mars/Olympus"}')),
   'kv:invalid', 'a zone not in pg_timezone_names is refused');
+select is(
+  (select string_agg(pg_temp.mk(:'o_id', pg_temp.input('Odd time', jsonb_build_object(
+     'starts_at', t, 'ends_at', null))), ',')
+   from unnest(array['infinity', 'tomorrow', '2030-01-10T18:00 PST', '2030-01-10']) t),
+  'kv:invalid,kv:invalid,kv:invalid,kv:invalid',
+  'only ISO 8601 date-times: not infinity, tomorrow, a zone abbreviation or a bare date');
 select is(pg_temp.mk(:'o_id', pg_temp.input('Backwards',
   '{"ends_at": "2030-01-10T17:00:00-06:00"}')), 'kv:invalid', 'ends before it starts: refused');
 select is(pg_temp.mk(:'o_id', pg_temp.input('No link', '{"online_url": null}')), 'kv:invalid',
@@ -171,16 +179,33 @@ select is(pg_temp.mk(:'o_id', pg_temp.input('In person',
 select is(pg_temp.mk(:'o_id', pg_temp.input('Owls only', '{"starts_at": "2030-01-13T12:00:00Z", "ends_at": null}')
   || jsonb_build_object('group', :'priv_id')),
   '(published,)', 'a group member creates an event in the group');
+select is(pg_temp.mk(:'o_id', pg_temp.input('Club night', '{"starts_at": "2030-01-14T12:00:00Z",
+  "ends_at": null}') || jsonb_build_object('acting_as', :'club_id', 'group', :'priv_id')),
+  '(published,)', 'a member creates an event as a page they manage, in a group');
+select is(
+  (select row(e.organizer_actor_id = :'club_id', p.author_actor_id = :'club_id',
+     p.group_id = :'priv_id')::text
+   from events.events e join content.posts p on p.post_id = e.post_id
+   where e.event_id = pg_temp.ev('Club night')),
+  '(t,t,t)', 'the page organizes the event and announces it in the group');
+select tests.make_member() as id \gset q_
+select pg_temp.mk(:'q_id', pg_temp.input('Gone soon', '{"starts_at": "2030-01-15T12:00:00Z", "ends_at": null}'));
+update actors.actors set status = 'inactive' where account_id = :'q_id';
 
 -- Listing --------------------------------------------------------------------------------
-select is(pg_temp.titles(:'m_id'), 'Supper,Wall clock,In person,Owls only',
-  'upcoming events, soonest first; held ones only for their organizer');
-select is(pg_temp.titles(:'o_id'), 'Supper,Wall clock,Zzheld night,In person,Owls only',
+select is(pg_temp.titles(:'m_id'), 'Supper,Wall clock,In person,Owls only,Club night',
+  'upcoming events, soonest first; held ones only for their organizer; none by an inactive one');
+select is(pg_temp.titles(:'o_id'),
+  'Supper,Wall clock,Zzheld night,In person,Owls only,Club night',
   'the organizer sees their held event');
+select is(
+  pg_temp.as_account(:'m_id', format('select count(*)::text from api.get_event(%L)',
+    pg_temp.ev('Zzheld night'))), '0', 'get_event gives nobody but the organizer a held event');
+select is(pg_temp.titles(:'m_id', 'hybrid'), 'kv:invalid', 'an unknown mode is refused');
 select is(pg_temp.titles(:'x_id'), 'Supper,Wall clock,In person',
   'an event in a private group is listed for members only');
 select is(pg_temp.titles(:'m_id', 'in_person'), 'In person', 'mode filters');
-select is(pg_temp.titles(:'m_id', null, :'priv_id'), 'Owls only', 'group filters');
+select is(pg_temp.titles(:'m_id', null, :'priv_id'), 'Owls only,Club night', 'group filters');
 select is(pg_temp.titles(:'b_id'), '', 'a member who blocked the organizer sees none of theirs');
 select is(pg_temp.titles(:'c_id'), '', 'a member the organizer blocked sees none of theirs');
 select is(pg_temp.titles(:'mu_id'), '', 'a member who muted the organizer sees none of theirs');
@@ -209,6 +234,18 @@ select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, false)::t
   pg_temp.ev('Supper'))), '0', 'a member takes it back');
 select is(pg_temp.as_account(:'x_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Owls only'))), 'kv:not_found', 'nobody goes to an event they cannot see');
+select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, null)::text',
+  pg_temp.ev('Supper'))), 'kv:invalid', 'going must be true or false');
+select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+  pg_temp.ev('Owls only'))), '1', 'a group member goes to a group event');
+delete from groups.memberships where group_id = :'priv_id' and actor_id = :'ma_id';
+select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, false)::text',
+  pg_temp.ev('Owls only'))), '0', 'an RSVP can be taken back from an event no longer seen');
+select is((select count(*)::integer from events.rsvps where event_id = pg_temp.ev('Owls only')),
+  0, 'and it is gone');
+update events.events set state = 'cancelled' where event_id = pg_temp.ev('Wall clock');
+select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+  pg_temp.ev('Wall clock'))), 'kv:invalid', 'nobody goes to a cancelled event');
 select is(pg_temp.as_account(:'gate_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Supper'))), 'kv:not_active', 'admit refuses an account at the gate');
 
@@ -224,12 +261,26 @@ select is(
    where e.source_key = 'cal'),
   row(1, 1, 'Imported again', 'Imported again', true, true)::text,
   'one event and one post from the page, both showing the change');
+update events.events set updated_at = '2026-01-01' where event_id = :'imp_id';
+select pg_temp.external('cal', 'e1', :'page_id', pg_temp.input('Imported again'));
+select is(
+  (select (e.updated_at = '2026-01-01')::text || ' ' || (select string_agg(d.event_type || ':'
+     || (select string_agg(k, ',' order by k) from jsonb_object_keys(d.payload) k), ' '
+     order by d.id) from kernel.domain_events d where d.payload ->> 'event_id' = e.event_id::text)
+   from events.events e where e.event_id = :'imp_id'),
+  'true event.created:event_id,organizer_actor_id,post_id event.changed:event_id,post_id',
+  'an import carries ids only, and an unchanged one writes and emits nothing');
 select is(pg_temp.external('cal', 'e2', :'oa_id', pg_temp.input('By a member')), 'kv:invalid',
   'an import is organized by a page');
 select pg_temp.external('cal', 'old', :'page_id', pg_temp.input('Old',
   '{"starts_at": "2020-01-10T18:00:00Z", "ends_at": null}')) as id \gset old_
 select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text', :'old_id')),
   'kv:invalid', 'nobody says they are going to an event that is over');
+select pg_temp.external('cal', 'now', :'page_id', pg_temp.input('Started', jsonb_build_object(
+  'starts_at', to_char(now() - interval '30 minutes', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
+  'ends_at', null)));
+select is(pg_temp.titles(:'x_id', 'online'), 'Started,Supper,Imported again',
+  'an event with no end stays listed for the default length after its start');
 
 -- Pages: 25 more imported events; two pages with no overlap cover them all.
 select is(

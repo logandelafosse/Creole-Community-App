@@ -22,7 +22,9 @@
 --   place and its post's preview refreshed. Events (L6) can't read sources
 --   (L7), so the caller passes the page.
 -- * Times are timestamptz (UTC) plus an IANA zone checked against
---   pg_timezone_names. An input time with no offset is read in that zone.
+--   pg_timezone_names. Input times are ISO 8601 date-times; one with no
+--   offset is read in that zone. An event with no end lasts
+--   events.default_length_minutes (a placeholder) for listing and going.
 -- * Domain events carry ids only: event.created, event.changed (an import
 --   changed) and event.going (an RSVP made or taken back). No registry needs
 --   them; notifications ignore types it has no case for.
@@ -32,6 +34,11 @@
 create schema if not exists events;
 revoke all on schema events from public, anon, authenticated;
 grant usage on schema events to service_role;
+
+insert into kernel.config (key, value) values
+  -- Placeholder: how long an event with no end counts as running.
+  ('events.default_length_minutes', '120')
+on conflict (key) do nothing;
 
 alter default privileges in schema events revoke execute on functions from public;
 alter default privileges in schema events revoke execute on functions from anon, authenticated;
@@ -163,23 +170,48 @@ to service_role;
 
 -- Helpers -------------------------------------------------------------------------------
 
--- A time from input: with an offset it is that instant; without one it is a
--- wall-clock time in `tz`. Null stays null; anything else is kv:invalid.
+-- A time from input, an ISO 8601 date-time: with an offset (or Z) it is that
+-- instant; without one it is a wall-clock time in `tz`. Null stays null;
+-- anything else ('tomorrow', 'infinity', a zone abbreviation) is kv:invalid.
 create function events.parse_time(value text, tz text)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
+declare
+  parts text[] := regexp_match(parse_time.value,
+    '^(\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?)([Zz]|[+-]\d\d(?::?\d\d)?)?$');
+  t timestamptz;
 begin
-  if parse_time.value ~ '\d:\d\d(:\d\d(\.\d+)?)?\s*([Zz]|[+-]\d\d(:?\d\d)?)$' then
-    return parse_time.value::timestamptz;
+  if parse_time.value is null then
+    return null;
+  elsif parts is null then
+    raise exception 'kv:invalid';
+  elsif parts[2] is null then
+    t := parts[1]::timestamp at time zone parse_time.tz;
+  else
+    t := parse_time.value::timestamptz;
   end if;
-  return parse_time.value::timestamp at time zone parse_time.tz;
+  if not isfinite(t) then
+    raise exception 'kv:invalid';
+  end if;
+  return t;
 exception
   when others then
     raise exception 'kv:invalid';
 end
+$$;
+
+-- When an event counts as over: its end, or its start plus the default length.
+create function events.ends(starts_at timestamptz, ends_at timestamptz)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(ends.ends_at, ends.starts_at
+    + make_interval(mins => kernel.config_int('events.default_length_minutes', 120)))
 $$;
 
 -- The event fields of an input object, trimmed, with the times parsed in its
@@ -298,7 +330,7 @@ begin
      or (e.group_id is not null and not groups.can_post(create_event.account, e.group_id)) then
     raise exception 'kv:forbidden';
   end if;
-  if coalesce(e.ends_at, e.starts_at) < now() then
+  if events.ends(e.starts_at, e.ends_at) < now() then
     raise exception 'kv:invalid';
   end if;
 
@@ -327,9 +359,10 @@ exception
 end
 $$;
 
--- Say the caller is going (or no longer going) to an event they can see.
--- Idempotent: only a change writes an RSVP and emits event.going. Going to a
--- cancelled or finished event is refused. Returns the going count.
+-- Say the caller is going to an event they can see, or no longer going to
+-- any event (seen or not: an RSVP can always be taken back). Idempotent: only
+-- a change writes an RSVP and emits event.going. Going to a cancelled or
+-- finished event is refused. Returns the going count.
 -- posts_visible answers for auth.uid(), so `account` must be the caller.
 create function events.set_going(account uuid, event uuid, going boolean)
 returns integer
@@ -347,14 +380,15 @@ begin
   end if;
   me := actors.actor_of(set_going.account);
   select x.* into e from events.events x
-  join content.posts_visible p on p.post_id = x.post_id
-  where x.event_id = set_going.event;
+  where x.event_id = set_going.event
+    and (not set_going.going
+         or exists (select from content.posts_visible p where p.post_id = x.post_id));
   if not found then
     raise exception 'kv:not_found';
   end if;
 
   if set_going.going then
-    if e.state <> 'scheduled' or coalesce(e.ends_at, e.starts_at) < now() then
+    if e.state <> 'scheduled' or events.ends(e.starts_at, e.ends_at) < now() then
       raise exception 'kv:invalid';
     end if;
     insert into events.rsvps (event_id, actor_id) values (e.event_id, me) on conflict do nothing;
@@ -421,9 +455,11 @@ begin
     set post_id = content.publish_subject_post(
       saved.organizer_actor_id, 'event', saved.event_id, events.preview(saved),
       upsert_external.lang)
-    where x.event_id = saved.event_id;
+    where x.event_id = saved.event_id
+    returning x.post_id into saved.post_id;
     perform kernel.emit('event.created', jsonb_build_object(
-      'event_id', saved.event_id, 'organizer_actor_id', saved.organizer_actor_id));
+      'event_id', saved.event_id, 'post_id', saved.post_id,
+      'organizer_actor_id', saved.organizer_actor_id));
   else
     perform content.refresh_subject_preview(
       saved.organizer_actor_id, 'event', saved.event_id, events.preview(saved));
@@ -518,7 +554,7 @@ begin
     select e.event_id
     from events.events e
     join content.posts_visible p on p.post_id = e.post_id
-    where e.state = 'scheduled' and coalesce(e.ends_at, e.starts_at) >= now()
+    where e.state = 'scheduled' and events.ends(e.starts_at, e.ends_at) >= now()
       and (list_events.mode is null or e.mode = list_events.mode)
       and (list_events."group" is null or e.group_id = list_events."group")
       and (e.starts_at, e.event_id) > (after_at, after_id)
