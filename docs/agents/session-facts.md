@@ -59,10 +59,22 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 1. Confirm the provider (the code assumes an OpenAI-moderation-style endpoint) and update the privacy notice: post and comment text is sent to it. No provider covers Kouri-Vini.
 2. Set the function secret `KV_SCREENING_API_KEY`. Until then screening is off, and the sweep screens the backlog once it is set.
 
+## Turning on push (needs Logan; not done yet)
+
+1. Make the EAS project and set `EAS_PROJECT_ID` in the build environment (the app asks Expo for a push token with it).
+2. Android: a Firebase project for each app variant (`org.creolecommunity.app.dev`, `org.creolecommunity.app`), and its FCM v1 service account key uploaded with `eas credentials` (Android, Push Notifications). [verify] in the Expo docs for SDK 58.
+3. iOS: an APNs key from the Apple Developer account, added with `eas credentials` (iOS, Push Notifications) for both bundle identifiers.
+4. Deploy `send-push` with gateway JWT checks off, like the other functions: `supabase functions deploy send-push --no-verify-jwt`, then redeploy `dispatch-events` (it has the new routes). [verify] that the deploy bundles the files `send-push` imports from `packages/catalogs` and `packages/localization/src/render.ts`.
+5. Optional: if the Expo project requires an access token for sending, set the function secret `EXPO_ACCESS_TOKEN`.
+6. Check on dev builds of both platforms that each type arrives (K102), in the member's language, and that a tap opens the right screen.
+7. Decide the message preview rule. The placeholder: a message push names the sender ("Ana sent you a message.") and never shows the message.
+8. Decide `notifications.push_max_age_minutes` (placeholder 60): a push not sent within this time is dropped.
+9. The cron tick (`notifications.push_tick`, each minute) uses the same Vault secrets as the dispatcher (`kv_functions_url`, `kv_cron_secret`); it does nothing until they exist.
+
 ## Server-only secrets (Supabase function secrets)
 
 - Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, in every function)
 - Screening provider key (`KV_SCREENING_API_KEY`; unset means screening is off)
-- Expo access token
+- Expo access token (`EXPO_ACCESS_TOKEN`; optional, only if the Expo project turns on enhanced push security; read by `send-push`)
 - Apple sign-in revocation credentials
 - Cron caller secret (`KV_CRON_SECRET`; the cron job sends it in the `x-kv-cron-secret` header)
