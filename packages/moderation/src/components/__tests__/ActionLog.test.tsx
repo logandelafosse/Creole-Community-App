@@ -1,5 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { ActionLog } from '../../native';
@@ -40,7 +40,15 @@ test('shows each action with its note, and pages on', async () => {
     list_actions: (args) =>
       ok(
         args.cursor
-          ? [row(1, { action: 'grant_moderator', note: null, subject_type: 'profile' })]
+          ? [
+              row(1, {
+                action: 'grant_moderator',
+                note: null,
+                subject_type: 'profile',
+                by_account_id: null,
+                by_name: null,
+              }),
+            ]
           : [row(3), row(2, { action: 'something_new', next_cursor: '2' })],
       ),
   });
@@ -57,6 +65,7 @@ test('shows each action with its note, and pages on', async () => {
   expect(rpc).toHaveBeenCalledWith('list_actions', { filter: {}, cursor: '2' });
   expect(await screen.findByText('Made a moderator')).toBeTruthy();
   expect(screen.getByText('No note')).toBeTruthy();
+  expect(screen.getAllByText(/^By the system on /)).toHaveLength(1);
   expect(screen.getAllByTestId('action-row')).toHaveLength(3);
   expect(screen.queryByRole('button', { name: 'Show more actions' })).toBeNull();
 });
@@ -92,4 +101,37 @@ test('shows a refusal with a way to retry', async () => {
   const { client } = fakeClient({ list_staff: () => ok([]), list_actions: () => err('forbidden') });
   await render(<ActionLog client={client} />);
   expect(await screen.findByText("You can't do that.")).toBeTruthy();
+});
+
+test('drops a page that comes back after the filters changed', async () => {
+  let release: (rows: unknown[]) => void = () => {};
+  const { client } = fakeClient({
+    list_staff: () => ok(staff),
+    list_actions: (args) => {
+      if (args.cursor) return new Promise((done) => (release = (rows) => done(ok(rows)))) as never;
+      const f = args.filter as Record<string, unknown>;
+      return ok(f.scope_kind ? [row(9, { note: 'in a group' })] : [row(3, { next_cursor: '3' })]);
+    },
+  });
+  await render(<ActionLog client={client} />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Show more actions' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'In groups' }));
+  expect(await screen.findByText('Note: in a group')).toBeTruthy();
+  await act(async () => release([row(2, { note: 'late page' })]));
+  expect(screen.queryByText('Note: late page')).toBeNull();
+  expect(screen.getAllByTestId('action-row')).toHaveLength(1);
+  expect(screen.queryByLabelText('Loading')).toBeNull();
+});
+
+test('says why a member search failed', async () => {
+  const { client } = fakeClient({
+    list_staff: (args) => (args.search ? err('forbidden') : ok(staff)),
+    list_actions: () => ok([]),
+  });
+  await render(<ActionLog client={client} />);
+  await fireEvent.changeText(await screen.findByLabelText('Find a member by name'), 'bea');
+  await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByText("You can't do that.")).toBeTruthy();
+  expect(screen.queryByText('No member has that name.')).toBeNull();
 });

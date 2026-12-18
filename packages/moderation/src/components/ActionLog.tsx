@@ -32,6 +32,8 @@ function known<T extends string>(known: readonly T[], value: string): T | 'other
 }
 
 type Person = { accountId: string; name: string };
+type Found =
+  { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready'; items: Person[] };
 type Log =
   | { kind: 'loading' }
   | { kind: 'error'; code: string }
@@ -59,10 +61,14 @@ function ActionRow({ item }: { item: LoggedAction }) {
           : t('screens.admin.log.noNote')}
       </Text>
       <Text variant="caption" tone="muted">
-        {t('screens.admin.log.byLine', {
-          name: item.byName ?? t('screens.admin.staff.unnamed'),
-          date: formatDate(new Date(item.createdAt), 'dateTime'),
-        })}
+        {item.byAccountId
+          ? t('screens.admin.log.byLine', {
+              name: item.byName ?? t('screens.admin.staff.unnamed'),
+              date: formatDate(new Date(item.createdAt), 'dateTime'),
+            })
+          : t('screens.admin.log.bySystem', {
+              date: formatDate(new Date(item.createdAt), 'dateTime'),
+            })}
       </Text>
       <Text variant="caption" tone="muted">
         {t(`screens.admin.log.where.${item.scope.kind}`)}
@@ -77,7 +83,7 @@ export function ActionLog({ client }: { client: Client }) {
   const [about, setAbout] = useState<Person | null>(null);
   const [staff, setStaff] = useState<Person[]>([]);
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<Person[] | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The log is kept with the filters it was read for; other filters wait for their own.
   const key = JSON.stringify([scope, by, about?.accountId ?? null, attempt]);
@@ -115,24 +121,34 @@ export function ActionLog({ client }: { client: Client }) {
 
   const more = async () => {
     if (log.kind !== 'ready' || !log.next) return;
+    // A page read for older filters is dropped once the filters change.
+    const k = key;
     setLog({ ...log, more: true });
     const res = await listActions(client, filter, log.next);
-    setLog(
-      res.ok
-        ? {
-            kind: 'ready',
-            items: [...log.items, ...res.value.items],
-            next: res.value.next,
-            more: false,
-          }
-        : { kind: 'error', code: res.code },
+    setRead((prev) =>
+      prev?.key !== k || prev.log.kind !== 'ready'
+        ? prev
+        : {
+            key: k,
+            log: res.ok
+              ? {
+                  kind: 'ready',
+                  items: [...prev.log.items, ...res.value.items],
+                  next: res.value.next,
+                  more: false,
+                }
+              : { kind: 'error', code: res.code },
+          },
     );
   };
 
   const search = async () => {
     if (!query.trim()) return;
+    setFound({ kind: 'loading' });
     const res = await listStaff(client, query);
-    setFound(res.ok ? res.value.map(person) : []);
+    setFound(
+      res.ok ? { kind: 'ready', items: res.value.map(person) } : { kind: 'error', code: res.code },
+    );
   };
 
   return (
@@ -191,14 +207,22 @@ export function ActionLog({ client }: { client: Client }) {
             <Button
               variant="secondary"
               label={term('screens.admin.staff.search')}
-              disabled={!query.trim()}
+              disabled={!query.trim() || found?.kind === 'loading'}
               onPress={() => void search()}
             />
-            {found && found.length === 0 ? (
+            {found?.kind === 'loading' ? (
+              <ActivityIndicator accessibilityLabel={t('app.loading')} />
+            ) : null}
+            {found?.kind === 'error' ? (
+              <Text tone="destructive" accessibilityRole="alert">
+                {errorText(found.code)}
+              </Text>
+            ) : null}
+            {found?.kind === 'ready' && found.items.length === 0 ? (
               <Text tone="muted">{t('screens.admin.staff.noMatch')}</Text>
             ) : null}
             <View className="flex-row flex-wrap gap-2">
-              {(found ?? []).map((p) => (
+              {(found?.kind === 'ready' ? found.items : []).map((p) => (
                 <Button
                   key={p.accountId}
                   variant="secondary"

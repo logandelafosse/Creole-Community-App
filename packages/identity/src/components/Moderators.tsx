@@ -9,6 +9,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import {
   COMMUNITY_ROLES,
+  getMyRoles,
   listStaff,
   setRole,
   type CommunityRole,
@@ -25,10 +26,12 @@ type RowProps = {
   busy: boolean;
   /** Staff rows offer removal; search rows offer the roles the member lacks. */
   mode: 'staff' | 'found';
+  /** The signed-in member's own row. */
+  self: boolean;
   onChange: (member: StaffMember, role: CommunityRole, granted: boolean) => void;
 };
 
-function MemberRow({ member, busy, mode, onChange }: RowProps) {
+function MemberRow({ member, busy, mode, self, onChange }: RowProps) {
   const [asking, setAsking] = useState<CommunityRole | null>(null);
   const name = nameOf(member);
   return (
@@ -44,7 +47,9 @@ function MemberRow({ member, busy, mode, onChange }: RowProps) {
       {asking ? (
         <View className="gap-2">
           <Text accessibilityLiveRegion="polite">
-            {t(`screens.admin.staff.removeConfirm.${asking}`, { name })}
+            {asking === 'admin' && self
+              ? t('screens.admin.staff.removeConfirm.adminSelf')
+              : t(`screens.admin.staff.removeConfirm.${asking}`, { name })}
           </Text>
           <View className="flex-row flex-wrap gap-2">
             <Button
@@ -92,7 +97,15 @@ function MemberRow({ member, busy, mode, onChange }: RowProps) {
   );
 }
 
-export function Moderators({ client }: { client: Client }) {
+export type ModeratorsProps = {
+  client: Client;
+  /** The signed-in member's profile, to word the removal of their own admin role. */
+  myActorId?: string | null;
+  /** Called when the signed-in admin no longer is one, to leave the admin screen. */
+  onLostAdmin?: () => void;
+};
+
+export function Moderators({ client, myActorId = null, onLostAdmin }: ModeratorsProps) {
   const [staff, setStaff] = useState<List>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
@@ -126,6 +139,14 @@ export function Moderators({ client }: { client: Client }) {
     if (!res.ok) {
       setNote({ text: errorText(res.code), error: true });
       return;
+    }
+    if (!granted && role === 'admin' && res.value) {
+      // Removing an admin role may have been the caller's own.
+      const mine = await getMyRoles(client);
+      if (mine.ok && !mine.value.includes('admin')) {
+        onLostAdmin?.();
+        return;
+      }
     }
     const name = nameOf(member);
     setNote({
@@ -173,7 +194,14 @@ export function Moderators({ client }: { client: Client }) {
       ) : null}
       {staff.kind === 'ready'
         ? staff.items.map((m) => (
-            <MemberRow key={m.accountId} member={m} busy={busy} mode="staff" onChange={change} />
+            <MemberRow
+              key={m.accountId}
+              member={m}
+              busy={busy}
+              mode="staff"
+              self={!!myActorId && m.actorId === myActorId}
+              onChange={change}
+            />
           ))
         : null}
 
@@ -203,7 +231,14 @@ export function Moderators({ client }: { client: Client }) {
       ) : null}
       {found?.kind === 'ready'
         ? found.items.map((m) => (
-            <MemberRow key={m.accountId} member={m} busy={busy} mode="found" onChange={change} />
+            <MemberRow
+              key={m.accountId}
+              member={m}
+              busy={busy}
+              mode="found"
+              self={false}
+              onChange={change}
+            />
           ))
         : null}
     </Card>

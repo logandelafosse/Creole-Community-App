@@ -1,4 +1,5 @@
 import { err, ok, type Client } from '@kv/kernel';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
@@ -46,6 +47,14 @@ test('an admin opens the admin screen with its parts', async () => {
   expect(await screen.findByText('No one is waiting.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Moderators and admins' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Action log' })).toBeTruthy();
+});
+
+test('the Action log button opens the action log', async () => {
+  mockRoles = ['admin'];
+  await open('/admin');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Action log' }));
+  await waitFor(() => expect(screen).toHavePathname('/admin/log'));
+  expect(await screen.findByText('No actions match.')).toBeTruthy();
 });
 
 test('an admin opens the action log', async () => {

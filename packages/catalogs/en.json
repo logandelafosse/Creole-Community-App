@@ -357,6 +357,7 @@
         },
         "removeConfirm": {
           "admin": "Remove {{name}} as admin? They can no longer open this screen.",
+          "adminSelf": "Remove your own admin role? You can no longer open this screen.",
           "moderator": "Remove {{name}} as moderator?"
         },
         "removeYes": "Yes, remove",
@@ -423,6 +424,7 @@
           "group": "In a group"
         },
         "byLine": "By {{name}} on {{date}}",
+        "bySystem": "By the system on {{date}}",
         "note": "Note: {{note}}",
         "noNote": "No note",
         "empty": "No actions match.",

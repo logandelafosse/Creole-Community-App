@@ -306,4 +306,63 @@ describe('Moderators', () => {
       ),
     ).toBeTruthy();
   });
+
+  test('removes a moderator role and reads the list again', async () => {
+    let staff = [ada, mo];
+    const onLostAdmin = jest.fn();
+    const { client, rpc } = fakeClient({
+      list_staff: () => ok(staff),
+      set_role: () => {
+        staff = [ada];
+        return ok(true);
+      },
+    });
+    await render(<Moderators client={client} onLostAdmin={onLostAdmin} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Mo as moderator' }));
+    expect(screen.getByText('Remove Mo as moderator?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect(rpc).toHaveBeenCalledWith('set_role', {
+      account: 'a2',
+      role: 'moderator',
+      granted: false,
+    });
+    expect(await screen.findByText('Mo is no longer a moderator.')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('staff-row')).toHaveLength(1));
+    expect(rpc).not.toHaveBeenCalledWith('get_my_roles', expect.anything());
+    expect(onLostAdmin).not.toHaveBeenCalled();
+  });
+
+  test('leaves the admin screen after removing your own admin role', async () => {
+    const onLostAdmin = jest.fn();
+    const { client, rpc } = fakeClient({
+      list_staff: () => ok([ada, { ...mo, roles: ['admin'] }]),
+      set_role: () => ok(true),
+      get_my_roles: () => ok([]),
+    });
+    await render(<Moderators client={client} myActorId="m1" onLostAdmin={onLostAdmin} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Ada as admin' }));
+    expect(
+      screen.getByText('Remove your own admin role? You can no longer open this screen.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
+    await waitFor(() => expect(onLostAdmin).toHaveBeenCalledTimes(1));
+    expect(rpc).toHaveBeenCalledWith('get_my_roles', {});
+  });
+
+  test("stays when another admin's role is removed", async () => {
+    const onLostAdmin = jest.fn();
+    const { client } = fakeClient({
+      list_staff: () => ok([ada, { ...mo, roles: ['admin'] }]),
+      set_role: () => ok(true),
+      get_my_roles: () => ok(['admin']),
+    });
+    await render(<Moderators client={client} myActorId="m1" onLostAdmin={onLostAdmin} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Mo as admin' }));
+    expect(
+      screen.getByText('Remove Mo as admin? They can no longer open this screen.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect(await screen.findByText('Mo is no longer an admin.')).toBeTruthy();
+    expect(onLostAdmin).not.toHaveBeenCalled();
+  });
 });
