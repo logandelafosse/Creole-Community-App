@@ -284,6 +284,67 @@ export function useEvents(client: Client, mode: EventMode | null): EventsState {
   };
 }
 
+export type EventLoad =
+  | { kind: 'loading' }
+  | { kind: 'error'; code: string }
+  | { kind: 'gone' }
+  | { kind: 'ready'; event: CommunityEvent };
+
+export type EventState = {
+  load: EventLoad;
+  retry: () => void;
+  /** Flips Going at once, then keeps the server's count, or puts it back and keeps the code. */
+  toggleGoing: () => Promise<void>;
+  goingError: string | null;
+};
+
+/** One event by id. `gone` when the caller may not see it (or it was deleted). */
+export function useEvent(client: Client, eventId: string): EventState {
+  const [attempt, setAttempt] = useState(0);
+  const key = `${eventId}#${attempt}`;
+  // Kept with the id and attempt it answers, so a new one reads as loading.
+  const [data, setData] = useState<{ key: string; load: EventLoad } | null>(null);
+  const [goingError, setGoingError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const load: EventLoad = data?.key === key ? data.load : { kind: 'loading' };
+
+  useEffect(() => {
+    let live = true;
+    void getEvent(client, eventId).then((res) => {
+      if (!live) return;
+      const next: EventLoad = res.ok
+        ? { kind: 'ready', event: res.value }
+        : res.code === 'not_found'
+          ? { kind: 'gone' }
+          : { kind: 'error', code: res.code };
+      setData({ key, load: next });
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, eventId, key]);
+
+  const event = load.kind === 'ready' ? load.event : null;
+  const toggleGoing = useCallback(async () => {
+    if (!event || busy.current) return;
+    busy.current = true;
+    setGoingError(null);
+    const going = !event.going;
+    const show = (e: CommunityEvent) => setData({ key, load: { kind: 'ready', event: e } });
+    show({ ...event, going, goingCount: Math.max(0, event.goingCount + (going ? 1 : -1)) });
+    const res = await setGoing(client, event.id, going);
+    busy.current = false;
+    if (res.ok) {
+      show({ ...event, going, goingCount: res.value });
+    } else {
+      show(event);
+      setGoingError(res.code);
+    }
+  }, [client, event, key]);
+
+  return { load, retry: () => setAttempt((n) => n + 1), toggleGoing, goingError };
+}
+
 /** A time on the event's own clock; null where the phone can't read that zone. */
 function inZone(date: Date, timeZone: string): string | null {
   try {
