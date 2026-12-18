@@ -195,7 +195,18 @@
       "title": "Notifications"
     },
     "post": {
-      "title": "Post"
+      "title": "Post",
+      "back": "Back",
+      "comments": "Comments",
+      "noComments": "No comments yet. Add the first one.",
+      "addComment": "Add a comment",
+      "send": "Send",
+      "commentAs": "Comment as",
+      "moreComments": "Show more comments",
+      "goneTitle": "This post isn't available",
+      "goneBody": "It may have been deleted, or you can't see it.",
+      "privateTitle": "This post is in a private group",
+      "privateBody": "Join the group to see its posts and comments."
     },
     "settings": {
       "title": "Settings",

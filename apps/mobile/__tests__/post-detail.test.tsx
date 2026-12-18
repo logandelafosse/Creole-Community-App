@@ -1,0 +1,433 @@
+import { err, ok, type Client, type Result } from '@kv/kernel';
+import { PortalHost } from '@kv/ui/native';
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
+
+import { clearAvatarCache } from '@/media/avatars';
+import { PostDetail } from '@/post/PostDetail';
+
+// The post's parts are hidden from screen readers (it speaks as one).
+configure({ defaultIncludeHiddenElements: true });
+
+const postRow = (over: Record<string, unknown> = {}) => ({
+  post_id: 'p1',
+  author_actor_id: 'a1',
+  author_kind: 'member',
+  author_name: 'Rosa Fontenot',
+  author_avatar_media_id: null,
+  text: 'Dance at the hall on Saturday.',
+  photo_media_ids: [],
+  link_url: null,
+  group_id: null,
+  content_language: 'en',
+  state: 'published',
+  subject_type: null,
+  subject_id: null,
+  subject_preview: null,
+  created_at: '2026-12-10T11:00:00Z',
+  edited_at: null,
+  mine: false,
+  comment_count: 2,
+  reaction_counts: { like: 3 },
+  my_reaction: null,
+  unavailable: null,
+  ...over,
+});
+
+const commentRow = (id: string, over: Record<string, unknown> = {}) => ({
+  comment_id: id,
+  author_actor_id: 'a2',
+  author_kind: 'member',
+  author_name: 'Jules Guidry',
+  author_avatar_media_id: null,
+  text: `Comment ${id}`,
+  state: 'published',
+  created_at: '2026-12-10T11:30:00Z',
+  mine: false,
+  reaction_counts: { like: 1 },
+  my_reaction: null,
+  ...over,
+});
+
+const actor = (id: string, name: string, kind = 'member', avatar: string | null = null) => ({
+  actor_id: id,
+  kind,
+  name,
+  avatar_media_id: avatar,
+});
+
+type Answer = Result<unknown> | Promise<Result<unknown>>;
+type Handler = (args: Record<string, unknown>) => Answer;
+
+function fakeClient(handlers: Record<string, Handler>, myActors = [actor('me', 'Ada Broussard')]) {
+  const base: Record<string, Handler> = {
+    get_post: () => ok([postRow()]),
+    list_comments: () =>
+      ok([
+        commentRow('c1'),
+        commentRow('c2', {
+          author_actor_id: 'hidden',
+          author_name: null,
+          author_kind: 'member',
+          author_hidden: true,
+        }),
+      ]),
+    react: () => ok(null),
+    ...handlers,
+  };
+  const calls: [string, Record<string, unknown>][] = [];
+  const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
+    calls.push([name, args]);
+    return base[name]?.(args) ?? err('not_found');
+  });
+  // Views read: my_actors, and media_view for photo links (the ids asked for).
+  const views: [string, unknown[]][] = [];
+  const view = jest.fn(async (name: string, build?: (q: unknown) => unknown) => {
+    let ids: unknown[] = [];
+    const q: Record<string, unknown> = {};
+    q.in = (_c: string, v: unknown[]) => ((ids = v), q);
+    q.limit = () => q;
+    build?.(q);
+    views.push([name, ids]);
+    if (name === 'my_actors') return ok(myActors);
+    return ok([]);
+  });
+  const storage = { publicUrl: (_b: string, path: string) => `https://cdn/${path}` };
+  return { client: { rpc, view, storage } as unknown as Client, calls, views };
+}
+
+const nav = () => ({ onBack: jest.fn(), onOpenAuthor: jest.fn() });
+
+async function show(client: Client, n = nav()) {
+  const view = await render(
+    <>
+      <PostDetail client={client} postId="p1" {...n} />
+      <PortalHost />
+    </>,
+  );
+  return { n, view };
+}
+
+beforeEach(() => {
+  clearAvatarCache();
+});
+
+describe('post detail', () => {
+  test('shows the post, its comments with their authors, and a hidden author as Unavailable', async () => {
+    const { client, calls, views } = fakeClient({});
+    const { n } = await show(client);
+    expect(await screen.findByText('Dance at the hall on Saturday.')).toBeTruthy();
+    expect(screen.getByText('Rosa Fontenot')).toBeTruthy();
+    expect(screen.getByText('Comment c1')).toBeTruthy();
+    expect(screen.getByText('Jules Guidry')).toBeTruthy();
+    expect(screen.getByText('Unavailable')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Comments' })).toBeTruthy();
+    expect(calls.filter(([name]) => name === 'get_post')).toEqual([['get_post', { post: 'p1' }]]);
+    expect(calls).toContainEqual(['list_comments', { post: 'p1', page_size: 30 }]);
+    // The authors come with the post and comments: no profile reads.
+    expect(views.map(([name]) => name)).not.toContain('actor_view');
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(n.onBack).toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: "Open Jules Guidry's profile" }));
+    expect(n.onOpenAuthor).toHaveBeenCalledWith('a2');
+  });
+
+  test('no comments yet invites the first one', async () => {
+    const { client } = fakeClient({ list_comments: () => ok([]) });
+    await show(client);
+    expect(await screen.findByText('No comments yet. Add the first one.')).toBeTruthy();
+  });
+
+  test('my new comment appears at once, as me, and the box clears', async () => {
+    const { client, calls } = fakeClient({
+      add_comment: () => ok([{ comment_id: 'c9', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    const send = screen.getByTestId('comment-send');
+    expect(send.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.changeText(screen.getByTestId('comment-input'), '  See you there  ');
+    await fireEvent.press(send);
+    expect(calls).toContainEqual([
+      'add_comment',
+      { post: 'p1', text: 'See you there', acting_as: 'me' },
+    ]);
+    expect(await screen.findByText('See you there')).toBeTruthy();
+    expect(screen.getByText('Ada Broussard')).toBeTruthy();
+    expect(screen.getByTestId('comment-input').props.value).toBe('');
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('3');
+    // Only one list read: the comment came from add_comment's answer.
+    expect(calls.filter(([name]) => name === 'list_comments')).toHaveLength(1);
+  });
+
+  test('a refresh that started before my comment was added does not drop it', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    let hold = false;
+    const { client } = fakeClient({
+      list_comments: () => (hold ? new Promise((r) => (release = r)) : ok([commentRow('c1')])),
+      add_comment: () => ok([{ comment_id: 'c9', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    hold = true;
+    const list = screen.getByTestId('post-comments');
+    let refreshed: unknown;
+    await act(async () => {
+      refreshed = list.props.refreshControl.props.onRefresh();
+    });
+    hold = false;
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'See you there');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(await screen.findByText('See you there')).toBeTruthy();
+    // The refresh's answer was read before the comment was added: it is dropped.
+    await act(async () => {
+      release(ok([commentRow('c1')]));
+      await refreshed;
+    });
+    expect(screen.getByText('See you there')).toBeTruthy();
+    expect(screen.getAllByTestId('comment-item')).toHaveLength(2);
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('3');
+  });
+
+  test('a held comment shows the held note; a refused one keeps the draft and says why', async () => {
+    let refuse = false;
+    const { client } = fakeClient({
+      add_comment: () =>
+        refuse
+          ? err('blocked_term')
+          : ok([{ comment_id: 'c9', state: 'held', reason: 'new_account' }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'First');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(await screen.findByText(/Only you can see this for now/)).toBeTruthy();
+    refuse = true;
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'Second');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(await screen.findByText(/includes a word the community doesn't allow/)).toBeTruthy();
+    expect(screen.getByTestId('comment-input').props.value).toBe('Second');
+  });
+
+  test('comment as a page I manage', async () => {
+    const { client, calls } = fakeClient(
+      { add_comment: () => ok([{ comment_id: 'c9', state: 'published', reason: null }]) },
+      [actor('me', 'Ada Broussard'), actor('pg', 'Parish Hall', 'page')],
+    );
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Parish Hall' }));
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'Doors at seven');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(calls).toContainEqual([
+      'add_comment',
+      { post: 'p1', text: 'Doors at seven', acting_as: 'pg' },
+    ]);
+    // The chip and the new comment's author.
+    expect(await screen.findAllByText('Parish Hall')).toHaveLength(2);
+  });
+
+  test('likes on the post and a comment change at once and go back when refused', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    const { client, calls } = fakeClient({
+      react: (args) =>
+        args.target_type === 'post' ? new Promise((r) => (release = r)) : err('rate_limited'),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('4');
+    expect(calls).toContainEqual(['react', { target_type: 'post', target_id: 'p1', kind: 'like' }]);
+    await act(async () => release(err('network')));
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('3');
+    expect(screen.getByText(/You seem to be offline/)).toBeTruthy();
+
+    const heart = screen.getAllByTestId('comment-item-like')[0]!;
+    await fireEvent.press(heart);
+    expect(calls).toContainEqual([
+      'react',
+      { target_type: 'comment', target_id: 'c1', kind: 'like' },
+    ]);
+    await waitFor(() =>
+      expect(screen.getAllByTestId('comment-item-likes')[0]).toHaveTextContent('1'),
+    );
+    expect(screen.getByText(/too many times/)).toBeTruthy();
+  });
+
+  test('a kept like stays, and a second tap clears it', async () => {
+    const { client, calls } = fakeClient({});
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    await waitFor(() => expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('3'));
+    expect(calls.filter(([n]) => n === 'react').at(-1)).toEqual([
+      'react',
+      { target_type: 'post', target_id: 'p1' },
+    ]);
+  });
+
+  test('a second tap on the post waits for the first, so the server ends on the last tap', async () => {
+    const pending: ((r: Result<unknown>) => void)[] = [];
+    const { client, calls } = fakeClient({ react: () => new Promise((r) => pending.push(r)) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    const reacts = () => calls.filter(([name]) => name === 'react');
+    expect(reacts()).toHaveLength(1);
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('3');
+    await act(async () => pending[0]!(ok(null)));
+    expect(reacts().map(([, args]) => args.kind ?? null)).toEqual(['like', null]);
+    await act(async () => pending[1]!(ok(null)));
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('3');
+  });
+
+  test('my like on the post stays when I add a comment', async () => {
+    const { client } = fakeClient({
+      add_comment: () => ok([{ comment_id: 'c9', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'Me too');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    await screen.findByText('Me too');
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('4');
+    expect(screen.getByTestId('feed-item-comments')).toHaveTextContent('3');
+  });
+
+  test('two quick presses of Send add the comment once, with my picture', async () => {
+    let release: (r: Result<unknown>) => void = () => undefined;
+    const { client, calls, views } = fakeClient(
+      { add_comment: () => new Promise((r) => (release = r)) },
+      [actor('me', 'Ada Broussard', 'member', 'ava-me')],
+    );
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'Once');
+    const send = screen.getByTestId('comment-send');
+    // Both presses land before the screen draws again (onClick runs onPress).
+    await act(async () => {
+      send.props.onClick({ nativeEvent: {} });
+      send.props.onClick({ nativeEvent: {} });
+    });
+    await act(async () => release(ok([{ comment_id: 'c9', state: 'published', reason: null }])));
+    expect(calls.filter(([name]) => name === 'add_comment')).toHaveLength(1);
+    expect(await screen.findAllByText('Once')).toHaveLength(1);
+    await waitFor(() =>
+      expect(views.some(([name, ids]) => name === 'media_view' && ids.includes('ava-me'))).toBe(
+        true,
+      ),
+    );
+  });
+
+  test('my held post shows the held note', async () => {
+    const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true, state: 'held' })]) });
+    await show(client);
+    expect(await screen.findByText(/Only you can see this for now/)).toBeTruthy();
+  });
+
+  test('loads more comments on request', async () => {
+    const first = Array.from({ length: 30 }, (_, i) => commentRow(`c${i}`));
+    const { client, calls } = fakeClient({
+      list_comments: (args) => ok(args.cursor_id ? [commentRow('c30')] : first),
+    });
+    await show(client);
+    await screen.findByText('Comment c0');
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more comments' }));
+    expect(calls).toContainEqual([
+      'list_comments',
+      { post: 'p1', page_size: 30, cursor_at: '2026-12-10T11:30:00Z', cursor_id: 'c29' },
+    ]);
+    // The list draws rows as it scrolls; scroll to the end to see the new one.
+    const list = screen.getByTestId('post-comments');
+    await fireEvent(list, 'layout', { nativeEvent: { layout: { height: 800, width: 390 } } });
+    await fireEvent(list, 'contentSizeChange', 390, 6000);
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { y: 5000 },
+        contentSize: { height: 6000, width: 390 },
+        layoutMeasurement: { height: 800, width: 390 },
+      },
+    });
+    expect(await screen.findByText('Comment c30')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show more comments' })).toBeNull();
+  });
+
+  test('my new comment stays after older ones that Show more loads, with no copy', async () => {
+    const first = Array.from({ length: 30 }, (_, i) => commentRow(`c${i}`));
+    const { client } = fakeClient({
+      list_comments: (args) =>
+        ok(
+          args.cursor_id
+            ? [commentRow('c30'), commentRow('c99', { text: 'Mine', mine: true })]
+            : first,
+        ),
+      add_comment: () => ok([{ comment_id: 'c99', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c0');
+    await fireEvent.changeText(screen.getByTestId('comment-input'), 'Mine');
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more comments' }));
+    const list = screen.getByTestId('post-comments');
+    await fireEvent(list, 'layout', { nativeEvent: { layout: { height: 800, width: 390 } } });
+    await fireEvent(list, 'contentSizeChange', 390, 6000);
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { y: 5000 },
+        contentSize: { height: 6000, width: 390 },
+        layoutMeasurement: { height: 800, width: 390 },
+      },
+    });
+    await screen.findByText('Comment c30');
+    const tail = screen.getAllByText(/^(Comment c29|Comment c30|Mine)$/);
+    expect(tail.map((t) => t.props.children)).toEqual(['Comment c29', 'Comment c30', 'Mine']);
+  });
+
+  test.each(['invalid', 'not_found'])('a post the server answers %s for is gone', async (code) => {
+    const { client } = fakeClient({ get_post: () => err(code) });
+    await show(client);
+    expect(await screen.findByText("This post isn't available")).toBeTruthy();
+  });
+
+  test('another refusal of the post offers Try again', async () => {
+    const { client } = fakeClient({ get_post: () => err('network') });
+    await show(client);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  test('a deleted or hidden post says it is not available', async () => {
+    const { client } = fakeClient({ get_post: () => ok([]) });
+    const { n } = await show(client);
+    expect(await screen.findByText("This post isn't available")).toBeTruthy();
+    expect(screen.queryByTestId('comment-input')).toBeNull();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Back' })[1]!);
+    expect(n.onBack).toHaveBeenCalled();
+  });
+
+  test('every control is named and large enough', async () => {
+    const { client } = fakeClient({ get_post: () => ok([postRow({ mine: true })]) });
+    const { view } = await show(client);
+    await screen.findByText('Comment c1');
+    const tree = view.toJSON();
+    expect(unlabeledControls(tree)).toEqual([]);
+    expect(smallTouchTargets(tree)).toEqual([]);
+  });
+
+  test('without a client it says the app is not set up', async () => {
+    await render(<PostDetail client={null} postId="p1" {...nav()} />);
+    expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
+  });
+
+  test('a private-group post says so instead of showing it', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1', text: null })]),
+    });
+    await show(client);
+    expect(await screen.findByText('This post is in a private group')).toBeTruthy();
+    expect(screen.queryByTestId('comment-input')).toBeNull();
+  });
+});
