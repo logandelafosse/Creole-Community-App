@@ -72,7 +72,7 @@ It also prints each platform's JS size and fails when one grows more than `maxGr
 The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs the Maestro flows in `.maestro/` on an Android emulator. It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required. Screenshots, a JUnit report and, on failure, the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days).
 
 - The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps one account in memory, so the flow needs no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle.
-- `.maestro/gate.yaml` walks language, email sign-in, age, invite code and rules, and ends on the tabs. The profile step joins it with K36.
+- `.maestro/gate.yaml` walks language, email sign-in, age, invite code, rules and the profile step (K36), then checks the Home feed (K52): the fake account's sample posts on Everyone, Following's empty view, and the write bar opening the composer.
 - Run it locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro/gate.yaml` from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
 

@@ -75,3 +75,21 @@ appId: org.creolecommunity.app.dev
     visible: 'Home'
     timeout: 10000
 - takeScreenshot: 07-tabs
+
+# Home feed basics (K52): the fake account's sample posts on Everyone, then
+# Following's empty view and the write bar. Each item reads as one element,
+# so its text is matched inside the item's label.
+- extendedWaitUntil:
+    visible: '.*Sample article for device tests.*'
+    timeout: 10000
+- takeScreenshot: 08-home-everyone
+- tapOn: 'Following'
+- extendedWaitUntil:
+    visible: 'Go to Community'
+    timeout: 10000
+- takeScreenshot: 09-home-following
+- tapOn: 'Everyone'
+- tapOn: 'Write a post'
+- extendedWaitUntil:
+    visible: 'New post'
+    timeout: 10000

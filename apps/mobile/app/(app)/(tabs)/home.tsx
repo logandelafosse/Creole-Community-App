@@ -1,17 +1,20 @@
-import { term } from '@kv/localization';
-import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
-import { Placeholder } from '@/components/Placeholder';
+import { HomeFeed } from '@/feed/HomeFeed';
+import { getClient } from '@/session';
 
+// The Home tab (K52). Following with no follows points to the Community tab,
+// where people, pages and groups are found; the gate's suggestions step is
+// for sign-up only.
 export default function HomeScreen() {
   return (
-    <Placeholder title={term('screens.home.title')}>
-      <Button
-        label={term('screens.home.openEvents')}
-        variant="secondary"
-        onPress={() => router.push('/events')}
-      />
-    </Placeholder>
+    <HomeFeed
+      client={getClient()}
+      onCompose={() => router.push('/compose')}
+      onOpenPost={(id) => router.push(`/post/${id}`)}
+      onOpenAuthor={(id) => router.push(`/actor/${id}`)}
+      onFindPeople={() => router.navigate('/community')}
+      onEvents={() => router.push('/events')}
+    />
   );
 }
