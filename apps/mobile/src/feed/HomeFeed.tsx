@@ -11,13 +11,14 @@ import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
 import { Button, EmptyState, ErrorState, Tabs, Text } from '@kv/ui/native';
 import { FlashList } from '@shopify/flash-list';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, useColorScheme, View } from 'react-native';
 
 import { useReactions } from './useReactions';
 
 import { setPostedNotice, usePostedNotice } from '@/compose/posted';
 import { retryFailedMedia, useMediaUrls } from '@/media/avatars';
+import { useRemovedPosts } from '@/post/removed';
 
 type Nav = {
   onCompose: () => void;
@@ -163,7 +164,12 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
     shownPost.current = posted.id;
     void reload();
   }, [posted, reload]);
-  const items = reactions.items;
+  // A post deleted on its own screen leaves at once, before the next refresh.
+  const removed = useRemovedPosts();
+  const items = useMemo(
+    () => reactions.items.filter((i) => !removed.has(i.id)),
+    [reactions.items, removed],
+  );
   const { toggle: toggleLike } = reactions;
   const toggle = useCallback(
     (id: string) => {

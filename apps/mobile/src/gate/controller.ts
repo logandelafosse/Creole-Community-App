@@ -25,6 +25,7 @@ import {
 } from '@kv/localization';
 
 import { clearAvatarCache } from '@/media/avatars';
+import { clearRemovedPosts } from '@/post/removed';
 
 /** A gate screen: identity's steps, then the app's own profile step. */
 export type AppStep = GateStep | '/profile';
@@ -150,9 +151,11 @@ export function createGateController({
     if (!switched && now === signedIn && (!now || gate)) return;
     signedIn = now;
     if (!now || switched) {
-      // Photos were looked up as the account that left, and drafts are its own.
+      // Photos were looked up, and posts deleted, as the account that left,
+      // and drafts are its own.
       clearAvatarCache();
       forgetAccount();
+      clearRemovedPosts();
       gate = null;
       profileDue = null;
       error = null;

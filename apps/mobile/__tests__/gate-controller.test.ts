@@ -3,6 +3,7 @@ import { waitFor } from '@testing-library/react-native';
 
 import { createGateController } from '@/gate/controller';
 import * as media from '@/media/avatars';
+import * as removed from '@/post/removed';
 
 import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
 
@@ -95,8 +96,9 @@ describe('gate controller', () => {
     expect(gate.decision()).toEqual({ kind: 'step', step: '/rules?again=1' });
   });
 
-  test('signing out goes back to sign-in and forgets the photos and drafts kept', async () => {
+  test('signing out goes back to sign-in and forgets the photos, drafts and posts deleted', async () => {
     const clear = jest.spyOn(media, 'clearAvatarCache');
+    const forget = jest.spyOn(removed, 'clearRemovedPosts');
     const forgetAccount = jest.fn();
     const fake = fakeAccountClient();
     const gate = createGateController({
@@ -111,6 +113,7 @@ describe('gate controller', () => {
     fake.setSignedIn(false);
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
     expect(clear).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledTimes(1);
     expect(forgetAccount).toHaveBeenCalledTimes(1);
   });
 

@@ -4,15 +4,20 @@
 // add_comment's answer, so it shows without a refresh; others' comments show
 // on a pull to refresh or the next visit (there is no live channel yet).
 // Likes on the post and its comments go through useReactions: they change at
-// once, are sent one at a time, and go back if the server refuses them.
+// once, are sent one at a time, and go back if the server refuses them. A
+// comment I delete leaves the list at once and comes back if the delete fails.
 import type { MyActor } from '@kv/actors';
 import {
   addComment as sendComment,
+  deleteComment as removeComment,
+  deletePost as removePost,
+  editPost as sendEdit,
   getPost,
   listComments,
   type AuthoredPost,
   type Comment,
   type CommentCursor,
+  type PostEdit,
 } from '@kv/content';
 import type { Client } from '@kv/kernel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,8 +51,8 @@ export function usePostDetail(client: Client, postId: string) {
   });
   const loads = useRef(0);
   // Bumped when a read of the post and its first comments starts, and when my
-  // comment is added: a read that started before then is dropped, as its
-  // answer would put back the list as it was.
+  // comment is added or deleted: a read that started before then is dropped,
+  // as its answer would put back the list as it was.
   const firstPage = useRef(0);
   // My comments added here that no page from the server has brought yet;
   // they stay last until one does.
@@ -58,7 +63,7 @@ export function usePostDetail(client: Client, postId: string) {
   }, []);
 
   // Reads the post and its first comments. Null when a newer read has started,
-  // or my comment was added, since.
+  // or my comment was added or deleted, since.
   const read = useCallback(async (): Promise<PostDetailState | null> => {
     loads.current++;
     const ticket = ++firstPage.current;
@@ -95,9 +100,11 @@ export function usePostDetail(client: Client, postId: string) {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setActionError(null);
-    await load();
+    // A read dropped because my comment was added or deleted meanwhile is
+    // made once more, so the pull still brings the list up to date.
+    apply((await read()) ?? (await read()));
     setRefreshing(false);
-  }, [load]);
+  }, [read, apply]);
 
   const retry = useCallback(() => {
     setState({ kind: 'loading' });
@@ -189,6 +196,75 @@ export function usePostDetail(client: Client, postId: string) {
     [client, postId, update],
   );
 
+  const deleteComment = useCallback(
+    async (id: string) => {
+      const s = latest.current;
+      if (s.kind !== 'ready') return;
+      const at = s.comments.findIndex((c) => c.id === id);
+      const gone = s.comments[at];
+      if (!gone) return;
+      setActionError(null);
+      firstPage.current++;
+      update((r) => ({
+        ...r,
+        comments: r.comments.filter((c) => c.id !== id),
+        post: { ...r.post, commentCount: Math.max(0, r.post.commentCount - 1) },
+      }));
+      const res = await removeComment(client, id);
+      if (res.ok) {
+        firstPage.current++;
+        // A refresh while the delete was out may have brought it back.
+        update((r) =>
+          r.comments.some((c) => c.id === id)
+            ? {
+                ...r,
+                comments: r.comments.filter((c) => c.id !== id),
+                post: { ...r.post, commentCount: Math.max(0, r.post.commentCount - 1) },
+              }
+            : r,
+        );
+        return;
+      }
+      update((r) => {
+        // A refresh while the delete was out may have brought it back already.
+        if (r.comments.some((c) => c.id === id)) return r;
+        const comments = [...r.comments];
+        comments.splice(Math.min(at, comments.length), 0, gone);
+        return { ...r, comments, post: { ...r.post, commentCount: r.post.commentCount + 1 } };
+      });
+      setActionError(res.code);
+    },
+    [client, update],
+  );
+
+  /** Deletes the post; true when it is gone. */
+  const deletePost = useCallback(async () => {
+    setActionError(null);
+    const res = await removePost(client, postId);
+    if (!res.ok) setActionError(res.code);
+    return res.ok;
+  }, [client, postId]);
+
+  /** Saves an edit; null when saved, else the refusal's code. */
+  const editPost = useCallback(
+    async (patch: PostEdit): Promise<string | null> => {
+      const res = await sendEdit(client, postId, patch);
+      if (!res.ok) return res.code;
+      update((r) => ({
+        ...r,
+        post: {
+          ...r.post,
+          text: patch.text === undefined ? r.post.text : patch.text || null,
+          contentLanguage: patch.contentLanguage ?? r.post.contentLanguage,
+          state: res.value.state,
+          editedAt: new Date().toISOString(),
+        },
+      }));
+      return null;
+    },
+    [client, postId, update],
+  );
+
   return {
     state: shown,
     refreshing,
@@ -200,5 +276,8 @@ export function usePostDetail(client: Client, postId: string) {
     loadMore,
     toggleLike,
     addComment,
+    deleteComment,
+    deletePost,
+    editPost,
   };
 }

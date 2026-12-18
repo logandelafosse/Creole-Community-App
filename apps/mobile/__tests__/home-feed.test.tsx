@@ -6,6 +6,7 @@ import { Text } from 'react-native';
 import { setPostedNotice } from '@/compose/posted';
 import { HomeFeed } from '@/feed/HomeFeed';
 import { clearAvatarCache } from '@/media/avatars';
+import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 
 // Feed items' parts are hidden from screen readers (each item speaks as one).
 configure({ defaultIncludeHiddenElements: true });
@@ -61,7 +62,10 @@ const shown = () => screen.getAllByTestId('feed-item').length;
 const likes = () => screen.getByTestId('feed-item-likes');
 const liked = () => screen.getByTestId('feed-item-like').props.accessibilityState.checked;
 
-beforeEach(() => clearAvatarCache());
+beforeEach(() => {
+  clearAvatarCache();
+  clearRemovedPosts();
+});
 
 describe('home feed', () => {
   test('shows the greeting, the write bar and Everyone, with a page as a source item author', async () => {
@@ -195,6 +199,15 @@ describe('home feed', () => {
     expect(await screen.findByText('Post p9')).toBeTruthy();
     expect(calls.filter(([name]) => name === 'get_timeline')).toHaveLength(2);
     expect(calls.at(-1)).toEqual(['get_timeline', { kind: 'everyone' }]);
+  });
+
+  test('a post deleted on its own screen leaves Home at once', async () => {
+    const { client } = fakeClient({ get_timeline: () => ok([row('p1'), row('p2')]) });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Post p1')).toBeTruthy();
+    await act(async () => markPostRemoved('p1'));
+    expect(screen.queryByText('Post p1')).toBeNull();
+    expect(screen.getByText('Post p2')).toBeTruthy();
   });
 
   test('the heart updates at once and goes back when the reaction fails', async () => {
