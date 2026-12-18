@@ -8,6 +8,8 @@ import {
   unfurlLink,
 } from '@kv/content';
 import {
+  canCreateGroup,
+  createGroup,
   getGroup,
   join,
   listActorGroups,
@@ -260,6 +262,55 @@ describe('fake account client', () => {
     expect(await getGroup(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
     const theirs = await listActorGroups(client, 'fake-member');
     expect(theirs.ok && theirs.value.map((g) => g.id)).toEqual(['fake-group']);
+  });
+
+  test('starts a group: the account owns it and finds it in the list', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    expect(await canCreateGroup(client)).toEqual({ ok: false, code: 'not_active' });
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    await acceptRules(client, 1);
+
+    expect(await canCreateGroup(client)).toEqual({ ok: true, value: null });
+    expect(
+      await createGroup(client, { name: ' ', visibility: 'public', joinPolicy: 'open' }),
+    ).toEqual({ ok: false, code: 'invalid' });
+    const refused = [
+      { name: 'a'.repeat(81) },
+      { description: 'a'.repeat(1001) },
+      { visibility: 'secret' },
+      { join_policy: 'invite' },
+    ].map((bad) =>
+      client.rpc('create_group', { name: 'Ok', visibility: 'public', join_policy: 'open', ...bad }),
+    );
+    expect(await Promise.all(refused)).toEqual(Array(4).fill({ ok: false, code: 'invalid' }));
+    const blank = await client.rpc('create_group', {
+      name: 'Blank Note',
+      description: '  ',
+      visibility: 'public',
+      join_policy: 'open',
+    });
+    if (!blank.ok) throw new Error(blank.code);
+    const blankGroup = await getGroup(client, String(blank.value));
+    expect(blankGroup.ok && blankGroup.value.description).toBeNull();
+    const made = await createGroup(client, {
+      name: 'Device Test Group',
+      description: 'Made on the device.',
+      visibility: 'private',
+      joinPolicy: 'approval',
+    });
+    if (!made.ok) throw new Error(made.code);
+    const group = await getGroup(client, made.value);
+    expect(group.ok && [group.value.name, group.value.membership, group.value.memberCount]).toEqual(
+      ['Device Test Group', 'owner', 1],
+    );
+    const found = await searchGroups(client, 'made on');
+    expect(found.ok && found.value.items.map((g) => [g.id, g.visibility])).toEqual([
+      [made.value, 'private'],
+    ]);
   });
 
   test('refuses account calls before sign-in', async () => {

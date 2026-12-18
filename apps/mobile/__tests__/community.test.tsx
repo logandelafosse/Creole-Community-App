@@ -30,11 +30,26 @@ function fakeClient(rpcImpl: Rpc) {
 
 beforeEach(() => clearAvatarCache());
 
-function show(client: Client | null, onOpenGroup = jest.fn()) {
-  return render(<GroupsBrowser client={client} onOpenGroup={onOpenGroup} onEvents={jest.fn()} />);
+function show(client: Client | null, onOpenGroup = jest.fn(), onStartGroup = jest.fn()) {
+  return render(
+    <GroupsBrowser
+      client={client}
+      onOpenGroup={onOpenGroup}
+      onEvents={jest.fn()}
+      onStartGroup={onStartGroup}
+    />,
+  );
 }
 
 describe('GroupsBrowser', () => {
+  test('Start a group opens the create screen', async () => {
+    const { client } = fakeClient(() => ok([]));
+    const onStartGroup = jest.fn();
+    await show(client, jest.fn(), onStartGroup);
+    await fireEvent.press(screen.getByRole('button', { name: 'Start a group' }));
+    expect(onStartGroup).toHaveBeenCalled();
+  });
+
   test('lists every group to start with and opens one', async () => {
     const { client, rpc } = fakeClient(() =>
       ok([

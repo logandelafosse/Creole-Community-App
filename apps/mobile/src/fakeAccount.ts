@@ -101,8 +101,17 @@ function sampleComments(now: Date) {
   ];
 }
 
+type GroupRow = {
+  group_id: string;
+  name: string;
+  description: string | null;
+  visibility: string;
+  join_policy: string;
+  photo_media_id: string | null;
+};
+
 /** Two English sample groups (K55): a public one the account is in, and a private one. */
-const SAMPLE_GROUPS = [
+const SAMPLE_GROUPS: GroupRow[] = [
   {
     group_id: 'fake-group',
     name: 'Sample Group',
@@ -162,12 +171,19 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   // My role by group (the sample member owns Sample Group), and my requests.
   const roles = new Map<string, string>([['fake-group', 'member']]);
   const requested = new Set<string>();
-  const groupCard = (g: (typeof SAMPLE_GROUPS)[number]) => ({
+  // The sample groups, and groups the account started (K56), which only it is in.
+  const groups = [...SAMPLE_GROUPS];
+  const started = new Set<string>();
+  const groupCard = (g: GroupRow) => ({
     ...g,
-    member_count: g.group_id === 'fake-group' ? 1 + (roles.has(g.group_id) ? 1 : 0) : 3,
+    member_count: started.has(g.group_id)
+      ? 1
+      : g.group_id === 'fake-group'
+        ? 1 + (roles.has(g.group_id) ? 1 : 0)
+        : 3,
     my_role: roles.get(g.group_id) ?? null,
   });
-  const findGroup = (id: unknown) => SAMPLE_GROUPS.find((g) => g.group_id === id);
+  const findGroup = (id: unknown) => groups.find((g) => g.group_id === id);
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
   const signedIn: Record<string, (args: Args) => Result<unknown>> = {
@@ -206,21 +222,22 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     get_timeline: (args) => {
       if (state !== 'active') return err('not_active');
       if (args.kind === 'group') {
-        if (args.id !== 'fake-group' || args.cursor) return ok([]);
-        return ok([...mine.filter((p) => p.group_id === args.id), ...groupPosts(now())]);
+        if (args.cursor) return ok([]);
+        const samples = args.id === 'fake-group' ? groupPosts(now()) : [];
+        return ok([...mine.filter((p) => p.group_id === args.id), ...samples]);
       }
       // Following shows the empty view, which points to people to follow.
       return ok(args.kind === 'everyone' && !args.cursor ? [...mine, ...samplePosts(now())] : []);
     },
     postable_groups: () =>
       state === 'active'
-        ? ok(SAMPLE_GROUPS.filter((g) => roles.has(g.group_id)).map(groupCard))
+        ? ok(groups.filter((g) => roles.has(g.group_id)).map(groupCard))
         : err('not_active'),
     search_groups: (args) => {
       if (state !== 'active') return err('not_active');
       const term = String(args.search ?? '').toLowerCase();
-      const hits = SAMPLE_GROUPS.filter((g) =>
-        `${g.name} ${g.description}`.toLowerCase().includes(term),
+      const hits = groups.filter((g) =>
+        `${g.name} ${g.description ?? ''}`.toLowerCase().includes(term),
       );
       return ok(args.cursor_id ? [] : hits.map(groupCard));
     },
@@ -255,6 +272,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         role,
         joined_at: at,
       });
+      const me = row('fake-actor', profile.display_name ?? null, 'owner');
+      if (started.has(String(args.group))) return ok(args.cursor_id ? [] : [me]);
       return ok(
         args.cursor_id
           ? []
@@ -286,11 +305,46 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       const theirs = args.actor === 'fake-member' ? ['fake-group'] : [...roles.keys()];
       return ok(
-        SAMPLE_GROUPS.filter(
-          (g) =>
-            theirs.includes(g.group_id) && (g.visibility === 'public' || roles.has(g.group_id)),
-        ).map(groupCard),
+        groups
+          .filter(
+            (g) =>
+              theirs.includes(g.group_id) && (g.visibility === 'public' || roles.has(g.group_id)),
+          )
+          .map(groupCard),
       );
+    },
+    can_create_group: () =>
+      state === 'active'
+        ? ok([{ allowed: true, reason: null, active_days: 30, required_days: 30 }])
+        : err('not_active'),
+    // Refuses what the server refuses (0032). Keeps no photo: the fake has no media.
+    create_group: (args) => {
+      if (state !== 'active') return err('not_active');
+      const name = String(args.name ?? '').trim();
+      const description = typeof args.description === 'string' ? args.description.trim() : '';
+      const visibility = String(args.visibility ?? 'public');
+      const joinPolicy = String(args.join_policy ?? 'open');
+      if (
+        !name ||
+        Array.from(name).length > 80 ||
+        Array.from(description).length > 1000 ||
+        !['public', 'private'].includes(visibility) ||
+        !['open', 'approval'].includes(joinPolicy)
+      ) {
+        return err('invalid');
+      }
+      const id = `fake-started-${started.size + 1}`;
+      groups.push({
+        group_id: id,
+        name,
+        description: description || null,
+        visibility,
+        join_policy: joinPolicy,
+        photo_media_id: null,
+      });
+      started.add(id);
+      roles.set(id, 'owner');
+      return ok(id);
     },
     register_media: () => (state === 'active' ? ok(null) : err('not_active')),
     create_post: (args) => {

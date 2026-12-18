@@ -50,7 +50,30 @@
       "search": "Search groups",
       "noMatch": "No groups match your search.",
       "none": "No groups yet.",
-      "moreGroups": "Show more groups"
+      "moreGroups": "Show more groups",
+      "startGroup": "Start a group"
+    },
+    "groupNew": {
+      "title": "Start a group",
+      "cancel": "Cancel",
+      "back": "Go back",
+      "name": "Group name",
+      "description": "Description (optional)",
+      "photo": "Group photo",
+      "visibility": "Who can read its posts",
+      "public": "Public",
+      "private": "Private",
+      "visibilityNote": "Anyone can find a group by its name. Only members see a private group's posts and members.",
+      "joinPolicy": "How people join",
+      "open": "Anyone can join",
+      "approval": "Organizers approve each request",
+      "create": "Create group",
+      "creating": "Creating the group",
+      "errors": {
+        "nameEmpty": "Give the group a name.",
+        "nameTooLong": "Keep the name to {{max}} characters or fewer.",
+        "descriptionTooLong": "Keep the description to {{max}} characters or fewer."
+      }
     },
     "library": {
       "title": "Library"
