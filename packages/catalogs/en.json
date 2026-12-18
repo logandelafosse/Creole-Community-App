@@ -504,5 +504,14 @@
       "sanctioned": "Because of a recent moderation step on your account, you can't start a group for now. You can still join groups.",
       "notNow": "You can't start a group right now."
     }
+  },
+  "messaging": {
+    "policyTitle": "Who can message you",
+    "policyIntro": "Choose who can send you messages. People you have written to can answer you, unless you choose Nobody. With Nobody, you can't send messages either.",
+    "policies": {
+      "everyone": "Everyone",
+      "following": "People I follow",
+      "nobody": "Nobody"
+    }
   }
 }

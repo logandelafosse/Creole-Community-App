@@ -33,6 +33,7 @@ import {
 } from '@kv/identity';
 import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
 import { follow } from '@kv/graph';
+import { getMessagePolicy, setMessagePolicy } from '@kv/messaging';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -410,6 +411,17 @@ describe('fake account client', () => {
     expect(found.ok && found.value.items.map((g) => [g.id, g.visibility])).toEqual([
       [made.value, 'private'],
     ]);
+  });
+
+  test('keeps the message policy setting for the Settings screen', async () => {
+    const client = await activeClient();
+    expect(await getMessagePolicy(client)).toEqual({ ok: true, value: 'everyone' });
+    expect(await setMessagePolicy(client, 'nobody')).toEqual({ ok: true, value: null });
+    expect(await getMessagePolicy(client)).toEqual({ ok: true, value: 'nobody' });
+    expect(await client.rpc('set_message_policy', { policy: 'friends' })).toEqual({
+      ok: false,
+      code: 'invalid',
+    });
   });
 
   test('refuses account calls before sign-in', async () => {

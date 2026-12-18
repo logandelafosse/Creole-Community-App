@@ -10,5 +10,10 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kv/kernel": "*",
+    "@kv/localization": "*",
+    "@kv/ui": "*"
   }
 }
