@@ -1,0 +1,110 @@
+// A profile's posts (K54): the actor timeline, newest first, with Show more
+// at the end. The heart works as on Home; a post deleted here drops out at
+// once. The profile scrolls as one page, so the list is not virtualized.
+import { FeedItem } from '@kv/content/native';
+import { useTimeline, type FeedItem as Item } from '@kv/feed';
+import type { Client } from '@kv/kernel';
+import { errorText, shownLabel, t, term } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import { Button, Text } from '@kv/ui/native';
+import { useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { useReactions } from '@/feed/useReactions';
+import { useMediaUrls } from '@/media/avatars';
+import { useRemovedPosts } from '@/post/removed';
+
+type Props = { client: Client; actorId: string; onOpenPost: (id: string) => void };
+
+function Row({
+  client,
+  item,
+  onOpen,
+  onToggle,
+}: {
+  client: Client;
+  item: Item;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
+  const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
+  const avatar = useMediaUrls(client, [avatarId], 'thumb');
+  const photo = useMediaUrls(client, item.photoMediaIds, 'feed');
+  return (
+    <FeedItem
+      post={item}
+      author={item.author}
+      avatarUri={avatarId ? avatar(avatarId) : null}
+      photoUri={photo}
+      onOpen={onOpen}
+      onToggleLike={onToggle}
+    />
+  );
+}
+
+export function ProfilePosts({ client, actorId, onOpenPost }: Props) {
+  const tl = useTimeline(client, 'actor', actorId);
+  const [reactError, setReactError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const reactions = useReactions(client, 'post', tl.items, setReactError);
+  const removed = useRemovedPosts();
+  const items = reactions.items.filter((i) => !removed.has(i.id));
+  const title = term('screens.actor.postsTitle');
+
+  return (
+    <View className="gap-3">
+      <Text variant="title" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
+        <ShownText value={title} />
+      </Text>
+      {reactError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(reactError)}
+        </Text>
+      ) : null}
+      {tl.loading ? <ActivityIndicator accessibilityLabel={t('app.loading')} /> : null}
+      {!tl.loading && items.length === 0 && !tl.error ? (
+        <Text tone="muted">
+          <ShownText value={term('screens.actor.postsEmpty')} />
+        </Text>
+      ) : null}
+      {/* Cards sit 12 from the screen's edge, as on Home. */}
+      <View className="-mx-3 gap-3">
+        {items.map((item) => (
+          <Row
+            key={item.id}
+            client={client}
+            item={item}
+            onOpen={() => onOpenPost(item.id)}
+            onToggle={() => {
+              setReactError(null);
+              reactions.toggle(item.id);
+            }}
+          />
+        ))}
+      </View>
+      {tl.error ? (
+        <View testID="profile-posts-error" className="items-center gap-2">
+          <Text tone="destructive" accessibilityRole="alert" className="text-center">
+            {errorText(tl.error)}
+          </Text>
+          <Button
+            variant="secondary"
+            label={term('app.error.retry')}
+            onPress={() => void (tl.failed === 'more' ? tl.loadMore() : tl.refresh())}
+          />
+        </View>
+      ) : tl.hasMore ? (
+        <Button
+          testID="profile-posts-more"
+          variant="secondary"
+          label={term('screens.actor.morePosts')}
+          disabled={loadingMore}
+          onPress={() => {
+            setLoadingMore(true);
+            void tl.loadMore().finally(() => setLoadingMore(false));
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}

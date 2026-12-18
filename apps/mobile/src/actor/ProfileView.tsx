@@ -1,6 +1,6 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
-// Edit, Message (waiting for messaging), the mute and block menu, and posts
-// and groups sections that wait for those modules. The action buttons wait
+// Edit, Message (waiting for messaging), the mute and block menu, their posts
+// (K54), and a groups section that waits for that module. The action buttons wait
 // until the caller's own profile is known, so their own page never offers Follow.
 import { getActor, type Actor } from '@kv/actors';
 import { ActorHeader } from '@kv/actors/native';
@@ -26,6 +26,8 @@ import { Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { ProfilePosts } from './ProfilePosts';
+
 import { useAvatarUrls } from '@/media/avatars';
 import { loadMyProfile, myProfile, useMyProfile } from '@/profile/store';
 
@@ -35,6 +37,7 @@ type Props = {
   onFollowers: () => void;
   onFollowing: () => void;
   onEdit: () => void;
+  onOpenPost: (id: string) => void;
 };
 
 type Loaded = { actor: Actor; counts: Counts; relationship: Relationship };
@@ -78,7 +81,14 @@ async function load(client: Client, actorId: string): Promise<State> {
   };
 }
 
-export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit }: Props) {
+export function ProfileView({
+  client,
+  actorId,
+  onFollowers,
+  onFollowing,
+  onEdit,
+  onOpenPost,
+}: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   // Set when the caller blocks from this screen, so they can undo it here.
   const [blockedHere, setBlockedHere] = useState(false);
@@ -271,7 +281,7 @@ export function ProfileView({ client, actorId, onFollowers, onFollowing, onEdit 
           {actionError}
         </Text>
       ) : null}
-      <Soon title={term('screens.actor.postsTitle')} body={term('screens.actor.postsSoon')} />
+      <ProfilePosts client={client} actorId={actor.id} onOpenPost={onOpenPost} />
       <Soon title={term('screens.actor.groupsTitle')} body={term('screens.actor.groupsSoon')} />
       <ReportSheet
         open={reportOpen}
