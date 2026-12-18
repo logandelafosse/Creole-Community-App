@@ -9,7 +9,8 @@
 --   moderators as recipients.
 -- * Claims and proof are read by the claimant (api.my_claims, RLS) and by
 --   moderators (api.list_claims, oldest first); nobody else.
--- * A moderator decides with api.decide_claim. Approval makes the claimant
+-- * A moderator decides with api.decide_claim (admit kind claim_decision, so
+--   it doesn't use up their own claims). Approval makes the claimant
 --   the page's manager and marks the page claimed, so a source sync no longer
 --   overwrites what managers set (actors.upsert_organization). Other pending
 --   claims for that page are rejected. Each decision is written to the
@@ -19,26 +20,119 @@
 -- * The moderation log (moderation.actions, moderation.log_action) starts
 --   here with what claims need; K87 adds the other actions and the views.
 -- * Notifications: claim_submitted and claim_decided. A claim notification
---   names the page as its actor and the claim as its subject, and goes to its
---   recipients whatever their blocks and mutes; claim_submitted only to
---   accounts that still moderate.
+--   names the page as its actor and the claim as its subject; it reaches its
+--   recipients, and stays in their list, whatever their blocks and mutes.
+--   claim_submitted goes only to accounts that still moderate.
 
+-- Claim limits are placeholders until Logan sets them (K40), as in 0015.
+-- claim_decision, a moderator's decision, has no limit rows: no limit.
 insert into kernel.config (key, value) values
-  ('actors.claim_max_photos', '4')
+  ('actors.claim_max_photos', '4'),
+  ('moderation.limit_claim_new', '{"count": 3, "period_seconds": 86400}'),
+  ('moderation.limit_claim_standard', '{"count": 5, "period_seconds": 86400}'),
+  ('moderation.limit_claim_low', '{"count": 1, "period_seconds": 86400}')
 on conflict (key) do nothing;
+
+-- Let admit take moderators' claim decisions under their own kind, so they
+-- don't count against the moderator's own claims (body as in 0034).
+create or replace function moderation.admit(action_kind text, body text default null)
+returns moderation.admission
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  account uuid := auth.uid();
+  problem text;
+  suspended_until timestamptz;
+  tier text;
+  lim record;
+  win timestamptz;
+  used integer;
+  hit record;
+  result moderation.admission := ('allow', null, null)::moderation.admission;
+begin
+  if action_kind not in (
+    'post', 'comment', 'reaction', 'message', 'profile', 'page', 'group', 'manage_group',
+    'event', 'report', 'follow', 'join_group', 'claim', 'unfurl', 'suggestions',
+    'claim_decision'
+  ) then
+    raise exception 'kv:invalid' using detail = 'unknown action kind ' || coalesce(action_kind, 'null');
+  end if;
+
+  if account is null then
+    return ('reject', 'unauthenticated', null)::moderation.admission;
+  end if;
+
+  problem := identity.participation_problem(account);
+  if problem is not null then
+    return ('reject', problem, null)::moderation.admission;
+  end if;
+
+  select max(s.until) into suspended_until
+  from moderation.sanctions s
+  where s.account_id = account
+    and s.kind = 'suspension'
+    and s.starts_at <= now()
+    and s.until > now();
+  if suspended_until is not null then
+    return ('reject', 'suspended', suspended_until)::moderation.admission;
+  end if;
+
+  tier := moderation.trust_tier(account);
+  select * into lim from moderation.limit_for(action_kind, tier);
+  if found then
+    win := to_timestamp(
+      floor(extract(epoch from now()) / lim.period_seconds) * lim.period_seconds);
+    select c.count into used
+    from moderation.rate_counters c
+    where c.account_id = account and c.action_kind = admit.action_kind
+      and c.window_start = win and c.period_seconds = lim.period_seconds;
+    if coalesce(used, 0) >= lim.max_count then
+      return ('reject', 'rate_limited', win + make_interval(secs => lim.period_seconds))
+        ::moderation.admission;
+    end if;
+  end if;
+
+  if body is not null then
+    select * into hit from moderation.filter_match(body);
+    if found and hit.list = 'block' then
+      return ('reject', 'blocked_term', null)::moderation.admission;
+    elsif found then
+      result := ('hold', 'held_term', null)::moderation.admission;
+    end if;
+  end if;
+
+  if result.decision = 'allow' and tier = 'low' and action_kind in ('post', 'comment') then
+    result := ('hold', 'held_for_review', null)::moderation.admission;
+  end if;
+
+  -- Count the write. It rolls back with the write if the write fails.
+  if lim.max_count is not null then
+    insert into moderation.rate_counters as c
+      (account_id, action_kind, window_start, period_seconds, count)
+    values (account, admit.action_kind, win, lim.period_seconds, 1)
+    on conflict on constraint rate_counters_pkey
+    do update set count = c.count + 1;
+  end if;
+
+  return result;
+end
+$$;
+
 
 -- The moderation log ----------------------------------------------------------------
 
 -- Append only: no role may update or delete a row.
 create table moderation.actions (
   action_id bigint generated always as identity primary key,
-  -- Who acted; kept when their account goes.
-  account_id uuid references identity.accounts (account_id) on delete set null,
+  -- Who acted; the row stays when their account goes.
+  actor_account_id uuid references identity.accounts (account_id) on delete set null,
   scope_kind text not null references moderation.scopes (kind),
   scope_id uuid,
   action text not null check (action ~ '^[a-z][a-z_]*$'),
-  -- A type registered in moderation.subject_types.
-  subject_type text not null check (subject_type ~ '^[a-z][a-z_]*$'),
+  subject_type text not null references moderation.subject_types (type),
   subject_id uuid not null,
   note text check (length(note) <= 1000),
   created_at timestamptz not null default now()
@@ -60,7 +154,7 @@ security definer
 set search_path = ''
 as $$
   insert into moderation.actions
-    (account_id, scope_kind, scope_id, action, subject_type, subject_id, note)
+    (actor_account_id, scope_kind, scope_id, action, subject_type, subject_id, note)
   values (log_action.account, log_action.scope_kind, log_action.scope_id, log_action.action,
           log_action.subject_type, log_action.subject_id, log_action.note)
   returning action_id
@@ -227,10 +321,11 @@ as $$
 declare
   c actors.claims;
   msg text := nullif(btrim(decide_claim.note), '');
+  page_id uuid;
   other record;
 begin
   perform identity.require_participant(decide_claim.account);
-  perform moderation.require(moderation.admit('claim', msg));
+  perform moderation.require(moderation.admit('claim_decision', msg));
   if not moderation.global_authority(decide_claim.account, null) then
     raise exception 'kv:forbidden';
   end if;
@@ -238,6 +333,13 @@ begin
     raise exception 'kv:invalid';
   end if;
 
+  -- The page is locked before its claims, so two decisions on one page wait
+  -- for each other instead of deadlocking.
+  select x.page_actor_id into page_id from actors.claims x where x.claim_id = decide_claim.claim;
+  if page_id is null then
+    raise exception 'kv:not_found';
+  end if;
+  perform from actors.pages p where p.actor_id = page_id for update;
   select * into c from actors.claims x where x.claim_id = decide_claim.claim for update;
   if c.claim_id is null then
     raise exception 'kv:not_found';
@@ -254,6 +356,16 @@ begin
     if exists (select from actors.pages p where p.actor_id = c.page_actor_id and p.claimed)
        or exists (select from actors.page_roles r where r.page_actor_id = c.page_actor_id) then
       raise exception 'kv:conflict';
+    end if;
+    -- The page went or was hidden, or the claimant can no longer take part.
+    if not exists (select from actors.actors a
+                   where a.actor_id = c.page_actor_id and a.status = 'active')
+       or moderation.is_hidden('profile', c.page_actor_id)
+       or not identity.can_participate(c.account_id)
+       or exists (select from moderation.sanctions s
+                  where s.account_id = c.account_id and s.kind = 'suspension'
+                    and s.starts_at <= now() and s.until > now()) then
+      raise exception 'kv:invalid_transition';
     end if;
     insert into actors.page_roles (page_actor_id, account_id)
     values (c.page_actor_id, c.account_id);
@@ -413,6 +525,42 @@ begin
   where r.account not in (select f.recipient_account_id from folded f);
   get diagnostics made = row_count;
   return made;
+end
+$$;
+
+-- As in 0038, but a claim notification shows whatever the reader's blocks and
+-- mutes, as deliver sent it.
+create or replace function notifications.list_notifications(
+  account uuid, cursor_at timestamptz, cursor_id uuid
+)
+returns table (
+  notification_id uuid, type text, params jsonb, actor_id uuid, subject_type text,
+  subject_id uuid, seen_at timestamptz, created_at timestamptz
+)
+language plpgsql
+stable
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  me uuid := actors.actor_of(list_notifications.account);
+begin
+  perform identity.require_participant(list_notifications.account);
+  if (list_notifications.cursor_at is null) <> (list_notifications.cursor_id is null) then
+    raise exception 'kv:invalid';
+  end if;
+  return query
+  select n.notification_id, n.type, n.params, n.actor_id, n.subject_type, n.subject_id,
+    n.seen_at, n.created_at
+  from notifications.notifications n
+  where n.recipient_account_id = list_notifications.account
+    and (n.actor_id is null or n.type in ('claim_submitted', 'claim_decided')
+         or not coalesce(graph.hidden_between(me, n.actor_id), false))
+    and (list_notifications.cursor_at is null
+         or (n.created_at, n.notification_id)
+            < (list_notifications.cursor_at, list_notifications.cursor_id))
+  order by n.created_at desc, n.notification_id desc
+  limit 20;
 end
 $$;
 

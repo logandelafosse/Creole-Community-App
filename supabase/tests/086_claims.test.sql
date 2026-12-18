@@ -3,7 +3,7 @@
 -- moderator's approval makes the claimant the page's manager, and every
 -- decision is logged and told to the claimant.
 begin;
-select plan(59);
+select plan(67);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -193,7 +193,7 @@ select ok((select claimed from actors.pages where actor_id = :'cafe_id'), 'and m
 select is(pg_temp.my_claims(:'b_id'), 'approved:-', 'the claimant reads the result');
 select is(pg_temp.my_claims(:'c_id'), 'rejected:-', 'the other pending claim for the page is rejected');
 select is((select string_agg(action || ':' || subject_type || ':' || subject_id, ','
-                             order by action_id) from moderation.actions where account_id = :'m_id'),
+                             order by action_id) from moderation.actions where actor_account_id = :'m_id'),
   'approve_claim:profile:' || :'cafe_id' || ',reject_claim:profile:' || :'cafe_id',
   'both decisions are in the moderation log, against the page');
 select is((select count(*)::int from moderation.actions where scope_kind = 'global'), 2,
@@ -229,9 +229,38 @@ select is(pg_temp.decide(:'adm_id', :'d2claim_id', true), 'kv:conflict',
   'a claim for a page that gained a manager can''t be approved');
 select is(pg_temp.decide(:'adm_id', :'d2claim_id', false), 'ok', 'but it can be rejected');
 
+-- Approval needs a page still shown and a claimant who may still take part.
+select actors.upsert_organization('t', 'late', 'Late Page', null, 'food') as id \gset late_
+select pg_temp.claim(:'b_id', :'late_id', 'Mine') as id \gset lclaim_
+select pg_temp.claim(:'adm_id', :'late_id', 'Mine') as id \gset aclaim_
+select is(pg_temp.decide(:'adm_id', :'aclaim_id', false), 'kv:forbidden',
+  'nor can an admin decide their own');
+insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'late_id');
+select pg_temp.decide(:'m_id', :'lclaim_id', true) as hidden \gset
+delete from moderation.hidden_subjects where subject_id = :'late_id';
+update actors.actors set status = 'inactive' where actor_id = :'late_id';
+select pg_temp.decide(:'m_id', :'lclaim_id', true) as inactive \gset
+update actors.actors set status = 'active' where actor_id = :'late_id';
+insert into moderation.sanctions (account_id, kind, until) values (:'b_id', 'suspension', now() + interval '1 day');
+select is(array[:'hidden', :'inactive', pg_temp.decide(:'m_id', :'lclaim_id', true)],
+  array['kv:invalid_transition', 'kv:invalid_transition', 'kv:invalid_transition'],
+  'a hidden or inactive page, or a suspended claimant, stops an approval');
+delete from moderation.sanctions where account_id = :'b_id';
+select is(pg_temp.decide(:'m_id', :'lclaim_id', false, 'it is zzblocked'), 'kv:blocked_term',
+  'the note passes moderation.admit');
+select is((select string_agg(action_kind || ':' || count, ',') from moderation.rate_counters
+           where account_id = :'m_id'), 'claim:1',
+  'a moderator''s decisions don''t count against their own claims');
+select is((select count(*)::int from unnest(array['new', 'standard', 'low']) t,
+             moderation.limit_for('claim', t)), 3, 'claims have a limit in each trust tier');
+select throws_ok($$select moderation.log_action(null, 'global', null, 'x', 'claim', gen_random_uuid())$$,
+  '23503', null, 'the log refuses a subject type that isn''t registered');
+
 -- Notifications -------------------------------------------------------------------------
 
 delete from identity.roles where account_id = :'ex_id';
+select is(array[pg_temp.queue(:'ex_id'), pg_temp.decide(:'ex_id', :'lclaim_id', false)],
+  array['kv:forbidden', 'kv:forbidden'], 'a former moderator can''t list or decide claims');
 select is(pg_temp.deliver((select min(id) from kernel.domain_events where event_type = 'claim.submitted')),
   '2', 'claim.submitted notifies the accounts that still moderate');
 select is((select string_agg(n.recipient_account_id::text, ',' order by n.recipient_account_id)
@@ -255,6 +284,11 @@ select is(pg_temp.deliver((select id from kernel.domain_events
 select is((select params ->> 'result' from notifications.notifications
            where type = 'claim_decided' and recipient_account_id = :'c_id'), 'rejected',
   'that their claim was rejected');
+insert into graph.mutes (muter_actor_id, muted_actor_id) values (actors.actor_of(:'m_id'), :'cafe_id');
+select is(array[pg_temp.as_account(:'b_id', 'select string_agg(type, '','') from api.list_notifications()'),
+                pg_temp.as_account(:'m_id', 'select string_agg(type, '','') from api.list_notifications()')],
+  array['claim_decided', 'claim_submitted'],
+  'the claimant who blocked the page and the moderator who muted it still read them');
 select is((select count(*)::int from notifications.notification_types
            where type in ('claim_submitted', 'claim_decided') and default_on), 2,
   'both claim notification types exist and are on by default');
