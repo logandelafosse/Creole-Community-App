@@ -387,5 +387,14 @@
       "moreUnnamed": "More options for this comment",
       "likes": "Likes: {{count}}"
     }
+  },
+  "groups": {
+    "card": {
+      "private": "Private group",
+      "members": "Members: {{count}}",
+      "join": "Join group",
+      "askToJoin": "Ask to join",
+      "requested": "Request sent"
+    }
   }
 }
