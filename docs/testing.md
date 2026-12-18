@@ -24,12 +24,12 @@ All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, 
 
 `npm run db:test` (`scripts/db/test-local.sh`) starts a throwaway `supabase/postgres` container (pinned by digest), applies every file in `supabase/migrations/` in order with the same runner used for hosted projects (`scripts/db/migrate.mjs --env local`), runs its `verify`, loads `supabase/tests/_helpers.sql`, and runs every `supabase/tests/*.test.sql` file. A file fails on `not ok`, on any `ERROR:`, or when the tests run differ from its plan.
 
-- Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles and `auth` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
+- Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles, `auth` and Realtime's `realtime.messages`, `realtime.topic()` and `realtime.send()` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
 - Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change).
 - With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The job log prints the generated file; commit it as is.
 - After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
 - Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()` (a new account in `pending_age`), `tests.make_member()` (an `active` account that accepted the current rules), `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
-- Storage policies and Realtime are outside pgTAP; cover them in Edge Function or app tests.
+- Storage policies and Realtime delivery are outside pgTAP; cover them in Edge Function or app tests. The bare image has an empty `realtime` schema (Realtime's own migrations add the rest), so tests that read `realtime.messages`, such as the private-channel join policy, skip there and run against the stand-ins without Docker.
 
 ## Edge Function tests
 
