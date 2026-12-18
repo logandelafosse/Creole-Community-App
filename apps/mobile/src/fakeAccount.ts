@@ -214,6 +214,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   const talks = new Map<string, Talk>([
     ['fake-talk', { with: 'fake-member', messages: [welcome], read: 0 }],
   ]);
+  // Notification switches (K72), all on to start.
+  const notify = new Map(
+    ['join_request', 'new_follower', 'new_message', 'reply'].map((t) => [t, true]),
+  );
   // Sample Club (K58): its other members' roles, and who is waiting to join.
   const club = new Map<string, string>([['fake-member', 'member']]);
   const clubAsks = new Map([['fake-request', 'fake-requester']]);
@@ -613,6 +617,14 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       const at = talk?.messages.findIndex((m) => m.message_id === args.up_to) ?? -1;
       if (!talk || at < 0) return err('not_found');
       talk.read = Math.max(talk.read, at + 1);
+      return ok(null);
+    },
+    get_preferences: () =>
+      state === 'active' ? ok([...notify].map(([type, on]) => ({ type, on }))) : err('not_active'),
+    set_preference: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (!notify.has(String(args.type)) || typeof args.on !== 'boolean') return err('invalid');
+      notify.set(String(args.type), args.on);
       return ok(null);
     },
     accept_rules: (args) => {

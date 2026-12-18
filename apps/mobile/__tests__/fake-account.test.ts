@@ -43,6 +43,7 @@ import {
   send,
   setMessagePolicy,
 } from '@kv/messaging';
+import { getPreferences, setPreference } from '@kv/notifications';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -463,6 +464,22 @@ describe('fake account client', () => {
     expect(list.ok && list.value.items[0]?.unreadCount).toBe(0);
     await setMessagePolicy(client, 'nobody');
     expect(await send(client, 'fake-talk', 'Again')).toEqual({ ok: false, code: 'messages_off' });
+  });
+
+  test('keeps the notification switches for the Settings screen', async () => {
+    const client = await activeClient();
+    const before = await getPreferences(client);
+    expect(before.ok && before.value.every((p) => p.on)).toBe(true);
+    expect(await setPreference(client, 'reply', false)).toEqual({ ok: true, value: null });
+    const after = await getPreferences(client);
+    expect(after.ok && after.value.find((p) => p.type === 'reply')).toEqual({
+      type: 'reply',
+      on: false,
+    });
+    expect(await client.rpc('set_preference', { type: 'likes', on: true })).toEqual({
+      ok: false,
+      code: 'invalid',
+    });
   });
 
   test('refuses account calls before sign-in', async () => {

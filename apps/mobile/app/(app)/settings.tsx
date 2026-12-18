@@ -1,6 +1,7 @@
 import { term } from '@kv/localization';
 import { LanguageSwitch } from '@kv/localization/native';
 import { MessagePolicySetting } from '@kv/messaging/native';
+import { NotificationToggles } from '@kv/notifications/native';
 import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
@@ -17,6 +18,7 @@ export default function SettingsScreen() {
       />
       <LanguageSwitch />
       <MessagePolicySetting client={getClient()} />
+      <NotificationToggles client={getClient()} />
     </Placeholder>
   );
 }

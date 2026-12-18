@@ -1,6 +1,6 @@
 import { setUiLanguage, t, term } from '@kv/localization';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Pressable, Text as RNText } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 
 import {
   Avatar,
@@ -12,6 +12,7 @@ import {
   initials,
   Input,
   ListRow,
+  SwitchRow,
   Tabs,
   TabsContent,
   Text,
@@ -21,6 +22,7 @@ import {
   smallTouchTargets,
   unlabeledControls,
 } from '../../../../tools/jest/a11y-helpers';
+import { color } from '../tokens';
 
 // Labels here are placeholder English test strings; the kit itself holds no text.
 const kit = {
@@ -37,6 +39,7 @@ const kit = {
   'ListRow card': <ListRow variant="card" title="Notifications" subtitle="On" onPress={() => {}} />,
   Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
   'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
+  SwitchRow: <SwitchRow label="New followers" value onValueChange={() => {}} />,
   Tabs: (
     <Tabs
       value="a"
@@ -134,6 +137,52 @@ describe('queries by role and label', () => {
     expect(chip).toBeDisabled();
     fireEvent.press(chip);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  test('SwitchRow is one named switch; the whole row flips it', async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="New followers" value={false} onValueChange={onValueChange} />);
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    const toggle = screen.getByRole('switch', { name: 'New followers' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.press(screen.getByText('New followers'));
+    expect(onValueChange).toHaveBeenCalledWith(true);
+  });
+
+  test('SwitchRow on web draws the switch with no control of its own', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    const onValueChange = jest.fn();
+    await render(
+      <SwitchRow label="New followers" value onValueChange={onValueChange} testID="row" />,
+    );
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getByRole('switch', { name: 'New followers' })).toBeChecked();
+    const look = screen.getByTestId('row-control', { includeHiddenElements: true });
+    // A plain view, not the platform switch (a checkbox input on web).
+    expect(look.type).toBe('View');
+    expect(look.props).toMatchObject({ pointerEvents: 'none', 'aria-hidden': true });
+    fireEvent.press(screen.getByText('New followers'));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith(false);
+    os.restore();
+  });
+
+  test('a disabled SwitchRow says so and ignores presses', async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="New followers" value disabled onValueChange={onValueChange} />);
+    const toggle = screen.getByRole('switch', { name: 'New followers' });
+    expect(toggle).toBeDisabled();
+    fireEvent.press(toggle);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  test('the SwitchRow off track keeps 3:1 against the card', async () => {
+    await render(
+      <SwitchRow label="New followers" value={false} testID="s" onValueChange={() => {}} />,
+    );
+    const control = screen.getByTestId('s-control', { includeHiddenElements: true });
+    expect(control.props.tintColor).toBe(color('muted-foreground'));
+    expect(StyleSheet.flatten(control.props.style).backgroundColor).toBe(color('muted-foreground'));
   });
 
   test('Avatar is an image named after the person', async () => {

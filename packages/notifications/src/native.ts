@@ -1,2 +1,5 @@
 // Notifications: React Native entry (module-owned components).
-export {};
+export {
+  NotificationToggles,
+  type NotificationTogglesProps,
+} from './components/NotificationToggles';
