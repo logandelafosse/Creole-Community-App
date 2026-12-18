@@ -3,6 +3,7 @@
 // music, each a link out. Titles and descriptions are Nouzòt's own data, shown
 // as supplied. The server stores type codes only; labels are catalog keys (K79).
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** The resource type codes the server stores. */
 export type ResourceType = 'book' | 'learning' | 'video' | 'music';
@@ -103,4 +104,110 @@ export async function getResource(client: Client, id: string): Promise<Result<Re
   const row = (res.value as ResourceRow[])[0];
   const resource = row ? resourceFromRow(row) : null;
   return resource ? ok(resource) : err('not_found');
+}
+
+/** What a list shows: a search, of one type or all, or the learning resources (US-44). */
+export type ResourceFilter =
+  { kind: 'search'; type: ResourceType | null; search: string } | { kind: 'learning' };
+
+/** A list of resources for a screen. `failedMore`: the failed load was more at the end. */
+export type ResourcesState = {
+  items: Resource[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  failedMore: boolean;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
+  refresh: () => Promise<void>;
+};
+
+type Loaded = Pick<ResourcesState, 'items' | 'error' | 'failedMore'> & {
+  key: string;
+  cursor: string | null;
+};
+
+/**
+ * The resources a filter gives: the first page, then more on `loadMore`, and
+ * again from the top on `refresh` or a new filter. Pass a stable `client`.
+ */
+export function useResources(client: Client, filter: ResourceFilter): ResourcesState {
+  const learning = filter.kind === 'learning';
+  const type = filter.kind === 'search' ? filter.type : null;
+  const search = filter.kind === 'search' ? filter.search.trim() : '';
+  const key = learning ? 'learning' : `${type ?? ''}|${search}`;
+  const [data, setData] = useState<Loaded | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Each load takes a number; the answer to an older load is dropped.
+  const latest = useRef(0);
+  const busy = useRef(false);
+  const current = data?.key === key ? data : null;
+
+  const fetchPage = useCallback(
+    async (from: string | null) => {
+      const ticket = ++latest.current;
+      busy.current = true;
+      const res = learning
+        ? await listLearningResources(client, from)
+        : await searchResources(client, { type, search, cursor: from });
+      if (ticket !== latest.current) return;
+      busy.current = false;
+      setRefreshing(false);
+      setData((prev) => {
+        const base = prev?.key === key ? prev : { key, items: [], cursor: null };
+        if (!res.ok) return { ...base, error: res.code, failedMore: from !== null };
+        const seen = new Set(from ? base.items.map((r) => r.id) : []);
+        const fresh = res.value.items.filter((r) => !seen.has(r.id));
+        const items = from ? [...base.items, ...fresh] : fresh;
+        return { key, items, cursor: res.value.nextCursor, error: null, failedMore: false };
+      });
+    },
+    [client, learning, type, search, key],
+  );
+
+  useEffect(() => {
+    void fetchPage(null);
+  }, [fetchPage]);
+
+  const cursor = current?.cursor ?? null;
+  const loadMore = useCallback(async () => {
+    if (!busy.current && cursor) await fetchPage(cursor);
+  }, [cursor, fetchPage]);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPage(null);
+  }, [fetchPage]);
+
+  return {
+    items: current?.items ?? [],
+    loading: current === null,
+    refreshing,
+    error: current?.error ?? null,
+    failedMore: current?.failedMore ?? false,
+    hasMore: cursor !== null,
+    loadMore,
+    refresh,
+  };
+}
+
+/** One resource for its screen: neither set while it loads; `error` when it fails. */
+export function useResource(client: Client, id: string) {
+  const [state, setState] = useState<{ id: string; res: Result<Resource> } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void getResource(client, id).then((res) => live && setState({ id, res }));
+    return () => {
+      live = false;
+    };
+  }, [client, id, attempt]);
+  const res = state?.id === id ? state.res : null;
+  return {
+    resource: res?.ok ? res.value : null,
+    error: res && !res.ok ? res.code : null,
+    retry: () => {
+      setState(null);
+      setAttempt((n) => n + 1);
+    },
+  };
 }

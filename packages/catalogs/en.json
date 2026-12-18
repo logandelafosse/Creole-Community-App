@@ -93,7 +93,33 @@
       }
     },
     "library": {
-      "title": "Library"
+      "title": "Library",
+      "search": "Search the library",
+      "searchHint": "Matches titles and descriptions",
+      "types": {
+        "label": "Resource types",
+        "all": "All",
+        "book": "Books",
+        "learning": "Learning",
+        "video": "Videos",
+        "music": "Music"
+      },
+      "learn": {
+        "title": "Learn Kouri-Vini",
+        "body": "Resources for learning the language",
+        "empty": "No learning resources yet"
+      },
+      "empty": {
+        "title": "No resources yet",
+        "body": "Books, videos and music will show here."
+      },
+      "noMatch": "No resources match your search",
+      "clear": "Clear search",
+      "loadMore": "Loading more resources",
+      "noImage": "No picture for this resource",
+      "back": "Back",
+      "open": "Open resource",
+      "openHint": "Opens the resource in your browser"
     },
     "messages": {
       "title": "Messages",

@@ -1,0 +1,71 @@
+// A resource's screen (K79): its picture, type, title and description, and
+// Open resource, which opens the link in the phone's own browser.
+import type { Client } from '@kv/kernel';
+import { errorText, t, term } from '@kv/localization';
+import { Badge, Button, Card, ErrorState, Text } from '@kv/ui/native';
+import { ActivityIndicator, ScrollView } from 'react-native';
+
+import { useResource } from '../index';
+import { ResourceImage, typeLabel, useOpenLink } from './ResourceParts';
+
+export type ResourceDetailProps = {
+  client: Client | null;
+  resourceId: string;
+  onBack: () => void;
+};
+
+function Detail({ client, resourceId }: { client: Client; resourceId: string }) {
+  const { resource, error, retry } = useResource(client, resourceId);
+  const link = useOpenLink();
+  if (error) {
+    return (
+      <ErrorState title={errorText(error)} retryLabel={term('app.error.retry')} onRetry={retry} />
+    );
+  }
+  if (!resource) {
+    return <ActivityIndicator className="py-10" accessibilityLabel={t('app.loading')} />;
+  }
+  return (
+    <Card testID="resource-detail" className="mx-3">
+      <ResourceImage resource={resource} wide />
+      {resource.type ? <Badge label={typeLabel(resource.type)} className="self-start" /> : null}
+      <Text variant="heading" accessibilityRole="header">
+        {resource.title}
+      </Text>
+      {resource.description ? <Text>{resource.description}</Text> : null}
+      <Button
+        label={term('screens.library.open')}
+        accessibilityHint={t('screens.library.openHint')}
+        onPress={() => void link.open(resource.url)}
+        className="self-start"
+      />
+      {link.error ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(link.error)}
+        </Text>
+      ) : null}
+    </Card>
+  );
+}
+
+export function ResourceDetail({ client, resourceId, onBack }: ResourceDetailProps) {
+  return (
+    <ScrollView contentContainerClassName="gap-3 pb-6 pt-2">
+      <Button
+        variant="ghost"
+        label={term('screens.library.back')}
+        onPress={onBack}
+        className="mx-2 self-start"
+      />
+      {client ? (
+        <Detail client={client} resourceId={resourceId} />
+      ) : (
+        <ErrorState
+          title={errorText('unavailable')}
+          retryLabel={term('screens.library.back')}
+          onRetry={onBack}
+        />
+      )}
+    </ScrollView>
+  );
+}
