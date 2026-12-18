@@ -19,7 +19,9 @@ export {
   isSignupMode,
   listInviteCodes,
   listPendingAccounts,
+  listStaff,
   parseInviteForm,
+  setRole,
 } from './admin';
 export type {
   CommunityRole,
@@ -28,6 +30,7 @@ export type {
   InviteForm,
   InviteRequest,
   PendingAccount,
+  StaffMember,
 } from './admin';
 export {
   approveAccount,
