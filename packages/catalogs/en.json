@@ -345,7 +345,9 @@
     "sanctioned": "Because of a recent moderation step on your account, you can't do that for now.",
     "already_decided": "Another organizer already answered this request.",
     "owner_role_fixed": "The group's owner can't be removed or made a member.",
-    "share_failed": "Sharing didn't open. Try again."
+    "share_failed": "Sharing didn't open. Try again.",
+    "not_accepting_messages": "This member isn't taking messages from you.",
+    "messages_off": "Your messages are set to nobody. Let people message you to start a conversation."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
