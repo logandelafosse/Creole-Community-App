@@ -249,7 +249,14 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   }));
   // Notification switches (K72), all on to start.
   const notify = new Map(
-    ['join_request', 'new_follower', 'new_message', 'reply'].map((t) => [t, true]),
+    [
+      'claim_decided',
+      'claim_submitted',
+      'join_request',
+      'new_follower',
+      'new_message',
+      'reply',
+    ].map((t) => [t, true]),
   );
   // Sample Club (K58): its other members' roles, and who is waiting to join.
   const club = new Map<string, string>([['fake-member', 'member']]);
