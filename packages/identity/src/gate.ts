@@ -63,7 +63,10 @@ export async function touchActiveDay(client: Client): Promise<Result<boolean>> {
 
 // ── Which screen the gate shows ───────────────────────────────────────────────
 
-/** A gate screen. `/rules?again=1` asks a member to accept a new rules version. */
+/**
+ * A gate screen. `/rules?again=1` asks a member to accept a new rules version;
+ * `/deletion` lets an account whose deletion is pending cancel it or sign out.
+ */
 export type GateStep =
   | '/language'
   | '/sign-in'
@@ -72,7 +75,8 @@ export type GateStep =
   | '/approval'
   | '/rules'
   | '/rules?again=1'
-  | '/closed';
+  | '/closed'
+  | '/deletion';
 
 export type GateInput = {
   /** A language has been chosen on this device (the first screen). */
@@ -84,8 +88,9 @@ export type GateInput = {
 /**
  * The gate screen an account has to see next, or 'app' when it may use the
  * app. Order: language, sign-in, age, invite or approval, rules, then the app.
- * Suspended and deletion_pending accounts may still read the app; what they
- * may do there is decided by the server (can_participate) and by Settings.
+ * Suspended accounts may still read the app; what they may do there is
+ * decided by the server (can_participate). An account whose deletion is
+ * pending sees only its deletion screen, until it cancels or the purge comes.
  */
 export function nextGateStep({ languageChosen, gate }: GateInput): GateStep | 'app' {
   if (!gate) return languageChosen ? '/sign-in' : '/language';
@@ -100,9 +105,10 @@ export function nextGateStep({ languageChosen, gate }: GateInput): GateStep | 'a
       return '/rules';
     case 'age_ineligible':
       return '/closed';
+    case 'deletion_pending':
+      return '/deletion';
     case 'active':
     case 'suspended':
-    case 'deletion_pending':
       return gate.rulesVersionDue === null ? 'app' : '/rules?again=1';
   }
 }

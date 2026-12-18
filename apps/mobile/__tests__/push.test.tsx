@@ -74,5 +74,13 @@ describe('signOutOfApp', () => {
     const client = { auth: { signOut } } as unknown as Client;
     expect(await signOutOfApp(client)).toEqual({ ok: true, value: null });
     expect(calls).toEqual(['unregister', 'signOut']);
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('can end the sessions on every phone', async () => {
+    const signOut = jest.fn(async () => ({ error: null }));
+    const client = { auth: { signOut } } as unknown as Client;
+    expect(await signOutOfApp(client, 'global')).toEqual({ ok: true, value: null });
+    expect(signOut).toHaveBeenCalledWith({ scope: 'global' });
   });
 });

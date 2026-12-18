@@ -130,6 +130,12 @@ describe('session', () => {
     await expect(signOut(client)).resolves.toEqual(ok(null));
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
+
+  it('signs out on every phone when asked to', async () => {
+    const { client, auth } = fakeClient();
+    await expect(signOut(client, 'global')).resolves.toEqual(ok(null));
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'global' });
+  });
 });
 
 describe('readRedirect', () => {

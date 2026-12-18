@@ -43,6 +43,7 @@ const routes = {
   '(app)/_layout': AppLayout,
   '(app)/home': screenText('home'),
   '(app)/post/[id]': screenText('post'),
+  '(app)/delete-account': screenText('delete-account'),
   '(gate)/_layout': GateLayout,
   '(gate)/language': screenText('language'),
   '(gate)/sign-in': screenText('sign-in'),
@@ -50,6 +51,7 @@ const routes = {
   '(gate)/invite': screenText('invite'),
   '(gate)/rules': screenText('rules'),
   '(gate)/closed': screenText('closed'),
+  '(gate)/deletion': screenText('deletion'),
   '(gate)/profile': screenText('profile'),
   '(gate)/suggestions': screenText('suggestions'),
 };
@@ -91,6 +93,31 @@ describe('gate routing', () => {
   test('a member with new rules due is asked before the app', async () => {
     await open('/home', { state: 'active', rulesVersionDue: 2 });
     expect(await screen.findByText('rules screen')).toBeTruthy();
+  });
+
+  test('an account waiting to be deleted sees its deletion screen, not the app', async () => {
+    const fake = await open('/home', { state: 'deletion_pending', rulesVersionDue: 2 });
+    expect(await screen.findByText('deletion screen')).toBeTruthy();
+    expect(screen.queryByText('home screen')).toBeNull();
+    expect(screen).toHavePathname('/deletion');
+    // Cancelled: the account is back, and only then the app opens.
+    fake.account.state = 'active';
+    fake.account.rulesVersionDue = null;
+    await act(() => mockGate.refresh());
+    await waitFor(() => expect(screen.getByText('home screen')).toBeTruthy());
+  });
+
+  test('after a cancelled deletion the app opens at Home, not the delete screen', async () => {
+    const fake = await open('/delete-account', { state: 'active' });
+    expect(await screen.findByText('delete-account screen')).toBeTruthy();
+    // The request went through but this phone is still signed in.
+    fake.account.state = 'deletion_pending';
+    await act(() => mockGate.refresh());
+    expect(await screen.findByText('deletion screen')).toBeTruthy();
+    fake.account.state = 'active';
+    await act(() => mockGate.refresh());
+    await waitFor(() => expect(screen.getByText('home screen')).toBeTruthy());
+    expect(screen).toHavePathname('/home');
   });
 
   test('a link opened during the gate opens once the account is through', async () => {

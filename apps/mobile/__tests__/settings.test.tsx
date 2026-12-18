@@ -1,5 +1,5 @@
 import { err, ok, type Client } from '@kv/kernel';
-import { fireEvent } from '@testing-library/react-native';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
@@ -19,6 +19,7 @@ const mockRpc = jest.fn(async (name: string) => {
   if (name === 'get_message_policy') return ok('everyone');
   if (name === 'my_blocked') return ok(mockBlocked);
   if (name === 'unblock') return ok(null);
+  if (name === 'request_deletion') return ok('2027-01-01T12:00:00+00:00');
   if (name === 'get_rules') {
     return ok([{ version: 3, body: 'Be kind to each other.', body_lang: 'en', accepted: true }]);
   }
@@ -27,8 +28,12 @@ const mockRpc = jest.fn(async (name: string) => {
 const mockClient = { rpc: mockRpc, view: async () => ok([]) } as unknown as Client;
 
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
-const mockSignOut = jest.fn(async (_client: unknown) => ok(null));
-jest.mock('@/signOut', () => ({ signOutOfApp: (client: unknown) => mockSignOut(client) }));
+const mockSignOut = jest.fn(async (_client: unknown, _scope?: string) => ok(null));
+jest.mock('@/signOut', () => ({
+  signOutOfApp: (...args: [unknown, string?]) => mockSignOut(...args),
+}));
+const mockRefresh = jest.fn(async () => undefined);
+jest.mock('@/gate/appGate', () => ({ appGate: { refresh: () => mockRefresh() } }));
 
 beforeEach(() => {
   mockBlocked = [];
@@ -36,6 +41,7 @@ beforeEach(() => {
   mockFail = {};
   mockRpc.mockClear();
   mockSignOut.mockClear();
+  mockRefresh.mockClear();
   clearAvatarCache();
 });
 
@@ -149,4 +155,27 @@ test('Delete account opens its own screen', async () => {
   await open();
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete account' }));
   expect(await screen.findByRole('header', { name: 'Delete account' })).toBeTruthy();
+});
+
+test('Delete my account asks for the deletion, then signs out on every phone', async () => {
+  await open('/delete-account');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Delete my account' }));
+  await waitFor(() => expect(mockSignOut).toHaveBeenCalledWith(mockClient, 'global'));
+  expect(mockRpc).toHaveBeenCalledWith('request_deletion', {});
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+test('if this phone cannot sign out, the gate is read again and shows the pending deletion', async () => {
+  mockSignOut.mockResolvedValueOnce(err('network'));
+  await open('/delete-account');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Delete my account' }));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+});
+
+test('Keep my account goes back to Settings', async () => {
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Delete account' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Keep my account' }));
+  expect(await screen.findByRole('header', { name: 'Settings' })).toBeTruthy();
+  expect(mockRpc).not.toHaveBeenCalledWith('request_deletion', {});
 });

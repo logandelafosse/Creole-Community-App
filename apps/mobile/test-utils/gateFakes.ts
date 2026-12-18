@@ -14,6 +14,8 @@ export type FakeAccount = {
   profileDone: boolean | null;
   /** The suggestions step was finished; null makes its read fail. */
   suggestionsDone: boolean | null;
+  /** While a deletion is pending: when the account will be purged. */
+  purgeAt: string | null;
 };
 
 export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
@@ -25,6 +27,7 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
     uiLanguage: null,
     profileDone: true,
     suggestionsDone: true,
+    purgeAt: null,
     ...start,
   };
   let emit: (event: string, session: object | null) => void = () => undefined;
@@ -37,8 +40,14 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
           state: account.state,
           rules_version_due: account.rulesVersionDue,
           ui_language: account.uiLanguage,
+          purge_at: account.state === 'deletion_pending' ? account.purgeAt : null,
         },
       ]);
+    }
+    if (name === 'cancel_deletion') {
+      account.state = 'active';
+      account.purgeAt = null;
+      return ok('active');
     }
     if (name === 'suggestions_due') {
       return account.suggestionsDone === null ? err('network') : ok(!account.suggestionsDone);

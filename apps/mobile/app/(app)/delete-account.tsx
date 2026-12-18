@@ -1,18 +1,24 @@
-import { shownLabel, term } from '@kv/localization';
-import { ShownText } from '@kv/localization/native';
-import { Text } from '@kv/ui/native';
+import { DeleteAccount } from '@kv/identity/native';
+import { ok } from '@kv/kernel';
+import { term } from '@kv/localization';
+import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { appGate } from '@/gate/appGate';
+import { getClient } from '@/session';
+import { signOutOfApp } from '@/signOut';
 
-const SOON = term('screens.deleteAccount.soon');
-
-/** Stand-in until account deletion is built (K96). */
+// Delete account (K96): asks for the deletion, then signs out on every phone.
 export default function DeleteAccountScreen() {
+  const client = getClient();
   return (
     <Placeholder title={term('screens.deleteAccount.title')}>
-      <Text accessibilityLabel={shownLabel(SOON)}>
-        <ShownText value={SOON} />
-      </Text>
+      <DeleteAccount
+        client={client}
+        onSignOut={async () => (client ? signOutOfApp(client, 'global') : ok(null))}
+        onPending={() => void appGate.refresh()}
+        onKeep={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
+      />
     </Placeholder>
   );
 }
