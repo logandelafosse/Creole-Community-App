@@ -1,10 +1,35 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { MAX_MESSAGE, sharedConversations } from '../../index';
 import { ChatThread } from '../../native';
 import { when } from '../when';
+
+// React Native loads each component the first time it is read. With a cold
+// transform cache, as in CI, Babel compiles it then: several seconds, charged to
+// whichever test renders first, which then ran past Jest's 5 s timeout. Reading
+// them here pays that once while the file loads, where no per-test timeout runs.
+void [
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+];
 
 const at = (n: number) => `2026-01-05T15:0${n}:00.000Z`;
 const msg = (n: number, mine: boolean, text: string) => ({
