@@ -482,6 +482,11 @@ export type Database = {
 "suggestions_due":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"sync_events":
+{ Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
+              "past": number,"skipped": number,"synced": number
+            }[]
+                           },
 "sync_source":
 { Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
               "ingested": number,"skipped": number,"unchanged": number,"updated": number

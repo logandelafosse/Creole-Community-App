@@ -2,7 +2,7 @@ import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { serve } from '../_shared/serve.ts';
 import { callerDeps, denoEnv, serviceClient } from '../_shared/service.ts';
-import { makeAdapter } from './adapter.ts';
+import { makeAdapter, makeEventsAdapter, type SyncDeps } from './adapter.ts';
 import { spec } from './handler.ts';
 
 serve(spec, () => {
@@ -10,9 +10,10 @@ serve(spec, () => {
   const log = makeLogger(spec.name);
   // Untyped call: the api types live in packages/kernel, which Deno doesn't load.
   const rpc = client as unknown as { rpc: RpcCall };
+  const deps: SyncDeps = { service: (fn, args) => rpc.rpc(fn, args), fetch, log };
   return {
     callers: callerDeps(denoEnv, client),
-    adapter: makeAdapter({ service: (fn, args) => rpc.rpc(fn, args), fetch, log }),
+    adapter: { ...makeAdapter(deps), ...makeEventsAdapter(deps) },
     log,
   };
 });

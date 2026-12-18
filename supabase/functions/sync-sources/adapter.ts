@@ -4,6 +4,7 @@
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
+import type { EventCounts, EventsAdapter } from './events.ts';
 import type { SyncAdapter, SyncCounts } from './handler.ts';
 import type { ImportCounts } from './importer.ts';
 
@@ -91,6 +92,21 @@ export function makeAdapter(deps: SyncDeps): SyncAdapter {
       for (const { list, index, external_id: id, reason } of failures) {
         deps.log('warn', 'row_failed', { list, index, id, reason });
       }
+    },
+  };
+}
+
+/** api.sync_events (K86), and the events left out, logged by index, id and reason. */
+export function makeEventsAdapter(deps: SyncDeps): EventsAdapter {
+  return {
+    syncEvents: async (sourceKey, items, error) => {
+      const args = { source_key: sourceKey, items, error };
+      const rows = await callRpc<EventCounts[] | null>(deps.service, 'sync_events', args);
+      if (!rows.ok) return rows;
+      return ok(rows.value?.[0] ?? { synced: 0, past: 0, skipped: 0 });
+    },
+    eventsSkipped: (skips) => {
+      for (const skip of skips) deps.log('warn', 'event_skipped', { ...skip });
     },
   };
 }

@@ -2,9 +2,11 @@
 // A run fetches the RSS 2.0 feed, reads each item's metadata (never the body) and calls
 // api.sync_source once, with the items or the error code. The database does the rest.
 // A request with an export_url instead is an import run (K78, importer.ts).
+// For a source with an events_url, its iCalendar feed is read after the feed (K86, events.ts).
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
+import { type EventsAdapter, eventsConfig, type EventsResult, syncEvents } from './events.ts';
 import {
   type ImportAdapter,
   type ImportCounts,
@@ -19,6 +21,9 @@ export interface SyncInput {
   max_bytes: number;
   /** The source's section names (its own words) mapped to section codes. */
   sections: Record<string, string>;
+  /** The source's iCalendar events feed and its default zone (K86, events.ts). */
+  events_url?: string;
+  events_time_zone?: string;
 }
 
 /** One article as sources.ingest_articles reads it. Absent keys are unknown. */
@@ -247,7 +252,16 @@ export function parse(body: unknown): Result<SyncInput | ImportInput> {
   ) {
     return err('invalid');
   }
-  return ok({ source_key, feed_url, timeout_ms, max_bytes, sections } as SyncInput);
+  const events = eventsConfig(body);
+  if (!events.ok) return events;
+  return ok({
+    source_key,
+    feed_url,
+    timeout_ms,
+    max_bytes,
+    sections,
+    ...events.value,
+  } as SyncInput);
 }
 
 export type SyncResult = SyncCounts & { malformed: number };
@@ -305,9 +319,30 @@ export async function handleFeed(
   return synced.ok ? ok({ ...synced.value, malformed: skips.length }) : synced;
 }
 
-export const spec: FunctionSpec<SyncInput | ImportInput, SyncResult | ImportCounts, SyncAdapter> = {
+export type SourceResult = SyncResult & { events?: EventsResult };
+
+/** An import (K78) runs alone; a feed run syncs the feed, then the events feed if the
+ *  source has one (K86). Each records its own outcome. */
+export async function handleSource(
+  input: SyncInput | ImportInput,
+  adapter: SyncAdapter & EventsAdapter,
+): Promise<Result<SourceResult | ImportCounts>> {
+  if ('export_url' in input) return handleImport(input, adapter);
+  const feed = await handleFeed(input, adapter);
+  const { events_url, events_time_zone } = input;
+  if (events_url === undefined || events_time_zone === undefined) return feed;
+  const events = await syncEvents({ ...input, events_url, events_time_zone }, adapter);
+  if (!feed.ok) return feed;
+  return events.ok ? ok({ ...feed.value, events: events.value }) : events;
+}
+
+export const spec: FunctionSpec<
+  SyncInput | ImportInput,
+  SourceResult | ImportCounts,
+  SyncAdapter & EventsAdapter
+> = {
   name: 'sync-sources',
   callers: ['cron', 'service'],
   parse,
-  handle,
+  handle: handleSource,
 };

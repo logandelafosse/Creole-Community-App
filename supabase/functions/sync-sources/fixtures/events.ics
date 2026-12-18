@@ -1,0 +1,83 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Placeholder//Events//EN
+X-WR-CALNAME:Placeholder calendar
+BEGIN:VTIMEZONE
+TZID:America/Chicago
+BEGIN:STANDARD
+DTSTART:20261101T020000
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0600
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:ev-1@example.com
+DTSTAMP:20261201T120000Z
+DTSTART;TZID=America/Chicago:20270110T190000
+DTEND;TZID="America/Chicago":20270110T210000
+SUMMARY:Placeholder event one
+DESCRIPTION:First line of a placeholder description\, with a comma.\nSecond 
+ line\; folded.
+LOCATION:Placeholder Hall\, 1 Example Street
+URL:https://example.com/events/one/
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:ALARM TEXT IS NEVER READ
+TRIGGER:-PT15M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-2@example.com
+DTSTART:20270115T000000Z
+DTEND:20270115T013000Z
+SUMMARY:Placeholder online event
+LOCATION:https://meet.example.com/placeholder
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-3@example.com
+DTSTART:20270120T183000
+SUMMARY:Placeholder floating event
+LOCATION:Placeholder Park
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-4@example.com
+DTSTART:20270121T100000Z
+SUMMARY:Placeholder event with no place
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-5@example.com
+DTSTART;VALUE=DATE:20270122
+SUMMARY:Placeholder all-day event
+LOCATION:Placeholder Field
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20270123T100000Z
+SUMMARY:Placeholder event with no id
+LOCATION:Placeholder Room
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-7@example.com
+STATUS:CANCELLED
+DTSTART:20270124T100000Z
+SUMMARY:Placeholder cancelled event
+LOCATION:Placeholder Room
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-1@example.com
+RECURRENCE-ID;TZID=America/Chicago:20270117T190000
+DTSTART;TZID=America/Chicago:20270117T200000
+SUMMARY:Placeholder event one, moved
+LOCATION:Placeholder Hall
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-9@example.com
+DTSTART:20270125T100000Z
+LOCATION:Placeholder Room
+END:VEVENT
+BEGIN:VEVENT
+UID:ev-10@example.com
+DTSTART;TZID=Not/AZone:20270126T100000
+SUMMARY:Placeholder event in an unknown zone
+LOCATION:Placeholder Room
+END:VEVENT
+END:VCALENDAR

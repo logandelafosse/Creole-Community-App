@@ -137,7 +137,7 @@ select is(pg_temp.sync('nope', '[]'), 'kv:not_found', 'an unknown source is refu
 select is(sources.sync_tick(), null, 'the sync tick is a no-op until configured');
 select ok(pg_get_functiondef('sources.sync_tick()'::regprocedure) ~ '/sync-sources.*sources\.sync_request',
   'the tick calls sync-sources with sources.sync_request');
-select is(sources.sync_request('jou_jordi'),
+select is(sources.sync_request('jou_jordi') - 'events_url' - 'events_time_zone',
   (select jsonb_build_object('source_key', 'jou_jordi', 'feed_url', config ->> 'feed_url',
      'timeout_ms', 15000, 'max_bytes', 2000000, 'sections', config -> 'sections')
    from sources.sources where source_key = 'jou_jordi' and config -> 'sections' <> '{}'),
