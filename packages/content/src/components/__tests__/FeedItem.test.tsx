@@ -87,6 +87,15 @@ describe('FeedItem', () => {
     expect(screen.getByText('Festival dates set')).toBeTruthy();
   });
 
+  const HEADLINE = { headline: 'Boats on the bayou' };
+  test("an article's headline shows as its title", async () => {
+    await show({
+      author: { kind: 'page', name: 'Parish News', hidden: false },
+      post: { ...post, text: null, subject: { type: 'article', id: 's1', preview: HEADLINE } },
+    });
+    expect(screen.getByText('Boats on the bayou')).toBeTruthy();
+  });
+
   test('a hidden profile shows a neutral name; an unknown language shows its code', async () => {
     await show({
       author: { kind: 'member', name: null, hidden: true },

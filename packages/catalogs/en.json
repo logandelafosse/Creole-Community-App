@@ -38,7 +38,24 @@
       "dismissNote": "Dismiss"
     },
     "news": {
-      "title": "News"
+      "title": "News",
+      "all": "All",
+      "sections": "Sections",
+      "lead": "Top story",
+      "subscribe": "Subscribe",
+      "subscribeHint": "Opens the subscription page in your browser",
+      "empty": {
+        "title": "No articles yet",
+        "body": "New articles will show here."
+      },
+      "emptySection": "No articles in this section yet",
+      "loadMore": "Loading more articles",
+      "noImage": "No photo for this article"
+    },
+    "article": {
+      "title": "Article",
+      "read": "Read article",
+      "readHint": "Opens the article in your browser"
     },
     "events": {
       "title": "Events"
@@ -370,7 +387,8 @@
     "not_accepting_messages": "This member isn't taking messages from you.",
     "messages_off": "Your messages are set to nobody. Let people message you to start a conversation.",
     "group_chat_too_large": "A group chat can have up to {{max}} people, you included.",
-    "conversation_closed": "This chat is closed. Everyone else has left."
+    "conversation_closed": "This chat is closed. Everyone else has left.",
+    "open_failed": "The link could not be opened."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

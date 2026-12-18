@@ -46,6 +46,7 @@ export type FeedItemProps = {
   onMore?: () => void;
   /** Adds a Share button. Left out where the post may not be shared (a private group's). */
   onShare?: () => void;
+  hideTitle?: boolean; // The screen shows the subject's title already.
 };
 
 const LANGUAGES: Record<string, TKey> = {
@@ -85,10 +86,12 @@ export function ageText(createdAt: string, now: Date): string {
   return shownText(age(createdAt, now));
 }
 
+// An event or resource names its title; an article, its headline.
 function subjectTitle(preview: unknown): string | null {
   if (!preview || typeof preview !== 'object') return null;
-  const title = (preview as { title?: unknown }).title;
-  return typeof title === 'string' && title.trim() ? title : null;
+  const { title, headline } = preview as { title?: unknown; headline?: unknown };
+  const text = typeof title === 'string' && title.trim() ? title : headline;
+  return typeof text === 'string' && text.trim() ? text : null;
 }
 
 function host(url: string): string {
@@ -117,6 +120,7 @@ export function FeedItem({
   onOpenAuthor,
   onMore,
   onShare,
+  hideTitle,
 }: FeedItemProps) {
   const scheme = useColorScheme();
   const hidden = author.hidden;
@@ -220,7 +224,7 @@ export function FeedItem({
   };
   const content = (
     <>
-      {title ? <Text variant="title">{title}</Text> : null}
+      {title && !hideTitle ? <Text variant="title">{title}</Text> : null}
       {post.text ? <Text>{post.text}</Text> : null}
       {post.photoMediaIds.map((id) => {
         const uri = photoUri?.(id) ?? null;
