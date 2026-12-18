@@ -28,6 +28,11 @@ describe('tab bar', () => {
     expect(tabLabels()).toEqual(['Home', 'News', 'Community', 'Library', 'Messages']);
   });
 
+  test('each tab button has an id for device tests', async () => {
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    expect(screen.getByTestId('tab-community').props.accessibilityLabel).toBe('Community');
+  });
+
   test('a different config gives a different tab bar, with no screen touched', async () => {
     const Layout = () => (
       <TabsFromConfig

@@ -9,6 +9,7 @@ import { Button, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { useGroupsVersion } from '@/groups/changed';
 import { useAvatarUrls } from '@/media/avatars';
 
 type Props = { client: Client; actorId: string; onOpenGroup: (id: string) => void };
@@ -17,6 +18,8 @@ export function ProfileGroups({ client, actorId, onOpenGroup }: Props) {
   const [groups, setGroups] = useState<GroupCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // A join or leave on a group page reads the list again.
+  const changes = useGroupsVersion();
   const photo = useAvatarUrls(client, groups?.map((g) => g.photoMediaId) ?? []);
   const title = term('screens.actor.groupsTitle');
 
@@ -30,7 +33,7 @@ export function ProfileGroups({ client, actorId, onOpenGroup }: Props) {
     return () => {
       live = false;
     };
-  }, [client, actorId, attempt]);
+  }, [client, actorId, attempt, changes]);
 
   return (
     <View className="gap-3">

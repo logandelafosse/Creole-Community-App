@@ -7,7 +7,14 @@ import {
   listComments,
   unfurlLink,
 } from '@kv/content';
-import { listPostableGroups } from '@kv/groups';
+import {
+  getGroup,
+  join,
+  listActorGroups,
+  listGroupMembers,
+  listPostableGroups,
+  searchGroups,
+} from '@kv/groups';
 import { uploadPhoto } from '@kv/media';
 import {
   acceptRules,
@@ -210,6 +217,49 @@ describe('fake account client', () => {
       code: 'not_found',
     });
     expect(await deleteComment(client, added.value.id)).toEqual({ ok: true, value: null });
+  });
+
+  test('lists sample groups, opens one with its posts and members, and asks to join another', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    expect(await searchGroups(client, '')).toEqual({ ok: false, code: 'not_active' });
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    await acceptRules(client, 1);
+
+    const all = await searchGroups(client, '');
+    expect(all.ok && all.value.items.map((g) => [g.name, g.myRole])).toEqual([
+      ['Sample Group', 'member'],
+      ['Sample Private Group', null],
+    ]);
+    const found = await searchGroups(client, 'private');
+    expect(found.ok && found.value.items.map((g) => g.id)).toEqual(['fake-private']);
+
+    const group = await getGroup(client, 'fake-group');
+    expect(group.ok && group.value.may).toEqual({
+      read: true,
+      post: true,
+      join: false,
+      leave: true,
+      seeMembers: true,
+    });
+    const posts = await getTimeline(client, 'group', 'fake-group');
+    expect(posts.ok && posts.value.items.length).toBeGreaterThan(0);
+    const members = await listGroupMembers(client, 'fake-group');
+    expect(members.ok && members.value.items.map((m) => m.role)).toEqual(['owner', 'member']);
+
+    expect(await join(client, 'fake-private')).toEqual({ ok: true, value: 'requested' });
+    const priv = await getGroup(client, 'fake-private');
+    expect(priv.ok && [priv.value.membership, priv.value.may.read]).toEqual(['requested', false]);
+    expect(await listGroupMembers(client, 'fake-private')).toEqual({
+      ok: false,
+      code: 'forbidden',
+    });
+    expect(await getGroup(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
+    const theirs = await listActorGroups(client, 'fake-member');
+    expect(theirs.ok && theirs.value.map((g) => g.id)).toEqual(['fake-group']);
   });
 
   test('refuses account calls before sign-in', async () => {

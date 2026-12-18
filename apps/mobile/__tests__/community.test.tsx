@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
 
 import { GroupsBrowser } from '@/groups/GroupsBrowser';
+import { groupsChanged } from '@/groups/changed';
 import { clearAvatarCache } from '@/media/avatars';
 
 type Rpc = (name: string, args: Record<string, unknown>) => unknown;
@@ -133,6 +134,20 @@ describe('GroupsBrowser', () => {
     await fireEvent.changeText(screen.getByLabelText('Search groups'), 'zydeco');
     expect(screen.getByText('No groups yet.')).toBeTruthy();
     expect(screen.queryByText('No groups match your search.')).toBeNull();
+  });
+
+  test('reads the list again after a join or leave elsewhere', async () => {
+    let role: string | null = null;
+    const { client } = fakeClient(() => ok([groupRow('g1', 'Porch', { my_role: role })]));
+    await show(client);
+    expect(
+      await screen.findByRole('button', { name: 'Porch, Public group, Members: 3' }),
+    ).toBeTruthy();
+    role = 'member';
+    await act(async () => groupsChanged());
+    expect(
+      await screen.findByRole('button', { name: 'Porch, Public group, Members: 3, Member' }),
+    ).toBeTruthy();
   });
 
   test('with no groups at all it says so', async () => {

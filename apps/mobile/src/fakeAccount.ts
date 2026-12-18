@@ -101,6 +101,39 @@ function sampleComments(now: Date) {
   ];
 }
 
+/** Two English sample groups (K55): a public one the account is in, and a private one. */
+const SAMPLE_GROUPS = [
+  {
+    group_id: 'fake-group',
+    name: 'Sample Group',
+    description: 'A sample group for device tests.',
+    visibility: 'public',
+    join_policy: 'open',
+  },
+  {
+    group_id: 'fake-private',
+    name: 'Sample Private Group',
+    description: 'A private sample group for device tests.',
+    visibility: 'private',
+    join_policy: 'approval',
+  },
+].map((g) => ({ ...g, photo_media_id: null }));
+
+/** The sample group's one post. */
+function groupPosts(now: Date) {
+  const [first] = samplePosts(now);
+  return [
+    {
+      ...first,
+      post_id: 'fake-group-post',
+      group_id: 'fake-group',
+      text: 'Sample group post for device tests.',
+      comment_count: 0,
+      reaction_counts: {},
+    },
+  ];
+}
+
 type Session = { user: { id: string; email: string } };
 type Listener = (event: string, session: Session | null) => void;
 type Args = Record<string, unknown>;
@@ -126,6 +159,15 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     return comments.get(post) ?? [];
   };
   let made = 0;
+  // My role by group (the sample member owns Sample Group), and my requests.
+  const roles = new Map<string, string>([['fake-group', 'member']]);
+  const requested = new Set<string>();
+  const groupCard = (g: (typeof SAMPLE_GROUPS)[number]) => ({
+    ...g,
+    member_count: g.group_id === 'fake-group' ? 1 + (roles.has(g.group_id) ? 1 : 0) : 3,
+    my_role: roles.get(g.group_id) ?? null,
+  });
+  const findGroup = (id: unknown) => SAMPLE_GROUPS.find((g) => g.group_id === id);
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
   const signedIn: Record<string, (args: Args) => Result<unknown>> = {
@@ -163,21 +205,93 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       ]),
     get_timeline: (args) => {
       if (state !== 'active') return err('not_active');
+      if (args.kind === 'group') {
+        if (args.id !== 'fake-group' || args.cursor) return ok([]);
+        return ok([...mine.filter((p) => p.group_id === args.id), ...groupPosts(now())]);
+      }
       // Following shows the empty view, which points to people to follow.
       return ok(args.kind === 'everyone' && !args.cursor ? [...mine, ...samplePosts(now())] : []);
     },
     postable_groups: () =>
       state === 'active'
-        ? ok([
-            {
-              group_id: 'fake-group',
-              name: 'Sample Group',
-              photo_media_id: null,
-              visibility: 'public',
-              my_role: 'member',
-            },
-          ])
+        ? ok(SAMPLE_GROUPS.filter((g) => roles.has(g.group_id)).map(groupCard))
         : err('not_active'),
+    search_groups: (args) => {
+      if (state !== 'active') return err('not_active');
+      const term = String(args.search ?? '').toLowerCase();
+      const hits = SAMPLE_GROUPS.filter((g) =>
+        `${g.name} ${g.description}`.toLowerCase().includes(term),
+      );
+      return ok(args.cursor_id ? [] : hits.map(groupCard));
+    },
+    group_view: (args) => {
+      if (state !== 'active') return err('not_active');
+      const g = findGroup(args.group);
+      if (!g) return ok([]);
+      const role = roles.get(g.group_id) ?? null;
+      const asked = requested.has(g.group_id);
+      return ok([
+        {
+          ...groupCard(g),
+          requested: asked,
+          may_read: g.visibility === 'public' || role !== null,
+          may_post: role !== null,
+          may_join: role === null && !asked,
+          may_leave: role !== null && role !== 'owner',
+          may_see_members: role !== null,
+        },
+      ]);
+    },
+    group_members: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (!roles.has(String(args.group))) return err('forbidden');
+      const at = now().toISOString();
+      const row = (actor_id: string, name: unknown, role: string) => ({
+        actor_id,
+        kind: 'member',
+        name,
+        avatar_media_id: null,
+        hidden: false,
+        role,
+        joined_at: at,
+      });
+      return ok(
+        args.cursor_id
+          ? []
+          : [
+              row('fake-member', 'Sample Member', 'owner'),
+              row(
+                'fake-actor',
+                profile.display_name ?? null,
+                String(roles.get(String(args.group))),
+              ),
+            ],
+      );
+    },
+    join: (args) => {
+      if (state !== 'active') return err('not_active');
+      const g = findGroup(args.group);
+      if (!g) return err('not_found');
+      if (g.join_policy === 'open') roles.set(g.group_id, 'member');
+      else if (!roles.has(g.group_id)) requested.add(g.group_id);
+      return ok(roles.has(g.group_id) ? 'joined' : 'requested');
+    },
+    leave: (args) => {
+      if (state !== 'active') return err('not_active');
+      roles.delete(String(args.group));
+      requested.delete(String(args.group));
+      return ok(null);
+    },
+    actor_groups: (args) => {
+      if (state !== 'active') return err('not_active');
+      const theirs = args.actor === 'fake-member' ? ['fake-group'] : [...roles.keys()];
+      return ok(
+        SAMPLE_GROUPS.filter(
+          (g) =>
+            theirs.includes(g.group_id) && (g.visibility === 'public' || roles.has(g.group_id)),
+        ).map(groupCard),
+      );
+    },
     register_media: () => (state === 'active' ? ok(null) : err('not_active')),
     create_post: (args) => {
       if (state !== 'active') return err('not_active');
@@ -204,14 +318,16 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     get_post: (args) => {
       if (state !== 'active') return err('not_active');
       // The sample posts, and the account's own from create_post.
-      const row = [...mine, ...samplePosts(now())].find((p) => p.post_id === args.post);
+      const row = [...mine, ...samplePosts(now()), ...groupPosts(now())].find(
+        (p) => p.post_id === args.post,
+      );
       if (!row) return ok([]);
       const count = commentsOn(String(row.post_id)).length;
       return ok([{ ...row, unavailable: null, comment_count: count }]);
     },
     list_comments: (args) => {
       if (state !== 'active') return err('not_active');
-      const posts = [...mine, ...samplePosts(now())];
+      const posts = [...mine, ...samplePosts(now()), ...groupPosts(now())];
       if (!posts.some((p) => p.post_id === args.post)) return err('not_found');
       return ok(args.cursor_id ? [] : commentsOn(String(args.post)));
     },

@@ -114,3 +114,28 @@ appId: org.creolecommunity.app.dev
     visible: '.*Hello from the device test.*'
     timeout: 10000
 - takeScreenshot: 12-home-posted
+
+# Groups (K55): the Community tab lists the sample groups; the public one the
+# account is in opens with its post, Leave and the member list. The tab is
+# tapped by id: its label hangs below the tab button, where a tap on the text
+# can land in the system navigation bar.
+- tapOn:
+    id: 'tab-community'
+- extendedWaitUntil:
+    visible:
+      id: 'groups-search'
+    timeout: 10000
+- extendedWaitUntil:
+    visible: '.*Sample Group, Public group.*'
+    timeout: 10000
+- takeScreenshot: 13-community-groups
+- tapOn: '.*Sample Group, Public group.*'
+- extendedWaitUntil:
+    visible: '.*Sample group post for device tests.*'
+    timeout: 10000
+- takeScreenshot: 14-group-page
+- tapOn: 'Members'
+- extendedWaitUntil:
+    visible: '.*Sample Member, Owner.*'
+    timeout: 10000
+- takeScreenshot: 15-group-members

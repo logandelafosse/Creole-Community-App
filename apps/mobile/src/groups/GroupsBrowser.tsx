@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useGroupsVersion } from './changed';
+
 import { useAvatarUrls } from '@/media/avatars';
 
 type Props = {
@@ -31,6 +33,8 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // A join or leave on a group page reads the list again.
+  const changes = useGroupsVersion();
   // Only the newest search may change the list.
   const latest = useRef(0);
   const photo = useAvatarUrls(client, list?.items.map((g) => g.photoMediaId) ?? []);
@@ -49,7 +53,7 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
       search === '' ? 0 : SEARCH_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [client, search, attempt]);
+  }, [client, search, attempt, changes]);
 
   const loadMore = useCallback(async () => {
     if (!list?.next) return;
