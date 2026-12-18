@@ -2,7 +2,11 @@ import { err, ok, type Client } from '@kv/kernel';
 
 import {
   canMessage,
+  addToGroupChat,
   CONVERSATION_PAGE,
+  createGroupChat,
+  getGroupChatMax,
+  leaveConversation,
   getMessagePolicy,
   listConversations,
   listMessages,
@@ -29,6 +33,8 @@ const convoRow = (n: number) => ({
   last_text: 'hello',
   last_at: `2026-12-1${n % 10}T10:00:00.000Z`,
   unread_count: n,
+  title: null,
+  closed: false,
 });
 
 const messageRow = (n: number) => ({
@@ -50,7 +56,10 @@ describe('listConversations', () => {
         items: [
           {
             id: 'c1',
+            kind: 'direct',
             other: { id: 'a1', name: 'Name 1', avatarMediaId: null },
+            title: null,
+            closed: false,
             last: { id: 'm1', senderId: 'a1', text: 'hello', at: '2026-12-11T10:00:00.000Z' },
             unreadCount: 1,
           },
@@ -80,6 +89,22 @@ describe('listConversations', () => {
     expect(await listConversations(fakeClient(err('unauthenticated')).client)).toEqual(
       err('unauthenticated'),
     );
+  });
+
+  it('lists a group chat by its title, with no single other member', async () => {
+    const group = {
+      ...convoRow(3),
+      kind: 'group_chat',
+      other_actor_id: null,
+      other_name: null,
+      title: 'Supper plans',
+      closed: true,
+    };
+    const res = await listConversations(fakeClient(ok([group, { ...group, title: null }])).client);
+    expect(res.ok && res.value.items).toEqual([
+      expect.objectContaining({ id: 'c3', kind: 'group_chat', other: null, title: 'Supper plans' }),
+    ]);
+    expect(res.ok && res.value.items[0]?.closed).toBe(true);
   });
 
   it('refuses a cursor it did not make, without a call', async () => {
@@ -193,6 +218,52 @@ describe('message policy', () => {
     expect(rpc).toHaveBeenCalledWith('set_message_policy', { policy: 'nobody' });
     expect(await setMessagePolicy(fakeClient(err('rate_limited')).client, 'everyone')).toEqual(
       err('rate_limited'),
+    );
+  });
+});
+
+describe('group chats', () => {
+  it('creates with a trimmed title and each member once', async () => {
+    const { client, rpc } = fakeClient(ok('g1'));
+    expect(await createGroupChat(client, ['a1', 'a2', 'a1'], '  Supper  ')).toEqual(ok('g1'));
+    expect(rpc).toHaveBeenCalledWith('create_group_chat', {
+      actor_ids: ['a1', 'a2'],
+      title: 'Supper',
+    });
+  });
+
+  it('refuses a blank or long title, or fewer than two others, without a call', async () => {
+    const { client, rpc } = fakeClient(ok('g1'));
+    expect(await createGroupChat(client, ['a1', 'a2'], '  ')).toEqual(err('invalid'));
+    expect(await createGroupChat(client, ['a1', 'a2'], 'x'.repeat(81))).toEqual(err('invalid'));
+    expect(await createGroupChat(client, ['a1', 'a1'], 'Supper')).toEqual(err('invalid'));
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('counts the title in characters, not UTF-16 units', async () => {
+    const { client, rpc } = fakeClient(ok('g1'));
+    const shrimp = '\u{1F990}';
+    expect(await createGroupChat(client, ['a1', 'a2'], shrimp.repeat(81))).toEqual(err('invalid'));
+    expect(await createGroupChat(client, ['a1', 'a2'], shrimp.repeat(80))).toEqual(ok('g1'));
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the server refusal through', async () => {
+    const { client } = fakeClient(err('group_chat_too_large'));
+    expect(await createGroupChat(client, ['a1', 'a2'], 'Supper')).toEqual(
+      err('group_chat_too_large'),
+    );
+  });
+
+  it('adds, leaves and reads the limit', async () => {
+    const { client, rpc } = fakeClient(ok(null));
+    expect(await addToGroupChat(client, 'g1', 'a3')).toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('add_to_group_chat', { conversation: 'g1', actor: 'a3' });
+    expect(await leaveConversation(client, 'g1')).toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('leave_conversation', { conversation: 'g1' });
+    expect(await getGroupChatMax(fakeClient(ok(10)).client)).toEqual(ok(10));
+    expect(await leaveConversation(fakeClient(err('not_found')).client, 'g1')).toEqual(
+      err('not_found'),
     );
   });
 });

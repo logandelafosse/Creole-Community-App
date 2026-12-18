@@ -200,9 +200,15 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   const following = new Set<string>();
   let suggestionsDone = false;
   // Who may message the account (K64), and its conversations (K67) by id,
-  // each with the other member, its messages oldest first and how many are read.
+  // each with the other member (or a group chat's title, K68), its messages
+  // oldest first and how many are read.
   let messagePolicy = 'everyone';
-  type Talk = { with: string; messages: Record<string, unknown>[]; read: number };
+  type Talk = {
+    with: string | null;
+    title?: string;
+    messages: Record<string, unknown>[];
+    read: number;
+  };
   const welcome = {
     message_id: 'fake-message-1',
     sender_actor_id: 'fake-member',
@@ -211,8 +217,21 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     created_at: new Date(now().getTime() - 30 * 60_000).toISOString(),
     mine: false,
   };
+  const said = (id: string, sender: string, minutes: number, text: string) => ({
+    ...welcome,
+    message_id: id,
+    sender_actor_id: sender,
+    text,
+    created_at: new Date(now().getTime() - minutes * 60_000).toISOString(),
+  });
+  const chat = [
+    said('fake-chat-1', 'fake-member', 50, 'Sample group message for device tests.'),
+    said('fake-chat-2', 'fake-member', 48, 'A second sample message.'),
+    said('fake-chat-3', 'fake-requester', 45, 'Another sample group message.'),
+  ];
   const talks = new Map<string, Talk>([
     ['fake-talk', { with: 'fake-member', messages: [welcome], read: 0 }],
+    ['fake-chat', { with: null, title: 'Sample group chat', messages: chat, read: 3 }],
   ]);
   // Sample notifications (K72), newest first: two unseen and one seen.
   const ago = (min: number) => new Date(now().getTime() - min * 60_000).toISOString();
@@ -586,8 +605,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         return [
           {
             conversation_id: id,
+            kind: c.with ? 'direct' : 'group_chat',
+            title: c.title ?? null,
+            closed: false,
             other_actor_id: c.with,
-            other_name: NAMES[c.with] ?? null,
+            other_name: c.with ? (NAMES[c.with] ?? null) : null,
             other_avatar_media_id: null,
             last_message_id: last.message_id,
             last_sender_actor_id: last.sender_actor_id,
@@ -609,6 +631,13 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (found) return ok(found[0]);
       talks.set(`fake-talk-${actor}`, { with: actor, messages: [], read: 0 });
       return ok(`fake-talk-${actor}`);
+    },
+    leave_conversation: (args) => {
+      const talk = talks.get(String(args.conversation));
+      if (!talk) return err('not_found');
+      if (talk.with) return err('invalid');
+      talks.delete(String(args.conversation));
+      return ok(null);
     },
     list_messages: (args) => {
       const talk = talks.get(String(args.conversation));

@@ -36,6 +36,7 @@ import { follow } from '@kv/graph';
 import {
   canMessage,
   getMessagePolicy,
+  leaveConversation,
   listConversations,
   listMessages,
   markRead,
@@ -437,8 +438,11 @@ describe('fake account client', () => {
   test('has a sample conversation with one unread message, opened from the profile', async () => {
     const client = await activeClient();
     const list = await listConversations(client);
-    expect(list.ok && list.value.items.map((c) => [c.other.name, c.unreadCount])).toEqual([
-      ['Sample Member', 1],
+    expect(
+      list.ok && list.value.items.map((c) => [c.other?.name ?? c.title, c.kind, c.unreadCount]),
+    ).toEqual([
+      ['Sample Member', 'direct', 1],
+      ['Sample group chat', 'group_chat', 0],
     ]);
     const id = list.ok ? list.value.items[0]?.id : undefined;
     expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: true });
@@ -502,6 +506,14 @@ describe('fake account client', () => {
     expect(await markSeen(client, items[0]!.id)).toEqual({ ok: true, value: null });
     expect(await unseen()).toEqual([false, false, false]);
     expect(await markSeen(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
+  });
+
+  test('leaves the sample group chat, but not a direct conversation', async () => {
+    const client = await activeClient();
+    expect(await leaveConversation(client, 'fake-chat')).toEqual({ ok: true, value: null });
+    const list = await listConversations(client);
+    expect(list.ok && list.value.items.map((c) => c.id)).toEqual(['fake-talk']);
+    expect(await leaveConversation(client, 'fake-talk')).toEqual({ ok: false, code: 'invalid' });
   });
 
   test('refuses account calls before sign-in', async () => {

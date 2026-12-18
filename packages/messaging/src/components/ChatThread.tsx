@@ -13,7 +13,7 @@ import {
   send,
   SEND_STOPS,
   sharedConversations,
-  useConversations,
+  useConversation,
   watchConversation,
   type ConversationWatch,
   type Message,
@@ -26,7 +26,15 @@ export type ChatThreadProps = {
   conversationId: string;
   /** Report someone else's message; the app shows the report sheet. */
   onReport: (messageId: string) => void;
+  /**
+   * A hook that looks up the names of a group chat's senders and gives each
+   * one's name once known (null for a hidden profile). The app supplies it
+   * (messaging doesn't read profiles).
+   */
+  useNames?: (actorIds: readonly string[]) => (actorId: string) => string | null;
 };
+
+const noNames = () => () => null;
 
 /** One conversation: its messages, kept live, and a composer. */
 export function ChatThread({ client, ...rest }: ChatThreadProps) {
@@ -36,12 +44,21 @@ export function ChatThread({ client, ...rest }: ChatThreadProps) {
 
 type Load = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready' };
 
-function Thread({ client, conversationId: id, onReport }: ChatThreadProps & { client: Client }) {
-  const { items: conversations } = useConversations(client);
-  const other = conversations.find((c) => c.id === id)?.other;
-  const name = other?.name ?? t('messaging.noName');
+function Thread({
+  client,
+  conversationId: id,
+  onReport,
+  useNames = noNames,
+}: ChatThreadProps & { client: Client }) {
+  const listed = useConversation(client, id);
+  // Leaving takes the chat out of the list at once: keep what was known meanwhile.
+  const [known, setKnown] = useState(listed);
+  if (listed && listed !== known) setKnown(listed);
+  const convo = listed ?? known;
+  const group = convo?.kind === 'group_chat';
+  const name = convo?.other?.name ?? t('messaging.noName');
   // Until the list has this conversation (a new one), the header says what it is.
-  const title = other ? name : t('screens.conversation.title');
+  const title = convo ? (convo.title ?? name) : t('screens.conversation.title');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // Newest first, as the list shows them from the bottom up.
   const [messages, setMessages] = useState<Message[]>([]);
@@ -57,7 +74,16 @@ function Thread({ client, conversationId: id, onReport }: ChatThreadProps & { cl
   // Keeping the thread live failed (say, a network error): offer a reload.
   const [liveError, setLiveError] = useState<string | null>(null);
   // A refusal that holds whatever is typed: the composer stays disabled.
-  const [stopped, setStopped] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const stopped = refused ?? (convo?.closed ? 'conversation_closed' : null);
+  const senders = [...new Set(messages.filter((m) => !m.mine).map((m) => m.senderId))];
+  const senderName = useNames(group ? senders : []);
+  const author = (m: Message) =>
+    m.mine
+      ? t('messaging.thread.you')
+      : group
+        ? (senderName(m.senderId) ?? t('messaging.noName'))
+        : name;
 
   // Mark read up to the newest message I now have, and clear its unread count.
   const seen = useCallback(
@@ -127,7 +153,7 @@ function Thread({ client, conversationId: id, onReport }: ChatThreadProps & { cl
     setSending(false);
     if (!res.ok) {
       // The typed text stays, so nothing is lost.
-      if (SEND_STOPS.includes(res.code)) setStopped(res.code);
+      if (SEND_STOPS.includes(res.code)) setRefused(res.code);
       else setSendError(res.code);
       return;
     }
@@ -167,10 +193,12 @@ function Thread({ client, conversationId: id, onReport }: ChatThreadProps & { cl
           contentContainerClassName="gap-2 px-6 py-4"
           data={messages}
           keyExtractor={(m) => m.id}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <MessageBubble
               message={item}
-              author={item.mine ? t('messaging.thread.you') : name}
+              author={author(item)}
+              // In a group chat, name the sender above each run of their messages.
+              showAuthor={group && !item.mine && messages[index + 1]?.senderId !== item.senderId}
               onReport={item.mine ? undefined : () => onReport(item.id)}
             />
           )}

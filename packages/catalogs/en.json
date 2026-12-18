@@ -351,7 +351,8 @@
     "owner_role_fixed": "The group's owner can't be removed or made a member.",
     "share_failed": "Sharing didn't open. Try again.",
     "not_accepting_messages": "This member isn't taking messages from you.",
-    "messages_off": "Your messages are set to nobody. Let people message you to start a conversation."
+    "messages_off": "Your messages are set to nobody. Let people message you to start a conversation.",
+    "conversation_closed": "This chat is closed. Everyone else has left."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."
@@ -523,7 +524,9 @@
       "emptyBody": "To start one, open a member's profile and press Message.",
       "you": "You: {{text}}",
       "unread": "{{count}} unread",
-      "more": "Show more conversations"
+      "more": "Show more conversations",
+      "group": "Group chat",
+      "closed": "Closed"
     },
     "thread": {
       "composer": "Write a message",
@@ -534,7 +537,11 @@
       "earlier": "Show earlier messages",
       "held": "Only you can see this until it's checked.",
       "empty": "No messages yet."
-    }
+    },
+    "leave": "Leave chat",
+    "leaveConfirm": "Leave this chat? You won't see its messages anymore.",
+    "leaveYes": "Leave",
+    "leaveNo": "Stay"
   },
   "notifications": {
     "types": {

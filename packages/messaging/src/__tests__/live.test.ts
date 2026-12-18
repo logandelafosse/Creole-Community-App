@@ -352,6 +352,51 @@ describe('conversationStore', () => {
   });
 });
 
+describe('conversationStore drop', () => {
+  /** A store listing g1 and c1, with the next list_conversations held until released. */
+  async function held() {
+    const live = fakeLive();
+    live.conversations.push({ conversation_id: 'g1', unread_count: 0 });
+    live.conversations.push({ conversation_id: 'c1', unread_count: 0 });
+    const store = conversationStore(live.client);
+    const stop = store.listen(jest.fn());
+    await settle();
+    return { ...live, store, stop };
+  }
+  const ids = (store: ReturnType<typeof conversationStore>) => store.get().items.map((c) => c.id);
+
+  it('keeps a left chat out when a list read started before the drop answers', async () => {
+    const { rpc, store, stop } = await held();
+    const real = rpc.getMockImplementation() as NonNullable<
+      ReturnType<typeof rpc.getMockImplementation>
+    >;
+    let release: () => void = () => undefined;
+    rpc.mockImplementationOnce(
+      (name, args) => new Promise((r) => (release = () => void real(name, args).then(r))),
+    );
+    const reading = store.refresh();
+    const undo = store.drop('g1');
+    release();
+    await act(async () => reading);
+    expect(ids(store)).toEqual(['c1']);
+    await act(async () => store.refresh());
+    expect(ids(store)).toEqual(['c1']);
+    undo();
+    expect(ids(store)).toEqual(['g1', 'c1']);
+    stop();
+  });
+
+  it('a reset between drop and undo forgets both', async () => {
+    const { store, signIn, stop } = await held();
+    const undo = store.drop('g1');
+    await act(async () => signIn('acct-b'));
+    await waitFor(() => expect(ids(store)).toEqual(['g1', 'c1']));
+    undo();
+    expect(ids(store)).toEqual(['g1', 'c1']);
+    stop();
+  });
+});
+
 describe('shared conversation list and unread total', () => {
   it('gives one store per client, sums unread counts, and clears one on markSeen', async () => {
     const { client, rpc, conversations } = fakeLive();

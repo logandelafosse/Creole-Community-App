@@ -47,6 +47,28 @@ describe('ConversationList', () => {
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
   });
 
+  test('lists a group chat by its title, marked as a group chat, and a closed one as closed', async () => {
+    const group = (id: string, title: string, closed: boolean) => ({
+      ...row(id, null, 0, earlier),
+      kind: 'group_chat',
+      other_actor_id: null,
+      title,
+      closed,
+    });
+    const { client } = fakeClient(() =>
+      ok([group('g1', 'Supper plans', false), group('g2', 'Old trip', true)]),
+    );
+    await render(<ConversationList client={client} onOpen={jest.fn()} />);
+    const rows = await screen.findAllByTestId(/^conversation-/);
+    expect(rows[0]?.props.accessibilityLabel).toBe(
+      `Supper plans, Group chat, Hello from g1, ${day}`,
+    );
+    expect(rows[1]?.props.accessibilityLabel).toBe(
+      `Old trip, Group chat, Closed, Hello from g2, ${day}`,
+    );
+    expect(screen.getByText('Supper plans')).toBeTruthy();
+  });
+
   test('opens a conversation by its id', async () => {
     const onOpen = jest.fn();
     const { client } = fakeClient(() => ok([row('c1', 'Rosa', 0, earlier)]));

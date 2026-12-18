@@ -12,6 +12,7 @@
     "/library",
     "/messages",
     "/conversation/sample",
+    "/conversation/fake-chat",
     "/events",
     "/language",
     "/settings",

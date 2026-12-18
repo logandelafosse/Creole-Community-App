@@ -56,6 +56,47 @@ function fakeClient(sent: () => Promise<Result<unknown>> | Result<unknown> = () 
   return { client, rpc, listAnswers };
 }
 
+/** A group chat: Rosa twice, a hidden member, then me. */
+function groupClient(closed = false) {
+  const row = (n: number, sender: string, text: string) => ({
+    ...msg(n, sender === 'me', text),
+    message_id: `g1m${n}`,
+    sender_actor_id: sender,
+  });
+  const server = [
+    row(1, 'b1', 'Supper at six?'),
+    row(2, 'b1', 'At my place.'),
+    row(3, 'c1', 'Count me in'),
+    row(4, 'me', 'Me too.'),
+  ];
+  const rpc = jest.fn(async (name: string) => {
+    if (name === 'list_conversations') {
+      return ok([
+        {
+          conversation_id: 'g1',
+          kind: 'group_chat',
+          other_actor_id: null,
+          title: 'Supper plans',
+          closed,
+          last_message_id: 'g1m4',
+          last_sender_actor_id: 'me',
+          last_at: at(4),
+          unread_count: 0,
+        },
+      ]);
+    }
+    if (name === 'list_messages') return ok([...server].reverse());
+    return name === 'mark_read' ? ok(null) : err('x');
+  });
+  const auth = {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+  };
+  return {
+    client: { rpc, auth, realtime: { listen: () => () => undefined } } as unknown as Client,
+  };
+}
+
 async function open(client: Client, onReport = jest.fn()) {
   const view = await render(<ChatThread client={client} conversationId="c1" onReport={onReport} />);
   await screen.findByTestId('message-m1');
@@ -217,6 +258,55 @@ describe('ChatThread', () => {
     const { client } = fakeClient();
     await open(client);
     expect(composer().props.maxLength).toBe(MAX_MESSAGE);
+  });
+
+  test('a group chat names its title and each run of messages by its sender', async () => {
+    const { client } = groupClient();
+    const names = new Map([['b1', 'Rosa']]);
+    const view = await render(
+      <ChatThread
+        client={client}
+        conversationId="g1"
+        onReport={jest.fn()}
+        useNames={() => (id) => names.get(id) ?? null}
+      />,
+    );
+    expect(await screen.findByRole('header', { name: 'Supper plans' })).toBeTruthy();
+    // Rosa wrote two in a row: her name shows once, above the first. A hidden
+    // profile reads as Member.
+    expect(screen.getAllByText('Rosa')).toHaveLength(1);
+    expect(screen.getByTestId('message-g1m1')).toHaveTextContent(/^Rosa/);
+    expect(screen.getByTestId('message-g1m2')).not.toHaveTextContent(/^Rosa/);
+    expect(screen.getByTestId('message-g1m3')).toHaveTextContent(/^Member/);
+    expect(screen.getByTestId('message-g1m3').props.accessibilityLabel).toBe(
+      `Member: Count me in. ${when(at(3))}`,
+    );
+    expect(screen.getByTestId('message-g1m4')).not.toHaveTextContent(/^You/);
+    expect(unlabeledControls(view.toJSON())).toEqual([]);
+  });
+
+  test('a closed group chat keeps its messages but takes no more', async () => {
+    const { client } = groupClient(true);
+    await render(<ChatThread client={client} conversationId="g1" onReport={jest.fn()} />);
+    expect(await screen.findByText('This chat is closed. Everyone else has left.')).toBeTruthy();
+    expect(screen.getByTestId('message-g1m1')).toBeTruthy();
+    expect(composer().props.editable).toBe(false);
+  });
+
+  test('keeps the title and sender names while a leave takes the chat out of the list', async () => {
+    const { client } = groupClient();
+    await render(
+      <ChatThread
+        client={client}
+        conversationId="g1"
+        onReport={jest.fn()}
+        useNames={() => (id) => (id === 'b1' ? 'Rosa' : null)}
+      />,
+    );
+    expect(await screen.findByRole('header', { name: 'Supper plans' })).toBeTruthy();
+    await act(async () => void sharedConversations(client).drop('g1'));
+    expect(screen.getByRole('header', { name: 'Supper plans' })).toBeTruthy();
+    expect(screen.getByTestId('message-g1m1')).toHaveTextContent(/^Rosa/);
   });
 
   test('without a client says it is not set up', async () => {

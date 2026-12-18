@@ -1,23 +1,38 @@
 // One conversation (K67): the thread from @kv/messaging, and the report sheet
-// for a message (moderation is the app's to join with messaging).
+// for a message (moderation is the app's to join with messaging). A group
+// chat (K68) can be left from the header, and names its senders.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Client } from '@kv/kernel';
 import { t } from '@kv/localization';
-import { ChatThread } from '@kv/messaging/native';
+import { useConversation } from '@kv/messaging';
+import { ChatThread, LeaveConversationButton } from '@kv/messaging/native';
 import { ReportSheet } from '@kv/moderation/native';
 import { color } from '@kv/ui';
 import { useState } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type Props = { client: Client | null; conversationId: string; onBack: () => void };
+import { useSenderNames } from './senderNames';
 
-export function ChatScreen({ client, conversationId, onBack }: Props) {
+type Props = {
+  client: Client | null;
+  conversationId: string;
+  onBack: () => void;
+  /** Left the group chat. */
+  onLeft: () => void;
+};
+
+export function ChatScreen({ client, conversationId, onBack, onLeft }: Props) {
   const [reporting, setReporting] = useState<string | null>(null);
+  const convo = useConversation(client, conversationId);
+  // Leaving takes the chat out of the list at once; the button stays meanwhile.
+  const [group, setGroup] = useState(false);
+  if (convo?.kind === 'group_chat' && !group) setGroup(true);
+  const useNames = (ids: readonly string[]) => useSenderNames(client, ids);
   const scheme = useColorScheme();
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <View className="flex-row px-2.5 pt-2">
+      <View className="flex-row items-start justify-between gap-2 px-2.5 pt-2">
         <Pressable
           testID="chat-back"
           accessibilityRole="button"
@@ -27,8 +42,22 @@ export function ChatScreen({ client, conversationId, onBack }: Props) {
         >
           <Ionicons name="chevron-back" size={26} color={color('foreground', scheme)} />
         </Pressable>
+        {group ? (
+          <View className="flex-1 items-end">
+            <LeaveConversationButton
+              client={client}
+              conversationId={conversationId}
+              onLeft={onLeft}
+            />
+          </View>
+        ) : null}
       </View>
-      <ChatThread client={client} conversationId={conversationId} onReport={setReporting} />
+      <ChatThread
+        client={client}
+        conversationId={conversationId}
+        onReport={setReporting}
+        useNames={useNames}
+      />
       {client && reporting ? (
         <ReportSheet
           open
