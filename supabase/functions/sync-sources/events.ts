@@ -4,10 +4,12 @@
 // or parse failed. Times keep the zone they name; the database converts them.
 
 import { err, ok, type Result } from '../_shared/result.ts';
+import type { SyncAdapter } from './handler.ts';
 
 /** The zone of floating and UTC times when the source names none. */
 export const DEFAULT_ZONE = 'America/Chicago';
 const MAX_EVENTS = 200;
+const HOUR = 3_600_000;
 
 /** One event as events.fields reads it, keyed by the calendar's UID. */
 export interface EventItem {
@@ -26,27 +28,20 @@ export interface EventItem {
 export interface EventSkip {
   index: number;
   id?: string;
-  reason: 'no_id' | 'no_title' | 'no_time' | 'bad_time' | 'no_place' | 'cancelled' | 'duplicate';
+  reason: Reason | 'duplicate' | 'overflow';
 }
+type Reason =
+  'no_id' | 'no_title' | 'no_time' | 'bad_time' | 'no_place' | 'cancelled' | 'repeating';
 
 export type EventCounts = Record<'synced' | 'past' | 'skipped', number>;
-export type EventsResult = EventCounts & { malformed: number };
+export type EventsResult = EventCounts & { malformed: number; overflow: number };
 
 export interface EventsAdapter {
   /** api.sync_events: upserts the events, or records the error code. */
-  syncEvents(
-    sourceKey: string,
-    items: EventItem[],
-    error: string | null,
-  ): Promise<Result<EventCounts>>;
+  syncEvents(key: string, items: EventItem[], error: string | null): Promise<Result<EventCounts>>;
   /** Logs the events left out, by index and id only. */
   eventsSkipped(skips: EventSkip[]): void;
 }
-
-type Fetch = (
-  url: string,
-  limits: { timeoutMs: number; maxBytes: number },
-) => Promise<Result<string>>;
 
 export const isZone = (tz: string) => {
   if (!/^[A-Za-z][\w+-]*(\/[\w+-]+)*$/.test(tz) || tz.length > 64) return false;
@@ -58,23 +53,28 @@ export const isZone = (tz: string) => {
   }
 };
 
-const isLink = (s: string) => /^https?:\/\/\S+$/i.test(s) && s.length <= 2048;
+/** As the database checks online_url: `https://` in lower case, no spaces. */
+const isHttps = (s: string) => /^https:\/\/\S+$/.test(s) && s.length <= 2048;
 
-/** The source's events feed and zone, or nothing when it has none. */
-export function eventsConfig(
-  body: Record<string, unknown>,
-): Result<{ events_url?: string; events_time_zone?: string }> {
+export type EventsConfig = {
+  events_url?: string;
+  events_time_zone?: string;
+  events_invalid?: true;
+};
+
+/** The source's events feed and zone, nothing when it has none, or events_invalid. */
+export function eventsConfig(body: Record<string, unknown>): EventsConfig {
   const { events_url, events_time_zone = DEFAULT_ZONE } = body;
-  if (events_url === undefined || events_url === null) return ok({});
+  if (events_url === undefined || events_url === null) return {};
   if (
     typeof events_url !== 'string' ||
-    !isLink(events_url) ||
+    !isHttps(events_url) ||
     typeof events_time_zone !== 'string' ||
     !isZone(events_time_zone)
   ) {
-    return err('invalid');
+    return { events_invalid: true };
   }
-  return ok({ events_url, events_time_zone });
+  return { events_url, events_time_zone };
 }
 
 // iCalendar ------------------------------------------------------------------------------
@@ -163,6 +163,10 @@ function eventOf(props: Map<string, Prop>, zone: string): EventItem | Left {
   if (text('STATUS')?.toUpperCase() === 'CANCELLED') {
     return { id, reason: 'cancelled' };
   }
+  // Until repeats are supported: a rule, extra dates or a changed occurrence.
+  if (['RRULE', 'RDATE', 'RECURRENCE-ID'].some((n) => props.has(n))) {
+    return { id, reason: 'repeating' };
+  }
 
   const start = timeOf(props.get('DTSTART'));
   if (start === 'none') return { id, reason: 'no_time' };
@@ -177,7 +181,7 @@ function eventOf(props: Map<string, Prop>, zone: string): EventItem | Left {
 
   const location = text('LOCATION');
   if (location === undefined) return { id, reason: 'no_place' };
-  const online = /^https:\/\/\S+$/i.test(location) && location.length <= 2048;
+  const online = isHttps(location);
   const description = text('DESCRIPTION');
   const item: EventItem = {
     external_id: id,
@@ -192,27 +196,45 @@ function eventOf(props: Map<string, Prop>, zone: string): EventItem | Left {
   return item;
 }
 
-/** The calendar's events; err('not_ical') when the text is not an iCalendar. */
+/**
+ * Clearly over: its end (else start) over a day before `now`, a local time read 14 hours
+ * late (the latest any zone runs). Only a first cut; the database's check decides.
+ */
+function isOver(e: EventItem, now: number): boolean {
+  const at = e.ends_at ?? e.starts_at;
+  const utc = at.endsWith('Z');
+  return Date.parse(utc ? at : `${at}Z`) + (utc ? 0 : 14 * HOUR) < now - 24 * HOUR;
+}
+
+/**
+ * The calendar's events, the ones clearly over counted as `past` and left out before the
+ * MAX_EVENTS cap (a feed may list its history first); err('not_ical') when not iCalendar.
+ */
 export function parseCalendar(
   text: string,
   zone: string,
-): Result<{ items: EventItem[]; skips: EventSkip[] }> {
+  now: number,
+): Result<{ items: EventItem[]; skips: EventSkip[]; past: number }> {
   const events = vevents(text);
   if (events === undefined) return err('not_ical');
   const items: EventItem[] = [];
   const skips: EventSkip[] = [];
   const seen = new Set<string>();
-  for (const [index, props] of events.slice(0, MAX_EVENTS).entries()) {
+  let past = 0;
+  for (const [index, props] of events.entries()) {
     const event = eventOf(props, zone);
-    // A UID seen before is a changed occurrence of a repeating event: the first one stands.
     const id = 'reason' in event ? event.id : event.external_id;
-    if (id !== undefined && seen.has(id)) {
-      skips.push({ index, id, reason: 'duplicate' });
-    } else if ('reason' in event) skips.push({ index, ...event });
-    else items.push(event);
+    // A UID seen before is a second copy of an event: the first one stands.
+    const copy =
+      id !== undefined && seen.has(id) && !('reason' in event && event.reason === 'repeating');
     if (id !== undefined) seen.add(id);
+    if (copy) skips.push({ index, id, reason: 'duplicate' });
+    else if ('reason' in event) skips.push({ index, ...event });
+    else if (isOver(event, now)) past += 1;
+    else if (items.length >= MAX_EVENTS) skips.push({ index, id, reason: 'overflow' });
+    else items.push(event);
   }
-  return ok({ items, skips });
+  return ok({ items, skips, past });
 }
 
 // The run ---------------------------------------------------------------------------------
@@ -228,18 +250,23 @@ export interface EventsRun {
 /** Fetches and parses the events feed, then records the events or the failure. */
 export async function syncEvents(
   input: EventsRun,
-  adapter: EventsAdapter & { fetchFeed: Fetch },
+  adapter: EventsAdapter & Pick<SyncAdapter, 'fetchFeed'>,
+  now: number,
 ): Promise<Result<EventsResult>> {
-  const limits = { timeoutMs: input.timeout_ms, maxBytes: input.max_bytes };
+  const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
+  const limits = { timeoutMs, maxBytes, accept: 'text/calendar, */*;q=0.1', httpsOnly: true };
   const doc = await adapter.fetchFeed(input.events_url, limits);
-  const parsed = doc.ok ? parseCalendar(doc.value, input.events_time_zone) : doc;
+  const parsed = doc.ok ? parseCalendar(doc.value, input.events_time_zone, now) : doc;
   if (!parsed.ok) {
     const error = `${doc.ok ? 'parse' : 'fetch'}:${parsed.code}`;
     const recorded = await adapter.syncEvents(input.source_key, [], error);
     return recorded.ok ? err(parsed.code) : recorded;
   }
-  const { items, skips } = parsed.value;
+  const { items, skips, past } = parsed.value;
   if (skips.length > 0) adapter.eventsSkipped(skips);
   const synced = await adapter.syncEvents(input.source_key, items, null);
-  return synced.ok ? ok({ ...synced.value, malformed: skips.length }) : synced;
+  if (!synced.ok) return synced;
+  const overflow = skips.filter((s) => s.reason === 'overflow').length;
+  const malformed = skips.length - overflow;
+  return ok({ ...synced.value, past: synced.value.past + past, malformed, overflow });
 }

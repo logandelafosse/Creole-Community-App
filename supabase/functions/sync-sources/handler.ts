@@ -6,7 +6,8 @@
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
-import { type EventsAdapter, eventsConfig, type EventsResult, syncEvents } from './events.ts';
+import { eventsConfig, syncEvents } from './events.ts';
+import type { EventsAdapter, EventsConfig, EventsResult } from './events.ts';
 import {
   type ImportAdapter,
   type ImportCounts,
@@ -14,16 +15,13 @@ import {
   parseExport,
 } from './importer.ts';
 
-export interface SyncInput {
+export interface SyncInput extends EventsConfig {
   source_key: string;
   feed_url: string;
   timeout_ms: number;
   max_bytes: number;
   /** The source's section names (its own words) mapped to section codes. */
   sections: Record<string, string>;
-  /** The source's iCalendar events feed and its default zone (K86, events.ts). */
-  events_url?: string;
-  events_time_zone?: string;
 }
 
 /** One article as sources.ingest_articles reads it. Absent keys are unknown. */
@@ -252,16 +250,9 @@ export function parse(body: unknown): Result<SyncInput | ImportInput> {
   ) {
     return err('invalid');
   }
+  // A bad events config (K86) stops only the events run, which records it.
   const events = eventsConfig(body);
-  if (!events.ok) return events;
-  return ok({
-    source_key,
-    feed_url,
-    timeout_ms,
-    max_bytes,
-    sections,
-    ...events.value,
-  } as SyncInput);
+  return ok({ source_key, feed_url, timeout_ms, max_bytes, sections, ...events } as SyncInput);
 }
 
 export type SyncResult = SyncCounts & { malformed: number };
@@ -326,12 +317,17 @@ export type SourceResult = SyncResult & { events?: EventsResult };
 export async function handleSource(
   input: SyncInput | ImportInput,
   adapter: SyncAdapter & EventsAdapter,
+  now = Date.now(),
 ): Promise<Result<SourceResult | ImportCounts>> {
   if ('export_url' in input) return handleImport(input, adapter);
   const feed = await handleFeed(input, adapter);
-  const { events_url, events_time_zone } = input;
+  const { source_key, events_url, events_time_zone, events_invalid } = input;
+  if (events_invalid) {
+    const recorded = await adapter.syncEvents(source_key, [], 'config:invalid');
+    return !feed.ok ? feed : recorded.ok ? err('events_config_invalid') : recorded;
+  }
   if (events_url === undefined || events_time_zone === undefined) return feed;
-  const events = await syncEvents({ ...input, events_url, events_time_zone }, adapter);
+  const events = await syncEvents({ ...input, events_url, events_time_zone }, adapter, now);
   if (!feed.ok) return feed;
   return events.ok ? ok({ ...feed.value, events: events.value }) : events;
 }
@@ -344,5 +340,5 @@ export const spec: FunctionSpec<
   name: 'sync-sources',
   callers: ['cron', 'service'],
   parse,
-  handle: handleSource,
+  handle: (input, adapter) => handleSource(input, adapter),
 };
