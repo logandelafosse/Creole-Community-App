@@ -17,6 +17,7 @@ const member: Actor = {
   organizationType: null,
   contact: {},
   links: [],
+  hours: {},
   claimed: false,
 };
 
