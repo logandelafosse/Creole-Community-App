@@ -286,6 +286,33 @@
     "removePreview": "Remove link preview",
     "status": {
       "held": "Only you can see this for now. Others will see it once it has been checked."
+    },
+    "feedItem": {
+      "unavailableAuthor": "Unavailable",
+      "edited": "Edited",
+      "like": "Like",
+      "unlike": "Remove like",
+      "openAuthor": "Open profile",
+      "openAuthorOf": "Open {{name}}'s profile",
+      "likeOf": "Like {{name}}'s post",
+      "unlikeOf": "Remove like from {{name}}'s post",
+      "summary": "{{author}}, {{time}}, in {{language}}.",
+      "summaryEdited": "Edited.",
+      "summarySubject": "{{subject}}.",
+      "summaryPhotos": "Photos: {{count}}.",
+      "summaryLink": "Link to {{host}}.",
+      "summaryCounts": "Likes: {{likes}}. Comments: {{comments}}.",
+      "noText": "Photo or link post."
+    },
+    "subject": {
+      "article": "Article",
+      "event": "Event",
+      "resource": "Resource"
+    },
+    "time": {
+      "now": "Just now",
+      "minutes": "{{n}} min ago",
+      "hours": "{{n}} h ago"
     }
   }
 }

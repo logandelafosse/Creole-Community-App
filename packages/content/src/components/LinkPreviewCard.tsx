@@ -1,6 +1,6 @@
 import { term } from '@kv/localization';
 import { Button, Card, Text } from '@kv/ui/native';
-import { Image, View } from 'react-native';
+import { Image, View, type ViewProps } from 'react-native';
 
 import { type LinkPreview, safeImageUrl } from '../index';
 
@@ -8,14 +8,17 @@ export type LinkPreviewCardProps = {
   preview: LinkPreview;
   /** The composer passes this so the author can drop the preview; readers get none. */
   onRemove?: () => void;
+  /** Inside another card: no shadow, on sand, as the design has for items in a card. */
+  inset?: boolean;
 };
 
 /** A linked page's image, title and site, as a card under a post or in the composer. */
-export function LinkPreviewCard({ preview, onRemove }: LinkPreviewCardProps) {
+export function LinkPreviewCard({ preview, onRemove, inset }: LinkPreviewCardProps) {
   // Only an https image on a public-looking host is loaded; anything else is left out.
   const image = safeImageUrl(preview.imageUrl);
+  const Frame = inset ? Inset : Card;
   return (
-    <Card testID="link-preview">
+    <Frame testID="link-preview">
       {image ? (
         <Image
           testID="link-preview-image"
@@ -45,6 +48,10 @@ export function LinkPreviewCard({ preview, onRemove }: LinkPreviewCardProps) {
           className="self-start"
         />
       ) : null}
-    </Card>
+    </Frame>
   );
+}
+
+function Inset(props: ViewProps) {
+  return <View className="rounded-row bg-muted dark:bg-muted-dark gap-3 p-4" {...props} />;
 }
