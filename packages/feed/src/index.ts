@@ -12,6 +12,17 @@ import {
 import { ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+export {
+  finishSuggestions,
+  getSuggestions,
+  setSuggestions,
+  suggestionsDue,
+  type SuggestedGroup,
+  type SuggestedPage,
+  type Suggestion,
+  type SuggestionRef,
+} from './suggestions';
+
 /** `group` and `actor` need the group's or actor's id; the others take none. */
 export type TimelineKind = 'everyone' | 'following' | 'group' | 'actor';
 

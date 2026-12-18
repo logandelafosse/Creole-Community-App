@@ -98,6 +98,9 @@ export type Database = {
               "post_id": string,"reason": string,"state": string
             }[]
                            },
+"finish_suggestions":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "follow":
 { Args: { "actor": string }; Returns: undefined
                            },
@@ -139,6 +142,11 @@ export type Database = {
 "get_rules":
 { Args: { "lang"?: string }; Returns: {
               "accepted": boolean,"body": string,"body_lang": string,"version": number
+            }[]
+                           },
+"get_suggestions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "description": string,"following": boolean,"join_policy": string,"kind": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"ref_id": string,"requested": boolean,"sort": number,"visibility": string
             }[]
                            },
 "get_timeline":
@@ -288,8 +296,14 @@ export type Database = {
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
                            },
+"set_suggestions":
+{ Args: { "refs": Json }; Returns: number
+                           },
 "submit_age_check":
 { Args: { "birth_month": number,"birth_year": number,"store_signal"?: string }; Returns: string
+                           },
+"suggestions_due":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "touch_active_day":
 { Args: Record<PropertyKey, never>; Returns: boolean

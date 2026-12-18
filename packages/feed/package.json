@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@kv/content": "*",
+    "@kv/groups": "*",
     "@kv/kernel": "*"
   }
 }
