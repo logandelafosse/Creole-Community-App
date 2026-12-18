@@ -381,7 +381,54 @@
           "admin": "{{name}} is no longer an admin.",
           "moderator": "{{name}} is no longer a moderator."
         },
-        "unchanged": "Nothing changed."
+        "unchanged": "Nothing changed.",
+        "openLog": "Action log"
+      },
+      "log": {
+        "title": "Action log",
+        "intro": "Every moderation action and role change, newest first.",
+        "scope": "Where",
+        "scopes": {
+          "all": "Everywhere",
+          "global": "Community-wide",
+          "group": "In groups"
+        },
+        "by": "Taken by",
+        "anyone": "Anyone",
+        "about": "About a member",
+        "aboutName": "About {{name}}",
+        "clear": "Show actions about anyone",
+        "actions": {
+          "hide": "Hidden",
+          "restore": "Restored",
+          "warn": "Warning",
+          "suspend": "Suspension",
+          "dismiss": "Reports dismissed",
+          "approve_claim": "Page claim approved",
+          "reject_claim": "Page claim rejected",
+          "grant_admin": "Made an admin",
+          "grant_moderator": "Made a moderator",
+          "revoke_admin": "Admin role removed",
+          "revoke_moderator": "Moderator role removed",
+          "other": "Other action"
+        },
+        "subjects": {
+          "profile": "A profile",
+          "post": "A post",
+          "comment": "A comment",
+          "message": "A message",
+          "other": "Something else"
+        },
+        "where": {
+          "global": "Community-wide",
+          "group": "In a group"
+        },
+        "byLine": "By {{name}} on {{date}}",
+        "bySystem": "By the system on {{date}}",
+        "note": "Note: {{note}}",
+        "noNote": "No note",
+        "empty": "No actions match.",
+        "more": "Show more actions"
       }
     },
     "compose": {
