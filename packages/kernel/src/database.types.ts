@@ -274,6 +274,11 @@ export type Database = {
 "leave_conversation":
 { Args: { "conversation": string }; Returns: undefined
                            },
+"list_actions":
+{ Args: { "cursor"?: string,"filter"?: Json }; Returns: {
+              "action": string,"action_id": number,"by_account_id": string,"by_name": string,"case_id": string,"created_at": string,"next_cursor": string,"note": string,"scope_id": string,"scope_kind": string,"subject_account_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+            }[]
+                           },
 "list_article_sections":
 { Args: Record<PropertyKey, never>; Returns: {
               "name": string,"section_code": string
@@ -347,6 +352,11 @@ export type Database = {
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string
+            }[]
+                           },
+"list_staff":
+{ Args: { "search"?: string }; Returns: {
+              "account_id": string,"actor_id": string,"name": string,"roles": (string)[]
             }[]
                            },
 "mark_read":
@@ -496,6 +506,9 @@ export type Database = {
                            },
 "set_preference":
 { Args: { "on": boolean,"type": string }; Returns: undefined
+                           },
+"set_role":
+{ Args: { "account": string,"granted": boolean,"role": string }; Returns: boolean
                            },
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
