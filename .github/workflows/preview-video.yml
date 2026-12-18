@@ -1,0 +1,99 @@
+# One-off preview: records a walkthrough of the fake-account web build and
+# commits the video and screenshots to preview/ on the PR's own branch, so they
+# can be fetched with git. Not a required check. Pushes made with the
+# GITHUB_TOKEN start no new workflow runs.
+name: Preview video
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/preview-video.yml'
+      - 'tools/preview-video/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-video-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    # The push back needs a branch in this repository, not a fork.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      DIST: ${{ github.workspace }}/../preview-dist
+      OUT: ${{ github.workspace }}/../preview-out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Web export with the fake account
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_FAKE_ACCOUNT: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo export --platform web --output-dir "$DIST"
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Record (light)
+        run: node tools/preview-video/record.js "$DIST" "$OUT" --scheme light
+      - name: Record (dark)
+        continue-on-error: true
+        run: node tools/preview-video/record.js "$DIST" "$OUT" --scheme dark
+      - name: Encode MP4
+        if: ${{ !cancelled() }}
+        run: |
+          for scheme in light dark; do
+            if [ ! -f "$OUT/raw-$scheme.webm" ]; then continue; fi
+            name=app-preview
+            if [ "$scheme" = dark ]; then name=app-preview-dark; fi
+            bash tools/preview-video/encode.sh "$OUT/raw-$scheme.webm" "$OUT/$name.mp4"
+          done
+      - name: Assemble preview/
+        if: ${{ !cancelled() }}
+        run: |
+          rm -rf preview
+          mkdir -p preview
+          for f in app-preview.mp4 app-preview-dark.mp4; do
+            if [ -f "$OUT/$f" ]; then cp "$OUT/$f" preview/; fi
+          done
+          if [ -d "$OUT/screens" ]; then cp -r "$OUT/screens" preview/; fi
+          {
+            echo "Preview walkthrough of $BRANCH at ${GITHUB_SHA::7}, run $GITHUB_RUN_ID."
+            echo "file | screen | reached or missed | url | visible text"
+            for scheme in light dark; do
+              if [ ! -f "$OUT/notes-$scheme.txt" ]; then continue; fi
+              echo
+              echo "== $scheme =="
+              cat "$OUT/notes-$scheme.txt"
+            done
+          } > preview/notes.txt
+          ls -la preview preview/screens || true
+          du -sh preview
+      - name: Screen list as notices
+        if: ${{ !cancelled() }}
+        run: node tools/preview-video/record.js --summary preview/notes.txt
+      - name: Commit and push to the branch
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898732+github-actions[bot]@users.noreply.github.com'
+          git add -A preview
+          if git diff --cached --quiet; then
+            echo "Nothing new in preview/."
+            exit 0
+          fi
+          git commit -m "Preview video and screenshots (run $GITHUB_RUN_ID)"
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"
+          echo "::notice title=Preview pushed::preview/ is on $BRANCH at $(git rev-parse --short HEAD)"
