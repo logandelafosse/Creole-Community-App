@@ -204,7 +204,7 @@ select is(pg_temp.as_account(:'x_id', format('select api.mark_read(%L, %L)::text
   'kv:not_found', 'or mark it read');
 select is(pg_temp.unread(:'x_id', :'ab_id'), 'none', 'or see it in their list');
 select is(pg_temp.as_account(:'x_id', 'select count(*)::text from messaging.messages'),
-  'permission denied for schema messaging', 'and the tables are closed to members');
+  'permission denied for table messages', 'and the tables are closed to members');
 select is(pg_temp.as_account(:'x_id', 'select count(*)::text from api.list_messages(null)'),
   'kv:not_found', 'a missing conversation is not found');
 

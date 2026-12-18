@@ -12,7 +12,7 @@ Names, not values. Secret values never go in the repo.
 
 ## Applying migrations to hosted projects
 
-`node scripts/db/migrate.mjs status|plan|apply|verify --env dev|prod` (needs `psql`). It reads `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuses a URL whose project ref differs, never prints the password, and stops a prod apply unless the prod ref is typed back (or given with `--confirm`). History is kept in `supabase_migrations.schema_migrations`; a changed or missing applied file stops the run. `verify` runs `scripts/db/verify.sql` and, with `SUPABASE_<ENV>_URL` and `SUPABASE_<ENV>_PUBLISHABLE_KEY`, checks that only `api` is exposed.
+`node scripts/db/migrate.mjs status|plan|apply|verify --env dev|prod` (needs `psql`). It reads `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuses a URL whose project ref differs, never prints the password, and stops a prod apply unless the prod ref is typed back (or given with `--confirm`). History is kept in `supabase_migrations.schema_migrations`; a changed or missing applied file stops the run. `verify` runs `scripts/db/verify.sql` and, with `SUPABASE_<ENV>_URL` and `SUPABASE_<ENV>_PUBLISHABLE_KEY`, checks that only `api` is exposed. It also fails when `realtime.messages` exists without the private-channel join policy `kv_messaging_join` or without `realtime.send` (K66); `select messaging.ensure_realtime_policy()` re-applies the policy.
 
 | Project | Ref variable | Status |
 | --- | --- | --- |
