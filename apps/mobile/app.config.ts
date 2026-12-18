@@ -62,6 +62,9 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
         monochromeImage: './assets/android-icon-monochrome.png',
       },
       predictiveBackGestureEnabled: false,
+      // Add to calendar opens the calendar app with an intent, which needs no
+      // calendar permission; the expo-calendar plugin below would add both.
+      blockedPermissions: ['android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR'],
     },
     web: {
       favicon: './assets/favicon.png',
@@ -74,6 +77,20 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       'expo-web-browser',
       // Push (K71): the Android channel is made in code; FCM v1 and APNs keys go in EAS credentials.
       'expo-notifications',
+      // Add to calendar opens the system's new-event screen for one event. iOS 17
+      // and later need no calendar access for it; iOS 16 asks for access then.
+      // The app never reads calendars or reminders.
+      [
+        'expo-calendar',
+        {
+          writeOnlyAccess: true,
+          calendarPermission:
+            'Creole Community adds an event to your calendar only when you tap Add to calendar.',
+          writeOnlyCalendarPermission:
+            'Creole Community adds an event to your calendar only when you tap Add to calendar.',
+          remindersPermission: 'Creole Community does not read or change your reminders.',
+        },
+      ],
       // Photos are picked with the system picker; no camera or microphone.
       [
         'expo-image-picker',

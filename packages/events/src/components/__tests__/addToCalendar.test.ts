@@ -1,12 +1,25 @@
 import { ok } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
+import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import { addToPhoneCalendar, icsFileName } from '../addToCalendar';
 import type { CalendarEvent } from '../../index';
 
 jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
+// A build made before expo-calendar was added: loading the module throws.
+jest.mock('expo-calendar/legacy', () => {
+  if ((globalThis as { noCalendarModule?: boolean }).noCalendarModule) {
+    throw new Error("Cannot find native module 'ExpoCalendar'");
+  }
+  return {
+    createEventInCalendarAsync: jest.fn(),
+    getCalendarPermissionsAsync: jest.fn(),
+    requestCalendarPermissionsAsync: jest.fn(),
+  };
+});
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
+const cal = jest.mocked(Calendar);
 
 const event: CalendarEvent = {
   id: 'e1',
@@ -17,33 +30,121 @@ const event: CalendarEvent = {
   mode: 'in_person',
   place: 'Hall',
   onlineUrl: null,
+  timeZone: 'America/New_York',
 };
 
 const os = Platform.OS;
-const setOs = (value: typeof Platform.OS) =>
+const version = Platform.Version;
+const setOs = (value: typeof Platform.OS, v: string | number = version) => {
   Object.defineProperty(Platform, 'OS', { value, configurable: true });
+  Object.defineProperty(Platform, 'Version', { value: v, configurable: true });
+};
+const granted = (yes: boolean) =>
+  ({
+    granted: yes,
+    status: yes ? 'granted' : 'denied',
+    canAskAgain: true,
+    expires: 'never',
+  }) as never;
 
-afterEach(() => {
-  setOs(os);
-  openLink.mockReset();
+beforeEach(() => {
+  cal.createEventInCalendarAsync.mockResolvedValue({ action: 'done', id: null } as never);
 });
 
-test.each(['android', 'ios'] as const)(
-  "%s opens Google Calendar's new-event page outside the app",
-  async (platform) => {
-    setOs(platform);
-    openLink.mockResolvedValue(ok(undefined));
-    expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
-    expect(openLink.mock.calls[0]?.[0]).toMatch(
-      /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Bal%20de%20maison&dates=20270306T000000Z%2F20270306T020000Z/,
-    );
-  },
-);
+afterEach(() => {
+  setOs(os, version);
+  openLink.mockReset();
+  jest.resetAllMocks();
+});
 
-test('a phone passes on why the link would not open', async () => {
-  setOs('ios');
-  openLink.mockResolvedValue({ ok: false, code: 'open_failed' });
-  expect(await addToPhoneCalendar(event)).toEqual({ ok: false, code: 'open_failed' });
+test.each([
+  ['android', 34],
+  ['ios', '17.4'],
+] as const)("%s opens the phone's own new-event screen, filled in", async (platform, v) => {
+  setOs(platform, v);
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+  expect(cal.createEventInCalendarAsync).toHaveBeenCalledTimes(1);
+  expect(cal.createEventInCalendarAsync).toHaveBeenCalledWith({
+    title: 'Bal de maison',
+    startDate: new Date('2027-03-06T00:00:00Z'),
+    endDate: new Date('2027-03-06T02:00:00Z'),
+    location: 'Hall',
+    timeZone: 'America/New_York',
+  });
+  // No calendar access is asked for: the system screen needs none.
+  expect(cal.requestCalendarPermissionsAsync).not.toHaveBeenCalled();
+  expect(openLink).not.toHaveBeenCalled();
+});
+
+test('an online event gives its link as notes and as the URL', async () => {
+  setOs('android', 34);
+  await addToPhoneCalendar({
+    ...event,
+    description: 'Bring a dish.',
+    mode: 'online',
+    place: null,
+    onlineUrl: 'https://example.com/m',
+    endsAt: '2027-03-06T01:00:00Z',
+  });
+  expect(cal.createEventInCalendarAsync).toHaveBeenCalledWith({
+    title: 'Bal de maison',
+    startDate: new Date('2027-03-06T00:00:00Z'),
+    endDate: new Date('2027-03-06T01:00:00Z'),
+    location: 'https://example.com/m',
+    notes: 'Bring a dish.\n\nhttps://example.com/m',
+    url: 'https://example.com/m',
+    timeZone: 'America/New_York',
+  });
+});
+
+test('closing the screen without saving is not an error', async () => {
+  setOs('ios', '18.0');
+  cal.createEventInCalendarAsync.mockResolvedValue({ action: 'canceled', id: null } as never);
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+});
+
+test('iOS 16 asks for calendar access first, then opens the screen', async () => {
+  setOs('ios', '16.4');
+  cal.getCalendarPermissionsAsync.mockResolvedValue(granted(false));
+  cal.requestCalendarPermissionsAsync.mockResolvedValue(granted(true));
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+  expect(cal.requestCalendarPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(cal.createEventInCalendarAsync).toHaveBeenCalledTimes(1);
+});
+
+test('iOS 16 with access already given does not ask again', async () => {
+  setOs('ios', '16.7');
+  cal.getCalendarPermissionsAsync.mockResolvedValue(granted(true));
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+  expect(cal.requestCalendarPermissionsAsync).not.toHaveBeenCalled();
+});
+
+test('iOS 16 with access refused says so and opens nothing', async () => {
+  setOs('ios', '16.4');
+  cal.getCalendarPermissionsAsync.mockResolvedValue(granted(false));
+  cal.requestCalendarPermissionsAsync.mockResolvedValue(granted(false));
+  expect(await addToPhoneCalendar(event)).toEqual({ ok: false, code: 'calendar_denied' });
+  expect(cal.createEventInCalendarAsync).not.toHaveBeenCalled();
+  expect(openLink).not.toHaveBeenCalled();
+});
+
+test('a screen that fails to open is reported', async () => {
+  setOs('android', 34);
+  cal.createEventInCalendarAsync.mockRejectedValue(new Error('No activity found'));
+  expect(await addToPhoneCalendar(event)).toEqual({ ok: false, code: 'calendar_failed' });
+  expect(openLink).not.toHaveBeenCalled();
+});
+
+test("a build without the calendar screen falls back to Google Calendar's page", async () => {
+  setOs('android', 34);
+  cal.createEventInCalendarAsync.mockRejectedValue(
+    Object.assign(new Error('unavailable'), { code: 'ERR_UNAVAILABLE' }),
+  );
+  openLink.mockResolvedValue(ok(undefined));
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+  expect(openLink.mock.calls[0]?.[0]).toMatch(
+    /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Bal%20de%20maison&dates=20270306T000000Z%2F20270306T020000Z/,
+  );
 });
 
 test('web downloads the .ics file', async () => {
@@ -87,3 +188,25 @@ test('icsFileName keeps letters and digits', () => {
   expect(icsFileName('Bal de maison: Créole 2027!')).toBe('Bal-de-maison-Creole-2027.ics');
   expect(icsFileName('!!!')).toBe('event.ics');
 });
+
+// Last: it starts a fresh module registry, so the module can fail to load.
+/* eslint-disable @typescript-eslint/no-require-imports */
+test('a build without the calendar module falls back to the Google page too', async () => {
+  const g = globalThis as { noCalendarModule?: boolean };
+  g.noCalendarModule = true;
+  try {
+    jest.resetModules();
+    const rn = require('react-native') as typeof import('react-native');
+    Object.defineProperty(rn.Platform, 'OS', { value: 'ios', configurable: true });
+    Object.defineProperty(rn.Platform, 'Version', { value: '18.0', configurable: true });
+    const native = require('@kv/kernel/native') as { openExternal: jest.Mock };
+    native.openExternal.mockResolvedValue({ ok: false, code: 'open_failed' });
+    const mod = require('../addToCalendar') as typeof import('../addToCalendar');
+    // The Google page's own failure is passed on.
+    expect(await mod.addToPhoneCalendar(event)).toEqual({ ok: false, code: 'open_failed' });
+    expect(native.openExternal).toHaveBeenCalledTimes(1);
+  } finally {
+    delete g.noCalendarModule;
+  }
+});
+/* eslint-enable @typescript-eslint/no-require-imports */

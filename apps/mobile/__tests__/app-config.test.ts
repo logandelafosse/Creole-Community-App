@@ -35,6 +35,27 @@ describe('app variants', () => {
     expect(makeConfig('production', 'abc').extra?.eas).toEqual({ projectId: 'abc' });
   });
 
+  test('Add to calendar: English usage strings for iOS, no calendar permission on Android', () => {
+    const config = makeConfig('production');
+    const plugin = config.plugins?.find((p) => Array.isArray(p) && p[0] === 'expo-calendar') as
+      [string, Record<string, unknown>] | undefined;
+    expect(plugin?.[1]).toMatchObject({ writeOnlyAccess: true });
+    for (const key of [
+      'calendarPermission',
+      'writeOnlyCalendarPermission',
+      'remindersPermission',
+    ]) {
+      expect(plugin?.[1][key]).toEqual(expect.stringMatching(/^[\x20-\x7E]+$/));
+    }
+    // The new-event screen opens with an intent, which needs no calendar permission.
+    expect(config.android?.blockedPermissions).toEqual(
+      expect.arrayContaining([
+        'android.permission.READ_CALENDAR',
+        'android.permission.WRITE_CALENDAR',
+      ]),
+    );
+  });
+
   test('the config reads no environment value but the variant and EAS project id', () => {
     const source = fs.readFileSync(path.join(appDir, 'app.config.ts'), 'utf8');
     const names = [...source.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]);
