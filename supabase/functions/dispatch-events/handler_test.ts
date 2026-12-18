@@ -247,6 +247,7 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
   };
   const lines: string[] = [];
   const invoked: unknown[] = [];
+  const delivered: number[] = [];
   const a = makeAdapter(
     call,
     makeLogger('dispatch-events', (l) => lines.push(l)),
@@ -256,6 +257,10 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
         return Promise.resolve(ok(null));
       },
       () => Promise.resolve(ok(8000)),
+      (id) => {
+        delivered.push(id);
+        return Promise.resolve(ok(1));
+      },
     ),
   );
 
@@ -271,6 +276,7 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
   );
   assertEquals(await a.callRoute('notifications.deliver', event(1, 'follow.created')), ok(null));
   assertEquals(invoked, []);
+  assertEquals(delivered, [1]);
 
   assertEquals(
     calls.map(([fn]) => fn),
@@ -306,6 +312,7 @@ Deno.test(
         limitReads++;
         return Promise.resolve(ok(5000));
       },
+      () => Promise.resolve(ok(0)),
     );
     const e = { ...event(4, 'post.published'), payload: { post_id: 'p1', state: 'held' } };
     assertEquals(await routes['screen-content'](e), ok(null));
@@ -326,8 +333,26 @@ Deno.test(
         return Promise.resolve(ok(null));
       },
       () => Promise.resolve(err('network')),
+      () => Promise.resolve(ok(0)),
     );
     await fallback['screen-content'](e);
     assertEquals(invoked.at(-1)?.[2], DEFAULT_SCREENING_TIMEOUT_MS + INVOKE_MARGIN_MS);
   },
 );
+
+Deno.test('the notifications route delivers by event id and passes on failures', async () => {
+  let reply: Result<unknown> = ok(2);
+  const ids: number[] = [];
+  const routes = makeRoutes(
+    () => Promise.resolve(ok(null)),
+    () => Promise.resolve(ok(5000)),
+    (id) => {
+      ids.push(id);
+      return Promise.resolve(reply);
+    },
+  );
+  assertEquals(await routes['notifications.deliver'](event(9, 'message.sent')), ok(null));
+  reply = err('network');
+  assertEquals(await routes['notifications.deliver'](event(9, 'message.sent')), err('network'));
+  assertEquals(ids, [9, 9]);
+});

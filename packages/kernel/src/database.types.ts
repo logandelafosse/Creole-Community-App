@@ -96,6 +96,9 @@ export type Database = {
 "delete_post":
 { Args: { "post": string }; Returns: undefined
                            },
+"deliver_notifications":
+{ Args: { "event_id": number }; Returns: number
+                           },
 "edit_post":
 { Args: { "content_language"?: string,"post": string,"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
@@ -138,6 +141,11 @@ export type Database = {
 "get_post":
 { Args: { "post": string }; Returns: {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"shareable": boolean,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
+            }[]
+                           },
+"get_preferences":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "on": boolean,"type": string
             }[]
                            },
 "get_revisions":
@@ -202,6 +210,11 @@ export type Database = {
               "created_at": string,"message_id": string,"mine": boolean,"sender_actor_id": string,"state": string,"text": string
             }[]
                            },
+"list_notifications":
+{ Args: { "cursor_at"?: string,"cursor_id"?: string }; Returns: {
+              "actor_id": string,"created_at": string,"notification_id": string,"params": Json,"seen_at": string,"subject_id": string,"subject_type": string,"type": string
+            }[]
+                           },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string
@@ -209,6 +222,9 @@ export type Database = {
                            },
 "mark_read":
 { Args: { "conversation": string,"up_to": string }; Returns: undefined
+                           },
+"mark_seen":
+{ Args: { "up_to": string }; Returns: undefined
                            },
 "media_forget":
 { Args: { "ids": (string)[] }; Returns: number
@@ -270,6 +286,9 @@ export type Database = {
 "register_media":
 { Args: { "bytes": number,"height": number,"media_id": string,"purpose": string,"width": number }; Returns: string
                            },
+"register_push_token":
+{ Args: { "platform": string,"token": string }; Returns: undefined
+                           },
 "relationship":
 { Args: { "actor": string }; Returns: {
               "blocking": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
@@ -277,6 +296,9 @@ export type Database = {
                            },
 "remove_member":
 { Args: { "actor": string,"group": string }; Returns: undefined
+                           },
+"remove_push_token":
+{ Args: { "token": string }; Returns: undefined
                            },
 "report":
 { Args: { "note"?: string,"reason": string,"subject_id": string,"subject_type": string }; Returns: undefined
@@ -320,6 +342,9 @@ export type Database = {
                            },
 "set_organizer":
 { Args: { "actor": string,"group": string,"on": boolean }; Returns: undefined
+                           },
+"set_preference":
+{ Args: { "on": boolean,"type": string }; Returns: undefined
                            },
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
