@@ -123,6 +123,20 @@ export {
 } from './pages';
 
 export {
+  CLAIM_LIMITS,
+  decideClaim,
+  getMyClaim,
+  listClaims,
+  submitClaim,
+  validateClaim,
+  type ClaimErrors,
+  type Claims,
+  type ClaimState,
+  type MyClaim,
+  type PendingClaim,
+} from './claims';
+
+export {
   draftOf,
   getMyProfile,
   PROFILE_LIMITS,

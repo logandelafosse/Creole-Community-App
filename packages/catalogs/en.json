@@ -303,7 +303,17 @@
         "title": "Moderation case"
       },
       "claims": {
-        "title": "Claims"
+        "title": "Claims",
+        "openPage": "Opens the page",
+        "claimedBy": "Claimed by {{name}}",
+        "note": "Note to the claimant (optional)",
+        "approve": "Approve",
+        "reject": "Reject",
+        "approveFor": "Approve the claim for {{name}}",
+        "rejectFor": "Reject the claim for {{name}}",
+        "saved": "Decision saved. The claimant gets a notification.",
+        "empty": "No claims are waiting.",
+        "more": "Show more claims"
       },
       "queue": {
         "title": "Moderation queue"
@@ -385,6 +395,30 @@
     "pageEdit": {
       "title": "Edit page",
       "save": "Save changes"
+    },
+    "claim": {
+      "title": "Claim this page",
+      "intro": "Tell us how you are connected to {{name}}, for example that you run it or work there. A moderator reads this and any photos you add. Nobody else sees them.",
+      "proof": "How you are connected to this page",
+      "photoCount": "{{count}} of {{max}} photos",
+      "photo": "Photo {{n}}",
+      "addPhoto": "Add a photo",
+      "remove": "Remove",
+      "removePhoto": "Remove photo {{n}}",
+      "send": "Send claim",
+      "sending": "Sending",
+      "managed": "This page already has a manager.",
+      "noteFromModerator": "Note from the moderator",
+      "state": {
+        "pending": "Your claim is waiting for a moderator. You will get a notification when it is decided.",
+        "approved": "Your claim was approved. You manage this page now.",
+        "rejected": "Your claim was not approved. You can send a new one."
+      },
+      "errors": {
+        "required": "Say how you are connected to this page.",
+        "too_long": "This is too long. Keep it under 2000 characters.",
+        "too_many_photos": "A claim can have up to 4 photos. Remove some and try again."
+      }
     }
   },
   "errors": {
