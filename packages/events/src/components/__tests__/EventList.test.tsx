@@ -135,5 +135,8 @@ describe('EventList', () => {
     );
     await waitFor(() => expect(calls).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('events-list').props.refreshing).toBe(false));
+    // A notice cleared (no version) reads nothing again.
+    await view.rerender(<EventList client={client} onOpenEvent={jest.fn()} onCreate={onCreate} />);
+    expect(calls).toHaveLength(2);
   });
 });

@@ -27,7 +27,7 @@ import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/lo
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, Input, Text } from '@kv/ui/native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
@@ -58,6 +58,8 @@ type TextField = keyof typeof LABELS;
 const TIMES = ['startTime', 'endTime'] as const;
 /** Zones shown at once while searching. */
 const ZONES_SHOWN = 12;
+/** iOS's number pad has no "-" or ":"; this one has digits and punctuation. */
+const DIGITS = Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default';
 
 function messages(e: EventErrors): Partial<Record<keyof EventErrors, TermRef>> {
   const time = term('screens.eventNew.errors.time');
@@ -125,6 +127,9 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
   const [held, setHeld] = useState<CreatedEvent | null>(null);
   // Set before the call, so a second quick press makes no second event.
   const creating = useRef(false);
+  // Cancel or Back while creating: the lists still read again, but nothing opens.
+  const open = useRef(true);
+  useEffect(() => () => void (open.current = false), []);
 
   const [loads, setLoads] = useState(0);
   useEffect(() => {
@@ -139,12 +144,14 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
   }, [client, loads]);
 
   // A chosen group I may no longer post in stays chosen until I pick again.
+  // When the groups couldn't be read, it isn't known to be gone: Create waits.
+  const groupUnread = Boolean(groups?.error && groupId);
   const groupGone = Boolean(
     groups && !groups.error && groupId && !groups.list.some((g) => g.id === groupId),
   );
 
   async function create() {
-    if (creating.current || groupGone) return;
+    if (creating.current || groupGone || groupUnread) return;
     setFormError(null);
     const { errors: found, fields } = validateEvent(draft);
     setErrors(found);
@@ -154,6 +161,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
     const res = await createEvent(client, { ...fields, groupId, contentLanguage: language });
     if (!res.ok) {
       creating.current = false;
+      if (!open.current) return;
       setBusy(false);
       // The server's checks match the form's but for an event already over or an unknown zone.
       if (res.code === 'invalid') return setFormError(term('screens.eventNew.errors.invalid'));
@@ -163,6 +171,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
       return setLoads((n) => n + 1);
     }
     onCreated(res.value);
+    if (!open.current) return;
     if (res.value.state === 'held') setHeld(res.value);
     else onOpen(res.value.postId);
   }
@@ -203,14 +212,16 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
       <Input
         {...fields.date}
         placeholder={t('screens.eventNew.datePlaceholder')}
-        inputMode="numeric"
+        accessibilityHint={t('screens.eventNew.datePlaceholder')}
+        keyboardType={DIGITS}
       />
       {TIMES.map((name) => (
         <Input
           key={name}
           {...fields[name]}
           placeholder={t('screens.eventNew.timePlaceholder')}
-          autoCapitalize="none"
+          accessibilityHint={t('screens.eventNew.timePlaceholder')}
+          keyboardType={DIGITS}
         />
       ))}
 
@@ -220,6 +231,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
           variant="secondary"
           label={term('screens.eventNew.changeZone')}
           disabled={busy}
+          accessibilityState={{ disabled: busy, expanded: zoneSearch !== null }}
           onPress={() => setZoneSearch((s) => (s === null ? '' : null))}
           className="self-start"
         />
@@ -333,7 +345,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
       <Button
         label={term(busy ? 'screens.eventNew.creating' : 'screens.eventNew.create')}
         accessibilityLabel={t('screens.eventNew.create')}
-        disabled={busy || groupGone}
+        disabled={busy || groupGone || groupUnread}
         onPress={() => void create()}
         className="w-full"
       />

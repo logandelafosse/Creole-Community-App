@@ -13,9 +13,16 @@ const GROUPS = [
 ];
 const published = ok([{ event_id: 'e1', post_id: 'p1', state: 'published', reason: null }]);
 
-function fakeClient(created: Result<unknown> = published, groups: Result<unknown> = ok(GROUPS)) {
+type Res = Result<unknown> | Promise<Result<unknown>>;
+// Each read of the groups gives the next answer; the last one repeats.
+function fakeClient(created: Res = published, groups: Result<unknown>[] = [ok(GROUPS)]) {
+  let reads = 0;
   const rpc = jest.fn(async (name: string) =>
-    name === 'postable_groups' ? groups : name === 'create_event' ? created : err('x'),
+    name === 'postable_groups'
+      ? groups[Math.min(reads++, groups.length - 1)]
+      : name === 'create_event'
+        ? created
+        : err('x'),
   );
   return { client: { rpc, view: jest.fn(async () => ok([])) } as unknown as Client, rpc };
 }
@@ -86,7 +93,7 @@ describe('NewEvent', () => {
   });
 
   test('when the groups cannot be read, only Everyone is offered', async () => {
-    const { client } = fakeClient(published, err('network'));
+    const { client } = fakeClient(published, [err('network')]);
     await show(client);
     expect(await screen.findByText(/only Everyone is offered/)).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Fiddle Circle' })).toBeNull();
@@ -155,14 +162,34 @@ describe('NewEvent', () => {
     expect(onCreated).not.toHaveBeenCalled();
   });
 
-  test('a group I can no longer post in reads the groups again', async () => {
-    const { client, rpc } = fakeClient(err('forbidden'));
+  test.each([
+    ['gone', ok([GROUPS[1]]), /That group isn't available/],
+    ['unread', err('network'), /only Everyone is offered/],
+  ])('a refused group read again (%s) keeps Create off', async (_, again, words) => {
+    const { client, rpc } = fakeClient(err('forbidden'), [ok(GROUPS), again]);
     await show(client);
     await fill();
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Fiddle Circle' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
     expect(await screen.findByText(/You can't post there right now/)).toBeTruthy();
-    await waitFor(() =>
-      expect(rpc.mock.calls.filter(([n]) => n === 'postable_groups')).toHaveLength(2),
-    );
+    expect(await screen.findByText(words)).toBeTruthy();
+    const create = screen.getByRole('button', { name: 'Create event' });
+    expect(create.props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(create);
+    expect(createCalls(rpc)).toHaveLength(1);
+  });
+
+  test('a second press makes no second event; closing while creating opens nothing', async () => {
+    let answer: (r: Result<unknown>) => void = () => {};
+    const { client, rpc } = fakeClient(new Promise((done) => (answer = done)));
+    const { view, onCreated, onOpen } = await show(client);
+    await fill();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    expect(createCalls(rpc)).toHaveLength(1);
+    await view.unmount();
+    answer(published);
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

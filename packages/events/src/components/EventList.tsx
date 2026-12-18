@@ -85,8 +85,9 @@ function Events({ client, onOpenEvent, onCreate, version }: EventListProps & { c
   const list = useEvents(client, mode);
   const { items, refresh } = list;
   const seen = useRef(version);
+  // Only a new value reads again: a notice cleared (no value) leaves the list as it is.
   useEffect(() => {
-    if (seen.current === version) return;
+    if (version == null || seen.current === version) return;
     seen.current = version;
     void refresh();
   }, [version, refresh]);
