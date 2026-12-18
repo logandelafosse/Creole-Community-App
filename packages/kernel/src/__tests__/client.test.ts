@@ -232,6 +232,48 @@ describe('kernel realtime', () => {
     expect(remove).toHaveBeenCalledWith(ch);
   });
 
+  it('removes a channel still leaving before joining the same topic again', async () => {
+    jest.spyOn(RealtimeClient.prototype, 'setAuth').mockResolvedValue(undefined);
+    const joined: RealtimeChannel[] = [];
+    jest.spyOn(RealtimeChannel.prototype, 'subscribe').mockImplementation(function (
+      this: RealtimeChannel,
+      cb,
+    ) {
+      joined.push(this);
+      cb?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED);
+      return this;
+    });
+    // A leave waits for the server's reply; only then does Realtime drop the channel.
+    let reply: () => void = () => undefined;
+    const answered = new Promise<void>((r) => (reply = r));
+    jest.spyOn(RealtimeClient.prototype, 'removeChannel').mockImplementation(async function (
+      this: RealtimeClient,
+      ch,
+    ) {
+      await answered;
+      (this as unknown as { _remove(c: RealtimeChannel): void })._remove(ch);
+      return 'ok';
+    });
+    const rt = client(fakeFetch(200, null) as unknown as typeof fetch).realtime;
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const leave = rt.listen('inbox:a1', 'message.sent', jest.fn(), jest.fn());
+    await tick();
+    leave();
+    const onStatus = jest.fn();
+    rt.listen('inbox:a1', 'message.sent', jest.fn(), onStatus);
+    await tick();
+    expect(joined).toHaveLength(1);
+    reply();
+    await tick();
+
+    const [first, second] = joined;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    expect(onStatus).toHaveBeenCalledWith('SUBSCRIBED');
+    const socket = (second as unknown as { socket: RealtimeClient }).socket;
+    expect(socket.getChannels()).toEqual([second]);
+  });
+
   it('does not join when left before the token is set', async () => {
     jest.spyOn(RealtimeClient.prototype, 'setAuth').mockResolvedValue(undefined);
     const channel = jest.spyOn(RealtimeClient.prototype, 'channel');

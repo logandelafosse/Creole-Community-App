@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   CONVERSATION_PAGE,
   conversationStore,
+  GAP,
   INBOX_REJOIN_MS,
   subscribe,
   useConversations,
@@ -67,14 +68,24 @@ function fakeLive(account: string | null = 'acct-1') {
       return leave;
     },
   );
-  const session = account ? { user: { id: account } } : null;
-  const client = {
-    rpc,
-    auth: { getSession: async () => ({ data: { session }, error: null }) },
-    realtime: { listen },
-  } as unknown as Client;
+  let session = account ? { user: { id: account } } : null;
+  type AuthListener = (event: string, s: typeof session) => void;
+  const authListeners = new Set<AuthListener>();
+  /** Sign in as `id`, or out with null, and tell the auth listeners. */
+  const signIn = (id: string | null) => {
+    session = id ? { user: { id } } : null;
+    authListeners.forEach((l) => l(id ? 'SIGNED_IN' : 'SIGNED_OUT', session));
+  };
+  const auth = {
+    getSession: async () => ({ data: { session }, error: null }),
+    onAuthStateChange: (l: AuthListener) => {
+      authListeners.add(l);
+      return { data: { subscription: { unsubscribe: () => authListeners.delete(l) } } };
+    },
+  };
+  const client = { rpc, auth, realtime: { listen } } as unknown as Client;
   const last = () => joins[joins.length - 1] as Join;
-  return { client, rpc, joins, last, server, conversations };
+  return { client, rpc, joins, last, server, conversations, signIn, authListeners };
 }
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
@@ -105,11 +116,55 @@ describe('subscribe', () => {
     expect(last().leave).toHaveBeenCalledTimes(1);
   });
 
-  it('joins nothing without a session', async () => {
-    const { client, joins } = fakeLive(null);
-    subscribe(client, { onEvent: jest.fn() })();
+  it('joins nothing without a session, then joins on sign-in', async () => {
+    const { client, joins, signIn } = fakeLive(null);
+    const stop = subscribe(client, { onEvent: jest.fn() });
     await settle();
     expect(joins).toHaveLength(0);
+    signIn('acct-1');
+    await settle();
+    expect(joins.map((j) => j.topic)).toEqual(['inbox:acct-1']);
+    stop();
+  });
+
+  it('leaves on sign-out and moves to the new inbox on an account switch', async () => {
+    const { client, joins, last, signIn, authListeners } = fakeLive();
+    const onEvent = jest.fn();
+    const stop = subscribe(client, { onEvent });
+    await settle();
+    const first = last();
+    signIn(null);
+    expect(first.leave).toHaveBeenCalledTimes(1);
+    first.onEvent(event(1));
+    expect(onEvent).not.toHaveBeenCalled();
+
+    signIn('acct-2');
+    await settle();
+    expect(joins.map((j) => j.topic)).toEqual(['inbox:acct-1', 'inbox:acct-2']);
+    signIn('acct-3');
+    expect(joins[1]?.leave).toHaveBeenCalledTimes(1);
+    expect(last().topic).toBe('inbox:acct-3');
+
+    stop();
+    expect(last().leave).toHaveBeenCalledTimes(1);
+    expect(authListeners.size).toBe(0);
+  });
+
+  it('schedules one rejoin when leaving a closed channel reports CLOSED again', async () => {
+    jest.useFakeTimers();
+    try {
+      const { client, joins } = fakeLive();
+      subscribe(client, { onEvent: jest.fn() });
+      await jest.advanceTimersByTimeAsync(0);
+      const first = joins[0] as Join;
+      first.leave.mockImplementation(() => first.onStatus('CLOSED'));
+      first.onStatus('CLOSED');
+      expect(first.leave).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(INBOX_REJOIN_MS * 2);
+      expect(joins).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
@@ -184,6 +239,46 @@ describe('watchConversation', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('delivers a message older than the latest shown, once, paging back to it', async () => {
+    const { client, rpc, last, server } = fakeLive();
+    const ids = Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => n !== 5);
+    server.push(...ids.map(row));
+    const got: string[][] = [];
+    const watch = watchConversation(client, 'c1', ids.map(shown), (ms) =>
+      got.push(ms.map((m) => m.id)),
+    );
+    await settle();
+    last().onStatus('SUBSCRIBED');
+    await settle();
+    expect(got).toEqual([]);
+
+    // Held, then let through: announced now with its first time, behind m40.
+    server.push(row(5));
+    last().onEvent(event(5));
+    await settle();
+    expect(got).toEqual([['m5']]);
+    const calls = listCalls(rpc);
+    last().onEvent(event(5));
+    await watch.refresh();
+    expect(got).toEqual([['m5']]);
+    expect(listCalls(rpc)).toBe(calls + 1);
+  });
+
+  it('reports a gap longer than a catch-up reads', async () => {
+    const { client, last, server } = fakeLive();
+    server.push(row(1));
+    const got: string[] = [];
+    const onError = jest.fn();
+    watchConversation(client, 'c1', [shown(1)], (ms) => got.push(...ms.map((m) => m.id)), onError);
+    await settle();
+    for (let n = 2; n <= 400; n++) server.push(row(n));
+    last().onStatus('SUBSCRIBED');
+    await settle();
+    expect(onError).toHaveBeenCalledWith(GAP);
+    expect(got).toHaveLength(300);
+    expect(got[got.length - 1]).toBe('m400');
   });
 
   it('stops listening on stop', async () => {

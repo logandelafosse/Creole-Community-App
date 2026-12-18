@@ -191,10 +191,13 @@ export const INBOX_REJOIN_MS = 5000;
 type Hub = {
   listeners: Set<InboxListener>;
   joined: boolean;
-  /** Counts joins, so a channel left behind can't act on the current one. */
+  /** The account whose inbox the hub is on (joining, joined or waiting to rejoin). */
+  account: string | null;
+  /** Counts joins and leaves, so a channel left behind can't act on the current one. */
   gen: number;
   leave: (() => void) | null;
   timer: ReturnType<typeof setTimeout> | null;
+  stopAuth: () => void;
 };
 
 // Realtime gives one channel per topic per client, so listeners share it.
@@ -221,15 +224,25 @@ function inboxEvent(p: Record<string, unknown>): InboxEvent | null {
   };
 }
 
-async function joinInbox(client: Client, hub: Hub, account: string | null): Promise<void> {
-  const now = await signedInAccount(client);
-  // Join only for the account the hub started with; another account starts afresh.
-  if (!now || (account && now !== account) || hubs.get(client) !== hub) return;
+/** Leave the channel and forget the account; late statuses from it are ignored. */
+function drop(hub: Hub): void {
+  hub.gen++;
+  hub.joined = false;
+  hub.account = null;
+  if (hub.timer) clearTimeout(hub.timer);
+  hub.timer = null;
+  const leave = hub.leave;
+  hub.leave = null;
+  leave?.();
+}
+
+function join(client: Client, hub: Hub, account: string): void {
+  hub.account = account;
   const gen = ++hub.gen;
   const live = () => hubs.get(client) === hub && hub.gen === gen;
   const each = (f: (l: InboxListener) => void) => [...hub.listeners].forEach(f);
   hub.leave = client.realtime.listen(
-    `inbox:${now}`,
+    `inbox:${account}`,
     'message.sent',
     (payload) => {
       const e = inboxEvent(payload);
@@ -240,28 +253,58 @@ async function joinInbox(client: Client, hub: Hub, account: string | null): Prom
       hub.joined = status === 'SUBSCRIBED';
       if (hub.joined) each((l) => l.onJoin?.());
       // Realtime rejoins by itself after an error, but not after the server closes.
-      if (status !== 'CLOSED' || hub.timer) return;
+      if (status !== 'CLOSED') return;
+      // Retire this channel before leaving it: leaving a closed channel can
+      // report CLOSED again at once, and that must not schedule a second rejoin.
+      hub.gen++;
       const leave = hub.leave;
       hub.leave = null;
-      leave?.();
       hub.timer = setTimeout(() => {
         hub.timer = null;
-        void joinInbox(client, hub, now);
+        void joinInbox(client, hub);
       }, INBOX_REJOIN_MS);
+      leave?.();
     },
   );
 }
 
+/** Join the signed-in account's inbox, unless the hub is already on it. */
+async function joinInbox(client: Client, hub: Hub): Promise<void> {
+  const now = await signedInAccount(client);
+  if (hubs.get(client) !== hub) return;
+  if (now && now === hub.account && (hub.leave || hub.timer)) return;
+  drop(hub);
+  if (now) join(client, hub, now);
+}
+
 /**
  * Hear new messages for the signed-in member. Joins their private inbox on the
- * first call and leaves it after the last listener stops. Gives the stop.
+ * first call and leaves it after the last listener stops. Follows the session:
+ * signing out leaves the inbox, and signing in (as anyone) joins theirs.
+ * Gives the stop.
  */
 export function subscribe(client: Client, listener: InboxListener): () => void {
   let hub = hubs.get(client);
   if (!hub) {
-    hub = { listeners: new Set(), joined: false, gen: 0, leave: null, timer: null };
-    hubs.set(client, hub);
-    void joinInbox(client, hub, null);
+    const fresh: Hub = {
+      listeners: new Set(),
+      joined: false,
+      account: null,
+      gen: 0,
+      leave: null,
+      timer: null,
+      stopAuth: () => undefined,
+    };
+    hub = fresh;
+    hubs.set(client, fresh);
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      const id = event === 'SIGNED_OUT' ? null : (session?.user.id ?? null);
+      if (hubs.get(client) !== fresh || id === fresh.account) return;
+      drop(fresh);
+      if (id) join(client, fresh, id);
+    });
+    fresh.stopAuth = () => data.subscription.unsubscribe();
+    void joinInbox(client, fresh);
   }
   const own = hub;
   own.listeners.add(listener);
@@ -269,8 +312,8 @@ export function subscribe(client: Client, listener: InboxListener): () => void {
   return () => {
     if (!own.listeners.delete(listener) || own.listeners.size > 0) return;
     hubs.delete(client);
-    if (own.timer) clearTimeout(own.timer);
-    own.leave?.();
+    own.stopAuth();
+    drop(own);
   };
 }
 
@@ -297,11 +340,19 @@ function serial(task: () => Promise<void>): () => Promise<void> {
   };
 }
 
-const newer = (a: Message, b: Message) =>
+type Place = { id: string; createdAt: string };
+
+/** Whether `a` comes after `b` in the server's order (time, then id). */
+const newer = (a: Place, b: Place) =>
   a.createdAt === b.createdAt ? a.id > b.id : a.createdAt > b.createdAt;
+
+const older = (a: Place | null, b: Place | null) => (a && b ? (newer(a, b) ? b : a) : (a ?? b));
 
 /** The most pages a catch-up reads before it gives the rest up to the screen. */
 const CATCH_UP_PAGES = 10;
+
+/** The error code `watchConversation` gives when a catch-up could not reach back far enough. */
+export const GAP = 'gap';
 
 export type ConversationWatch = {
   /** Fetch what is new now, for example right after I send. */
@@ -311,9 +362,12 @@ export type ConversationWatch = {
 
 /**
  * Live messages for an open conversation. `shown` is what the screen already
- * has; `onMessages` gets each later message once, oldest first, whether an
- * event announced it or a catch-up after a join found it. Errors go to
- * `onError` as codes.
+ * has; `onMessages` gets each message it lacks once, sorted oldest first,
+ * whether an event announced it or a catch-up after a join found it. A message
+ * can be older than ones already shown (a held message let through later keeps
+ * its first time, and commits can land out of order), so insert each in time
+ * order rather than appending. Errors go to `onError` as codes; `GAP` means
+ * more was missing than a catch-up reads, so reload the conversation.
  */
 export function watchConversation(
   client: Client,
@@ -323,33 +377,41 @@ export function watchConversation(
   onError?: (code: string) => void,
 ): ConversationWatch {
   const seen = new Set(shown.map((m) => m.id));
-  let latest = shown.reduce<Message | null>((a, m) => (a && !newer(m, a) ? a : m), null);
+  let latest = shown.reduce<Place | null>((a, m) => (a && !newer(m, a) ? a : m), null);
+  // The oldest announced message not yet fetched: a catch-up reads back to it.
+  let target: Place | null = null;
   let stopped = false;
 
   const refresh = serial(async () => {
-    const found: Message[] = [];
+    const bound = older(target, latest);
+    target = null;
+    const found = new Map<string, Message>();
     let cursor: string | undefined;
+    let reached = false;
     for (let n = 0; n < CATCH_UP_PAGES; n++) {
       const res = await listMessages(client, conversationId, cursor);
       if (stopped) return;
       if (!res.ok) return onError?.(res.code);
       const items = res.value.items;
-      found.push(...items.filter((m) => !seen.has(m.id) && (!latest || newer(m, latest))));
-      // Newest first: stop at a message I already had, or at the end.
-      const reached = !latest || items.some((m) => !newer(m, latest as Message));
-      if (reached || !res.value.cursor) break;
+      items.forEach((m) => seen.has(m.id) || found.set(m.id, m));
+      // Newest first: stop once a page reaches the bound, or at the end.
+      reached = !bound || !res.value.cursor || items.some((m) => !newer(m, bound));
+      if (reached) break;
       cursor = res.value.cursor;
     }
-    if (!found.length) return;
-    found.sort((a, b) => (newer(a, b) ? 1 : -1));
-    found.forEach((m) => seen.add(m.id));
-    latest = found[found.length - 1] ?? latest;
-    onMessages(found);
+    const list = [...found.values()].sort((a, b) => (newer(a, b) ? 1 : -1));
+    list.forEach((m) => seen.add(m.id));
+    const last = list[list.length - 1];
+    if (last && (!latest || newer(last, latest))) latest = last;
+    if (list.length) onMessages(list);
+    if (!reached) onError?.(GAP);
   });
 
   const stopListening = subscribe(client, {
     onEvent: (e) => {
-      if (e.conversationId === conversationId && !seen.has(e.messageId)) void refresh();
+      if (e.conversationId !== conversationId || seen.has(e.messageId)) return;
+      target = older(target, { id: e.messageId, createdAt: e.createdAt });
+      void refresh();
     },
     onJoin: () => void refresh(),
   });
