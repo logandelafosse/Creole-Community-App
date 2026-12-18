@@ -55,13 +55,7 @@ const isNew = (n: Notification, openedAt: number) =>
 
 /** The sentence for a notification, in the UI language, with the actor's name. */
 function sentence(n: Notification): TermRef {
-  const key =
-    n.type === 'claim_decided'
-      ? n.variant === 'approved'
-        ? 'claim_decided_approved'
-        : 'claim_decided_rejected'
-      : n.type;
-  return term(`notifications.types.${key}`, {
+  return term(`notifications.types.${n.type}`, {
     name: n.actor?.name ?? t('notifications.someone'),
   });
 }

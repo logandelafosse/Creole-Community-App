@@ -60,7 +60,6 @@ describe('listNotifications', () => {
       ok([
         row(4, {
           type: 'new_message',
-          variant: null,
           params: { conversation_id: 'v1', message_id: 'm1' },
           subject_type: 'conversation',
           subject_id: 'v1',
@@ -69,7 +68,6 @@ describe('listNotifications', () => {
         row(3),
         row(2, {
           type: 'new_follower',
-          variant: null,
           actor_id: 'a2',
           params: {},
           subject_type: 'actor',
@@ -77,42 +75,25 @@ describe('listNotifications', () => {
         }),
         row(1, {
           type: 'join_request',
-          variant: null,
           actor_id: 'a3',
           params: { group_id: 'g1', request_id: 'r1' },
           subject_type: 'group',
           subject_id: 'g1',
         }),
-        row(0, {
-          type: 'claim_decided',
-          actor_id: 'pg1',
-          params: { claim_id: 'c1', page_id: 'pg1', result: 'rejected' },
-          subject_type: 'claim',
-          subject_id: 'c1',
-        }),
-        row(59, { type: 'claim_decided', actor_id: 'pg1', params: { result: 'maybe' } }),
-        row(60, {
-          type: 'claim_submitted',
-          actor_id: 'pg1',
-          params: { claim_id: 'c2', page_id: 'pg1' },
-          subject_type: 'claim',
-          subject_id: 'c2',
-        }),
       ]),
-      { a1: 'Ada', a2: null, pg1: 'Café' },
+      { a1: 'Ada', a2: null },
     );
     const res = await listNotifications(client);
     expect(rpc).toHaveBeenCalledWith('list_notifications', {});
     expect(view).toHaveBeenCalledTimes(1);
     expect(view.mock.calls[0]?.[0]).toBe('actor_view');
-    expect(asked[0]).toEqual(['a1', 'a2', 'a3', 'pg1']);
+    expect(asked[0]).toEqual(['a1', 'a2', 'a3']);
     expect(res).toEqual(
       ok({
         items: [
           {
             id: 'n4',
             type: 'new_message',
-            variant: null,
             actor: { id: 'a1', name: 'Ada' },
             target: { kind: 'conversation', id: 'v1' },
             seenAt: '2026-12-18T11:00:00Z',
@@ -121,7 +102,6 @@ describe('listNotifications', () => {
           {
             id: 'n3',
             type: 'reply',
-            variant: null,
             actor: { id: 'a1', name: 'Ada' },
             target: { kind: 'post', id: 'p3' },
             seenAt: null,
@@ -131,7 +111,6 @@ describe('listNotifications', () => {
           {
             id: 'n2',
             type: 'new_follower',
-            variant: null,
             actor: { id: 'a2', name: null },
             target: { kind: 'actor', id: 'a2' },
             seenAt: null,
@@ -140,30 +119,10 @@ describe('listNotifications', () => {
           {
             id: 'n1',
             type: 'join_request',
-            variant: null,
             actor: { id: 'a3', name: null },
             target: { kind: 'group', id: 'g1' },
             seenAt: null,
             createdAt: '2026-12-18T10:00:01.000Z',
-          },
-          // A decided claim names its result and opens the page; a new one the queue.
-          {
-            id: 'n0',
-            type: 'claim_decided',
-            variant: 'rejected',
-            actor: { id: 'pg1', name: 'Café' },
-            target: { kind: 'actor', id: 'pg1' },
-            seenAt: null,
-            createdAt: '2026-12-18T10:00:00.000Z',
-          },
-          {
-            id: 'n60',
-            type: 'claim_submitted',
-            variant: null,
-            actor: { id: 'pg1', name: 'Café' },
-            target: { kind: 'claims', id: 'c2' },
-            seenAt: null,
-            createdAt: '2026-12-18T10:00:00.000Z',
           },
         ],
         newestId: 'n4',
@@ -250,14 +209,7 @@ describe('preferences', () => {
       ]),
     );
     expect(rpc).toHaveBeenCalledWith('get_preferences', {});
-    expect(NOTIFICATION_TYPES).toEqual([
-      'new_message',
-      'reply',
-      'new_follower',
-      'join_request',
-      'claim_decided',
-      'claim_submitted',
-    ]);
+    expect(NOTIFICATION_TYPES).toEqual(['new_message', 'reply', 'new_follower', 'join_request']);
   });
 
   test('a type the server left out is not shown', async () => {
@@ -289,16 +241,6 @@ describe('pushRoute', () => {
     ).toBe(`/actor/${ID}`);
     expect(pushRoute({ type: 'join_request', subject_type: 'group', subject_id: ID })).toBe(
       `/group/manage/${ID}`,
-    );
-  });
-
-  it('opens the page for a decided claim and the queue for a new one', () => {
-    expect(
-      pushRoute({ type: 'claim_decided', subject_type: 'claim', subject_id: OTHER, actor_id: ID }),
-    ).toBe(`/actor/${ID}`);
-    expect(pushRoute({ type: 'claim_decided', actor_id: 'x' })).toBeNull();
-    expect(pushRoute({ type: 'claim_submitted', subject_type: 'claim', subject_id: ID })).toBe(
-      '/moderation/claims',
     );
   });
 

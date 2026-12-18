@@ -101,29 +101,6 @@ describe('NotificationList', () => {
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
   });
 
-  test('a claim shows its page, and a decided claim whether it was approved', async () => {
-    const claim = (n: number, type: string, result?: string) =>
-      row(n, {
-        type,
-        actor_id: 'a2',
-        params: { claim_id: `c${n}`, page_id: 'a2', ...(result ? { result } : {}) },
-        subject_type: 'claim',
-        subject_id: `c${n}`,
-      });
-    const { client } = fakeClient({
-      list_notifications: () =>
-        ok([
-          claim(3, 'claim_decided', 'approved'),
-          claim(2, 'claim_decided', 'rejected'),
-          claim(1, 'claim_submitted'),
-        ]),
-    });
-    await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
-    expect(await screen.findByText('Your claim for Remy Guidry was approved')).toBeTruthy();
-    expect(screen.getByText('Your claim for Remy Guidry was not approved')).toBeTruthy();
-    expect(screen.getByText('Someone claimed Remy Guidry. Review the claim.')).toBeTruthy();
-  });
-
   test('opening the list marks what it shows seen, once', async () => {
     const { client, calls } = fakeClient({ list_notifications: () => ok(SAMPLE) });
     await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
