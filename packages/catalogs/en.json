@@ -72,7 +72,39 @@
       "going": "{{count}} going",
       "cancelled": "Cancelled",
       "hours": "{{start}} – {{end}}",
-      "inZone": "{{time}} ({{zone}})"
+      "inZone": "{{time}} ({{zone}})",
+      "create": "Create an event"
+    },
+    "eventNew": {
+      "title": "Create an event",
+      "cancel": "Cancel",
+      "name": "Title",
+      "date": "Date",
+      "datePlaceholder": "Year-month-day, such as 2027-03-14",
+      "startTime": "Start time",
+      "endTime": "End time (optional)",
+      "timePlaceholder": "Such as 18:30 or 6:30 PM",
+      "zone": "Time zone: {{zone}}",
+      "changeZone": "Change time zone",
+      "searchZone": "Search time zones",
+      "noZone": "No time zone matches that search.",
+      "where": "Where",
+      "place": "Place",
+      "link": "Link to join",
+      "description": "Description (optional)",
+      "create": "Create event",
+      "creating": "Creating…",
+      "open": "Open the event",
+      "errors": {
+        "title": "Give the event a title of up to {{max}} characters.",
+        "description": "A description can be up to {{max}} characters.",
+        "date": "Enter the date as year-month-day, such as 2027-03-14.",
+        "time": "Enter a time such as 18:30 or 6:30 PM.",
+        "endBeforeStart": "The end time must be after the start time.",
+        "place": "Say where the event is, in up to {{max}} characters.",
+        "link": "Enter a web address starting with https://, of up to {{max}} characters.",
+        "invalid": "Check the date, times and time zone. An event that is already over can't be added."
+      }
     },
     "community": {
       "title": "Community",
