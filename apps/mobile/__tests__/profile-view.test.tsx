@@ -36,6 +36,7 @@ function fakeClient(over: { rpc?: Rpc; actor?: unknown[]; myProfile?: View } = {
       (async (name: string) => {
         if (name === 'follow_counts') return ok([{ followers: 4, following: 2 }]);
         if (name === 'get_timeline') return ok([]);
+        if (name === 'actor_groups') return ok([]);
         if (name === 'relationship') {
           return ok([{ following: false, followed_by: true, blocking: false, muting: false }]);
         }
@@ -71,7 +72,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn(), onOpenPost = jest.fn()) {
+function renderProfile(
+  client: Client,
+  actorId = 'b1',
+  onEdit = jest.fn(),
+  onOpenPost = jest.fn(),
+  onOpenGroup = jest.fn(),
+) {
   return render(
     <>
       <ProfileView
@@ -81,6 +88,7 @@ function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn(), onOpe
         onFollowing={noop}
         onEdit={onEdit}
         onOpenPost={onOpenPost}
+        onOpenGroup={onOpenGroup}
       />
       <PortalHost />
     </>,
@@ -88,6 +96,54 @@ function renderProfile(client: Client, actorId = 'b1', onEdit = jest.fn(), onOpe
 }
 
 describe('profile', () => {
+  test('lists the groups I may know they are in, and opens one', async () => {
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client, rpc } = fakeClient({
+      rpc: (name, args) =>
+        name === 'actor_groups'
+          ? Promise.resolve(
+              ok([
+                {
+                  group_id: 'g1',
+                  name: 'Fiddle Circle',
+                  description: null,
+                  photo_media_id: null,
+                  visibility: 'private',
+                  join_policy: 'approval',
+                  member_count: 5,
+                  my_role: 'member',
+                },
+              ]),
+            )
+          : base(name, args),
+    });
+    const onOpenGroup = jest.fn();
+    await renderProfile(client, 'b1', jest.fn(), jest.fn(), onOpenGroup);
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'Fiddle Circle, Private group, Members: 5, Member',
+      }),
+    );
+    expect(onOpenGroup).toHaveBeenCalledWith('g1');
+    expect(rpc).toHaveBeenCalledWith('actor_groups', { actor: 'b1' });
+  });
+
+  test('says when there are no groups to show, and retries a failed read', async () => {
+    let fail = true;
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: (name, args) =>
+        name === 'actor_groups'
+          ? Promise.resolve(fail ? err('network') : ok([]))
+          : base(name, args),
+    });
+    await renderProfile(client);
+    const retry = await screen.findByTestId('profile-groups-retry');
+    fail = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByText('No groups to show.')).toBeTruthy();
+  });
+
   test('shows the member, counts, Follow back and a disabled Message', async () => {
     const { client } = fakeClient();
     await renderProfile(client);

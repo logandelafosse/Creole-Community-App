@@ -1,17 +1,15 @@
-import { term } from '@kv/localization';
-import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
-import { Placeholder } from '@/components/Placeholder';
+import { GroupsBrowser } from '@/groups/GroupsBrowser';
+import { getClient } from '@/session';
 
+// The Community tab (K55): browse and search groups. The directory comes later.
 export default function CommunityScreen() {
   return (
-    <Placeholder title={term('screens.community.title')}>
-      <Button
-        label={term('screens.community.openEvents')}
-        variant="secondary"
-        onPress={() => router.push('/events')}
-      />
-    </Placeholder>
+    <GroupsBrowser
+      client={getClient()}
+      onOpenGroup={(id) => router.push(`/group/${id}`)}
+      onEvents={() => router.push('/events')}
+    />
   );
 }

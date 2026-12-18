@@ -1,6 +1,6 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
 // Edit, Message (waiting for messaging), the mute and block menu, their posts
-// (K54), and a groups section that waits for that module. The action buttons wait
+// (K54), and their groups (K55). The action buttons wait
 // until the caller's own profile is known, so their own page never offers Follow.
 import { getActor, type Actor } from '@kv/actors';
 import { ActorHeader } from '@kv/actors/native';
@@ -19,13 +19,14 @@ import {
 } from '@kv/graph';
 import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
 import type { Client, Result } from '@kv/kernel';
-import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
+import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { ReportSheet } from '@kv/moderation/native';
-import { Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
+import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { ProfileGroups } from './ProfileGroups';
 import { ProfilePosts } from './ProfilePosts';
 
 import { useAvatarUrls } from '@/media/avatars';
@@ -38,6 +39,7 @@ type Props = {
   onFollowing: () => void;
   onEdit: () => void;
   onOpenPost: (id: string) => void;
+  onOpenGroup: (id: string) => void;
 };
 
 type Loaded = { actor: Actor; counts: Counts; relationship: Relationship };
@@ -47,20 +49,6 @@ type State =
   | { kind: 'unavailable' }
   | { kind: 'error'; code: string }
   | ({ kind: 'ready' } & Loaded);
-
-/** A section of the profile whose module doesn't exist yet. */
-function Soon({ title, body }: { title: TermRef; body: TermRef }) {
-  return (
-    <Card className="gap-1">
-      <Text variant="title" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
-        <ShownText value={title} />
-      </Text>
-      <Text tone="muted" accessibilityLabel={shownLabel(body)}>
-        <ShownText value={body} />
-      </Text>
-    </Card>
-  );
-}
 
 async function load(client: Client, actorId: string): Promise<State> {
   const [actor, counts, relationship] = await Promise.all([
@@ -88,6 +76,7 @@ export function ProfileView({
   onFollowing,
   onEdit,
   onOpenPost,
+  onOpenGroup,
 }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   // Set when the caller blocks from this screen, so they can undo it here.
@@ -282,7 +271,7 @@ export function ProfileView({
         </Text>
       ) : null}
       <ProfilePosts client={client} actorId={actor.id} onOpenPost={onOpenPost} />
-      <Soon title={term('screens.actor.groupsTitle')} body={term('screens.actor.groupsSoon')} />
+      <ProfileGroups client={client} actorId={actor.id} onOpenGroup={onOpenGroup} />
       <ReportSheet
         open={reportOpen}
         onOpenChange={setReportOpen}
