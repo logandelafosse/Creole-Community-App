@@ -46,8 +46,7 @@ export type FeedItemProps = {
   onMore?: () => void;
   /** Adds a Share button. Left out where the post may not be shared (a private group's). */
   onShare?: () => void;
-  /** Leaves the subject's title out of sight where the screen already shows it. */
-  hideTitle?: boolean;
+  hideTitle?: boolean; // The screen shows the subject's title already.
 };
 
 const LANGUAGES: Record<string, TKey> = {
