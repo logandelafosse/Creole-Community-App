@@ -278,7 +278,8 @@ end
 $$;
 
 -- Cancel an event the caller manages. Cancelling a cancelled event does
--- nothing; a finished one is refused.
+-- nothing; a finished one is refused. No groups.can_post check, on purpose:
+-- an organizer removed from the event's group may still call it off.
 create function events.cancel_event(account uuid, event uuid)
 returns void
 language plpgsql
@@ -431,8 +432,10 @@ begin
                                  when 'event.cancelled' then 'event_cancelled'
                                  else 'event_reminder' end;
       s_type := 'event'; s_id := p->>'event_id';
+      -- A reminder is not sent for an event cancelled or started since the scan.
       select e.organizer_actor_id, e.post_id into actor, post
-      from events.events e where e.event_id = s_id;
+      from events.events e where e.event_id = s_id and (ev.event_type <> 'event.reminder_due'
+        or (e.state = 'scheduled' and e.starts_at > now()));
       if actor is null then
         return 0;
       end if;

@@ -1,7 +1,7 @@
 -- K85: change, cancel, and remind. The organizer changes or cancels an event;
 -- people going get one notice per change and one reminder before the start.
 begin;
-select plan(68);
+select plan(72);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -262,6 +262,10 @@ select pg_temp.upd(:'o_id', pg_temp.ev('Owls'), '{"title": "Owls late"}');
 select pg_temp.deliver();
 select is(pg_temp.told('event_changed', pg_temp.ev('Owls late')), '',
   'a member who can no longer see the event is not told');
+delete from groups.memberships where group_id = :'priv_id' and actor_id = :'oa_id';
+select is(pg_temp.upd(:'o_id', pg_temp.ev('Owls late'), '{"title": "Owls"}')
+    || pg_temp.cancel(:'o_id', pg_temp.ev('Owls late')), 'kv:forbiddenok',
+  'an organizer removed from the group cannot change the event but may still cancel it');
 
 -- Imports: the source keeps them; their changes still reach people going.
 select events.upsert_external('cal', 'e1', :'cal_id', pg_temp.input('Imported'), 'en') as id \gset imp_
@@ -292,8 +296,8 @@ select is(pg_temp.cancel(:'o_id', pg_temp.ev('Late supper')), 'ok', 'cancelling 
 select is(pg_temp.emitted('event.cancelled', pg_temp.ev('Late supper')), 1,
   'and tells nobody again');
 select is(
-  (select string_agg(k, ',' order by k) from kernel.domain_events d, jsonb_object_keys(d.payload) k
-   where d.event_type = 'event.cancelled'),
+  (select string_agg(distinct k, ',' order by k) from kernel.domain_events d,
+     jsonb_object_keys(d.payload) k where d.event_type = 'event.cancelled'),
   'event_id,organizer_actor_id,post_id', 'the cancel notice carries ids only');
 select is(pg_temp.as_account(:'g_id',
     'select coalesce(string_agg(title, '',''), '''') from api.list_events()'),
@@ -303,6 +307,12 @@ select is(pg_temp.as_account(:'g_id', format('select state from api.get_event(%L
   'cancelled', 'and opens as cancelled');
 select is(pg_temp.upd(:'o_id', pg_temp.ev('Late supper'), '{"title": "Back on"}'), 'kv:invalid',
   'a cancelled event cannot be changed');
+select pg_temp.mk(:'o_id', pg_temp.soon('Done', 30));
+update events.events set starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours'
+where event_id = pg_temp.ev('Done');
+select is(pg_temp.upd(:'o_id', pg_temp.ev('Done'), '{"title": "Again"}')
+    || pg_temp.cancel(:'o_id', pg_temp.ev('Done')), 'kv:invalidkv:invalid',
+  'a finished event can be neither changed nor cancelled');
 select pg_temp.deliver();
 select is(pg_temp.told('event_cancelled', pg_temp.ev('Late supper')), 'g,h,off',
   'going members are told of the cancellation (change notices off do not stop it)');
@@ -320,7 +330,7 @@ select pg_temp.mk(:'o_id', pg_temp.soon('Called off', 30));
 select pg_temp.go(p.id, pg_temp.ev(t)) from people p, unnest(array['Soon', 'Later', 'Called off']) t
 where p.label in ('g', 'h');
 select pg_temp.go(:'n_id', pg_temp.ev('Later'));
-select pg_temp.cancel(:'o_id', pg_temp.ev('Called off'));
+select pg_temp.cancel(:'o_id', pg_temp.ev('Called off')) = 'ok';
 insert into notifications.preferences (account_id, type, "on") values (:'h_id', 'event_reminder', false);
 
 select is(pg_temp.as_account(:'g_id', 'select events.scan_reminders()::text'),
@@ -346,6 +356,9 @@ select is(pg_temp.told('event_reminder', pg_temp.ev('Soon')), 'g',
   'going members get the reminder, unless they turned reminders off');
 select is((select count(*)::integer from kernel.job_runs where job = 'events_scan_reminders'), 1,
   'a scan that sent reminders is logged');
+select pg_temp.go(:'n_id', pg_temp.ev('Soon'));
+select is(pg_temp.scan() || pg_temp.emitted('event.reminder_due', pg_temp.ev('Soon')), '01',
+  'someone going after the reminder went out gets none');
 
 update kernel.config set value = '120' where key = 'events.reminder_lead_minutes';
 select is(pg_temp.scan(), '1', 'with a longer lead time, the later event is due');
@@ -359,6 +372,15 @@ select is(pg_temp.upd(:'o_id', pg_temp.ev('Soon'), jsonb_build_object('starts_at
 select is(pg_temp.scan(), '1', 'gives the new time its own reminder');
 select is((select count(*)::integer from events.reminders where event_id = pg_temp.ev('Soon')), 1,
   'one reminder row per event');
+
+select pg_temp.mk(:'o_id', pg_temp.soon('Doomed', 30));
+select pg_temp.go(:'g_id', pg_temp.ev('Doomed'));
+select is(pg_temp.scan(), '1', 'a reminder is due');
+select pg_temp.cancel(:'o_id', pg_temp.ev('Doomed')) = 'ok';
+select pg_temp.deliver();
+select is(pg_temp.told('event_reminder', pg_temp.ev('Doomed')) || '/'
+    || pg_temp.told('event_cancelled', pg_temp.ev('Doomed')), '/g',
+  'an event cancelled between the scan and delivery sends the cancel, not the reminder');
 
 select * from finish();
 rollback;
