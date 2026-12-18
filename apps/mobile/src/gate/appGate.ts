@@ -1,14 +1,20 @@
 // The app's one gate controller, and the hook layouts read it with.
 import { useSyncExternalStore } from 'react';
 
+import { forgetCompose } from '@/compose/draft';
+import { setPostedNotice } from '@/compose/posted';
 import { getClient } from '@/session';
-import { deviceLanguageStore } from '@/storage';
+import { deviceLanguageStore, deviceStorage } from '@/storage';
 
 import { createGateController, type Decision } from './controller';
 
 export const appGate = createGateController({
   client: getClient(),
   languageStore: deviceLanguageStore(),
+  forgetAccount: () => {
+    setPostedNotice(null);
+    void forgetCompose(deviceStorage());
+  },
 });
 
 export function useGateDecision(): Decision {

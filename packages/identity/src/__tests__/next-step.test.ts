@@ -55,7 +55,7 @@ describe('saveUiLanguage', () => {
 });
 
 describe('watchSession', () => {
-  it('reports sign-in and sign-out and can stop', () => {
+  it('reports sign-in, with the account, and sign-out, and can stop', () => {
     let emit: (event: string, session: object | null) => void = () => undefined;
     const unsubscribe = jest.fn();
     const client = {
@@ -68,9 +68,12 @@ describe('watchSession', () => {
     } as unknown as Client;
     const listener = jest.fn();
     const stop = watchSession(client, listener);
-    emit('SIGNED_IN', {});
+    emit('SIGNED_IN', { user: { id: 'acct-1' } });
     emit('SIGNED_OUT', null);
-    expect(listener.mock.calls).toEqual([[true], [false]]);
+    expect(listener.mock.calls).toEqual([
+      [true, 'acct-1'],
+      [false, null],
+    ]);
     stop();
     expect(unsubscribe).toHaveBeenCalled();
   });

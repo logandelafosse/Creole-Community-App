@@ -93,6 +93,16 @@ export async function hasSession(client: Client): Promise<Result<boolean>> {
   }
 }
 
+/** The signed-in account's id, or null when no one is signed in on this phone. */
+export async function signedInAccount(client: Client): Promise<string | null> {
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.user.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ends the session on this phone only; other phones stay signed in. */
 export async function signOut(client: Client): Promise<Result<null>> {
   try {

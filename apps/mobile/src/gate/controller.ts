@@ -10,6 +10,7 @@ import {
   hasSession,
   nextGateStep,
   saveUiLanguage,
+  signedInAccount,
   watchSession,
   type Gate,
   type GateStep,
@@ -54,13 +55,24 @@ export type GateController = {
   clearResume(): void;
 };
 
-type Deps = { client: Client | null; languageStore: LanguageStore };
+type Deps = {
+  client: Client | null;
+  languageStore: LanguageStore;
+  /** Forgets what this phone kept for the account (drafts, notes): at sign-out and deletion. */
+  forgetAccount?: () => void;
+};
 
-export function createGateController({ client, languageStore }: Deps): GateController {
+export function createGateController({
+  client,
+  languageStore,
+  forgetAccount = () => undefined,
+}: Deps): GateController {
   const listeners = new Set<() => void>();
   let started = false;
   let languageChosen = false;
   let signedIn: boolean | null = null;
+  /** The signed-in account's id, when known. */
+  let accountId: string | null = null;
   let gate: Gate | null = null;
   /** Null until read for an active account. A failed read never holds the app back. */
   let profileDue: boolean | null = null;
@@ -120,6 +132,7 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     if (res.ok) {
       gate = res.value;
       error = null;
+      if (gate.state === 'deletion_pending') forgetAccount();
       update();
       if (res.value.state === 'active' && profileDue === null) await readProfile(client, mine);
       await syncLanguage(client, res.value);
@@ -129,21 +142,25 @@ export function createGateController({ client, languageStore }: Deps): GateContr
     }
   }
 
-  async function onSession(now: boolean) {
+  async function onSession(now: boolean, account: string | null) {
+    // Another account signed in with no sign-out between: as if the first left.
+    const switched = Boolean(now && signedIn && account && accountId && account !== accountId);
+    if (now && account) accountId = account;
     // Token refreshes report "signed in" again; nothing changed then.
-    if (now === signedIn && (!now || gate)) return;
+    if (!switched && now === signedIn && (!now || gate)) return;
     signedIn = now;
-    if (!now) {
-      // Photos were looked up as the account that left.
+    if (!now || switched) {
+      // Photos were looked up as the account that left, and drafts are its own.
       clearAvatarCache();
+      forgetAccount();
       gate = null;
       profileDue = null;
       error = null;
       reads += 1;
-      update();
-      return;
     }
+    if (!now) accountId = null;
     update();
+    if (!now) return;
     await refresh();
   }
 
@@ -169,9 +186,10 @@ export function createGateController({ client, languageStore }: Deps): GateContr
             if (res.ok && gate === saving) gate = { ...saving, uiLanguage: lang };
           });
         });
-        watchSession(client, (now) => void onSession(now));
+        watchSession(client, (now, account) => void onSession(now, account));
         const session = await hasSession(client);
-        await onSession(session.ok && session.value);
+        const now = session.ok && session.value;
+        await onSession(now, now ? await signedInAccount(client) : null);
       })();
     },
     refresh,

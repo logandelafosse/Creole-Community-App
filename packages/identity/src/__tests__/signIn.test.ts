@@ -4,6 +4,7 @@ import {
   hasSession,
   listSignInMethods,
   readRedirect,
+  signedInAccount,
   signIn,
   signOut,
   type ProviderAdapter,
@@ -14,7 +15,10 @@ function fakeClient() {
   const auth = {
     signInWithIdToken: jest.fn(async () => ({ data: {}, error: null })),
     exchangeCodeForSession: jest.fn(async () => ({ data: {}, error: null })),
-    getSession: jest.fn(async () => ({ data: { session: { access_token: 'x' } }, error: null })),
+    getSession: jest.fn(async () => ({
+      data: { session: { access_token: 'x', user: { id: 'acct-1' } } },
+      error: null,
+    })),
     signOut: jest.fn(async () => ({ error: null })),
   };
   const rpc = jest.fn(async () =>
@@ -110,6 +114,15 @@ describe('session', () => {
     await expect(hasSession(client)).resolves.toEqual(ok(true));
     auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null } as never);
     await expect(hasSession(client)).resolves.toEqual(ok(false));
+  });
+
+  it('names the signed-in account, or none', async () => {
+    const { client, auth } = fakeClient();
+    await expect(signedInAccount(client)).resolves.toBe('acct-1');
+    auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null } as never);
+    await expect(signedInAccount(client)).resolves.toBeNull();
+    auth.getSession.mockRejectedValueOnce(new Error('offline'));
+    await expect(signedInAccount(client)).resolves.toBeNull();
   });
 
   it('signs out on this phone only', async () => {

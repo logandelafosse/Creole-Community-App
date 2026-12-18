@@ -95,19 +95,57 @@ describe('gate controller', () => {
     expect(gate.decision()).toEqual({ kind: 'step', step: '/rules?again=1' });
   });
 
-  test('signing out goes back to sign-in and forgets the photos looked up', async () => {
+  test('signing out goes back to sign-in and forgets the photos and drafts kept', async () => {
     const clear = jest.spyOn(media, 'clearAvatarCache');
+    const forgetAccount = jest.fn();
     const fake = fakeAccountClient();
     const gate = createGateController({
       client: fake.client,
       languageStore: memoryLanguageStore('en').store,
+      forgetAccount,
     });
     gate.start();
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
     expect(clear).not.toHaveBeenCalled();
+    expect(forgetAccount).not.toHaveBeenCalled();
     fake.setSignedIn(false);
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
     expect(clear).toHaveBeenCalledTimes(1);
+    expect(forgetAccount).toHaveBeenCalledTimes(1);
+  });
+
+  test('another account signing in without a sign-out is treated as one', async () => {
+    const clear = jest.spyOn(media, 'clearAvatarCache');
+    const forgetAccount = jest.fn();
+    const fake = fakeAccountClient({ profileDone: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+      forgetAccount,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/profile' }));
+    gate.finishProfile();
+    fake.setSignedIn(true); // A token refresh: nothing changes.
+    expect(forgetAccount).not.toHaveBeenCalled();
+    fake.account.state = 'pending_rules';
+    fake.setSignedIn(true, 'acct-2');
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/rules' }));
+    expect(forgetAccount).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  test('an account waiting to be deleted has its drafts forgotten', async () => {
+    const forgetAccount = jest.fn();
+    const fake = fakeAccountClient({ state: 'deletion_pending' });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+      forgetAccount,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    expect(forgetAccount).toHaveBeenCalled();
   });
 
   test('an active account sees the profile step once, until it is finished', async () => {

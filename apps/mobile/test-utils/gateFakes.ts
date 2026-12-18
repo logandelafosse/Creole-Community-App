@@ -5,6 +5,8 @@ import type { LanguageStore, UiLanguage } from '@kv/localization';
 
 export type FakeAccount = {
   signedIn: boolean;
+  /** The signed-in account's id. */
+  id: string;
   state: string;
   rulesVersionDue: number | null;
   uiLanguage: UiLanguage | null;
@@ -15,6 +17,7 @@ export type FakeAccount = {
 export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
   const account: FakeAccount = {
     signedIn: true,
+    id: 'acct-1',
     state: 'active',
     rulesVersionDue: null,
     uiLanguage: null,
@@ -49,7 +52,7 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
     },
     auth: {
       getSession: async () => ({
-        data: { session: account.signedIn ? {} : null },
+        data: { session: account.signedIn ? { user: { id: account.id } } : null },
         error: null,
       }),
       onAuthStateChange: (cb: typeof emit) => {
@@ -62,10 +65,11 @@ export function fakeAccountClient(start: Partial<FakeAccount> = {}) {
     client,
     calls,
     account,
-    /** Signs this phone in or out, as the auth library would report it. */
-    setSignedIn(now: boolean) {
+    /** Signs this phone in (as `id`, or the same account) or out, as the auth library would report it. */
+    setSignedIn(now: boolean, id = account.id) {
       account.signedIn = now;
-      emit(now ? 'SIGNED_IN' : 'SIGNED_OUT', now ? {} : null);
+      account.id = id;
+      emit(now ? 'SIGNED_IN' : 'SIGNED_OUT', now ? { user: { id } } : null);
     },
   };
 }

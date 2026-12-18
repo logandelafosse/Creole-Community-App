@@ -6,8 +6,29 @@ import type { LanguageStore } from '@kv/localization';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-/** Secure store values are small (about 2 KB), and a session can be larger. */
+/** Secure store values are small (about 2 KB), and a session can be larger. In UTF-8 bytes. */
 export const CHUNK_SIZE = 1800;
+
+const utf8Bytes = (cp: number) => (cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);
+
+/** Splits text into parts of at most CHUNK_SIZE UTF-8 bytes, between characters. */
+function splitUtf8(value: string): string[] {
+  const parts: string[] = [];
+  let part = '';
+  let bytes = 0;
+  for (const ch of value) {
+    const size = utf8Bytes(ch.codePointAt(0) ?? 0);
+    if (bytes + size > CHUNK_SIZE) {
+      parts.push(part);
+      part = '';
+      bytes = 0;
+    }
+    part += ch;
+    bytes += size;
+  }
+  parts.push(part);
+  return parts;
+}
 
 export type SecureStoreLike = {
   getItemAsync(key: string): Promise<string | null>;
@@ -40,14 +61,11 @@ export function chunkedStorage(store: SecureStoreLike): StorageAdapter {
     },
     async setItem(key, value) {
       await remove(key);
-      const count = Math.max(1, Math.ceil(value.length / CHUNK_SIZE));
-      for (let i = 0; i < count; i += 1) {
-        await store.setItemAsync(
-          partKey(key, i),
-          value.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
-        );
-      }
-      await store.setItemAsync(countKey(key), String(count));
+      const parts = splitUtf8(value);
+      // The count first: a write cut short leaves parts remove() can still find,
+      // and getItem reads a missing part as no value.
+      await store.setItemAsync(countKey(key), String(parts.length));
+      for (const [i, part] of parts.entries()) await store.setItemAsync(partKey(key, i), part);
     },
     removeItem: remove,
   };
@@ -63,8 +81,12 @@ const webStorage: StorageAdapter = {
   },
 };
 
+let device: StorageAdapter | null = null;
+
+/** This device's storage, one object, so a store kept per storage (the composer's) is shared. */
 export function deviceStorage(): StorageAdapter {
-  return Platform.OS === 'web' ? webStorage : chunkedStorage(SecureStore);
+  device ??= Platform.OS === 'web' ? webStorage : chunkedStorage(SecureStore);
+  return device;
 }
 
 const LANGUAGE_KEY = 'kv.ui_language';
