@@ -6,6 +6,10 @@
 --   scope (the case's, else the type's scope_fn) through moderation.scopes:
 --   global moderators act anywhere, an organizer hides, restores and
 --   dismisses in their own group; only global moderators warn or suspend.
+--   Nobody acts on, or reads the case of, a subject they own. A global
+--   moderator's action is logged at global scope (the authority used), and
+--   only global authority restores what a global action last hid. Admins
+--   are not warned or suspended.
 -- * hide and restore go through moderation.hidden_subjects and the type's
 --   set_hidden_fn, and emit content.hidden / content.restored when the state
 --   changes. Acting on an open case closes it (dismiss: dismissed, else
@@ -17,7 +21,7 @@
 --   linked to the case, and emit sanction.created. A suspension needs a
 --   future end; it moves an active account to `suspended`
 --   (identity.advance), and moderation.end_suspensions (every five minutes)
---   reinstates it once no suspension is current. admit now checks sanctions
+--   reinstates it once no suspension is current (suspension.ended). admit now checks sanctions
 --   before the access state, so a suspended member hears `suspended` and
 --   when it ends. Nobody sanctions themselves.
 -- * Every action is one row in moderation.actions, now with its case. The log
@@ -71,6 +75,9 @@ begin
     and s.kind = 'suspension'
     and s.starts_at <= now()
     and s.until > now();
+  -- Once the last suspension ends, the account stays `suspended` (so
+  -- participation_problem says not_active) for up to five minutes, until
+  -- moderation.end_suspensions reinstates it.
   if suspended_until is not null then
     return ('reject', 'suspended', suspended_until)::moderation.admission;
   end if;
@@ -123,6 +130,8 @@ $$;
 
 -- The log ------------------------------------------------------------------------------
 
+-- The evidence-retention purge (K95/K97) must handle this reference before it
+-- deletes a case: the log is append-only and keeps its rows.
 alter table moderation.actions
   add column case_id uuid references moderation.cases (case_id);
 create index actions_case on moderation.actions (case_id) where case_id is not null;
@@ -194,6 +203,7 @@ declare
   sc_kind text;
   sc_id uuid;
   owner uuid;
+  glob boolean := moderation.global_authority(act.account, null);
   changed integer := 0;
   sanction uuid;
   logged bigint;
@@ -234,21 +244,32 @@ begin
     end if;
   end if;
 
-  if act.action in ('warn', 'suspend') then
-    if not moderation.global_authority(act.account, null) then
-      raise exception 'kv:forbidden';
-    end if;
-    sc_kind := 'global';
-    sc_id := null;
+  if act.action in ('warn', 'suspend') and not glob then
+    raise exception 'kv:forbidden';
   elsif not moderation.has_authority(act.account, sc_kind, sc_id) then
     raise exception 'kv:forbidden';
+  end if;
+  execute format('select %s($1)', t.owner_fn::regproc) into owner using s_id;
+  if owner = act.account then
+    raise exception 'kv:forbidden';
+  end if;
+  -- Only global authority undoes a global moderator's hide.
+  if act.action = 'restore' and not glob and (
+    select a.scope_kind from moderation.actions a
+    where a.subject_type = s_type and a.subject_id = s_id and a.action = 'hide'
+    order by a.action_id desc limit 1) = 'global' then
+    raise exception 'kv:forbidden';
+  end if;
+  -- The log records the authority used.
+  if glob then
+    sc_kind := 'global';
+    sc_id := null;
   end if;
   if act.action = 'dismiss' and c.case_id is null then
     raise exception 'kv:invalid';
   elsif act.action = 'dismiss' and c.state <> 'open' then
     raise exception 'kv:already_decided';
   end if;
-  execute format('select %s($1)', t.owner_fn::regproc) into owner using s_id;
 
   if act.action = 'hide' then
     insert into moderation.hidden_subjects (subject_type, subject_id) values (s_type, s_id)
@@ -262,7 +283,7 @@ begin
   elsif act.action in ('warn', 'suspend') then
     if owner is null then
       raise exception 'kv:invalid';
-    elsif owner = act.account then
+    elsif identity.has_role(owner, 'admin') then
       raise exception 'kv:forbidden';
     end if;
     insert into moderation.sanctions (account_id, kind, until, case_id)
@@ -312,7 +333,9 @@ end
 $$;
 
 -- Every five minutes: reinstate suspended accounts whose suspensions have all
--- ended. An account suspended with no suspension sanction is left alone.
+-- ended. Only a sanction's suspension is undone: the account's latest
+-- suspension must have ended after it entered `suspended`, so an account
+-- suspended otherwise (or after its sanctions ended) is left alone.
 create function moderation.end_suspensions()
 returns integer
 language plpgsql
@@ -327,11 +350,9 @@ begin
   for ended in
     select a.account_id from identity.accounts a
     where a.access_state = 'suspended'
-      and exists (select from moderation.sanctions s
-                  where s.account_id = a.account_id and s.kind = 'suspension')
-      and not exists (select from moderation.sanctions s
-                      where s.account_id = a.account_id and s.kind = 'suspension'
-                        and s.until > now())
+      and (select max(s.until) from moderation.sanctions s
+           where s.account_id = a.account_id and s.kind = 'suspension')
+          between a.state_changed_at and now()
   loop
     perform identity.advance(ended, 'reinstate');
     perform kernel.emit('suspension.ended', jsonb_build_object('account_id', ended));
@@ -440,8 +461,10 @@ begin
   execute format('select %s($1)', (select t.owner_fn::regproc from moderation.subject_types t
                                    where t.type = c.subject_type))
     into owner using c.subject_id;
-  named := moderation.global_authority(get_case.account, null)
-    and owner is distinct from get_case.account;
+  if owner = get_case.account then
+    raise exception 'kv:forbidden';
+  end if;
+  named := moderation.global_authority(get_case.account, null);
 
   return jsonb_build_object(
     'case_id', c.case_id, 'subject_type', c.subject_type, 'subject_id', c.subject_id,
