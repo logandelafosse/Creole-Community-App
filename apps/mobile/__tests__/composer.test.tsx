@@ -2,6 +2,7 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { Composer } from '@/compose/Composer';
+import { composeStore, forgetCompose, type ComposeDraft } from '@/compose/draft';
 
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
 
@@ -16,6 +17,7 @@ const group = (id: string, name: string, visibility = 'public') => ({
   visibility,
   my_role: 'member',
 });
+const ACCOUNT = 'acct-me';
 
 function fakeClient({
   actors = [ME],
@@ -34,23 +36,85 @@ function fakeClient({
     return all[name]?.(args) ?? err('not_found');
   });
   const view = jest.fn(async (name: string) => (name === 'my_actors' ? ok(actors) : ok([])));
-  const client = { rpc, view } as unknown as Client;
+  // The account signed in on the phone; a test may switch it.
+  const who = { id: ACCOUNT };
+  const auth = {
+    getSession: async () => ({ data: { session: { user: { id: who.id } } }, error: null }),
+  };
+  const client = { rpc, view, auth } as unknown as Client;
   const posts = () => rpc.mock.calls.filter(([name]) => name === 'create_post');
-  return { client, rpc, posts };
+  return { client, rpc, posts, who };
 }
 
-async function open(client: Client | null) {
-  const onDone = jest.fn();
+function memoryStorage(start: Record<string, string> = {}) {
+  const data = new Map(Object.entries(start));
+  return {
+    data,
+    storage: {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    },
+  };
+}
+
+const draftOf = (over: Partial<ComposeDraft> & { account?: string }): string =>
+  JSON.stringify({
+    account: ACCOUNT,
+    text: '',
+    link: '',
+    groupId: null,
+    actingAs: null,
+    language: 'en',
+    photos: [],
+    ...over,
+  });
+
+let background: (() => void) | null = null;
+const onBackground = (listener: () => void) => {
+  background = listener;
+  return () => {
+    background = null;
+  };
+};
+
+async function open(
+  client: Client | null,
+  storageStart: Record<string, string> = {},
+  more: { onDone?: jest.Mock } = {},
+) {
+  const { storage, data } = memoryStorage(storageStart);
+  const onDone = more.onDone ?? jest.fn();
   const onCancel = jest.fn();
-  const view = await render(<Composer client={client} onDone={onDone} onCancel={onCancel} />);
+  const view = await render(
+    <Composer
+      client={client}
+      store={composeStore(storage)}
+      onDone={onDone}
+      onCancel={onCancel}
+      onBackground={onBackground}
+    />,
+  );
   if (client) await screen.findByRole('radio', { name: 'Everyone' });
-  return { view, onDone, onCancel };
+  return { view, data, storage, onDone, onCancel };
 }
 
 const write = (text: string) => fireEvent.changeText(screen.getByLabelText('Your post'), text);
 const send = () => fireEvent.press(screen.getByRole('button', { name: 'Post' }));
 const checked = (name: string) =>
   screen.getByRole('radio', { name }).props.accessibilityState.checked;
+const sendDisabled = () =>
+  screen.getByRole('button', { name: 'Post' }).props.accessibilityState?.disabled === true;
+const composeKeys = (data: Map<string, string>) =>
+  [...data.keys()].filter((k) => k.startsWith('kv.compose'));
+const saveNow = async (data: Map<string, string>) => {
+  await act(async () => background?.());
+  return JSON.parse(data.get('kv.compose.draft') ?? 'null') as Record<string, unknown> | null;
+};
+
+beforeEach(() => {
+  background = null;
+});
 
 describe('composer', () => {
   test('shows the title the device test expects, and the post form', async () => {
@@ -62,7 +126,7 @@ describe('composer', () => {
 
   test('sends one createPost call with the text, the group, the language and me', async () => {
     const { client, posts } = fakeClient();
-    const { onDone } = await open(client);
+    const { onDone, data } = await open(client);
     await write('  The dance starts at seven.  ');
     await fireEvent.press(screen.getByRole('radio', { name: 'Night Owls (private)' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'French' }));
@@ -80,6 +144,12 @@ describe('composer', () => {
       ],
     ]);
     expect(onDone).toHaveBeenCalledWith({ id: 'new', state: 'published', reason: null }, true);
+    // The language is kept for next time, and the sent draft is forgotten.
+    expect(JSON.parse(data.get('kv.compose.language')!)).toEqual({
+      account: ACCOUNT,
+      language: 'fr',
+    });
+    expect(data.has('kv.compose.draft')).toBe(false);
   });
 
   describe('validation', () => {
@@ -103,6 +173,15 @@ describe('composer', () => {
       ).toBeTruthy();
       expect(posts()).toHaveLength(0);
     });
+  });
+
+  test('the language starts as the one used last', async () => {
+    const { client } = fakeClient();
+    await open(client, {
+      'kv.compose.language': JSON.stringify({ account: ACCOUNT, language: 'lou' }),
+    });
+    await waitFor(() => expect(checked('Kouri-Vini')).toBe(true));
+    expect(checked('English')).toBe(false);
   });
 
   test('group choices are Everyone and the groups I may post in', async () => {
@@ -164,7 +243,7 @@ describe('composer', () => {
     const { client, posts } = fakeClient({
       handlers: { create_post: () => err('blocked_term') },
     });
-    const { onDone } = await open(client);
+    const { onDone, data } = await open(client);
     await write('Draft I want to keep');
     await send();
     expect(
@@ -175,6 +254,89 @@ describe('composer', () => {
     expect(screen.getByDisplayValue('Draft I want to keep')).toBeTruthy();
     expect(posts()).toHaveLength(1);
     expect(onDone).not.toHaveBeenCalled();
+    await act(async () => background?.());
+    await waitFor(() =>
+      expect(JSON.parse(data.get('kv.compose.draft') ?? '{}')).toMatchObject({
+        text: 'Draft I want to keep',
+      }),
+    );
+  });
+
+  test('the draft is saved when the app goes to the background and restored on open', async () => {
+    const { client } = fakeClient();
+    const first = await open(client);
+    await write('Half a thought');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Bayou Walkers' }));
+    await act(async () => background?.());
+    await waitFor(() => expect(first.data.has('kv.compose.draft')).toBe(true));
+    const saved = first.data.get('kv.compose.draft')!;
+    await first.view.unmount();
+
+    await open(client, { 'kv.compose.draft': saved });
+    expect(await screen.findByDisplayValue('Half a thought')).toBeTruthy();
+    expect(checked('Bayou Walkers')).toBe(true);
+  });
+
+  describe('a restored draft whose choice is gone', () => {
+    const GROUP_GONE = "That group isn't available. Choose where to post.";
+    const PAGE_GONE = "That page isn't available. Choose who to post as.";
+
+    test('a group I may no longer post in is kept, nothing is chosen, and Send waits', async () => {
+      const { client } = fakeClient();
+      const { data } = await open(client, {
+        'kv.compose.draft': draftOf({ text: 'Old', groupId: 'gone' }),
+      });
+      await screen.findByDisplayValue('Old');
+      expect(checked('Everyone')).toBe(false);
+      expect(screen.getByText(GROUP_GONE)).toBeTruthy();
+      expect(sendDisabled()).toBe(true);
+      expect(await saveNow(data)).toMatchObject({ groupId: 'gone' });
+      await fireEvent.press(screen.getByRole('radio', { name: 'Everyone' }));
+      expect(screen.queryByText(GROUP_GONE)).toBeNull();
+      expect(sendDisabled()).toBe(false);
+    });
+
+    test('when my groups cannot be read, the saved group is kept, not Everyone', async () => {
+      const { client, posts } = fakeClient({ handlers: { postable_groups: () => err('network') } });
+      const { data } = await open(client, {
+        'kv.compose.draft': draftOf({ text: 'Old', groupId: 'g2' }),
+      });
+      await screen.findByDisplayValue('Old');
+      expect(checked('Everyone')).toBe(false);
+      // Not known to be gone: the groups weren't read. Only the retry is offered.
+      expect(screen.queryByText(GROUP_GONE)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(sendDisabled()).toBe(true);
+      await send();
+      expect(posts()).toHaveLength(0);
+      expect(await saveNow(data)).toMatchObject({ groupId: 'g2' });
+    });
+
+    test('a page I no longer manage is kept, Myself is offered, and Send waits', async () => {
+      const { client, posts } = fakeClient();
+      const { data, onDone } = await open(client, {
+        'kv.compose.draft': draftOf({ text: 'Old', actingAs: 'page-gone' }),
+      });
+      await screen.findByDisplayValue('Old');
+      expect(checked('Myself')).toBe(false);
+      expect(screen.getByText(PAGE_GONE)).toBeTruthy();
+      expect(sendDisabled()).toBe(true);
+      expect(await saveNow(data)).toMatchObject({ actingAs: 'page-gone' });
+      await fireEvent.press(screen.getByRole('radio', { name: 'Myself' }));
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(posts()[0]?.[1]).toMatchObject({ acting_as: 'me' });
+    });
+  });
+
+  test("another account's draft is not restored", async () => {
+    const { client } = fakeClient();
+    await open(client, {
+      'kv.compose.draft': draftOf({ text: 'Not mine', account: 'acct-other' }),
+      'kv.compose.language': JSON.stringify({ account: 'acct-other', language: 'lou' }),
+    });
+    expect(screen.queryByDisplayValue('Not mine')).toBeNull();
+    expect(checked('English')).toBe(true);
   });
 
   test('two quick presses of Post make one post', async () => {
@@ -208,7 +370,7 @@ describe('composer', () => {
           }),
       },
     });
-    const { onDone, onCancel, view } = await open(client);
+    const { onDone, onCancel, view, data } = await open(client);
     await write('Leaving early');
     await send();
     const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -219,6 +381,7 @@ describe('composer', () => {
     await act(async () => finish());
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(onDone).toHaveBeenCalledWith({ id: 'new', state: 'published', reason: null }, false);
+    await waitFor(() => expect(data.has('kv.compose.draft')).toBe(false));
   });
 
   test('a post refused for where or who it goes says so and reads my choices again', async () => {
@@ -234,6 +397,57 @@ describe('composer', () => {
     await waitFor(() =>
       expect(rpc.mock.calls.filter(([name]) => name === 'postable_groups')).toHaveLength(2),
     );
+  });
+
+  test('Discard draft empties the post and forgets the saved draft', async () => {
+    const { client } = fakeClient();
+    const { data } = await open(client, { 'kv.compose.draft': draftOf({ text: 'Old' }) });
+    await screen.findByDisplayValue('Old');
+    await fireEvent.press(screen.getByRole('button', { name: 'Discard draft' }));
+    expect(screen.queryByDisplayValue('Old')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+    await waitFor(() => expect(data.has('kv.compose.draft')).toBe(false));
+  });
+
+  test('the draft is saved a moment after typing stops', async () => {
+    const { client } = fakeClient();
+    const { data } = await open(client);
+    await write('Saved while I type');
+    await waitFor(
+      () =>
+        expect(JSON.parse(data.get('kv.compose.draft') ?? '{}')).toMatchObject({
+          text: 'Saved while I type',
+        }),
+      { timeout: 2500 },
+    );
+  });
+
+  test('signing out forgets the draft, though the closing screen and the background save', async () => {
+    const { client } = fakeClient();
+    const { view, data, storage } = await open(client, {
+      'kv.compose.language': JSON.stringify({ account: ACCOUNT, language: 'fr' }),
+    });
+    await write('Not for whoever signs in next');
+    expect(await saveNow(data)).toMatchObject({ text: 'Not for whoever signs in next' });
+    await act(() => forgetCompose(storage));
+    await write('Still typing as the session ends');
+    await act(async () => background?.());
+    await view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 1100)); // The save after typing too.
+    await composeStore(storage).loadDraft(ACCOUNT); // Waits for every queued write.
+    expect(composeKeys(data)).toEqual([]);
+  });
+
+  test('a post is not sent when another account signed in since the composer opened', async () => {
+    const { client, posts, who } = fakeClient();
+    const { data, onDone } = await open(client);
+    await write('Written as the first account');
+    who.id = 'acct-other';
+    await send();
+    await waitFor(() => expect(sendDisabled()).toBe(false));
+    expect(posts()).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(data.has('kv.compose.language')).toBe(false);
   });
 
   test('while posting, the text and every choice wait', async () => {
@@ -267,7 +481,15 @@ describe('composer', () => {
       (name: string) =>
         new Promise((resolve) => (name === 'my_actors' ? (answer = resolve) : resolve(ok([])))),
     );
-    await render(<Composer client={client} onDone={jest.fn()} onCancel={jest.fn()} />);
+    await render(
+      <Composer
+        client={client}
+        store={composeStore(memoryStorage().storage)}
+        onDone={jest.fn()}
+        onCancel={jest.fn()}
+        onBackground={onBackground}
+      />,
+    );
     expect(screen.getByLabelText('Loading')).toBeTruthy();
     expect(screen.queryByLabelText('Your post')).toBeNull();
     await act(async () => answer(err('network')));

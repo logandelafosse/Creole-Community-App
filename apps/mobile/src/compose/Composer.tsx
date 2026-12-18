@@ -1,6 +1,8 @@
 // The composer (K53): text, where it goes, its language and who posts it.
 // Checks the post with validatePost, then makes one call to send:
-// content.createPost. A refusal keeps everything as written.
+// content.createPost. A refusal keeps the draft; the draft is also kept on the
+// device, for the signed-in account, while writing and when the app goes to
+// the background, and read back when the composer opens.
 import { listMyActors, type MyActor } from '@kv/actors';
 import {
   CONTENT_LANGUAGES,
@@ -13,24 +15,45 @@ import {
   type PostErrors,
 } from '@kv/content';
 import { listPostableGroups, type PostableGroup } from '@kv/groups';
+import { signedInAccount } from '@kv/identity';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, ErrorState, Input, Text } from '@kv/ui/native';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, AppState, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import {
+  composeEpoch,
+  isEmptyDraft,
+  type ComposeDraft,
+  type ComposeStore,
+  type DraftOwner,
+} from './draft';
 
 type Props = {
   client: Client | null;
+  store: ComposeStore;
   /** Sent: the post's id and whether it is up or held; `open` is false once the screen closed. */
   onDone: (created: CreatedPost, open: boolean) => void;
   onCancel: () => void;
+  /** Calls the listener when the app leaves the foreground. Tests pass their own. */
+  onBackground?: (listener: () => void) => () => void;
 };
 
 type Lists = { actors: MyActor[]; groups: PostableGroup[]; groupsError: string | null };
 
 const LANGUAGE_KEYS = { en: 'language.en', fr: 'language.fr', lou: 'language.lou' } as const;
+/** How long after the last change the draft is saved. */
+const SAVE_DELAY_MS = 1000;
+
+function appBackground(listener: () => void): () => void {
+  const sub = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') listener();
+  });
+  return () => sub.remove();
+}
 
 /** The message for each field error, with the limit it breaks. */
 function messages(errors: PostErrors): Partial<Record<keyof PostErrors, TermRef>> {
@@ -61,7 +84,7 @@ function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-export function Composer({ client, onDone, onCancel }: Props) {
+export function Composer({ client, store, onDone, onCancel, onBackground = appBackground }: Props) {
   const [text, setText] = useState('');
   const [groupId, setGroupId] = useState<string | null>(null);
   const [actingAs, setActingAs] = useState<string | null>(null);
@@ -74,7 +97,11 @@ export function Composer({ client, onDone, onCancel }: Props) {
   const [errors, setErrors] = useState<PostErrors>({});
   const [formError, setFormError] = useState<TermRef | string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The form shows once the saved draft is read, so nothing typed is overwritten.
+  const [restored, setRestored] = useState(!client);
+  const account = useRef<DraftOwner | null>(null);
   const sending = useRef(false);
+  const sent = useRef(false);
   const open = useRef(true);
   useEffect(
     () => () => {
@@ -112,19 +139,78 @@ export function Composer({ client, onDone, onCancel }: Props) {
     setLoads((n) => n + 1);
   };
 
-  // A choice the lists no longer offer (a group left, a page given up) is kept,
-  // but nothing is chosen until the person picks again.
+  // A saved choice the lists no longer offer (a group left, a page given up) is
+  // kept, but nothing is chosen until the person picks again.
   const groups = lists?.groups ?? [];
   const actors = lists?.actors ?? [];
   const pages = actors.filter((a) => a.kind === 'page');
   const me = actors.find((a) => a.kind === 'member') ?? null;
-  // When the groups couldn't be read, a chosen group isn't known to be gone:
-  // Send waits for a retry.
+  // When the groups couldn't be read, a saved group isn't known to be gone: Send
+  // waits for a retry.
   const groupUnread = Boolean(lists?.groupsError && groupId);
   const groupGone = Boolean(
     lists && !lists.groupsError && groupId && !groups.some((g) => g.id === groupId),
   );
   const pageGone = Boolean(lists && actingAs && !pages.some((p) => p.id === actingAs));
+
+  const draft: ComposeDraft = { text, link: '', groupId, actingAs, language, photos: [] };
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  });
+  const save = useCallback(() => {
+    if (account.current && !sent.current) void store.saveDraft(account.current, latest.current);
+  }, [store]);
+
+  // The account's draft and the language it used last, read once.
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    void (async () => {
+      // Read first: a sign-out while the account is read leaves its owner out of date.
+      const epoch = composeEpoch();
+      const who = await signedInAccount(client);
+      const [saved, last] = who
+        ? await Promise.all([store.loadDraft(who), store.lastLanguage(who)])
+        : [null, null];
+      if (!live) return;
+      account.current = who ? { account: who, epoch } : null;
+      if (last) setLanguage(last);
+      if (saved) {
+        setText(saved.text);
+        setGroupId(saved.groupId);
+        setActingAs(saved.actingAs);
+        setLanguage(saved.language);
+      }
+      setRestored(true);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [client, store]);
+
+  // Kept on the device a moment after each change, when the app leaves the
+  // foreground, and when the screen closes.
+  const changes = JSON.stringify(draft);
+  useEffect(() => {
+    if (!restored) return;
+    const timer = setTimeout(save, SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [changes, restored, save]);
+  useEffect(() => {
+    const stop = onBackground(save);
+    return () => {
+      stop();
+      save();
+    };
+  }, [save, onBackground]);
+
+  function discard() {
+    setText('');
+    setErrors({});
+    setFormError(null);
+    void store.clearDraft();
+  }
 
   async function send() {
     if (!client || !me || sending.current || groupGone || groupUnread || pageGone) return;
@@ -134,6 +220,12 @@ export function Composer({ client, onDone, onCancel }: Props) {
     if (Object.keys(found).length > 0) return;
     sending.current = true;
     setBusy(true);
+    // Another account signed in since the composer opened: the post isn't theirs.
+    if ((await signedInAccount(client)) !== account.current?.account) {
+      sending.current = false;
+      if (open.current) setBusy(false);
+      return;
+    }
     const res = await createPost(client, {
       actingAs: actingAs ?? me.id,
       contentLanguage: language,
@@ -150,13 +242,16 @@ export function Composer({ client, onDone, onCancel }: Props) {
       setFormError(term('screens.compose.errors.forbidden'));
       return reload();
     }
+    sent.current = true;
+    await store.clearDraft();
+    if (account.current) await store.saveLanguage(account.current, language);
     onDone(res.value, open.current);
   }
 
   const shown = messages(errors);
   const canSend = Boolean(me) && !busy && !groupGone && !groupUnread && !pageGone;
-  // The form shows once who I may post as is read.
-  const ready = Boolean(client && lists && !loadError);
+  // The form shows once the saved draft and who I may post as are read.
+  const ready = Boolean(client && lists && restored && !loadError);
 
   let body: ReactNode;
   if (!client) {
@@ -301,6 +396,15 @@ export function Composer({ client, onDone, onCancel }: Props) {
                 onPress={() => void send()}
                 className="w-full"
               />
+              {isEmptyDraft(draft) ? null : (
+                <Button
+                  variant="secondary"
+                  label={term('screens.compose.discard')}
+                  disabled={busy}
+                  onPress={discard}
+                  className="w-full"
+                />
+              )}
             </View>
           </>
         ) : null}

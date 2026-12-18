@@ -155,6 +155,7 @@
       "filterNote": "Posts are checked by a word filter, and new accounts can post a few times a day.",
       "send": "Post",
       "sending": "Posting",
+      "discard": "Discard draft",
       "errors": {
         "empty": "Write something, or add a photo or a link.",
         "textTooLong": "Posts can be up to {{max}} characters. Shorten it and try again.",

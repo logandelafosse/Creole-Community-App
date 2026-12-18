@@ -109,8 +109,16 @@ export const SIGNED_OUT_STEPS: readonly GateStep[] = ['/language', '/sign-in', '
 
 // ── Session changes ─────────────────────────────────────────────────────────────
 
-/** Calls `listener` with true or false each time this phone signs in or out. Returns the unsubscribe. */
-export function watchSession(client: Client, listener: (signedIn: boolean) => void): () => void {
-  const { data } = client.auth.onAuthStateChange((_event, session) => listener(session !== null));
+/**
+ * Calls `listener` each time this phone signs in or out: true with the signed-in
+ * account's id, or false with null. Returns the unsubscribe.
+ */
+export function watchSession(
+  client: Client,
+  listener: (signedIn: boolean, account: string | null) => void,
+): () => void {
+  const { data } = client.auth.onAuthStateChange((_event, session) =>
+    listener(session !== null, session?.user?.id ?? null),
+  );
   return () => data.subscription.unsubscribe();
 }

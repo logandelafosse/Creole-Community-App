@@ -32,7 +32,15 @@ export {
 export type { AccessState, Gate, GateInput, GateStep } from './gate';
 export { acceptRules, getRules, publishRules } from './rules';
 export type { Rules } from './rules';
-export { hasSession, listSignInMethods, PROVIDERS, readRedirect, signIn, signOut } from './signIn';
+export {
+  hasSession,
+  listSignInMethods,
+  PROVIDERS,
+  readRedirect,
+  signedInAccount,
+  signIn,
+  signOut,
+} from './signIn';
 export type {
   Provider,
   ProviderAdapter,
