@@ -1,10 +1,11 @@
 -- K70: notifications.deliver turns events into inbox rows for the right
 -- people. It drops a recipient who is the actor, is hidden from the actor,
 -- has the type off, or can no longer see the subject (a private group they
--- left); it delivers an event once and folds repeats within the window.
--- Members read only their own inbox and preferences.
+-- left); it delivers an event once and folds repeats into an unseen row
+-- within the window. Members read only their own inbox and preferences, and
+-- no other module calls notifications.
 begin;
-select plan(46);
+select plan(65);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -27,10 +28,12 @@ language sql as $$
   select pg_temp.as_account(null, format('select api.deliver_notifications(%s)::text', event))
 $$;
 
--- The newest event of a kind.
+-- The newest event of a kind not delivered yet (null if the action failed).
 create function pg_temp.last(kind text) returns bigint
 language sql as $$
-  select max(id) from kernel.domain_events where event_type = kind
+  select max(e.id) from kernel.domain_events e
+  where e.event_type = kind
+    and not exists (select from notifications.delivered_events d where d.event_id = e.id)
 $$;
 
 -- The types in the member's inbox, newest first, or the error.
@@ -61,6 +64,14 @@ language sql as $$
     post, actors.actor_of(account)))::uuid
 $$;
 
+-- Follow again (unfollowing first), as the member; the new event.
+create function pg_temp.follow(account uuid, followee uuid) returns bigint
+language sql as $$
+  select pg_temp.as_account(account, format('select api.unfollow(%L)::text', followee));
+  select pg_temp.as_account(account, format('select api.follow(%L)::text', followee));
+  select pg_temp.last('follow.created')
+$$;
+
 -- What the account has of one type: (type, actor, subject_type, subject_id, params).
 create function pg_temp.row_of(account uuid, kind text) returns text
 language sql as $$
@@ -71,10 +82,11 @@ $$;
 
 select tests.make_member() as a_id, tests.make_member() as b_id, tests.make_member() as c_id,
   tests.make_member() as d_id, tests.make_member() as e_id, tests.make_member() as f_id,
-  tests.make_member() as g_id \gset
+  tests.make_member() as g_id, tests.make_member() as x_id, tests.make_account() as z_id \gset
 select actors.actor_of(:'a_id') as aa_id, actors.actor_of(:'b_id') as ba_id,
   actors.actor_of(:'c_id') as ca_id, actors.actor_of(:'d_id') as da_id,
-  actors.actor_of(:'e_id') as ea_id, actors.actor_of(:'f_id') as fa_id \gset
+  actors.actor_of(:'e_id') as ea_id, actors.actor_of(:'f_id') as fa_id,
+  actors.actor_of(:'x_id') as xa_id \gset
 
 select is(
   array(select t.type || '=' || t.default_on from notifications.notification_types t order by 1),
@@ -95,7 +107,7 @@ select pg_temp.as_account(:'b_id', format('select api.follow(%L)::text', :'aa_id
 select pg_temp.last('follow.created') as id \gset f2_
 select ok(:f2_id > :f1_id, 'following again emits a second event');
 select is(pg_temp.deliver(:f2_id), '0',
-  'the same recipient, type, subject and actor within the window is folded into the first');
+  'the same recipient, type, subject and actor within the window is folded into the unseen row');
 select is((select count(*)::integer from notifications.notifications
            where recipient_account_id = :'a_id'), 1, 'so the inbox keeps one row');
 
@@ -106,6 +118,26 @@ select is(pg_temp.deliver(:self_id), '0', 'the recipient who is the actor is dro
 select is(pg_temp.deliver(-1), '0', 'an unknown event creates nothing');
 select kernel.emit('post.edited', '{}') as id \gset other_
 select is(pg_temp.deliver(:other_id), '0', 'an event with no notification type creates nothing');
+select ok(not exists (select from notifications.delivered_events where event_id = :other_id),
+  'and records nothing');
+
+-- Folding ------------------------------------------------------------------------------
+
+select is(pg_temp.deliver(pg_temp.follow(:'b_id', :'xa_id')), '1', 'a follow notifies x');
+select created_at as x1_at from notifications.notifications where recipient_account_id = :'x_id' \gset
+select is(pg_temp.deliver(pg_temp.follow(:'b_id', :'xa_id')), '0', 'a repeat folds into the unseen row');
+select ok((select created_at from notifications.notifications where recipient_account_id = :'x_id')
+          > :'x1_at'::timestamptz, 'which moves up to the newest event');
+select pg_temp.as_account(:'x_id', format('select api.mark_seen(%L)::text',
+  (select notification_id from notifications.notifications where recipient_account_id = :'x_id')));
+select is(pg_temp.deliver(pg_temp.follow(:'b_id', :'xa_id')), '1',
+  'once the row is seen, a new event within the window makes a new row');
+select is(pg_temp.deliver(pg_temp.follow(:'c_id', :'xa_id')), '1', 'another actor is not folded');
+update notifications.notifications set created_at = now() - interval '1 hour'
+where recipient_account_id = :'x_id';
+select is(pg_temp.deliver(pg_temp.follow(:'c_id', :'xa_id')), '1', 'a row outside the window is not folded');
+insert into graph.mutes (muter_actor_id, muted_actor_id) values (:'xa_id', :'ea_id');
+select is(pg_temp.deliver(pg_temp.follow(:'e_id', :'xa_id')), '0', 'a member who muted the actor is not told');
 
 -- New message ----------------------------------------------------------------------------
 
@@ -121,6 +153,17 @@ select is(pg_temp.row_of(:'a_id', 'new_message'),
   row('new_message', :'ca_id'::uuid, 'conversation', :'conv_id'::uuid,
       jsonb_build_object('conversation_id', :'conv_id'::uuid, 'message_id', :'msg_id'::uuid))::text,
   'with the conversation and message ids only, never the text');
+select pg_temp.as_account(:'c_id', format('select api.send(%L, ''Again'')::text', :'conv_id'))
+  as id \gset msg2_
+select is(pg_temp.deliver(pg_temp.last('message.sent')), '0', 'a second message folds into the unseen row');
+select is(pg_temp.row_of(:'a_id', 'new_message'),
+  row('new_message', :'ca_id'::uuid, 'conversation', :'conv_id'::uuid,
+      jsonb_build_object('conversation_id', :'conv_id'::uuid, 'message_id', :'msg2_id'::uuid))::text,
+  'which now names the newest message');
+select pg_temp.as_account(:'d_id', 'select api.set_preference(''new_message'', false)::text');
+select pg_temp.as_account(:'b_id', format('select api.open_direct(%L)::text', :'da_id')) as id \gset bd_
+select pg_temp.as_account(:'b_id', format('select api.send(%L, ''Hi'')::text', :'bd_id'));
+select is(pg_temp.deliver(pg_temp.last('message.sent')), '0', 'messages switched off stop the inbox row');
 
 -- Replies, a block, a type switched off ---------------------------------------------------
 
@@ -147,6 +190,14 @@ select is(pg_temp.as_account(:'a_id', 'select api.set_preference(''reply'', true
   'and switched back on');
 select pg_temp.comment(:'e_id', :'p1_id');
 select is(pg_temp.deliver(pg_temp.last('comment.created')), '1', 'the next reply arrives');
+select actors.upsert_organization('test', 'k70', 'Fiddle Page') as id \gset page_
+insert into actors.page_roles (page_actor_id, account_id) values (:'page_id', :'b_id');
+select pg_temp.post(:'b_id') as id \gset bp_
+select pg_temp.as_account(:'b_id', format(
+  'select comment_id::text from api.add_comment(post => %L, text => ''Thanks'', acting_as => %L)',
+  :'bp_id', :'page_id'));
+select is(pg_temp.deliver(pg_temp.last('comment.created')), '0',
+  'a page manager commenting as the page is not told of their own comment');
 select is(
   array[pg_temp.as_account(:'a_id', 'select api.set_preference(''sanction'', true)::text'),
         pg_temp.as_account(:'a_id', 'select api.set_preference(''reply'', null)::text')],
@@ -183,6 +234,12 @@ select is(pg_temp.row_of(:'f_id', 'join_request'),
     'group_id', :'h_id'::uuid,
     'request_id', (select request_id from groups.join_requests where group_id = :'h_id')))::text,
   'with the group and request ids');
+insert into groups.memberships (group_id, actor_id, role) values (:'h_id', :'da_id', 'organizer');
+select pg_temp.as_account(:'c_id', format('select api.join(%L)', :'h_id'));
+update groups.memberships set role = 'member' where group_id = :'h_id' and actor_id = :'da_id';
+select is(pg_temp.deliver(pg_temp.last('group.join_requested')), '1',
+  'a join request reaches the organizers who still organize');
+select is(pg_temp.row_of(:'d_id', 'join_request'), null, 'not one who stepped down');
 
 -- Own inbox and preferences only ---------------------------------------------------------
 
@@ -195,6 +252,43 @@ select is(pg_temp.as_account(:'b_id', 'select count(*)::text from notifications.
   'permission denied for schema notifications', 'members cannot read the tables directly');
 select is(pg_temp.as_account(:'b_id', 'select api.deliver_notifications(1)::text'),
   'permission denied for function deliver_notifications', 'members cannot deliver');
+create function pg_temp.no_account(sql text) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  execute 'set local role authenticated';
+  execute sql into result;
+  perform tests.reset_role();
+  return result;
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+select is(array[
+    pg_temp.no_account('select count(*)::text from api.list_notifications()'),
+    pg_temp.no_account('select api.mark_seen(gen_random_uuid())::text'),
+    pg_temp.no_account('select count(*)::text from api.get_preferences()'),
+    pg_temp.no_account('select api.set_preference(''reply'', true)::text'),
+    pg_temp.no_account('select api.register_push_token(''t'', ''ios'')::text'),
+    pg_temp.no_account('select api.remove_push_token(''t'')::text')],
+  array_fill('kv:unauthenticated'::text, array[6]), 'every notifications RPC needs an account');
+select is(array[
+    pg_temp.as_account(:'z_id', 'select api.set_preference(''reply'', false)::text'),
+    pg_temp.as_account(:'z_id', 'select api.mark_seen(gen_random_uuid())::text'),
+    pg_temp.as_account(:'z_id', 'select api.register_push_token(''tok-z'', ''ios'')::text')],
+  array_fill('kv:not_active'::text, array[3]), 'an account that may not take part cannot set, mark or register');
+select is(
+  array(select f.object from tests.own_functions() f join pg_proc p on p.oid = f.oid
+        where f.schema not in ('notifications', 'api') and p.prosrc ~ 'notifications\.'),
+  '{}'::text[], 'no function outside the module calls notifications');
+select is(
+  array(select f.name::text from tests.own_functions() f join pg_proc p on p.oid = f.oid
+        where f.schema = 'api' and p.prosrc ~ 'notifications\.' order by 1),
+  array['deliver_notifications', 'get_preferences', 'list_notifications', 'mark_seen',
+        'register_push_token', 'remove_push_token', 'set_preference'],
+  'in api, only its own wrappers do');
 select ok(not has_function_privilege('anon', 'api.list_notifications(timestamptz,uuid)', 'execute')
           and not has_function_privilege('anon', 'api.set_preference(text,boolean)', 'execute'),
   'visitors can neither list nor set');
@@ -247,6 +341,10 @@ select is(
   array[pg_temp.as_account(:'a_id', 'select api.register_push_token(''x'', ''web'')::text'),
         pg_temp.as_account(:'a_id', 'select api.register_push_token(''  '', ''ios'')::text')],
   array['kv:invalid', 'kv:invalid'], 'an unknown platform or a blank token is invalid');
+insert into notifications.push_tokens (token, account_id, platform) values ('tok-z', :'z_id', 'ios');
+select pg_temp.as_account(:'z_id', 'select api.remove_push_token(''tok-z'')::text');
+select is((select count(*)::integer from notifications.push_tokens), 0,
+  'an account that may not take part can still remove its own token');
 
 select * from finish();
 rollback;

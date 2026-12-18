@@ -15,7 +15,8 @@
 -- text: a message notification names the conversation and message only.
 -- Delivery is at least once, so each event is delivered once
 -- (notifications.delivered_events), and the same recipient, type, subject and
--- actor within notifications.dedupe_seconds is folded into the first row.
+-- actor within notifications.dedupe_seconds is folded into the unseen row,
+-- which moves up to the newest event's time and ids.
 --
 -- Types not wired yet (event change and reminder, claims, sanction notice)
 -- are added with the issues that emit their events. Push (send-push,
@@ -48,11 +49,13 @@ create table notifications.notifications (
   notification_id uuid primary key default gen_random_uuid(),
   recipient_account_id uuid not null references identity.accounts (account_id) on delete cascade,
   type text not null references notifications.notification_types (type) on delete cascade,
-  -- Ids and codes only: every string is one token with no spaces.
+  -- Ids and codes only: every string is one token with no spaces (`+` for
+  -- a timestamp's offset). A backstop: the guarantee is that deliver builds
+  -- params from ids alone, never from member text.
   params jsonb not null default '{}'::jsonb check (
     jsonb_typeof(params) = 'object'
     and not jsonb_path_exists(params,
-      '$.** ? (@.type() == "string" && !(@ like_regex "^[A-Za-z0-9_.:-]{1,64}$"))')),
+      '$.** ? (@.type() == "string" && !(@ like_regex "^[A-Za-z0-9_.:+-]{1,64}$"))')),
   actor_id uuid references actors.actors (actor_id) on delete cascade,
   subject_type text check (subject_type ~ '^[a-z][a-z_]*$'),
   subject_id uuid,
@@ -134,10 +137,6 @@ begin
   if ev.id is null then
     return 0;
   end if;
-  insert into notifications.delivered_events (event_id) values (ev.id) on conflict do nothing;
-  if not found then
-    return 0;
-  end if;
   p := ev.payload;
 
   case ev.event_type
@@ -149,6 +148,8 @@ begin
       kind := 'reply'; actor := p->>'author_actor_id';
       s_type := 'post'; s_id := p->>'post_id';
       args := jsonb_build_object('post_id', s_id, 'comment_id', p->'comment_id');
+    -- A followed page has no account and its managers are not told (v1), so
+    -- following a page notifies nobody.
     when 'follow.created' then
       kind := 'new_follower'; actor := p->>'follower_actor_id';
       s_type := 'actor'; s_id := p->>'followee_actor_id';
@@ -160,37 +161,53 @@ begin
     else
       return 0;
   end case;
+  insert into notifications.delivered_events (event_id) values (ev.id) on conflict do nothing;
+  if not found then
+    return 0;
+  end if;
 
+  with r as (
+    select r.account
+    from (
+      select (x->>'account')::uuid as account
+      from jsonb_array_elements(coalesce(p->'recipients', '[]'::jsonb)) x
+      union
+      -- A page actor has no account (null), so it is dropped below.
+      select a.account_id
+      from jsonb_array_elements_text(coalesce(p->'recipient_actor_ids', '[]'::jsonb)) x
+      join actors.actors a on a.actor_id = x::uuid
+    ) r
+    where r.account is not null
+      and actors.actor_of(r.account) is not null
+      and actors.actor_of(r.account) is distinct from actor
+      and not actors.can_act_as(r.account, actor)
+      and not coalesce(graph.hidden_between(actors.actor_of(r.account), actor), true)
+      and notifications.is_on(r.account, kind)
+      and case ev.event_type
+        when 'comment.created' then
+          content.target_open_to(r.account, 'comment', (p->>'comment_id')::uuid)
+        when 'group.join_requested' then groups.is_organizer(r.account, s_id)
+        else true
+      end
+  ),
+  -- An unseen row from the same actor about the same subject in the window
+  -- takes the new event's time and ids; a seen one is left for a new row.
+  folded as (
+    update notifications.notifications n
+    set created_at = clock_timestamp(), params = args
+    from r
+    where n.recipient_account_id = r.account and n.type = kind and n.seen_at is null
+      and n.subject_type is not distinct from s_type and n.subject_id is not distinct from s_id
+      and n.actor_id is not distinct from actor
+      and n.created_at > now() - make_interval(
+        secs => kernel.config_int('notifications.dedupe_seconds', 600))
+    returning n.recipient_account_id
+  )
   insert into notifications.notifications
     (recipient_account_id, type, params, actor_id, subject_type, subject_id)
   select r.account, kind, args, actor, s_type, s_id
-  from (
-    select (x->>'account')::uuid as account
-    from jsonb_array_elements(coalesce(p->'recipients', '[]'::jsonb)) x
-    union
-    select a.account_id
-    from jsonb_array_elements_text(coalesce(p->'recipient_actor_ids', '[]'::jsonb)) x
-    join actors.actors a on a.actor_id = x::uuid
-  ) r
-  where r.account is not null
-    and actors.actor_of(r.account) is not null
-    and actors.actor_of(r.account) is distinct from actor
-    and not actors.can_act_as(r.account, actor)
-    and not coalesce(graph.hidden_between(actors.actor_of(r.account), actor), true)
-    and notifications.is_on(r.account, kind)
-    and case ev.event_type
-      when 'comment.created' then
-        content.target_open_to(r.account, 'comment', (p->>'comment_id')::uuid)
-      when 'group.join_requested' then groups.is_organizer(r.account, s_id)
-      else true
-    end
-    and not exists (
-      select from notifications.notifications n
-      where n.recipient_account_id = r.account and n.type = kind
-        and n.subject_type is not distinct from s_type and n.subject_id is not distinct from s_id
-        and n.actor_id is not distinct from actor
-        and n.created_at > now() - make_interval(
-          secs => kernel.config_int('notifications.dedupe_seconds', 600)));
+  from r
+  where r.account not in (select f.recipient_account_id from folded f);
   get diagnostics made = row_count;
   return made;
 end
@@ -328,8 +345,15 @@ grant execute on all functions in schema notifications to service_role;
 
 -- api ---------------------------------------------------------------------------------
 -- set_preference, mark_seen and the token RPCs change only the caller's own
--- settings: no admit (spec 4.15) and no event. set_preference's exemptions are
--- in supabase/invariant_exemptions.sql.
+-- settings: no admit (spec 4.15) and no event. The exemptions for
+-- set_preference and the token RPCs are in supabase/invariant_exemptions.sql.
+
+insert into kernel.write_rpcs (object) values
+  ('api.register_push_token(text,text)'),
+  ('notifications.register_push_token(uuid,text,text)'),
+  ('api.remove_push_token(text)'),
+  ('notifications.remove_push_token(uuid,text)')
+on conflict do nothing;
 
 create function api.list_notifications(cursor_at timestamptz default null, cursor_id uuid default null)
 returns table (
