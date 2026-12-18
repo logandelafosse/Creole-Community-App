@@ -100,6 +100,29 @@ export type Post = {
   myReaction: string | null;
 };
 
+/**
+ * Who wrote a post or comment. `hidden` is a profile a moderator hid (no name
+ * or picture); a null name that is not hidden is a member who set none.
+ */
+export type Author = {
+  actorId: string;
+  kind: 'member' | 'page';
+  name: string | null;
+  avatarMediaId: string | null;
+  hidden: boolean;
+};
+
+/** The author columns get_post, list_comments and the timelines carry. */
+export type AuthorRow = {
+  author_kind: string | null;
+  author_name: string | null;
+  author_avatar_media_id: string | null;
+  author_hidden?: boolean | null;
+};
+
+/** A post with its author, as the post screen and timelines show it. */
+export type AuthoredPost = Post & { author: Author };
+
 /** Reactions by kind, counting only those the caller can see. */
 export type ReactionCounts = Record<string, number>;
 
@@ -126,6 +149,7 @@ export type Comment = {
   mine: boolean;
   reactions: ReactionCounts;
   myReaction: string | null;
+  author: Author;
 };
 
 /** A place to carry on the comment list from: the last row's time and id. */
@@ -137,7 +161,7 @@ export const COMMENT_PAGE_SIZE = 30;
 
 /** A post, or why it can't be shown: deleted or hidden (`gone`), or in a private group. */
 export type PostLookup =
-  | { available: true; post: Post }
+  | { available: true; post: AuthoredPost }
   | { available: false; reason: 'private_group'; groupId: string }
   | { available: false; reason: 'gone' };
 
@@ -162,7 +186,7 @@ export type PostRow = {
   my_reaction: string | null;
 };
 
-type CommentRow = {
+type CommentRow = AuthorRow & {
   comment_id: string | null;
   author_actor_id: string | null;
   text: string | null;
@@ -270,15 +294,27 @@ export function postFromRow(row: PostRow): Post | null {
   };
 }
 
+/** The author a row carries. */
+export function authorFromRow(actorId: string, row: AuthorRow): Author {
+  return {
+    actorId,
+    kind: row.author_kind === 'page' ? 'page' : 'member',
+    name: row.author_name,
+    avatarMediaId: row.author_avatar_media_id,
+    hidden: row.author_hidden === true,
+  };
+}
+
 export async function getPost(client: Client, postId: string): Promise<Result<PostLookup>> {
   const res = await client.rpc('get_post', { post: postId });
   if (!res.ok) return res;
-  const row: (PostRow & { unavailable: string | null }) | undefined = res.value[0];
+  const row: (PostRow & AuthorRow & { unavailable: string | null }) | undefined = res.value[0];
   if (row?.unavailable === 'private_group' && row.group_id) {
     return ok({ available: false, reason: 'private_group', groupId: row.group_id });
   }
   const post = row && !row.unavailable ? postFromRow(row) : null;
-  return ok(post ? { available: true, post } : GONE);
+  if (!post || !row) return ok(GONE);
+  return ok({ available: true, post: { ...post, author: authorFromRow(post.authorActorId, row) } });
 }
 
 export async function addComment(
@@ -330,6 +366,7 @@ export async function listComments(
             mine: r.mine ?? false,
             reactions: counts(r.reaction_counts),
             myReaction: r.my_reaction ?? null,
+            author: authorFromRow(r.author_actor_id, r),
           },
         ]
       : [],

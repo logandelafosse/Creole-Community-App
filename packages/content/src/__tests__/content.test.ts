@@ -30,6 +30,10 @@ function fakeClient(result: unknown) {
 const row = {
   post_id: 'p1',
   author_actor_id: 'a1',
+  author_kind: 'member',
+  author_name: 'Ada',
+  author_avatar_media_id: 'av1',
+  author_hidden: false,
   text: 'Hello',
   photo_media_ids: ['m1'],
   link_url: null,
@@ -119,9 +123,48 @@ describe('getPost', () => {
           commentCount: 2,
           reactions: { like: 3, love: 1 },
           myReaction: 'like',
+          author: {
+            actorId: 'a1',
+            kind: 'member',
+            name: 'Ada',
+            avatarMediaId: 'av1',
+            hidden: false,
+          },
         },
       }),
     );
+  });
+
+  it("keeps a hidden author's kind with no name or picture, marked hidden", async () => {
+    const hidden = {
+      ...row,
+      author_kind: 'page',
+      author_name: null,
+      author_avatar_media_id: null,
+      author_hidden: true,
+    };
+    const { client } = fakeClient(ok([hidden]));
+    const res = await getPost(client, 'p1');
+    expect(res.ok && res.value.available && res.value.post.author).toEqual({
+      actorId: 'a1',
+      kind: 'page',
+      name: null,
+      avatarMediaId: null,
+      hidden: true,
+    });
+  });
+
+  it('tells a member with no name from a hidden one', async () => {
+    const unnamed = { ...row, author_name: null };
+    const { client } = fakeClient(ok([unnamed]));
+    const res = await getPost(client, 'p1');
+    expect(res.ok && res.value.available && res.value.post.author).toEqual({
+      actorId: 'a1',
+      kind: 'member',
+      name: null,
+      avatarMediaId: 'av1',
+      hidden: false,
+    });
   });
 
   it("keeps a subject post's subject", async () => {
@@ -206,6 +249,10 @@ describe('listComments', () => {
   const comment = {
     comment_id: 'c1',
     author_actor_id: 'a1',
+    author_kind: 'page',
+    author_name: 'Page One',
+    author_avatar_media_id: null,
+    author_hidden: false,
     text: 'Hi',
     state: 'published',
     created_at: '2026-12-16T10:00:00Z',
@@ -222,6 +269,7 @@ describe('listComments', () => {
     mine: false,
     reactions: { laugh: 1 },
     myReaction: null,
+    author: { actorId: 'a1', kind: 'page', name: 'Page One', avatarMediaId: null, hidden: false },
   };
 
   it('shapes rows and gives no cursor on a short page', async () => {
