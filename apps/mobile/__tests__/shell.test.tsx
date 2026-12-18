@@ -10,7 +10,7 @@ import { smallTouchTargets } from '../../../tools/jest/a11y-helpers';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { ErrorBoundary } from '../app/_layout';
 import { TabsFromConfig } from '@/navigation/TabsFromConfig';
-import { SECTIONS } from '@/navigation/tabs';
+import { SECTIONS, TAB_BAR } from '@/navigation/tabs';
 
 const routes = Object.fromEntries(
   SECTIONS.map((s) => [`(tabs)/${s}`, () => <Text>{s} screen</Text>]),
@@ -65,9 +65,15 @@ describe('tab bar', () => {
   });
 });
 
-test('every tab has a settings button, so the language is two taps away', async () => {
-  await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/news' });
-  expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+// Settings (and the language on it) is at most two taps from every main tab:
+// the header's Settings button opens it in one (K94).
+test.each(TAB_BAR.map((tab) => tab.name))('Settings is one tap from %s', async (name) => {
+  await renderRouter(
+    { '(tabs)/_layout': TabsLayout, ...routes, settings: () => <Text>Settings screen</Text> },
+    { initialUrl: `/${name}` },
+  );
+  await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
+  expect(await screen.findByText('Settings screen')).toBeTruthy();
 });
 
 test('every tab has the design header: the app name and one language button', async () => {
