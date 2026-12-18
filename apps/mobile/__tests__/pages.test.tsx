@@ -173,9 +173,12 @@ describe('page view', () => {
     expect(onClaim).toHaveBeenCalled();
   });
 
-  test('a claimed page offers no Claim', async () => {
+  test.each([
+    ['a claimed page', { claimed: true }],
+    ['a page with no organization type', { organization_type: null }],
+  ])('%s offers no Claim', async (_, change) => {
     const { client } = fakeClient(() => ok([]), {
-      actor_view: () => [{ ...pageRow, claimed: true }],
+      actor_view: () => [{ ...pageRow, ...change }],
     });
     await renderPage(client, { onClaim: jest.fn() });
     expect(await screen.findByText('Coffee and talk')).toBeTruthy();
