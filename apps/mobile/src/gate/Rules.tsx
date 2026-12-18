@@ -16,8 +16,11 @@ type Props = {
   client: Client | null;
   /** True when a member is asked again after a new version was published. */
   again?: boolean;
-  /** The rules were accepted; the gate decides the next screen. */
-  onDone: (state: AccessState) => void;
+  /**
+   * The rules were accepted; the gate decides the next screen. Without it the
+   * rules are only shown, as from Settings, with nothing to accept.
+   */
+  onDone?: (state: AccessState) => void;
 };
 
 /** The community rules, read and accepted before taking part (and again after each new version). */
@@ -43,7 +46,7 @@ export function Rules({ client, again = false, onDone }: Props) {
   }, [client, lang, reads]);
 
   async function accept() {
-    if (!client || !rules) return;
+    if (!client || !rules || !onDone) return;
     setBusy(true);
     setError(null);
     const res = await acceptRules(client, rules.version);
@@ -61,9 +64,11 @@ export function Rules({ client, again = false, onDone }: Props) {
         <Text tone="muted">{errorText('unavailable')}</Text>
       ) : (
         <View className="gap-3">
-          <Text accessibilityLabel={shownLabel(lead)}>
-            <ShownText value={lead} />
-          </Text>
+          {onDone ? (
+            <Text accessibilityLabel={shownLabel(lead)}>
+              <ShownText value={lead} />
+            </Text>
+          ) : null}
           {rules && rules.bodyLang !== lang ? (
             <Text tone="muted" accessibilityLabel={shownLabel(IN_ENGLISH)}>
               <ShownText value={IN_ENGLISH} />
@@ -75,7 +80,7 @@ export function Rules({ client, again = false, onDone }: Props) {
               {errorText(error)}
             </Text>
           ) : null}
-          {rules ? (
+          {rules && onDone ? (
             <Button
               label={term('screens.gate.rules.accept')}
               disabled={busy}
