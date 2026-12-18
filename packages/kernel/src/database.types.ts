@@ -359,6 +359,11 @@ export type Database = {
               "account_id": string,"actor_id": string,"name": string,"roles": (string)[]
             }[]
                            },
+"list_word_filter":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"list": string,"term": string,"version": number
+            }[]
+                           },
 "mark_read":
 { Args: { "conversation": string,"up_to": string }; Returns: undefined
                            },
@@ -557,6 +562,9 @@ export type Database = {
                            },
 "update_page":
 { Args: { "page": string,"patch": Json }; Returns: undefined
+                           },
+"update_word_filter":
+{ Args: { "patch": Json }; Returns: number
                            }
           }
           Enums: {
