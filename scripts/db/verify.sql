@@ -49,4 +49,17 @@ from pg_class c
 where c.relnamespace = 'api'::regnamespace and c.relkind = 'v'
   and not coalesce(
     c.reloptions @> '{security_invoker=true}' or c.reloptions @> '{security_invoker=on}', false
-  );
+  )
+union all
+-- K66: the private-channel join policy and realtime.send, wherever Realtime's
+-- table exists. `select messaging.ensure_realtime_policy()` adds the policy.
+select 'realtime_join_policy', 'kv_messaging_join on realtime.messages'
+where to_regclass('realtime.messages') is not null
+  and not exists (
+    select from pg_policies
+    where schemaname = 'realtime' and tablename = 'messages' and policyname = 'kv_messaging_join'
+  )
+union all
+select 'realtime_send', 'realtime.send(jsonb,text,text,boolean)'
+where to_regclass('realtime.messages') is not null
+  and to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null;
