@@ -12,6 +12,7 @@ import {
   useConversations,
   useUnreadTotal,
   watchConversation,
+  type Conversation,
   type Message,
 } from '../index';
 
@@ -352,7 +353,7 @@ describe('conversationStore', () => {
   });
 });
 
-describe('conversationStore drop', () => {
+describe('conversationStore drop and add', () => {
   /** A store listing g1 and c1, with the next list_conversations held until released. */
   async function held() {
     const live = fakeLive();
@@ -364,6 +365,15 @@ describe('conversationStore drop', () => {
     return { ...live, store, stop };
   }
   const ids = (store: ReturnType<typeof conversationStore>) => store.get().items.map((c) => c.id);
+  const fresh: Conversation = {
+    id: 'new',
+    kind: 'group_chat',
+    other: null,
+    title: 'Supper',
+    closed: false,
+    last: null,
+    unreadCount: 0,
+  };
 
   it('keeps a left chat out when a list read started before the drop answers', async () => {
     const { rpc, store, stop } = await held();
@@ -394,6 +404,34 @@ describe('conversationStore drop', () => {
     undo();
     expect(ids(store)).toEqual(['g1', 'c1']);
     stop();
+  });
+
+  it('keeps an added chat at the top until the server lists it, and a reset forgets it', async () => {
+    const { store, conversations, signIn, stop } = await held();
+    store.add(fresh);
+    expect(ids(store)).toEqual(['new', 'g1', 'c1']);
+    await act(async () => store.refresh());
+    expect(ids(store)).toEqual(['new', 'g1', 'c1']);
+    conversations.push({ conversation_id: 'new', unread_count: 1 });
+    await act(async () => store.refresh());
+    expect(ids(store)).toEqual(['g1', 'c1', 'new']);
+    expect(store.get().items[2]?.last).not.toBeNull();
+
+    conversations.pop();
+    store.add({ ...(store.get().items[2] as Conversation), id: 'other', last: null });
+    await act(async () => signIn('acct-b'));
+    await waitFor(() => expect(ids(store)).toEqual(['g1', 'c1']));
+    stop();
+  });
+
+  it('adds nothing while nobody listens, so the next account never sees it', async () => {
+    const { store, stop } = await held();
+    stop();
+    store.add(fresh);
+    const again = store.listen(jest.fn());
+    await settle();
+    expect(ids(store)).toEqual(['g1', 'c1']);
+    again();
   });
 });
 

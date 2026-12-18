@@ -87,12 +87,15 @@ type RowProps = {
 
 function Row({ conversation: c, onPress, avatarUri }: RowProps) {
   const name = c.other ? (c.other.name ?? t('messaging.noName')) : (c.title ?? '');
-  const text = preview(c.last.text);
+  // A new group chat has no message yet: no line and no time.
+  const text = c.last ? preview(c.last.text) : '';
   // A direct conversation marks my own last message. The list doesn't know
   // my actor id, so a group chat shows the text alone.
   const line =
-    !c.other || c.last.senderId === c.other.id ? text : t('messaging.list.you', { text });
-  const time = when(c.last.at);
+    !c.other || !c.last || c.last.senderId === c.other.id
+      ? text
+      : t('messaging.list.you', { text });
+  const time = c.last ? when(c.last.at) : '';
   const unread = c.unreadCount > 0 ? t('messaging.list.unread', { count: c.unreadCount }) : null;
   const photo = c.other?.avatarMediaId ? avatarUri(c.other.avatarMediaId) : null;
   const kind = c.other ? null : t('messaging.list.group');
@@ -102,7 +105,7 @@ function Row({ conversation: c, onPress, avatarUri }: RowProps) {
       testID={`conversation-${c.id}`}
       variant="card"
       title={name}
-      subtitle={closed ? `${closed} · ${line}` : line}
+      subtitle={closed ? `${closed} · ${line}` : line || undefined}
       onPress={onPress}
       accessibilityLabel={[name, kind, closed, line, time, unread].filter(Boolean).join(', ')}
       leading={<Avatar name={name} uri={photo ?? undefined} />}

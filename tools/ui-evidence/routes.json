@@ -13,6 +13,7 @@
     "/messages",
     "/conversation/sample",
     "/conversation/fake-chat",
+    "/group-chat/new",
     "/events",
     "/language",
     "/settings",

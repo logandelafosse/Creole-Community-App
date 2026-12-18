@@ -51,7 +51,8 @@ export type Conversation = {
   title: string | null;
   /** A group chat everyone else left: readable, but it takes no messages. */
   closed: boolean;
-  last: { id: string; senderId: string; text: string; at: string };
+  /** Null only for a group chat I just started, before anyone writes in it. */
+  last: { id: string; senderId: string; text: string; at: string } | null;
   unreadCount: number;
 };
 
@@ -543,6 +544,11 @@ export type ConversationStore = {
    * of later reads. Gives the undo.
    */
   drop(conversationId: string): () => void;
+  /**
+   * Show a group chat I just started. The server lists a group chat only after
+   * its first message, so the list keeps it at the top until the server does.
+   */
+  add(conversation: Conversation): void;
 };
 
 type Loaded = { items: Conversation[]; cursor?: string; pages: number; error: string | null };
@@ -563,6 +569,8 @@ export function conversationStore(client: Client): ConversationStore {
   let account: string | null | undefined;
   // Left (or leaving): reads that answer later must not bring these back.
   const dropped = new Set<string>();
+  // Started here and not yet listed by the server.
+  const added = new Map<string, Conversation>();
   const put = (next: Loaded) => {
     next = { ...next, items: next.items.filter((c) => !dropped.has(c.id)) };
     cur = next;
@@ -573,6 +581,7 @@ export function conversationStore(client: Client): ConversationStore {
   const reset = () => {
     gen++;
     dropped.clear();
+    added.clear();
     cur = { items: [], pages: 0, error: null };
     snapshot = { items: [], loading: true, error: null, hasMore: false };
     watchers.forEach((w) => w());
@@ -585,11 +594,12 @@ export function conversationStore(client: Client): ConversationStore {
     if (g !== gen || !stop) return;
     if (!res.ok) return put({ ...cur, error: res.code });
     const ids = new Set(res.value.items.map((c) => c.id));
-    const rest = cur.items.filter((c) => !ids.has(c.id));
+    ids.forEach((id) => added.delete(id));
+    const rest = cur.items.filter((c) => !ids.has(c.id) && !added.has(c.id));
     // Keep the cursor of pages loaded further down.
     const cursor = cur.pages > 1 ? cur.cursor : res.value.cursor;
     put({
-      items: [...res.value.items, ...rest],
+      items: [...added.values(), ...res.value.items, ...rest],
       cursor,
       pages: Math.max(cur.pages, 1),
       error: null,
@@ -604,6 +614,7 @@ export function conversationStore(client: Client): ConversationStore {
     if (g !== gen || !stop) return;
     if (!res.ok) return put({ ...cur, error: res.code });
     const ids = new Set(cur.items.map((c) => c.id));
+    res.value.items.forEach((c) => added.delete(c.id));
     const items = [...cur.items, ...res.value.items.filter((c) => !ids.has(c.id))];
     put({ items, cursor: res.value.cursor, pages: cur.pages + 1, error: null });
   });
@@ -664,6 +675,12 @@ export function conversationStore(client: Client): ConversationStore {
         items.splice(Math.min(at, items.length), 0, gone);
         put({ ...cur, items });
       };
+    },
+    add: (c) => {
+      // Nobody listening: the list is reset, and may be another account's next.
+      if (!stop || cur.items.some((x) => x.id === c.id)) return;
+      added.set(c.id, c);
+      put({ ...cur, items: [c, ...cur.items] });
     },
   };
 }

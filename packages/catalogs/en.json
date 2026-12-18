@@ -79,11 +79,28 @@
       "title": "Library"
     },
     "messages": {
-      "title": "Messages"
+      "title": "Messages",
+      "newGroupChat": "New group chat"
     },
     "conversation": {
       "title": "Conversation",
       "back": "Back"
+    },
+    "groupChatNew": {
+      "title": "New group chat",
+      "cancel": "Cancel",
+      "name": "Chat name",
+      "people": "People",
+      "peopleNote": "Up to {{max}} people, you included. You can add members you follow.",
+      "noPeople": "Follow members to add them to a group chat.",
+      "create": "Start chat",
+      "creating": "Starting the chat",
+      "errors": {
+        "titleEmpty": "Give the chat a name.",
+        "titleTooLong": "Keep the name to {{max}} characters or fewer.",
+        "tooFew": "Pick at least two people.",
+        "notAccepting": "Someone you picked isn't taking messages from you. Remove people and try again."
+      }
     },
     "gate": {
       "language": {
@@ -352,6 +369,7 @@
     "share_failed": "Sharing didn't open. Try again.",
     "not_accepting_messages": "This member isn't taking messages from you.",
     "messages_off": "Your messages are set to nobody. Let people message you to start a conversation.",
+    "group_chat_too_large": "A group chat can have up to {{max}} people, you included.",
     "conversation_closed": "This chat is closed. Everyone else has left."
   },
   "term": {

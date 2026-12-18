@@ -32,9 +32,11 @@ import {
   verifyEmailCode,
 } from '@kv/identity';
 import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
-import { follow } from '@kv/graph';
+import { follow, listFollowing } from '@kv/graph';
 import {
   canMessage,
+  createGroupChat,
+  getGroupChatMax,
   getMessagePolicy,
   leaveConversation,
   listConversations,
@@ -508,11 +510,24 @@ describe('fake account client', () => {
     expect(await markSeen(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
   });
 
-  test('leaves the sample group chat, but not a direct conversation', async () => {
+  test('starts and leaves group chats with members the account follows', async () => {
     const client = await activeClient();
+    expect(await getGroupChatMax(client)).toEqual({ ok: true, value: 10 });
+    const people = await listFollowing(client, 'fake-actor');
+    const ids = people.ok ? people.value.items.map((a) => a.id) : [];
+    expect(ids).toEqual(['fake-member', 'fake-requester']);
+    const made = await createGroupChat(client, ids, 'Supper');
+    expect(made.ok).toBe(true);
+    const id = made.ok ? made.value : '';
+    expect(await send(client, id, 'Hello all')).toMatchObject({ ok: true });
+    const titles = async () => {
+      const list = await listConversations(client);
+      return list.ok ? list.value.items.map((c) => c.title ?? c.other?.name) : [];
+    };
+    expect(await titles()).toEqual(['Supper', 'Sample Member', 'Sample group chat']);
+    expect(await leaveConversation(client, id)).toEqual({ ok: true, value: null });
     expect(await leaveConversation(client, 'fake-chat')).toEqual({ ok: true, value: null });
-    const list = await listConversations(client);
-    expect(list.ok && list.value.items.map((c) => c.id)).toEqual(['fake-talk']);
+    expect(await titles()).toEqual(['Sample Member']);
     expect(await leaveConversation(client, 'fake-talk')).toEqual({ ok: false, code: 'invalid' });
   });
 
