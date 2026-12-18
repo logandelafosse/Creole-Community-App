@@ -32,7 +32,10 @@
         "body": "Posts from people, pages and groups you follow will show here.",
         "action": "Go to Community"
       },
-      "loadMore": "Loading more posts"
+      "loadMore": "Loading more posts",
+      "posted": "Your post is up.",
+      "postedHeld": "{{reason}} {{status}}",
+      "dismissNote": "Dismiss"
     },
     "news": {
       "title": "News"

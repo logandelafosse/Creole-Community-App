@@ -75,6 +75,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   let state = 'pending_age';
   let uiLanguage: string | null = null;
   let profile: Record<string, unknown> = { display_name: null, setup_done: false };
+  // Posts written on the device (K53), newest first, shown on Everyone.
+  const mine: Record<string, unknown>[] = [];
   const listeners = new Set<Listener>();
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
@@ -114,7 +116,41 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     get_timeline: (args) => {
       if (state !== 'active') return err('not_active');
       // Following shows the empty view, which points to people to follow.
-      return ok(args.kind === 'everyone' && !args.cursor ? samplePosts(now()) : []);
+      return ok(args.kind === 'everyone' && !args.cursor ? [...mine, ...samplePosts(now())] : []);
+    },
+    postable_groups: () =>
+      state === 'active'
+        ? ok([
+            {
+              group_id: 'fake-group',
+              name: 'Sample Group',
+              photo_media_id: null,
+              visibility: 'public',
+              my_role: 'member',
+            },
+          ])
+        : err('not_active'),
+    register_media: () => (state === 'active' ? ok(null) : err('not_active')),
+    create_post: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.acting_as !== 'fake-actor') return err('forbidden');
+      const [sample] = samplePosts(now());
+      const id = `fake-mine-${mine.length + 1}`;
+      mine.unshift({
+        ...sample,
+        post_id: id,
+        author_actor_id: 'fake-actor',
+        author_name: profile.display_name ?? null,
+        text: args.text ?? null,
+        photo_media_ids: args.photo_ids ?? [],
+        link_url: args.link ?? null,
+        group_id: args.group ?? null,
+        content_language: args.content_language,
+        comment_count: 0,
+        reaction_counts: {},
+        mine: true,
+      });
+      return ok([{ post_id: id, state: 'published', reason: null }]);
     },
     react: () => (state === 'active' ? ok(null) : err('not_active')),
     accept_rules: (args) => {
@@ -159,10 +195,30 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   return {
     [FAKE_ACCOUNT_CLIENT_MARKER]: true,
     rpc,
-    view: async (name: string) =>
-      name === 'my_profile' && session && state === 'active'
-        ? ok([{ actor_id: 'fake-actor', languages: null, ...profile }])
-        : ok([]),
+    view: async (name: string) => {
+      if (!session || state !== 'active') return ok([]);
+      if (name === 'my_profile')
+        return ok([{ actor_id: 'fake-actor', languages: null, ...profile }]);
+      if (name === 'my_actors') {
+        return ok([
+          {
+            actor_id: 'fake-actor',
+            kind: 'member',
+            name: profile.display_name ?? null,
+            avatar_media_id: null,
+          },
+        ]);
+      }
+      return ok([]);
+    },
+    // No link previews on device tests: the post goes without one.
+    invoke: async () => err('unreachable'),
+    // Photos are taken and dropped; their links lead nowhere.
+    storage: {
+      upload: async () => (session ? ok(null) : err('unauthenticated')),
+      publicUrl: () => '',
+      signedUrl: async () => err('not_found'),
+    },
     auth,
   } as unknown as Client;
 }
