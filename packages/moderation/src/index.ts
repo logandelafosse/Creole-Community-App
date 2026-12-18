@@ -1,7 +1,7 @@
 // Moderation: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // Reports (K41). The server decides what happens to a report; members never
 // see who reported what.
-import { ok, type Client, type Result } from '@kv/kernel';
+import { err, ok, type Client, type Json, type Result } from '@kv/kernel';
 
 /** Kinds of thing a member can report. Each is registered on the server. */
 export type SubjectType = 'profile' | 'post' | 'comment' | 'message';
@@ -41,4 +41,166 @@ export async function report(
     ...(trimmed ? { note: trimmed } : {}),
   });
   return res.ok ? ok(null) : res;
+}
+
+// ── Actions and the queue (K87) ────────────────────────────────────────────────
+// The server checks authority for the scope on every call; these only shape
+// the calls and the replies.
+
+export type ModerationAction = 'hide' | 'restore' | 'warn' | 'suspend' | 'dismiss';
+
+/** Where a queue lives: the global one (moderators) or one group's (its organizers). */
+export type Scope = { kind: 'global' } | { kind: 'group'; id: string };
+
+/** What an action is about: a case, or a subject with or without an open case. */
+export type ActTarget = { caseId: string } | { subjectType: SubjectType; subjectId: string };
+
+export type CaseState = 'open' | 'resolved' | 'dismissed';
+
+/** Must match the check in 0052. */
+export const MAX_ACTION_NOTE = 1000;
+
+export type QueueItem = {
+  caseId: string;
+  subjectType: SubjectType;
+  subjectId: string;
+  openedAt: string;
+  waitSeconds: number;
+  reportCount: number;
+  reasons: ReportReason[];
+};
+
+export type Queue = { items: QueueItem[]; next: string | null };
+
+export type CaseReport = {
+  reason: ReportReason;
+  note: string | null;
+  createdAt: string;
+  /** Sent only to global moderators, never to the member the case is about. */
+  reporterActorId?: string;
+};
+
+export type CaseAction = {
+  actionId: number;
+  action: string;
+  note: string | null;
+  caseId: string | null;
+  scopeKind: string;
+  createdAt: string;
+  byActorId: string | null;
+};
+
+export type CaseDetail = {
+  caseId: string;
+  subjectType: SubjectType;
+  subjectId: string;
+  scope: Scope;
+  state: CaseState;
+  openedAt: string;
+  closedAt: string | null;
+  /** The subject as it stood at the first report; it outlives a delete. */
+  evidence: { snapshot: Json; takenAt: string }[];
+  reports: CaseReport[];
+  /** Every action on the subject, oldest first. */
+  actions: CaseAction[];
+};
+
+/** Open cases in one scope, oldest first. Errors: `forbidden`, `invalid`, the gate codes. */
+export async function listQueue(
+  client: Client,
+  scope: Scope,
+  cursor?: string | null,
+): Promise<Result<Queue>> {
+  const res = await client.rpc('list_queue', {
+    scope_kind: scope.kind,
+    ...(scope.kind === 'group' ? { scope_id: scope.id } : {}),
+    ...(cursor ? { cursor } : {}),
+  });
+  if (!res.ok) return res;
+  const items = res.value.map((r) => ({
+    caseId: r.case_id,
+    subjectType: r.subject_type as SubjectType,
+    subjectId: r.subject_id,
+    openedAt: r.opened_at,
+    waitSeconds: r.wait_seconds ?? 0,
+    reportCount: r.report_count ?? 0,
+    reasons: (r.reasons ?? []) as ReportReason[],
+  }));
+  return ok({ items, next: res.value[res.value.length - 1]?.next_cursor ?? null });
+}
+
+type Obj = { [key: string]: Json | undefined };
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
+
+/** One case with its evidence, reports and past actions. Errors: `forbidden`, `not_found`. */
+export async function getCase(client: Client, caseId: string): Promise<Result<CaseDetail>> {
+  const res = await client.rpc('get_case', { case: caseId });
+  if (!res.ok) return res;
+  const c = res.value;
+  if (!isObj(c) || !str(c.case_id)) return err('unknown');
+  const scopeId = str(c.scope_id);
+  return ok({
+    caseId: str(c.case_id) ?? '',
+    subjectType: str(c.subject_type) as SubjectType,
+    subjectId: str(c.subject_id) ?? '',
+    scope:
+      c.scope_kind === 'group' && scopeId ? { kind: 'group', id: scopeId } : { kind: 'global' },
+    state: str(c.state) as CaseState,
+    openedAt: str(c.opened_at) ?? '',
+    closedAt: str(c.closed_at),
+    evidence: list(c.evidence).map((e) => ({
+      snapshot: e.snapshot ?? null,
+      takenAt: str(e.taken_at) ?? '',
+    })),
+    reports: list(c.reports).map((r) => {
+      const reporter = str(r.reporter_actor_id);
+      return {
+        reason: str(r.reason) as ReportReason,
+        note: str(r.note),
+        createdAt: str(r.created_at) ?? '',
+        ...(reporter ? { reporterActorId: reporter } : {}),
+      };
+    }),
+    actions: list(c.actions).map((a) => ({
+      actionId: typeof a.action_id === 'number' ? a.action_id : 0,
+      action: str(a.action) ?? '',
+      note: str(a.note),
+      caseId: str(a.case_id),
+      scopeKind: str(a.scope_kind) ?? '',
+      createdAt: str(a.created_at) ?? '',
+      byActorId: str(a.by_actor_id),
+    })),
+  });
+}
+
+/**
+ * Act on a case or a subject; returns the action's id in the log. A note is
+ * required; a suspension needs `until`, an ISO time in the future.
+ * Errors: `invalid`, `forbidden`, `not_found`, `already_decided`, the gate codes.
+ */
+export async function act(
+  client: Client,
+  target: ActTarget,
+  action: ModerationAction,
+  note: string,
+  opts: { until?: string } = {},
+): Promise<Result<number>> {
+  const why = note.trim();
+  if (!why) return err('invalid', { fields: { note: 'required' } });
+  if (Array.from(why).length > MAX_ACTION_NOTE) {
+    return err('invalid', { fields: { note: 'too_long' } });
+  }
+  if (action === 'suspend' && !opts.until) return err('invalid', { fields: { until: 'required' } });
+  const res = await client.rpc('act', {
+    case_or_subject:
+      'caseId' in target
+        ? { case_id: target.caseId }
+        : { subject_type: target.subjectType, subject_id: target.subjectId },
+    action,
+    note: why,
+    ...(action === 'suspend' && opts.until ? { until: opts.until } : {}),
+  });
+  return res.ok ? ok(res.value) : res;
 }
