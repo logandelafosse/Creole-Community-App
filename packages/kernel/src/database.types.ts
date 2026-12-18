@@ -157,6 +157,11 @@ export type Database = {
               "on": boolean,"type": string
             }[]
                            },
+"get_resource":
+{ Args: { "resource": string }; Returns: {
+              "description": string,"image_url": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
+            }[]
+                           },
 "get_revisions":
 { Args: { "post": string }; Returns: {
               "content_language": string,"created_at": string,"revision": number,"text": string
@@ -226,6 +231,11 @@ export type Database = {
 "list_join_requests":
 { Args: { "group": string }; Returns: {
               "actor_id": string,"avatar_media_id": string,"created_at": string,"hidden": boolean,"kind": string,"name": string,"request_id": string
+            }[]
+                           },
+"list_learning_resources":
+{ Args: { "cursor"?: string }; Returns: {
+              "description": string,"image_url": string,"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
             }[]
                            },
 "list_messages":
@@ -369,6 +379,11 @@ export type Database = {
 "search_groups":
 { Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
+            }[]
+                           },
+"search_resources":
+{ Args: { "cursor"?: string,"search"?: string,"type"?: string }; Returns: {
+              "description": string,"image_url": string,"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
             }[]
                            },
 "send":
