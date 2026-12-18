@@ -1,0 +1,120 @@
+// The admin screen's reads (K90). The server refuses them to anyone but an
+// admin; getMyRoles only lets the app hide admin routes from everyone else.
+import { err, ok, type Client, type Result } from '@kv/kernel';
+
+import { SIGNUP_MODES, type SignupMode } from './invite';
+
+export const COMMUNITY_ROLES = ['admin', 'moderator'] as const;
+export type CommunityRole = (typeof COMMUNITY_ROLES)[number];
+
+function isRole(value: unknown): value is CommunityRole {
+  return typeof value === 'string' && (COMMUNITY_ROLES as readonly string[]).includes(value);
+}
+
+export function isSignupMode(value: unknown): value is SignupMode {
+  return typeof value === 'string' && (SIGNUP_MODES as readonly string[]).includes(value);
+}
+
+/** The signed-in account's community roles. */
+export async function getMyRoles(client: Client): Promise<Result<CommunityRole[]>> {
+  const res = await client.rpc('get_my_roles', {});
+  return res.ok ? ok(res.value.filter(isRole)) : res;
+}
+
+export async function getSignupMode(client: Client): Promise<Result<SignupMode>> {
+  const res = await client.rpc('get_signup_mode', {});
+  if (!res.ok) return res;
+  return isSignupMode(res.value) ? ok(res.value) : err('unknown');
+}
+
+/** A code as the list shows it. The code itself is never stored, only its limits. */
+export type InviteCode = {
+  id: number;
+  maxUses: number;
+  uses: number;
+  expiresAt: string | null;
+  /** True when the expiry had passed when the list was read. */
+  expired: boolean;
+  createdAt: string;
+};
+
+/** The server's page size for the code list. */
+export const INVITE_PAGE_SIZE = 50;
+
+/** Codes newest first; `next` is the `before` to pass for the following page. */
+export async function listInviteCodes(
+  client: Client,
+  before?: number,
+  now: Date = new Date(),
+): Promise<Result<{ items: InviteCode[]; next: number | null }>> {
+  const res = await client.rpc('list_invite_codes', before ? { before_id: before } : {});
+  if (!res.ok) return res;
+  const items = res.value.map((r) => ({
+    id: r.code_id,
+    maxUses: r.max_uses,
+    uses: r.uses,
+    expiresAt: r.expires_at ?? null,
+    expired: r.expires_at ? new Date(r.expires_at).getTime() <= now.getTime() : false,
+    createdAt: r.created_at,
+  }));
+  const last = items[items.length - 1];
+  return ok({ items, next: items.length >= INVITE_PAGE_SIZE && last ? last.id : null });
+}
+
+/** An account waiting for approval. It has no profile yet. */
+export type PendingAccount = {
+  id: string;
+  email: string | null;
+  name: string | null;
+  waitingSince: string;
+};
+
+/** Accounts waiting for approval, the longest wait first. */
+export async function listPendingAccounts(client: Client): Promise<Result<PendingAccount[]>> {
+  const res = await client.rpc('list_pending_accounts', {});
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((r) => ({
+      id: r.account_id,
+      email: r.email ?? null,
+      name: r.name ?? null,
+      waitingSince: r.waiting_since,
+    })),
+  );
+}
+
+/** The server's limits on a batch of codes (api.create_invite_codes), and ours on expiry. */
+export const INVITE_LIMITS = { count: 500, uses: 10000, days: 365 } as const;
+
+export type InviteField = 'count' | 'uses' | 'days';
+export type InviteForm = Record<InviteField, string>;
+export type InviteRequest = { count: number; maxUses: number; expiresAt?: Date };
+
+function whole(text: string, max: number): number | null {
+  const value = text.trim();
+  if (!/^\d+$/.test(value)) return null;
+  const n = Number(value);
+  return n >= 1 && n <= max ? n : null;
+}
+
+/** Checks the form; an empty `days` means the codes never expire. */
+export function parseInviteForm(
+  form: InviteForm,
+  now: Date = new Date(),
+): { ok: true; value: InviteRequest } | { ok: false; fields: InviteField[] } {
+  const count = whole(form.count, INVITE_LIMITS.count);
+  const maxUses = whole(form.uses, INVITE_LIMITS.uses);
+  const noExpiry = form.days.trim() === '';
+  const days = noExpiry ? null : whole(form.days, INVITE_LIMITS.days);
+  const fields: InviteField[] = [];
+  if (count === null) fields.push('count');
+  if (maxUses === null) fields.push('uses');
+  if (!noExpiry && days === null) fields.push('days');
+  if (count === null || maxUses === null || fields.length > 0) return { ok: false, fields };
+  return {
+    ok: true,
+    value: days
+      ? { count, maxUses, expiresAt: new Date(now.getTime() + days * 86_400_000) }
+      : { count, maxUses },
+  };
+}
