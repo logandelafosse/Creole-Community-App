@@ -4,9 +4,11 @@ import { useEvent } from '@kv/events';
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { EmptyState, ErrorState } from '@kv/ui/native';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PostDetail } from './PostDetail';
+import { Header, PostDetail } from './PostDetail';
 
 type Props = {
   client: Client;
@@ -14,6 +16,16 @@ type Props = {
   onBack: () => void;
   onOpenAuthor: (actorId: string) => void;
 };
+
+// Until the post's screen shows, this screen draws its own top bar with Back.
+function Frame({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  return (
+    <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
+      <Header onBack={onBack} subject="event" />
+      <View className="flex-1 justify-center">{children}</View>
+    </SafeAreaView>
+  );
+}
 
 function Find({ client, eventId, onBack, onOpenAuthor }: Props) {
   const ev = useEvent(client, eventId);
@@ -29,7 +41,7 @@ function Find({ client, eventId, onBack, onOpenAuthor }: Props) {
     );
   }
   return (
-    <View className="flex-1 justify-center bg-background dark:bg-background-dark">
+    <Frame onBack={onBack}>
       {ev.load.kind === 'loading' ? (
         <ActivityIndicator accessibilityLabel={t('app.loading')} />
       ) : ev.load.kind === 'error' ? (
@@ -45,7 +57,7 @@ function Find({ client, eventId, onBack, onOpenAuthor }: Props) {
           action={{ label: term('screens.post.back'), onPress: onBack }}
         />
       )}
-    </View>
+    </Frame>
   );
 }
 
@@ -53,6 +65,8 @@ export function EventPost({ client, ...props }: Omit<Props, 'client'> & { client
   return client ? (
     <Find client={client} {...props} />
   ) : (
-    <EmptyState title={errorText('unavailable')} />
+    <Frame onBack={props.onBack}>
+      <EmptyState title={errorText('unavailable')} />
+    </Frame>
   );
 }

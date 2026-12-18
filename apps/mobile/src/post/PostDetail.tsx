@@ -55,7 +55,8 @@ const TITLES = {
   post: 'screens.post.title',
 } as const;
 
-function Header({ onBack, subject }: Pick<Nav, 'onBack'> & { subject: Subject }) {
+/** The post screen's top bar: Back and the screen's name. */
+export function Header({ onBack, subject }: Pick<Nav, 'onBack'> & { subject: Subject }) {
   const scheme = useColorScheme();
   const title = term(TITLES[subject ?? 'post']);
   return (

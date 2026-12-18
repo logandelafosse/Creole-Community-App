@@ -22,7 +22,7 @@ const row = {
   post_id: 'p9',
   organizer_actor_id: 'a1',
   title: 'Bal de maison',
-  starts_at: '2030-03-06T00:00:00Z',
+  starts_at: `${new Date().getUTCFullYear() + 1}-03-06T00:00:00Z`,
   time_zone: 'America/Chicago',
   event_mode: 'in_person',
   place: 'Hall',
@@ -45,6 +45,17 @@ test("an event the caller can't see says so, with Back", async () => {
   expect(await screen.findByText("This event isn't available")).toBeTruthy();
   fireEvent.press(screen.getByText('Back'));
   expect(n.onBack).toHaveBeenCalled();
+});
+
+test('while loading, and after a failed load, the screen has Back', async () => {
+  const n = nav();
+  const { client } = fakeClient(() => err('network'));
+  await render(<EventPost client={client} eventId="e1" {...n} />);
+  expect(screen.getByRole('header', { name: 'Event' })).toBeTruthy();
+  fireEvent.press(screen.getByTestId('post-back'));
+  expect(await screen.findByText('Try again')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('post-back'));
+  expect(n.onBack).toHaveBeenCalledTimes(2);
 });
 
 test('a failed load offers Try again', async () => {

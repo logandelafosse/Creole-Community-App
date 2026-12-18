@@ -303,7 +303,6 @@
       "joinHint": "Opens the event's link in your browser",
       "organizer": "Organized by {{name}}",
       "organizerHint": "Opens the organizer's profile",
-      "going": "Going",
       "goingNo": "I'm going",
       "goingYes": "You're going",
       "addToCalendar": "Add to calendar",

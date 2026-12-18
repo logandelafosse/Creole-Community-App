@@ -1,7 +1,6 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Share } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { EventDetail } from '../../native';
@@ -10,6 +9,8 @@ jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
 
 // Jest's zone is America/Chicago; the event is in New York: 7 PM there, 6 PM here.
+// Next year's March 6 at 00:00 UTC: always ahead, and always in standard time.
+const YEAR = new Date().getUTCFullYear() + 1;
 const eventRow = (over: Record<string, unknown> = {}) => ({
   event_id: 'e1',
   post_id: 'p1',
@@ -20,8 +21,8 @@ const eventRow = (over: Record<string, unknown> = {}) => ({
   organizer_hidden: false,
   title: 'Bal de maison',
   description: 'Bring a dish.',
-  starts_at: '2030-03-06T00:00:00Z',
-  ends_at: '2030-03-06T02:00:00Z',
+  starts_at: `${YEAR}-03-06T00:00:00Z`,
+  ends_at: `${YEAR}-03-06T02:00:00Z`,
   time_zone: 'America/New_York',
   event_mode: 'in_person',
   place: 'Hall, Breaux Bridge',
@@ -60,10 +61,10 @@ describe('EventDetail', () => {
     const opened = jest.fn();
     const view = await show(fakeClient().client, opened);
     expect(await screen.findByText('Bal de maison')).toBeTruthy();
-    expect(screen.getByText('March 5, 2030')).toBeTruthy();
+    expect(screen.getByText(`March 5, ${YEAR}`)).toBeTruthy();
     expect(screen.getByText('6:00 PM – 8:00 PM')).toBeTruthy();
     expect(screen.getByTestId('event-zone')).toHaveTextContent(
-      'Where the event is: March 5, 2030 at 7:00 PM (America/New York)',
+      `Where the event is: March 5, ${YEAR} at 7:00 PM (America/New York)`,
     );
     expect(screen.getByText('Hall, Breaux Bridge')).toBeTruthy();
     expect(screen.getByText('Bring a dish.')).toBeTruthy();
@@ -88,24 +89,42 @@ describe('EventDetail', () => {
       set_going: () => new Promise<Result<unknown>>((resolve) => (answer = resolve)),
     });
     await show(client);
-    const going = await screen.findByLabelText('Going');
+    // Its spoken name is the text it shows (WCAG 2.5.3); the switch state says on or off.
+    const going = await screen.findByRole('switch', { name: "I'm going" });
     expect(going.props.accessibilityState.checked).toBe(false);
-    expect(screen.getByText("I'm going")).toBeTruthy();
     await fireEvent.press(going);
-    expect(screen.getByLabelText('Going').props.accessibilityState.checked).toBe(true);
-    expect(screen.getByText("You're going")).toBeTruthy();
+    const on = screen.getByRole('switch', { name: "You're going" });
+    expect(on.props.accessibilityState.checked).toBe(true);
     expect(screen.getByText('5 going')).toBeTruthy();
     await act(async () => answer(ok(7)));
     expect(screen.getByText('7 going')).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith('set_going', { event: 'e1', going: true });
   });
 
+  test('turning Going off takes one from the count at once', async () => {
+    let answer: (r: Result<unknown>) => void = () => undefined;
+    const { client, rpc } = fakeClient({
+      get_event: () => ok([eventRow({ going: true })]),
+      set_going: () => new Promise<Result<unknown>>((resolve) => (answer = resolve)),
+    });
+    await show(client);
+    await fireEvent.press(await screen.findByRole('switch', { name: "You're going" }));
+    expect(screen.getByRole('switch', { name: "I'm going" }).props.accessibilityState.checked).toBe(
+      false,
+    );
+    expect(screen.getByText('3 going')).toBeTruthy();
+    await act(async () => answer(ok(3)));
+    expect(rpc).toHaveBeenCalledWith('set_going', { event: 'e1', going: false });
+  });
+
   test('Going goes back, with the reason, when the server refuses', async () => {
     const { client } = fakeClient({ set_going: () => err('network') });
     await show(client);
-    fireEvent.press(await screen.findByLabelText('Going'));
+    fireEvent.press(await screen.findByRole('switch', { name: "I'm going" }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
-    expect(screen.getByLabelText('Going').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole('switch', { name: "I'm going" }).props.accessibilityState.checked).toBe(
+      false,
+    );
     expect(screen.getByText('4 going')).toBeTruthy();
   });
 
@@ -121,20 +140,26 @@ describe('EventDetail', () => {
     await waitFor(() => expect(openLink).toHaveBeenCalledWith('https://example.com/m'));
   });
 
-  test('Add to calendar hands the event to the phone (iOS: the share sheet)', async () => {
-    const share = jest
-      .spyOn(Share, 'share')
-      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  test("Add to calendar opens Google Calendar's new-event page on a phone", async () => {
+    openLink.mockResolvedValue(ok(undefined));
     await show(fakeClient().client);
     fireEvent.press(await screen.findByText('Add to calendar'));
-    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(openLink).toHaveBeenCalledTimes(1));
+    expect(openLink.mock.calls[0]?.[0]).toMatch(/^https:\/\/calendar\.google\.com\//);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('Add to calendar says why, when the page would not open', async () => {
+    openLink.mockResolvedValue(err('open_failed'));
+    await show(fakeClient().client);
+    fireEvent.press(await screen.findByText('Add to calendar'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
   test('a cancelled event says so and offers neither Going nor Add to calendar', async () => {
     await show(fakeClient({ get_event: () => ok([eventRow({ state: 'cancelled' })]) }).client);
     expect(await screen.findByText('Cancelled')).toBeTruthy();
-    expect(screen.queryByLabelText('Going')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText('Add to calendar')).toBeNull();
   });
 
@@ -142,7 +167,7 @@ describe('EventDetail', () => {
     const past = { starts_at: '2020-03-06T00:00:00Z', ends_at: '2020-03-06T02:00:00Z' };
     await show(fakeClient({ get_event: () => ok([eventRow(past)]) }).client);
     expect(await screen.findByText('This event is over.')).toBeTruthy();
-    expect(screen.queryByLabelText('Going')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   test("an event the caller can't see says it isn't available", async () => {

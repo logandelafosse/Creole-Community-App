@@ -1,18 +1,16 @@
 // Add to calendar (K83), without a calendar package: the app lists none, and
-// adding one (expo-calendar) waits on Logan.
+// adding one (expo-calendar, for the phone's own new-event sheet) waits on Logan.
 // * Web: the browser downloads an .ics file.
-// * Android: Google Calendar's new-event page, which the Calendar app opens
-//   when it is installed, else the browser. [verify] on a device.
-// * iOS: the share sheet with the .ics file, from which Calendar adds it.
-//   [verify] that iOS offers Calendar for a shared data: link; if not, this
-//   needs expo-calendar's createEventInCalendarAsync.
+// * Android and iOS: Google Calendar's new-event page (title, times, place,
+//   link), which the Google Calendar app opens when it is installed, else the
+//   browser. iOS can't hand a data: .ics to Calendar through the share sheet.
 import { err, ok, type Result } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 
 import { googleCalendarUrl, toIcs, type CalendarEvent } from '../calendar';
 
-export type CalendarOutcome = 'downloaded' | 'opened' | 'shared' | 'dismissed';
+export type CalendarOutcome = 'downloaded' | 'opened';
 
 type WebDocument = {
   createElement: (tag: 'a') => { href: string; download: string; click: () => void };
@@ -49,15 +47,6 @@ function download(event: CalendarEvent): Result<CalendarOutcome> {
 /** Hands the event to the phone's calendar with its fields filled in. */
 export async function addToPhoneCalendar(event: CalendarEvent): Promise<Result<CalendarOutcome>> {
   if (Platform.OS === 'web') return download(event);
-  if (Platform.OS === 'android') {
-    const res = await openExternal(googleCalendarUrl(event));
-    return res.ok ? ok('opened') : res;
-  }
-  try {
-    const url = `data:text/calendar;charset=utf-8,${encodeURIComponent(toIcs(event))}`;
-    const res = await Share.share({ url, title: event.title });
-    return ok(res.action === Share.dismissedAction ? 'dismissed' : 'shared');
-  } catch {
-    return err('share_failed');
-  }
+  const res = await openExternal(googleCalendarUrl(event));
+  return res.ok ? ok('opened') : res;
 }

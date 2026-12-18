@@ -132,7 +132,6 @@ export function EventDetail({ client, eventId, onOpenOrganizer }: EventDetailPro
             variant={event.going ? 'secondary' : 'primary'}
             label={term(event.going ? 'screens.event.goingYes' : 'screens.event.goingNo')}
             accessibilityRole="switch"
-            accessibilityLabel={t('screens.event.going')}
             accessibilityState={{ checked: event.going }}
             onPress={() => void ev.toggleGoing()}
           />

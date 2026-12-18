@@ -1,6 +1,6 @@
 import { ok } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 
 import { addToPhoneCalendar, icsFileName } from '../addToCalendar';
 import type { CalendarEvent } from '../../index';
@@ -26,40 +26,24 @@ const setOs = (value: typeof Platform.OS) =>
 afterEach(() => {
   setOs(os);
   openLink.mockReset();
-  jest.restoreAllMocks();
 });
 
-test("Android opens Google Calendar's new-event page outside the app", async () => {
-  setOs('android');
-  openLink.mockResolvedValue(ok(undefined));
-  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
-  expect(openLink.mock.calls[0]?.[0]).toMatch(
-    /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Bal%20de%20maison&dates=20270306T000000Z%2F20270306T020000Z/,
-  );
-});
+test.each(['android', 'ios'] as const)(
+  "%s opens Google Calendar's new-event page outside the app",
+  async (platform) => {
+    setOs(platform);
+    openLink.mockResolvedValue(ok(undefined));
+    expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+    expect(openLink.mock.calls[0]?.[0]).toMatch(
+      /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Bal%20de%20maison&dates=20270306T000000Z%2F20270306T020000Z/,
+    );
+  },
+);
 
-test('Android passes on why the link would not open', async () => {
-  setOs('android');
+test('a phone passes on why the link would not open', async () => {
+  setOs('ios');
   openLink.mockResolvedValue({ ok: false, code: 'open_failed' });
   expect(await addToPhoneCalendar(event)).toEqual({ ok: false, code: 'open_failed' });
-});
-
-test('iOS shares the .ics file', async () => {
-  setOs('ios');
-  const share = jest
-    .spyOn(Share, 'share')
-    .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  expect(await addToPhoneCalendar(event)).toEqual(ok('shared'));
-  const arg = share.mock.calls[0]?.[0] as { url: string; title: string };
-  expect(arg.title).toBe('Bal de maison');
-  expect(decodeURIComponent(arg.url)).toMatch(/^data:text\/calendar;charset=utf-8,BEGIN:VCALENDAR/);
-  expect(openLink).not.toHaveBeenCalled();
-});
-
-test('iOS reports a share sheet that failed', async () => {
-  setOs('ios');
-  jest.spyOn(Share, 'share').mockRejectedValue(new Error('no'));
-  expect(await addToPhoneCalendar(event)).toEqual({ ok: false, code: 'share_failed' });
 });
 
 test('web downloads the .ics file', async () => {

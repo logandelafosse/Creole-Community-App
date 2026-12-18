@@ -878,11 +878,12 @@ describe('post detail', () => {
   });
 
   test("an event's post shows the event, Going and Add to calendar, above the post's comments", async () => {
+    const soon = new Date(Date.now() + 7 * 86_400_000).toISOString();
     const event = {
       text: null,
       subject_type: 'event',
       subject_id: 'e1',
-      subject_preview: { title: 'Bal de maison', starts_at: '2030-03-06T00:00:00Z' },
+      subject_preview: { title: 'Bal de maison', starts_at: soon },
     };
     const eventRow = {
       event_id: 'e1',
@@ -891,7 +892,7 @@ describe('post detail', () => {
       organizer_kind: 'member',
       organizer_name: 'Rosa Fontenot',
       title: 'Bal de maison',
-      starts_at: '2030-03-06T00:00:00Z',
+      starts_at: soon,
       ends_at: null,
       time_zone: 'America/Chicago',
       event_mode: 'in_person',
