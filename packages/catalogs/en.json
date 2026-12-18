@@ -81,6 +81,9 @@
     "messages": {
       "title": "Messages"
     },
+    "conversation": {
+      "title": "Conversation"
+    },
     "gate": {
       "language": {
         "title": "Language",
@@ -157,7 +160,7 @@
     "actor": {
       "title": "Profile",
       "message": "Message",
-      "messageSoon": "Messages are coming soon.",
+      "messageOff": "You can't message this member right now.",
       "edit": "Edit profile",
       "more": "More options for {{name}}",
       "unavailableTitle": "This profile isn't available",
@@ -512,6 +515,14 @@
       "everyone": "Everyone",
       "following": "People I follow",
       "nobody": "Nobody"
+    },
+    "noName": "Member",
+    "list": {
+      "emptyTitle": "No conversations yet",
+      "emptyBody": "To start one, open a member's profile and press Message.",
+      "you": "You: {{text}}",
+      "unread": "{{count}} unread",
+      "more": "Show more conversations"
     }
   }
 }

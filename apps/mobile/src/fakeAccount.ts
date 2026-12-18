@@ -199,8 +199,21 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   // The suggestions step (K59): a sample page to follow and a group to ask to join.
   const following = new Set<string>();
   let suggestionsDone = false;
-  // Who may message the account (K64): only the setting, no conversations.
+  // Who may message the account (K64), and its conversations (K67) by id,
+  // each with the other member, its messages oldest first and how many are read.
   let messagePolicy = 'everyone';
+  type Talk = { with: string; messages: Record<string, unknown>[]; read: number };
+  const welcome = {
+    message_id: 'fake-message-1',
+    sender_actor_id: 'fake-member',
+    text: 'Welcome! Write back any time.',
+    state: 'sent',
+    created_at: new Date(now().getTime() - 30 * 60_000).toISOString(),
+    mine: false,
+  };
+  const talks = new Map<string, Talk>([
+    ['fake-talk', { with: 'fake-member', messages: [welcome], read: 0 }],
+  ]);
   // Sample Club (K58): its other members' roles, and who is waiting to join.
   const club = new Map<string, string>([['fake-member', 'member']]);
   const clubAsks = new Map([['fake-request', 'fake-requester']]);
@@ -545,6 +558,39 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (!['everyone', 'following', 'nobody'].includes(String(args.policy))) return err('invalid');
       messagePolicy = String(args.policy);
       return ok(null);
+    },
+    list_conversations: () => {
+      if (state !== 'active') return err('not_active');
+      const rows = [...talks].flatMap(([id, c]) => {
+        const last = c.messages[c.messages.length - 1];
+        if (!last) return [];
+        const unread = c.messages.slice(c.read).filter((m) => !m.mine).length;
+        return [
+          {
+            conversation_id: id,
+            other_actor_id: c.with,
+            other_name: NAMES[c.with] ?? null,
+            other_avatar_media_id: null,
+            last_message_id: last.message_id,
+            last_sender_actor_id: last.sender_actor_id,
+            last_text: last.text,
+            last_at: last.created_at,
+            unread_count: unread,
+          },
+        ];
+      });
+      return ok(rows.sort((a, b) => String(b.last_at).localeCompare(String(a.last_at))));
+    },
+    can_message: (args) =>
+      ok(state === 'active' && messagePolicy !== 'nobody' && String(args.actor) in NAMES),
+    open_direct: (args) => {
+      const actor = String(args.actor);
+      if (state !== 'active' || messagePolicy === 'nobody' || !(actor in NAMES))
+        return err('not_accepting_messages');
+      const found = [...talks].find(([, c]) => c.with === actor);
+      if (found) return ok(found[0]);
+      talks.set(`fake-talk-${actor}`, { with: actor, messages: [], read: 0 });
+      return ok(`fake-talk-${actor}`);
     },
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');

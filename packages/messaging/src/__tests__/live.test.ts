@@ -6,8 +6,10 @@ import {
   conversationStore,
   GAP,
   INBOX_REJOIN_MS,
+  sharedConversations,
   subscribe,
   useConversations,
+  useUnreadTotal,
   watchConversation,
   type Message,
 } from '../index';
@@ -346,5 +348,74 @@ describe('conversationStore', () => {
     expect(hasMore).toBe(false);
     stop();
     expect(last().leave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shared conversation list and unread total', () => {
+  it('gives one store per client, sums unread counts, and clears one on markSeen', async () => {
+    const { client, rpc, conversations } = fakeLive();
+    conversations.push({ conversation_id: 'c1', unread_count: 2 });
+    conversations.push({ conversation_id: 'c2', unread_count: 3 });
+    expect(sharedConversations(client)).toBe(sharedConversations(client));
+    const { result } = await renderHook(() => useUnreadTotal(client));
+    await waitFor(() => expect(result.current).toBe(5));
+    const list = await renderHook(() => useConversations(client));
+    expect(list.result.current.items).toHaveLength(2);
+    expect(rpc.mock.calls.filter((c) => c[0] === 'list_conversations')).toHaveLength(1);
+    await act(async () => sharedConversations(client).markSeen('c2'));
+    expect(result.current).toBe(2);
+    expect(list.result.current.items.find((c) => c.id === 'c2')?.unreadCount).toBe(0);
+  });
+
+  it("drops one account's conversations and badge when another signs in", async () => {
+    const { client, conversations, signIn } = fakeLive('acct-a');
+    conversations.push({ conversation_id: 'ca', unread_count: 4 });
+    const store = sharedConversations(client);
+    const { result } = await renderHook(() => useUnreadTotal(client));
+    await waitFor(() => expect(result.current).toBe(4));
+
+    conversations.length = 0;
+    await act(async () => signIn(null));
+    expect(store.get().items).toEqual([]);
+    expect(result.current).toBe(0);
+
+    conversations.push({ conversation_id: 'cb', unread_count: 1 });
+    await act(async () => signIn('acct-b'));
+    await waitFor(() => expect(store.get().items.map((c) => c.id)).toEqual(['cb']));
+    expect(result.current).toBe(1);
+  });
+
+  it('forgets the list when the last watcher leaves', async () => {
+    const { client, conversations } = fakeLive();
+    conversations.push({ conversation_id: 'c1', unread_count: 2 });
+    const store = conversationStore(client);
+    const stop = store.listen(jest.fn());
+    await settle();
+    expect(store.get().items).toHaveLength(1);
+    stop();
+    expect(store.get()).toEqual({ items: [], loading: true, error: null, hasMore: false });
+  });
+
+  it('drops a read that was in flight when the account changed', async () => {
+    const { client, rpc, conversations, signIn } = fakeLive('acct-a');
+    let answer: (v: Awaited<ReturnType<typeof rpc>>) => void = () => undefined;
+    rpc.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const store = conversationStore(client);
+    const stop = store.listen(jest.fn());
+    await settle();
+    await act(async () => signIn('acct-b'));
+    conversations.push({ conversation_id: 'cb', unread_count: 0 });
+    const stale = { conversation_id: 'ca', unread_count: 9, other_actor_id: 'a2' };
+    await act(async () =>
+      answer(ok([{ ...stale, last_message_id: 'm1', last_sender_actor_id: 'a2', last_at: at(1) }])),
+    );
+    await settle();
+    expect(store.get().items.map((c) => c.id)).toEqual(['cb']);
+    stop();
+  });
+
+  it('is zero without a client', async () => {
+    const { result } = await renderHook(() => useUnreadTotal(null));
+    expect(result.current).toBe(0);
   });
 });

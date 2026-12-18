@@ -19,6 +19,7 @@ export default function ProfileScreen() {
         onEdit={() => router.push('/edit-profile')}
         onOpenPost={(postId) => router.push(`/post/${postId}`)}
         onOpenGroup={(groupId) => router.push(`/group/${groupId}`)}
+        onMessage={(conversationId) => router.push(`/conversation/${conversationId}`)}
       />
     </Placeholder>
   );

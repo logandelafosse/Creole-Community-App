@@ -45,6 +45,21 @@ describe('tab bar', () => {
     await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
     expect(tabLabels()).toEqual(['Home', 'Events']);
   });
+
+  test('the Messages tab shows the unread total and says it', async () => {
+    const Layout = () => (
+      <TabsFromConfig
+        tabs={[
+          { name: 'home', title: 'tabs.home', icon: 'home-outline' },
+          { name: 'messages', title: 'tabs.messages', icon: 'chatbubbles-outline' },
+        ]}
+        badges={{ messages: 3 }}
+      />
+    );
+    await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
+    expect(tabLabels()).toEqual(['Home', 'Messages, 3 unread']);
+    expect(screen.getByText('3')).toBeTruthy();
+  });
 });
 
 test('every tab has a settings button, so the language is two taps away', async () => {

@@ -20,6 +20,7 @@ const ROUTES = [
   ...[
     'compose',
     'post/[id]',
+    'conversation/[id]',
     'actor/[id]',
     'group/[id]',
     'group/new',
