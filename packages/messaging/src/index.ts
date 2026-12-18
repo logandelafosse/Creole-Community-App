@@ -359,6 +359,16 @@ type Place = { id: string; createdAt: string };
 const newer = (a: Place, b: Place) =>
   a.createdAt === b.createdAt ? a.id > b.id : a.createdAt > b.createdAt;
 
+/**
+ * `shown` (newest first) with `fresh` put in time order, each message once.
+ * Live messages can be older than ones already shown, so never just append.
+ */
+export function insertMessages(shown: readonly Message[], fresh: readonly Message[]): Message[] {
+  const byId = new Map(shown.map((m) => [m.id, m]));
+  fresh.forEach((m) => byId.set(m.id, m));
+  return [...byId.values()].sort((a, b) => (newer(a, b) ? -1 : 1));
+}
+
 const older = (a: Place | null, b: Place | null) => (a && b ? (newer(a, b) ? b : a) : (a ?? b));
 
 /** The most pages a catch-up reads before it gives the rest up to the screen. */

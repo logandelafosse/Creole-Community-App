@@ -1,0 +1,234 @@
+import type { Client } from '@kv/kernel';
+import { errorText, t, term } from '@kv/localization';
+import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
+
+import {
+  GAP,
+  insertMessages,
+  listMessages,
+  markRead,
+  MAX_MESSAGE,
+  send,
+  SEND_STOPS,
+  sharedConversations,
+  useConversations,
+  watchConversation,
+  type ConversationWatch,
+  type Message,
+} from '../index';
+import { MessageBubble } from './MessageBubble';
+
+export type ChatThreadProps = {
+  /** Null in a build with no backend. */
+  client: Client | null;
+  conversationId: string;
+  /** Report someone else's message; the app shows the report sheet. */
+  onReport: (messageId: string) => void;
+};
+
+/** One conversation: its messages, kept live, and a composer. */
+export function ChatThread({ client, ...rest }: ChatThreadProps) {
+  if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
+  return <Thread client={client} {...rest} />;
+}
+
+type Load = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready' };
+
+function Thread({ client, conversationId: id, onReport }: ChatThreadProps & { client: Client }) {
+  const { items: conversations } = useConversations(client);
+  const other = conversations.find((c) => c.id === id)?.other;
+  const name = other?.name ?? t('messaging.noName');
+  // Until the list has this conversation (a new one), the header says what it is.
+  const title = other ? name : t('screens.conversation.title');
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  // Newest first, as the list shows them from the bottom up.
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [attempt, setAttempt] = useState(0);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const watch = useRef<ConversationWatch | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  // Set at once, so a second tap before the re-render can't send twice.
+  const inFlight = useRef(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  // Keeping the thread live failed (say, a network error): offer a reload.
+  const [liveError, setLiveError] = useState<string | null>(null);
+  // A refusal that holds whatever is typed: the composer stays disabled.
+  const [stopped, setStopped] = useState<string | null>(null);
+
+  // Mark read up to the newest message I now have, and clear its unread count.
+  const seen = useCallback(
+    async (newest: Message | undefined) => {
+      if (!newest) return;
+      const res = await markRead(client, id, newest.id);
+      if (!res.ok) return;
+      const store = sharedConversations(client);
+      store.markSeen(id);
+      // A list read that raced the mark could bring the old count back.
+      void store.refresh();
+    },
+    [client, id],
+  );
+
+  useEffect(() => {
+    let live = true;
+    void listMessages(client, id).then((res) => {
+      if (!live) return;
+      if (!res.ok) return setLoad({ kind: 'error', code: res.code });
+      setMessages(res.value.items);
+      setCursor(res.value.cursor);
+      setLoad({ kind: 'ready' });
+      setLiveError(null);
+      void seen(res.value.items[0]);
+      watch.current = watchConversation(
+        client,
+        id,
+        res.value.items,
+        (fresh) => {
+          setMessages((shown) => insertMessages(shown, fresh));
+          void seen(fresh[fresh.length - 1]);
+        },
+        (code) => {
+          // Too much was missed to catch up: read the conversation again.
+          if (code === GAP) setAttempt((n) => n + 1);
+          else setLiveError(code);
+        },
+      );
+    });
+    return () => {
+      live = false;
+      watch.current?.stop();
+      watch.current = null;
+    };
+  }, [client, id, attempt, seen]);
+
+  const earlier = async () => {
+    if (!cursor) return;
+    setMoreError(null);
+    const res = await listMessages(client, id, cursor);
+    if (!res.ok) return setMoreError(res.code);
+    setMessages((shown) => insertMessages(shown, res.value.items));
+    setCursor(res.value.cursor);
+  };
+
+  const ready = load.kind === 'ready';
+
+  const submit = async () => {
+    if (inFlight.current || !ready || stopped || !draft.trim()) return;
+    inFlight.current = true;
+    const text = draft;
+    setSending(true);
+    setSendError(null);
+    const res = await send(client, id, text);
+    inFlight.current = false;
+    setSending(false);
+    if (!res.ok) {
+      // The typed text stays, so nothing is lost.
+      if (SEND_STOPS.includes(res.code)) setStopped(res.code);
+      else setSendError(res.code);
+      return;
+    }
+    // Keep anything typed while it was sending.
+    setDraft((d) => (d === text ? '' : d));
+    await watch.current?.refresh();
+  };
+
+  return (
+    <KeyboardAvoidingView
+      className="flex-1"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Text variant="display" accessibilityRole="header" className="px-6 pt-6">
+        {title}
+      </Text>
+      {load.kind === 'loading' ? (
+        <ActivityIndicator accessibilityLabel={t('app.loading')} />
+      ) : load.kind === 'error' ? (
+        <ErrorState
+          title={errorText(load.code)}
+          retryLabel={term('app.error.retry')}
+          onRetry={() => {
+            setLoad({ kind: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        />
+      ) : messages.length === 0 ? (
+        // Outside the list: an inverted list would show it upside down.
+        <View className="flex-1 px-6">
+          <EmptyState title={term('messaging.thread.empty')} />
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          className="flex-1"
+          contentContainerClassName="gap-2 px-6 py-4"
+          data={messages}
+          keyExtractor={(m) => m.id}
+          renderItem={({ item }) => (
+            <MessageBubble
+              message={item}
+              author={item.mine ? t('messaging.thread.you') : name}
+              onReport={item.mine ? undefined : () => onReport(item.id)}
+            />
+          )}
+          ListFooterComponent={
+            cursor ? (
+              <View className="gap-1">
+                {moreError ? (
+                  <Text tone="destructive" accessibilityRole="alert">
+                    {errorText(moreError)}
+                  </Text>
+                ) : null}
+                <Button
+                  testID="chat-earlier"
+                  variant="ghost"
+                  label={term('messaging.thread.earlier')}
+                  onPress={() => void earlier()}
+                />
+              </View>
+            ) : undefined
+          }
+        />
+      )}
+      <View className="gap-2 px-6 pb-4">
+        {liveError && ready ? (
+          <View className="gap-1">
+            <Text tone="destructive" accessibilityRole="alert">
+              {errorText(liveError)}
+            </Text>
+            <Button
+              testID="chat-reload"
+              variant="ghost"
+              label={term('app.error.retry')}
+              onPress={() => setAttempt((n) => n + 1)}
+            />
+          </View>
+        ) : null}
+        {stopped ? (
+          <Text tone="muted" accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {errorText(stopped)}
+          </Text>
+        ) : null}
+        <Input
+          testID="chat-composer"
+          label={term('messaging.thread.composer')}
+          value={draft}
+          onChangeText={setDraft}
+          editable={ready && !stopped}
+          maxLength={MAX_MESSAGE}
+          multiline
+          error={sendError ? errorText(sendError) : undefined}
+        />
+        <Button
+          testID="chat-send"
+          label={term('messaging.thread.send')}
+          disabled={!ready || !!stopped || sending || !draft.trim()}
+          onPress={() => void submit()}
+        />
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
