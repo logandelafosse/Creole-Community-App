@@ -327,10 +327,14 @@
         "empty": "No one is waiting.",
         "since": "Waiting since {{date}}",
         "noEmail": "No email address",
+        "unnamed": "Unnamed account",
         "approve": "Approve",
         "approveName": "Approve {{name}}",
         "decline": "Decline",
         "declineName": "Decline {{name}}",
+        "declineConfirm": "Decline {{name}}? The account is removed at the next daily cleanup.",
+        "declineYes": "Yes, decline",
+        "declineNo": "Keep waiting",
         "approved": "{{name}} is approved.",
         "declined": "{{name}} is declined. The account is removed at the next daily cleanup."
       }

@@ -175,8 +175,43 @@ describe('PendingAccounts', () => {
     expect(screen.queryByText('rosa@example.test')).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Decline jo@example.test' }));
+    expect(rpc).not.toHaveBeenCalledWith(
+      'approve_account',
+      expect.objectContaining({ approve: false }),
+    );
+    expect(
+      screen.getByText(
+        'Decline jo@example.test? The account is removed at the next daily cleanup.',
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, decline' }));
     expect(rpc).toHaveBeenCalledWith('approve_account', { account: 'a2', approve: false });
     expect(await screen.findByText('No one is waiting.')).toBeTruthy();
+  });
+
+  test('asks before declining, and keep leaves the account waiting', async () => {
+    const { client, rpc } = fakeClient({ list_pending_accounts: () => ok(pending.slice(0, 1)) });
+    const view = await render(<PendingAccounts client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Decline Rosa' }));
+    expect(
+      screen.getByText('Decline Rosa? The account is removed at the next daily cleanup.'),
+    ).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep waiting' }));
+    expect(rpc).not.toHaveBeenCalledWith('approve_account', expect.anything());
+    expect(screen.getByRole('button', { name: 'Decline Rosa' })).toBeTruthy();
+    expect(screen.getByText('rosa@example.test')).toBeTruthy();
+  });
+
+  test('names an account with no name or email as unnamed', async () => {
+    const { client } = fakeClient({
+      list_pending_accounts: () =>
+        ok([{ account_id: 'a3', email: null, name: null, waiting_since: '2026-12-03T18:00:00Z' }]),
+    });
+    await render(<PendingAccounts client={client} />);
+    expect(await screen.findByText('No email address')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve Unnamed account' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve No email address' })).toBeNull();
   });
 
   test('keeps a row and says why when a decision fails', async () => {

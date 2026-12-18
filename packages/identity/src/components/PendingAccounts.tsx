@@ -1,6 +1,6 @@
 // Accounts waiting for approval (K90), the longest wait first. An admin
-// approves one (it moves on to the rules step) or declines it (the daily
-// cleanup removes it).
+// approves one (it moves on to the rules step) or declines it, after a
+// confirm step (the daily cleanup removes it).
 import type { Client } from '@kv/kernel';
 import { errorText, formatDate, t, term } from '@kv/localization';
 import { Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
@@ -16,7 +16,7 @@ type State =
   | { kind: 'ready'; items: PendingAccount[] };
 
 function who(account: PendingAccount): string {
-  return account.name ?? account.email ?? t('screens.admin.pending.noEmail');
+  return account.name ?? account.email ?? t('screens.admin.pending.unnamed');
 }
 
 type RowProps = {
@@ -27,6 +27,7 @@ type RowProps = {
 
 function PendingRow({ client, account, onDecided }: RowProps) {
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = who(account);
 
@@ -54,21 +55,43 @@ function PendingRow({ client, account, onDecided }: RowProps) {
           {errorText(error)}
         </Text>
       ) : null}
-      <View className="flex-row flex-wrap gap-2">
-        <Button
-          label={term('screens.admin.pending.approve')}
-          accessibilityLabel={t('screens.admin.pending.approveName', { name })}
-          disabled={busy}
-          onPress={() => void decide(true)}
-        />
-        <Button
-          variant="destructive"
-          label={term('screens.admin.pending.decline')}
-          accessibilityLabel={t('screens.admin.pending.declineName', { name })}
-          disabled={busy}
-          onPress={() => void decide(false)}
-        />
-      </View>
+      {asking ? (
+        <View className="gap-2">
+          <Text accessibilityLiveRegion="polite">
+            {t('screens.admin.pending.declineConfirm', { name })}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              label={term('screens.admin.pending.declineYes')}
+              disabled={busy}
+              onPress={() => void decide(false)}
+            />
+            <Button
+              variant="secondary"
+              label={term('screens.admin.pending.declineNo')}
+              disabled={busy}
+              onPress={() => setAsking(false)}
+            />
+          </View>
+        </View>
+      ) : (
+        <View className="flex-row flex-wrap gap-2">
+          <Button
+            label={term('screens.admin.pending.approve')}
+            accessibilityLabel={t('screens.admin.pending.approveName', { name })}
+            disabled={busy}
+            onPress={() => void decide(true)}
+          />
+          <Button
+            variant="destructive"
+            label={term('screens.admin.pending.decline')}
+            accessibilityLabel={t('screens.admin.pending.declineName', { name })}
+            disabled={busy}
+            onPress={() => setAsking(true)}
+          />
+        </View>
+      )}
     </View>
   );
 }
