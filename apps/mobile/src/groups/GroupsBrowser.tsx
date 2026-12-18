@@ -19,6 +19,8 @@ type Props = {
   client: Client | null;
   onOpenGroup: (id: string) => void;
   onEvents: () => void;
+  /** Opens Start a group (K56), which says so when I may not. */
+  onStartGroup: () => void;
 };
 
 /** How long after the last key the search runs. */
@@ -124,7 +126,7 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
   );
 }
 
-export function GroupsBrowser({ client, onOpenGroup, onEvents }: Props) {
+export function GroupsBrowser({ client, onOpenGroup, onEvents, onStartGroup }: Props) {
   const title = term('screens.community.title');
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -140,9 +142,17 @@ export function GroupsBrowser({ client, onOpenGroup, onEvents }: Props) {
           </Text>
           <Button variant="ghost" label={term('screens.community.openEvents')} onPress={onEvents} />
         </View>
-        <Text variant="heading" accessibilityRole="header">
-          <ShownText value={term('screens.community.groupsTitle')} />
-        </Text>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Text variant="heading" accessibilityRole="header" className="flex-1">
+            <ShownText value={term('screens.community.groupsTitle')} />
+          </Text>
+          <Button
+            testID="groups-start"
+            variant="secondary"
+            label={term('screens.community.startGroup')}
+            onPress={onStartGroup}
+          />
+        </View>
         {client ? (
           <Groups client={client} onOpenGroup={onOpenGroup} />
         ) : (
