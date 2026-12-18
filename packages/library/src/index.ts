@@ -1,2 +1,106 @@
 // Library: platform-neutral entry (API client, hooks, types). No react-native imports here.
-export {};
+// Resources (K77): Nouzòt's catalog of books, learning material, videos and
+// music, each a link out. Titles and descriptions are Nouzòt's own data, shown
+// as supplied. The server stores type codes only; labels are catalog keys (K79).
+import { err, ok, type Client, type Result } from '@kv/kernel';
+
+/** The resource type codes the server stores. */
+export type ResourceType = 'book' | 'learning' | 'video' | 'music';
+
+export const RESOURCE_TYPES: readonly ResourceType[] = ['book', 'learning', 'video', 'music'];
+
+export const isResourceType = (v: unknown): v is ResourceType =>
+  RESOURCE_TYPES.includes(v as ResourceType);
+
+/** One resource. `postId` opens the post that announced it, when there is one the member may see. */
+export type Resource = {
+  id: string;
+  /** Null when the server sent a type this build doesn't know. */
+  type: ResourceType | null;
+  title: string;
+  description: string | null;
+  url: string;
+  imageUrl: string | null;
+  postId: string | null;
+};
+
+/** A page of resources in title order. `nextCursor` is null on the last page. */
+export type ResourcePage = { items: Resource[]; nextCursor: string | null };
+
+export type ResourceQuery = {
+  type?: ResourceType | null;
+  /** Matched in titles and descriptions, ignoring case and accents. */
+  search?: string | null;
+  cursor?: string | null;
+};
+
+type ResourceRow = {
+  resource_id: string | null;
+  type_code: string | null;
+  title: string | null;
+  description: string | null;
+  url: string | null;
+  image_url: string | null;
+  post_id: string | null;
+  next_cursor?: string | null;
+};
+
+const HTTPS = /^https?:\/\/\S+$/;
+
+function resourceFromRow(r: ResourceRow): Resource | null {
+  if (!r.resource_id || !r.title || !r.url || !HTTPS.test(r.url)) return null;
+  return {
+    id: r.resource_id,
+    type: isResourceType(r.type_code) ? r.type_code : null,
+    title: r.title,
+    description: r.description,
+    url: r.url,
+    imageUrl: r.image_url && HTTPS.test(r.image_url) ? r.image_url : null,
+    postId: r.post_id,
+  };
+}
+
+function toPage(rows: ResourceRow[]): ResourcePage {
+  // The cursor comes from the last row the server sent, before dropping malformed ones.
+  const nextCursor = rows[rows.length - 1]?.next_cursor ?? null;
+  return { items: rows.flatMap((r) => resourceFromRow(r) ?? []), nextCursor };
+}
+
+/**
+ * A page of resources in title order, of one type or all, matching a search
+ * or not. Pass the previous page's `nextCursor` to carry on. Refusals come
+ * back as codes: `invalid` (a bad cursor or type), `not_active` or
+ * `rules_not_accepted`, `unauthenticated`.
+ */
+export async function searchResources(
+  client: Client,
+  query: ResourceQuery = {},
+): Promise<Result<ResourcePage>> {
+  const search = query.search?.trim();
+  const res = await client.rpc('search_resources', {
+    ...(query.type ? { type: query.type } : {}),
+    ...(search ? { search } : {}),
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  });
+  if (!res.ok) return res;
+  return ok(toPage(res.value as ResourceRow[]));
+}
+
+/** The learning resources (US-44), a page at a time, in title order. */
+export async function listLearningResources(
+  client: Client,
+  cursor?: string | null,
+): Promise<Result<ResourcePage>> {
+  const res = await client.rpc('list_learning_resources', cursor ? { cursor } : {});
+  if (!res.ok) return res;
+  return ok(toPage(res.value as ResourceRow[]));
+}
+
+/** One resource; `not_found` when there is none. */
+export async function getResource(client: Client, id: string): Promise<Result<Resource>> {
+  const res = await client.rpc('get_resource', { resource: id });
+  if (!res.ok) return res;
+  const row = (res.value as ResourceRow[])[0];
+  const resource = row ? resourceFromRow(row) : null;
+  return resource ? ok(resource) : err('not_found');
+}
