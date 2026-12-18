@@ -1,0 +1,194 @@
+// The News tab (K76): the source's sections, the newest story as the lead,
+// then the headlines. Section names are the source's own (data); All and the
+// other labels are app text. A story opens its preview; Subscribe shows only
+// when a subscribe link is set, and opens in the phone's own browser.
+import type { Client } from '@kv/kernel';
+import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import { softShadow } from '@kv/ui';
+import { Badge, Button, Chip, EmptyState, ErrorState, Text } from '@kv/ui/native';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
+
+import {
+  useArticles,
+  useSections,
+  useSubscribeUrl,
+  type Article,
+  type ArticleSummary,
+  type SectionCode,
+} from '../index';
+import { ArticleImage, byline, useOpenLink } from './ArticleParts';
+
+export type NewsListProps = {
+  client: Client | null;
+  onOpenArticle: (article: ArticleSummary) => void;
+};
+
+const TITLE = term('screens.news.title');
+const LEAD = term('screens.news.lead');
+const NO_IMAGE = term('screens.news.noImage');
+
+/** A story as one screen-reader element: headline, teaser, byline, and no photo. */
+const storyLabel = (a: Article, lead: boolean) =>
+  [lead && LEAD, a.headline, a.teaser, byline(a), !a.imageUrl && NO_IMAGE]
+    .filter((part): part is Shown => !!part)
+    .map(shownLabel)
+    .join('. ');
+
+function Story({ article, lead, onOpen }: { article: Article; lead: boolean; onOpen: () => void }) {
+  return (
+    <Pressable
+      testID={lead ? 'news-lead' : 'news-row'}
+      accessibilityRole="button"
+      accessibilityLabel={storyLabel(article, lead)}
+      onPress={onOpen}
+      className={
+        lead
+          ? 'min-h-touch min-w-touch rounded-card bg-card dark:bg-card-dark mx-3 gap-3 p-4 active:scale-[0.99]'
+          : 'min-h-touch min-w-touch rounded-row bg-card dark:bg-card-dark mx-3 flex-row gap-3 p-3 active:scale-[0.99]'
+      }
+      style={softShadow}
+    >
+      <ArticleImage article={article} wide={lead} />
+      <View className={lead ? 'gap-2' : 'min-w-0 flex-1 gap-1'}>
+        {lead ? <Badge label={LEAD} className="self-start" /> : null}
+        <Text variant={lead ? 'heading' : 'title'} numberOfLines={lead ? undefined : 3}>
+          {article.headline}
+        </Text>
+        {article.teaser ? (
+          <Text tone={lead ? 'default' : 'muted'} numberOfLines={lead ? undefined : 2}>
+            {article.teaser}
+          </Text>
+        ) : null}
+        <Text variant="caption" tone="muted">
+          {byline(article)}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
+  return (
+    <View className="items-center gap-2 px-6 py-4">
+      <Text tone="destructive" accessibilityRole="alert" className="text-center">
+        {errorText(code)}
+      </Text>
+      <Button variant="secondary" label={term('app.error.retry')} onPress={onRetry} />
+    </View>
+  );
+}
+
+const Gap = () => <View className="h-3" />;
+
+function News({ client, onOpenArticle }: NewsListProps & { client: Client }) {
+  const [section, setSection] = useState<SectionCode | null>(null);
+  const list = useArticles(client, section);
+  const sections = useSections(client);
+  const subscribeUrl = useSubscribeUrl(client);
+  const link = useOpenLink();
+  const { items } = list;
+
+  const subscribe = subscribeUrl ? (
+    <Button
+      variant="secondary"
+      label={term('screens.news.subscribe')}
+      accessibilityHint={t('screens.news.subscribeHint')}
+      onPress={() => void link.open(subscribeUrl)}
+    />
+  ) : undefined;
+
+  const header = (
+    <View className="gap-3 pb-3">
+      <View className="flex-row items-center gap-2 px-4 pt-2">
+        <Text
+          variant="display"
+          accessibilityRole="header"
+          accessibilityLabel={shownLabel(TITLE)}
+          className="flex-1"
+        >
+          <ShownText value={TITLE} />
+        </Text>
+        {subscribe}
+      </View>
+      {link.error ? (
+        <Text tone="destructive" accessibilityRole="alert" className="px-4">
+          {errorText(link.error)}
+        </Text>
+      ) : null}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('screens.news.sections')}
+        contentContainerClassName="gap-2 px-4 py-1"
+      >
+        {[{ code: null, name: term('screens.news.all') }, ...sections].map((s) => (
+          <Chip
+            key={s.code ?? 'all'}
+            role="radio"
+            label={s.name}
+            selected={section === s.code}
+            onPress={() => setSection(s.code)}
+          />
+        ))}
+      </ScrollView>
+      {items.length > 0 && list.error && !list.failedMore ? (
+        <LoadError code={list.error} onRetry={() => void list.refresh()} />
+      ) : null}
+    </View>
+  );
+
+  const empty = list.loading ? (
+    <ActivityIndicator className="py-10" accessibilityLabel={t('app.loading')} />
+  ) : list.error ? (
+    <ErrorState
+      title={errorText(list.error)}
+      retryLabel={term('app.error.retry')}
+      onRetry={() => void list.refresh()}
+    />
+  ) : (
+    <EmptyState
+      title={term(section ? 'screens.news.emptySection' : 'screens.news.empty.title')}
+      body={section ? undefined : term('screens.news.empty.body')}
+    />
+  );
+
+  const footer =
+    items.length > 0 && list.error && list.failedMore ? (
+      <LoadError code={list.error} onRetry={() => void list.loadMore()} />
+    ) : list.hasMore && items.length > 0 ? (
+      <ActivityIndicator className="py-4" accessibilityLabel={t('screens.news.loadMore')} />
+    ) : undefined;
+
+  return (
+    <FlatList
+      testID="news-list"
+      data={items}
+      keyExtractor={(a) => a.id}
+      renderItem={({ item, index }) => (
+        <Story article={item} lead={index === 0} onOpen={() => onOpenArticle(item)} />
+      )}
+      ItemSeparatorComponent={Gap}
+      ListHeaderComponent={header}
+      ListEmptyComponent={empty}
+      ListFooterComponent={footer}
+      contentContainerStyle={{ paddingBottom: 24 }}
+      onEndReachedThreshold={0.5}
+      onEndReached={() => {
+        if (!list.failedMore && list.hasMore) void list.loadMore();
+      }}
+      refreshing={list.refreshing}
+      onRefresh={() => void list.refresh()}
+    />
+  );
+}
+
+export function NewsList({ client, ...props }: NewsListProps) {
+  return client ? (
+    <News client={client} {...props} />
+  ) : (
+    <EmptyState title={errorText('unavailable')} />
+  );
+}

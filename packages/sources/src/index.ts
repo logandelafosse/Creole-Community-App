@@ -4,6 +4,7 @@
 // links out to `url`. Section names are the source's own data; the app keeps
 // only the codes.
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** The section codes the server stores (sources config maps the source's names to them). */
 export type SectionCode = 'news' | 'press' | 'literature' | 'music' | 'podcast' | 'recipe';
@@ -99,4 +100,160 @@ export async function getSubscribeUrl(client: Client): Promise<Result<string>> {
   if (!res.ok) return res;
   const url: unknown = res.value;
   return typeof url === 'string' && /^https:\/\/\S+$/.test(url) ? ok(url) : err('not_found');
+}
+
+/** An article as a screen shows it: what an article post's preview also holds. */
+export type ArticleSummary = Omit<Article, 'sourceKey'>;
+
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+
+/**
+ * The article an article post's subject preview describes (the server stores
+ * the article's metadata there); null for a preview it cannot show.
+ */
+export function articleFromPreview(
+  postId: string,
+  articleId: string,
+  preview: unknown,
+): ArticleSummary | null {
+  if (!preview || typeof preview !== 'object') return null;
+  const p = preview as Record<string, unknown>;
+  const headline = text(p.headline);
+  const publishedAt = text(p.published_at);
+  const url = text(p.url);
+  if (!headline || !publishedAt || !url || !HTTPS.test(url)) return null;
+  const image = text(p.image_url);
+  return {
+    id: articleId,
+    postId,
+    headline,
+    teaser: text(p.teaser),
+    author: text(p.author),
+    publishedAt,
+    imageUrl: image && HTTPS.test(image) ? image : null,
+    section: isSectionCode(p.section) ? p.section : null,
+    url,
+  };
+}
+
+/** A section: its code, and the source's own name for it (data, shown as supplied). */
+export type Section = { code: SectionCode; name: string };
+
+/** The sections the sources name, in the app's section order; unknown codes are left out. */
+export async function listSections(client: Client): Promise<Result<Section[]>> {
+  const res = await client.rpc('list_article_sections', {});
+  if (!res.ok) return res;
+  const names = new Map<unknown, string>();
+  for (const r of (res.value ?? []) as { section_code: unknown; name: unknown }[]) {
+    const name = text(r.name);
+    if (name && !names.has(r.section_code)) names.set(r.section_code, name);
+  }
+  return ok(
+    SECTION_CODES.flatMap((code) => (names.has(code) ? [{ code, name: names.get(code)! }] : [])),
+  );
+}
+
+// What a load gives once it settles; `fallback` until then and when it fails.
+function useLoaded<T>(load: () => Promise<Result<T>>, fallback: T): T {
+  const [value, setValue] = useState<T>(fallback);
+  useEffect(() => {
+    let live = true;
+    void load().then((res) => live && res.ok && setValue(res.value));
+    return () => {
+      live = false;
+    };
+  }, [load]);
+  return value;
+}
+
+const NO_SECTIONS: Section[] = [];
+
+/** The sections, loaded once; empty until they load or when they fail. */
+export const useSections = (client: Client): Section[] =>
+  useLoaded(
+    useCallback(() => listSections(client), [client]),
+    NO_SECTIONS,
+  );
+
+/** The subscribe link; null while it loads, when none is set, or when it fails. */
+export const useSubscribeUrl = (client: Client): string | null =>
+  useLoaded<string | null>(
+    useCallback(() => getSubscribeUrl(client), [client]),
+    null,
+  );
+
+/** A list of articles for a screen. `failedMore`: the failed load was more at the end. */
+export type ArticlesState = {
+  items: Article[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  failedMore: boolean;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
+  refresh: () => Promise<void>;
+};
+
+type Loaded = Pick<ArticlesState, 'items' | 'error' | 'failedMore'> & {
+  key: string;
+  cursor: string | null;
+};
+
+/**
+ * The articles of one section, or of all: the first page, then more on
+ * `loadMore`, and again from the top on `refresh` or a new section. Pass a
+ * stable `client`.
+ */
+export function useArticles(client: Client, section: SectionCode | null): ArticlesState {
+  const key = section ?? '';
+  const [data, setData] = useState<Loaded | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Each load takes a number; the answer to an older load is dropped.
+  const latest = useRef(0);
+  const busy = useRef(false);
+  const current = data?.key === key ? data : null;
+
+  const fetchPage = useCallback(
+    async (from: string | null) => {
+      const ticket = ++latest.current;
+      busy.current = true;
+      const res = await listArticles(client, section, from);
+      if (ticket !== latest.current) return;
+      busy.current = false;
+      setRefreshing(false);
+      setData((prev) => {
+        const base = prev?.key === key ? prev : { key, items: [], cursor: null };
+        if (!res.ok) return { ...base, error: res.code, failedMore: from !== null };
+        const seen = new Set(from ? base.items.map((a) => a.id) : []);
+        const fresh = res.value.items.filter((a) => !seen.has(a.id));
+        const items = from ? [...base.items, ...fresh] : fresh;
+        return { key, items, cursor: res.value.nextCursor, error: null, failedMore: false };
+      });
+    },
+    [client, section, key],
+  );
+
+  useEffect(() => {
+    void fetchPage(null);
+  }, [fetchPage]);
+
+  const cursor = current?.cursor ?? null;
+  const loadMore = useCallback(async () => {
+    if (!busy.current && cursor) await fetchPage(cursor);
+  }, [cursor, fetchPage]);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPage(null);
+  }, [fetchPage]);
+
+  return {
+    items: current?.items ?? [],
+    loading: current === null,
+    refreshing,
+    error: current?.error ?? null,
+    failedMore: current?.failedMore ?? false,
+    hasMore: cursor !== null,
+    loadMore,
+    refresh,
+  };
 }

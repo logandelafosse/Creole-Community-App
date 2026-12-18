@@ -20,7 +20,7 @@ import { clearRemovedPosts, useRemovedPosts } from '@/post/removed';
 // The post's parts are hidden from screen readers (it speaks as one).
 configure({ defaultIncludeHiddenElements: true });
 
-jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn() }));
+jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
 const shareSheet = shareUrl as jest.MockedFunction<typeof shareUrl>;
 
 const postRow = (over: Record<string, unknown> = {}) => ({
@@ -856,6 +856,25 @@ describe('post detail', () => {
     const tree = view.toJSON();
     expect(unlabeledControls(tree)).toEqual([]);
     expect(smallTouchTargets(tree)).toEqual([]);
+  });
+
+  test("an article's post shows the article, Read article, and the post's comments", async () => {
+    const preview = { headline: 'Boats', published_at: '2026-12-10', url: 'https://example.com/a' };
+    const article = {
+      text: null,
+      subject_type: 'article',
+      subject_id: 's1',
+      subject_preview: preview,
+    };
+    const { client } = fakeClient({
+      get_post: () => ok([postRow(article)]),
+      list_article_sections: () => ok([]),
+    });
+    await show(client);
+    expect(await screen.findByText('Read article')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Article' })).toBeTruthy();
+    expect(screen.getByText('Comment c1')).toBeTruthy();
+    expect(screen.getAllByText('Boats')).toHaveLength(1);
   });
 
   test('without a client it says the app is not set up', async () => {
