@@ -495,7 +495,24 @@
       "title": "Settings",
       "editProfile": "Edit profile",
       "admin": "Admin",
-      "moderation": "Review reports"
+      "moderation": "Review reports",
+      "sections": {
+        "account": "Account",
+        "privacy": "Privacy and safety",
+        "blocked": "Blocked",
+        "notifications": "Notifications",
+        "staff": "Community staff"
+      },
+      "rules": "Community rules",
+      "signOut": "Sign out",
+      "signOutConfirm": "Sign out on this phone?",
+      "signOutYes": "Yes, sign out",
+      "signOutNo": "Cancel",
+      "deleteAccount": "Delete account"
+    },
+    "deleteAccount": {
+      "title": "Delete account",
+      "soon": "Deleting your account from the app is coming soon."
     },
     "profileEdit": {
       "title": "Edit profile",

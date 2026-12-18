@@ -1,10 +1,10 @@
 import type { Client } from '@kv/kernel';
 import { acceptRules, getRules, type AccessState, type Rules as RulesText } from '@kv/identity';
-import { errorText, shownLabel, term, useUiLanguage } from '@kv/localization';
+import { errorText, shownLabel, t, term, useUiLanguage } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Text } from '@kv/ui/native';
+import { Button, ErrorState, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
 
@@ -16,8 +16,11 @@ type Props = {
   client: Client | null;
   /** True when a member is asked again after a new version was published. */
   again?: boolean;
-  /** The rules were accepted; the gate decides the next screen. */
-  onDone: (state: AccessState) => void;
+  /**
+   * The rules were accepted; the gate decides the next screen. Without it the
+   * rules are only shown, as from Settings, with nothing to accept.
+   */
+  onDone?: (state: AccessState) => void;
 };
 
 /** The community rules, read and accepted before taking part (and again after each new version). */
@@ -43,7 +46,7 @@ export function Rules({ client, again = false, onDone }: Props) {
   }, [client, lang, reads]);
 
   async function accept() {
-    if (!client || !rules) return;
+    if (!client || !rules || !onDone) return;
     setBusy(true);
     setError(null);
     const res = await acceptRules(client, rules.version);
@@ -59,11 +62,25 @@ export function Rules({ client, again = false, onDone }: Props) {
     <Placeholder title={term('screens.gate.rules.title')}>
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
+      ) : !onDone && error ? (
+        // Read only (from Settings): a failed read gets a retry, as nothing else is on screen.
+        <ErrorState
+          title={errorText(error)}
+          retryLabel={term('app.error.retry')}
+          onRetry={() => {
+            setError(null);
+            setReads((n) => n + 1);
+          }}
+        />
+      ) : !onDone && !rules ? (
+        <ActivityIndicator accessibilityLabel={t('app.loading')} />
       ) : (
         <View className="gap-3">
-          <Text accessibilityLabel={shownLabel(lead)}>
-            <ShownText value={lead} />
-          </Text>
+          {onDone ? (
+            <Text accessibilityLabel={shownLabel(lead)}>
+              <ShownText value={lead} />
+            </Text>
+          ) : null}
           {rules && rules.bodyLang !== lang ? (
             <Text tone="muted" accessibilityLabel={shownLabel(IN_ENGLISH)}>
               <ShownText value={IN_ENGLISH} />
@@ -75,7 +92,7 @@ export function Rules({ client, again = false, onDone }: Props) {
               {errorText(error)}
             </Text>
           ) : null}
-          {rules ? (
+          {rules && onDone ? (
             <Button
               label={term('screens.gate.rules.accept')}
               disabled={busy}

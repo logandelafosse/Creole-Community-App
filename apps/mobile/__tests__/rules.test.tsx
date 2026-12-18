@@ -65,6 +65,24 @@ describe('rules screen', () => {
     expect(screen.getByText(/shown in English because they are not yet available/)).toBeTruthy();
   });
 
+  test('read only: shows that the rules are loading', async () => {
+    const { client } = clientReturning(new Promise(() => {}));
+    await render(<Rules client={client} />);
+    expect(screen.getByLabelText('Loading')).toBeTruthy();
+  });
+
+  test('read only: a failed read shows an error with Try again, which reads again', async () => {
+    const { client, rpc } = clientReturning(err('network'), ok([v1]));
+    await render(<Rules client={client} />);
+    expect(
+      await screen.findByText('You seem to be offline. Check your connection and try again.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Rules body one')).toBeTruthy();
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'I agree' })).toBeNull();
+  });
+
   test('no note when the rules are in the UI language', async () => {
     const { client } = clientReturning(ok([v1]));
     await render(<Rules client={client} onDone={jest.fn()} />);
