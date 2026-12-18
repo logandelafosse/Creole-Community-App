@@ -204,3 +204,9 @@ export async function act(
   });
   return res.ok ? ok(res.value) : res;
 }
+
+/** A case waiting longer than this is marked in the queue (a marker only, K88). */
+export const OVERDUE_AFTER_SECONDS = 24 * 3600;
+
+/** The suspension lengths a moderator picks from, in days, shortest first. */
+export const SUSPEND_DAYS = [1, 3, 7, 30] as const;
