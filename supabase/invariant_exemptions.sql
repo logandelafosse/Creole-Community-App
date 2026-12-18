@@ -42,3 +42,13 @@ insert into kernel.invariant_exemptions (object, rule, reason) values
    'Thin wrapper over notifications.remove_push_token, which is exempt from admit.'),
   ('api.remove_push_token(text)', 'emit',
    'Thin wrapper over notifications.remove_push_token, which emits nothing.');
+
+insert into kernel.invariant_exemptions (object, rule, reason) values
+  ('api.request_deletion()', 'admit',
+   'A member must be able to delete their account even while suspended, rate-limited or still at the gate (store rules on in-app deletion); it changes the account, not content.'),
+  ('api.request_deletion()', 'emit',
+   'identity.advance emits account.deletion_requested in the same transaction; a second emit here would duplicate it.'),
+  ('api.cancel_deletion()', 'admit',
+   'Only a deletion_pending account can cancel, and admit refuses every account that is not active; it restores the account, not content.'),
+  ('api.cancel_deletion()', 'emit',
+   'identity.advance emits account.deletion_cancelled in the same transaction; a second emit here would duplicate it.');
