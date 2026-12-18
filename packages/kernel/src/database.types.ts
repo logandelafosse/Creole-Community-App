@@ -51,7 +51,13 @@ export type Database = {
                     "code": string,"sort": number
                   }
                   ComputedFields: never
-                  Relationships: [
+                  Insert: {
+                           "code"?: string | null,"sort"?: number | null
+                         }
+                        Update: {
+                           "code"?: string | null,"sort"?: number | null
+                         }
+                        Relationships: [
                     
                   ]
                 }
