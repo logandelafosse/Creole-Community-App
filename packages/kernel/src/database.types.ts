@@ -84,6 +84,9 @@ export type Database = {
               "post_id": string,"reason": string,"state": string
             }[]
                            },
+"decide_join_request":
+{ Args: { "approve": boolean,"request": string }; Returns: undefined
+                           },
 "delete_comment":
 { Args: { "comment": string }; Returns: undefined
                            },
@@ -170,6 +173,11 @@ export type Database = {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_id": string,"created_at": string,"mine": boolean,"my_reaction": string,"reaction_counts": Json,"state": string,"text": string
             }[]
                            },
+"list_join_requests":
+{ Args: { "group": string }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"created_at": string,"hidden": boolean,"kind": string,"name": string,"request_id": string
+            }[]
+                           },
 "list_sign_in_methods":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string
@@ -237,6 +245,9 @@ export type Database = {
               "blocking": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
             }[]
                            },
+"remove_member":
+{ Args: { "actor": string,"group": string }; Returns: undefined
+                           },
 "report":
 { Args: { "note"?: string,"reason": string,"subject_id": string,"subject_type": string }; Returns: undefined
                            },
@@ -270,6 +281,9 @@ export type Database = {
 { Args: { "cursor_id"?: string,"cursor_name"?: string,"page_size"?: number,"search"?: string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
             }[]
+                           },
+"set_organizer":
+{ Args: { "actor": string,"group": string,"on": boolean }; Returns: undefined
                            },
 "set_signup_mode":
 { Args: { "mode": string }; Returns: undefined
