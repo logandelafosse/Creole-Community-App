@@ -5,6 +5,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 
 import { FollowsView } from '@/actor/FollowsView';
 import { ProfileView } from '@/actor/ProfileView';
+import { groupsChanged } from '@/groups/changed';
 import { clearAvatarCache, useAvatarUrls } from '@/media/avatars';
 import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 import { setMyProfile } from '@/profile/store';
@@ -126,6 +127,39 @@ describe('profile', () => {
     );
     expect(onOpenGroup).toHaveBeenCalledWith('g1');
     expect(rpc).toHaveBeenCalledWith('actor_groups', { actor: 'b1' });
+  });
+
+  test('reads the groups again after a join or leave elsewhere', async () => {
+    let joined = false;
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: (name, args) =>
+        name === 'actor_groups'
+          ? Promise.resolve(
+              ok(
+                joined
+                  ? [
+                      {
+                        group_id: 'g1',
+                        name: 'Fiddle Circle',
+                        description: null,
+                        photo_media_id: null,
+                        visibility: 'public',
+                        join_policy: 'open',
+                        member_count: 5,
+                        my_role: 'member',
+                      },
+                    ]
+                  : [],
+              ),
+            )
+          : base(name, args),
+    });
+    await renderProfile(client);
+    expect(await screen.findByText('No groups to show.')).toBeTruthy();
+    joined = true;
+    await act(async () => groupsChanged());
+    expect(await screen.findByText('Fiddle Circle')).toBeTruthy();
   });
 
   test('says when there are no groups to show, and retries a failed read', async () => {

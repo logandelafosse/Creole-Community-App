@@ -7,6 +7,8 @@ import { errorText, term } from '@kv/localization';
 import { Button, Text } from '@kv/ui/native';
 import { useState } from 'react';
 
+import { groupsChanged } from './changed';
+
 type Props = { client: Client; group: GroupView; onJoined: (result: JoinResult) => void };
 
 export function JoinButton({ client, group, onJoined }: Props) {
@@ -19,7 +21,10 @@ export function JoinButton({ client, group, onJoined }: Props) {
     setPressedOn(group);
     setError(null);
     const res = await join(client, group.id);
-    if (res.ok) return onJoined(res.value);
+    if (res.ok) {
+      groupsChanged();
+      return onJoined(res.value);
+    }
     setPressedOn(null);
     setError(res.code);
   };

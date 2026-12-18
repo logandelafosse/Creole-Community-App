@@ -185,7 +185,17 @@
       "title": "Event"
     },
     "group": {
-      "title": "Group"
+      "title": "Group",
+      "posts": "Posts",
+      "members": "Members",
+      "write": "Write a post",
+      "leave": "Leave group",
+      "leaveTitle": "Leave {{name}}?",
+      "leaveBody": "Its posts will stop showing in your Following feed. You can ask to join again later.",
+      "cancel": "Cancel",
+      "missing": "This group isn't available",
+      "hiddenMember": "Unavailable",
+      "moreMembers": "Show more members"
     },
     "moderation": {
       "case": {
