@@ -48,8 +48,10 @@ function fakeClient(handlers: Record<string, Handler> = {}) {
   return { client: { rpc } as unknown as Client, rpc };
 }
 
-const show = (client: Client, onOpenOrganizer = jest.fn()) =>
-  render(<EventDetail client={client} eventId="e1" onOpenOrganizer={onOpenOrganizer} />);
+const show = (client: Client, onOpenOrganizer = jest.fn(), onEdit?: (id: string) => void) =>
+  render(
+    <EventDetail client={client} eventId="e1" onOpenOrganizer={onOpenOrganizer} onEdit={onEdit} />,
+  );
 
 afterEach(() => {
   openLink.mockReset();
@@ -173,5 +175,73 @@ describe('EventDetail', () => {
   test("an event the caller can't see says it isn't available", async () => {
     await show(fakeClient({ get_event: () => ok([]) }).client);
     expect(await screen.findByText("This event isn't available")).toBeTruthy();
+  });
+
+  describe('change and cancel (K85)', () => {
+    test('only the organizer of an event still to come gets Edit and Cancel', async () => {
+      const onEdit = jest.fn();
+      const mine = fakeClient({ get_event: () => ok([eventRow({ mine: true })]) });
+      const view = await show(mine.client, jest.fn(), onEdit);
+      await fireEvent.press(await screen.findByText('Edit event'));
+      expect(onEdit).toHaveBeenCalledWith('e1');
+      expect(screen.getByText('Cancel event')).toBeTruthy();
+      expect(unlabeledControls(view.toJSON())).toEqual([]);
+      expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    });
+
+    test.each([
+      ['someone else', { mine: false }],
+      ['cancelled', { mine: true, state: 'cancelled' }],
+      ['over', { mine: true, starts_at: '2020-03-06T00:00:00Z', ends_at: '2020-03-06T02:00:00Z' }],
+    ])('no Edit or Cancel when the event is %s', async (_name, over) => {
+      await show(
+        fakeClient({ get_event: () => ok([eventRow(over)]) }).client,
+        jest.fn(),
+        jest.fn(),
+      );
+      await screen.findByText('Bal de maison');
+      expect(screen.queryByText('Edit event')).toBeNull();
+      expect(screen.queryByText('Cancel event')).toBeNull();
+    });
+
+    test('Cancel asks first, announced; keeping sends nothing; a refusal says why', async () => {
+      const { client, rpc } = fakeClient({
+        get_event: () => ok([eventRow({ mine: true })]),
+        cancel_event: () => err('network'),
+      });
+      await show(client);
+      // With no edit screen given, Cancel stands alone.
+      expect(await screen.findByText('Cancel event')).toBeTruthy();
+      expect(screen.queryByText('Edit event')).toBeNull();
+      await fireEvent.press(await screen.findByText('Cancel event'));
+      expect(screen.getByRole('alert')).toHaveTextContent(/Everyone going gets a notification/);
+      await fireEvent.press(screen.getByText('Keep the event'));
+      expect(screen.queryByTestId('event-cancel-confirm')).toBeNull();
+      expect(rpc).not.toHaveBeenCalledWith('cancel_event', expect.anything());
+      await fireEvent.press(screen.getByText('Cancel event'));
+      await fireEvent.press(screen.getByText('Yes, cancel it'));
+      expect(await screen.findByText(/offline/)).toBeTruthy();
+      expect(screen.getByTestId('event-cancel-confirm')).toBeTruthy();
+    });
+
+    test('a confirmed cancel is busy while saving, then shows the event cancelled', async () => {
+      let state = 'scheduled';
+      let answer: (r: Result<unknown>) => void = () => {};
+      const { client, rpc } = fakeClient({
+        get_event: () => ok([eventRow({ mine: true, state })]),
+        cancel_event: () => new Promise((done) => (answer = done)),
+      });
+      await show(client);
+      await fireEvent.press(await screen.findByText('Cancel event'));
+      await fireEvent.press(screen.getByText('Yes, cancel it'));
+      expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+      state = 'cancelled';
+      await act(async () => answer(ok(undefined)));
+      expect(await screen.findByText('Cancelled')).toBeTruthy();
+      expect(rpc).toHaveBeenCalledWith('cancel_event', { event: 'e1' });
+      expect(screen.queryByTestId('event-cancel-confirm')).toBeNull();
+      expect(screen.queryByText('Cancel event')).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+    });
   });
 });

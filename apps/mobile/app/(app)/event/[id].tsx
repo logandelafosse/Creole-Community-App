@@ -14,6 +14,7 @@ export default function EventScreen() {
       eventId={id}
       onBack={back}
       onOpenAuthor={(actorId) => router.push(`/actor/${actorId}`)}
+      onEditEvent={(id) => router.push(`/event/edit/${id}`)}
     />
   );
 }

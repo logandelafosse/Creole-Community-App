@@ -17,6 +17,7 @@ const row = (id: string, type: string, params: Record<string, string>, subject: 
 });
 
 const ROWS = [
+  row('n5', 'event_cancelled', { event_id: 'e1', post_id: 'p2' }, 'e1'),
   row('n4', 'new_message', { conversation_id: 'v1', message_id: 'm1' }, 'v1'),
   row('n3', 'reply', { post_id: 'p1', comment_id: 'c1' }, 'p1'),
   row('n2', 'new_follower', {}, 'me'),
@@ -50,6 +51,7 @@ async function open() {
       '(app)/conversation/[id]': stub('conversation'),
       '(app)/actor/[id]': stub('profile'),
       '(app)/group/manage/[id]': Manage,
+      '(app)/event/[id]': stub('event'),
     },
     { initialUrl: '/notifications' },
   );
@@ -66,21 +68,22 @@ test('the screen has its title and the list', async () => {
 
 test('a reply about a post I can no longer see opens the post unavailable state', async () => {
   const rows = await open();
-  await fireEvent.press(rows[1]!);
+  await fireEvent.press(rows[2]!);
   expect(screen).toHavePathname('/post/p1');
   expect(await screen.findByText("This post isn't available")).toBeTruthy();
 });
 
 test('a join request for a group I can no longer manage shows that it is gone', async () => {
   const rows = await open();
-  await fireEvent.press(rows[3]!);
+  await fireEvent.press(rows[4]!);
   expect(screen).toHavePathname('/group/manage/g1');
   expect(await screen.findByText("We couldn't find that. It may have been removed.")).toBeTruthy();
 });
 
 test.each([
-  [0, '/conversation/v1'],
-  [2, '/actor/a1'],
+  [0, '/event/e1'],
+  [1, '/conversation/v1'],
+  [3, '/actor/a1'],
 ])('row %i opens %s', async (at, path) => {
   const rows = await open();
   await fireEvent.press(rows[at]!);

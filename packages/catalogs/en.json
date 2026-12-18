@@ -340,7 +340,33 @@
       "addToCalendar": "Add to calendar",
       "downloaded": "The calendar file downloaded. Open it to add the event.",
       "goneTitle": "This event isn't available",
-      "goneBody": "It may have been removed, or it's in a group you're not in."
+      "goneBody": "It may have been removed, or it's in a group you're not in.",
+      "edit": "Edit event",
+      "cancel": "Cancel event",
+      "cancelConfirm": "Cancel this event? Everyone going gets a notification.",
+      "cancelYes": "Yes, cancel it",
+      "cancelling": "Cancelling…",
+      "cancelNo": "Keep the event"
+    },
+    "eventEdit": {
+      "title": "Edit event",
+      "name": "Name of the event",
+      "description": "Description (optional)",
+      "timeHint": "Times are on the event's clock ({{zone}}), written like 2030-01-31 18:30.",
+      "starts": "Starts",
+      "ends": "Ends (optional)",
+      "place": "Place",
+      "link": "Online link",
+      "save": "Save changes",
+      "cannotTitle": "You can't edit this event",
+      "cannotBody": "Only its organizer can edit an event, and only before it ends.",
+      "errors": {
+        "required": "Fill this in.",
+        "time": "Write the time like 2030-01-31 18:30.",
+        "endBeforeStart": "The end must be after the start.",
+        "link": "Use a link that starts with https://",
+        "tooLong": "This is too long."
+      }
     },
     "group": {
       "title": "Group",
@@ -726,7 +752,10 @@
       "join_request": "{{name}} asked to join a group you organize",
       "claim_submitted": "Someone claimed {{name}}. Review the claim.",
       "claim_decided_approved": "Your claim for {{name}} was approved",
-      "claim_decided_rejected": "Your claim for {{name}} was not approved"
+      "claim_decided_rejected": "Your claim for {{name}} was not approved",
+      "event_changed": "{{name}} changed an event you're going to",
+      "event_cancelled": "{{name}} cancelled an event you're going to",
+      "event_reminder": "An event you're going to starts soon"
     },
     "someone": "Someone",
     "unseen": "New",
@@ -743,7 +772,10 @@
         "new_follower": "New followers",
         "join_request": "Requests to join my groups",
         "claim_decided": "Answers to my page claims",
-        "claim_submitted": "Page claims to review (moderators)"
+        "claim_submitted": "Page claims to review (moderators)",
+        "event_changed": "Changes to events I'm going to",
+        "event_cancelled": "Cancelled events I'm going to",
+        "event_reminder": "Reminders before events I'm going to"
       }
     }
   },
@@ -765,6 +797,18 @@
     "join_request": {
       "title": "Join request",
       "body": "{{name}} asked to join {{group}}."
+    },
+    "event_changed": {
+      "title": "Event changed",
+      "body": "{{name}} changed an event you're going to."
+    },
+    "event_cancelled": {
+      "title": "Event cancelled",
+      "body": "{{name}} cancelled an event you're going to."
+    },
+    "event_reminder": {
+      "title": "Event soon",
+      "body": "An event you're going to starts soon."
     }
   },
   "pages": {

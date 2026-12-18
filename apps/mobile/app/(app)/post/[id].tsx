@@ -15,6 +15,7 @@ export default function PostScreen() {
       onBack={back}
       onDeleted={back}
       onOpenAuthor={(actorId) => router.push(`/actor/${actorId}`)}
+      onEditEvent={(eventId) => router.push(`/event/edit/${eventId}`)}
     />
   );
 }

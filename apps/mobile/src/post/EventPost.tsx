@@ -15,6 +15,7 @@ type Props = {
   eventId: string;
   onBack: () => void;
   onOpenAuthor: (actorId: string) => void;
+  onEditEvent?: (eventId: string) => void;
 };
 
 // Until the post's screen shows, this screen draws its own top bar with Back.
@@ -27,7 +28,7 @@ function Frame({ onBack, children }: { onBack: () => void; children: ReactNode }
   );
 }
 
-function Find({ client, eventId, onBack, onOpenAuthor }: Props) {
+function Find({ client, eventId, onBack, onOpenAuthor, onEditEvent }: Props) {
   const ev = useEvent(client, eventId);
   if (ev.load.kind === 'ready') {
     return (
@@ -37,6 +38,7 @@ function Find({ client, eventId, onBack, onOpenAuthor }: Props) {
         onBack={onBack}
         onDeleted={onBack}
         onOpenAuthor={onOpenAuthor}
+        onEditEvent={onEditEvent}
       />
     );
   }

@@ -2,7 +2,8 @@
 // and comments: when, in the phone's zone (and the event's own when that reads
 // another clock), where or the online link, the organizer, Going with its
 // count, and Add to calendar. A cancelled or finished event keeps only what
-// it was.
+// it was. Its organizer (or a manager of its page) gets Edit and Cancel event
+// (K85); cancelling asks first, and the screen reads the event again after.
 import type { Client, Result } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
 import { errorText, t, term } from '@kv/localization';
@@ -12,13 +13,22 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { addToPhoneCalendar } from './addToCalendar';
-import { eventTimes, isOver, useEvent, type CommunityEvent } from '../index';
+import {
+  cancelEvent,
+  eventTimes,
+  eventsChanged,
+  isOver,
+  useEvent,
+  type CommunityEvent,
+} from '../index';
 import { DatePill, whereText } from './EventParts';
 
 export type EventDetailProps = {
   client: Client;
   eventId: string;
   onOpenOrganizer: (actorId: string) => void;
+  /** Opens the edit screen; without it, the organizer gets Cancel event only. */
+  onEdit?: (eventId: string) => void;
 };
 
 function Organizer({ event, onOpen }: { event: CommunityEvent; onOpen: () => void }) {
@@ -45,9 +55,11 @@ function Organizer({ event, onOpen }: { event: CommunityEvent; onOpen: () => voi
   );
 }
 
-export function EventDetail({ client, eventId, onOpenOrganizer }: EventDetailProps) {
+export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventDetailProps) {
   const ev = useEvent(client, eventId);
   const [note, setNote] = useState<{ error: string } | { downloaded: true } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const adding = useRef(false);
 
   if (ev.load.kind === 'loading') {
@@ -84,6 +96,17 @@ export function EventDetail({ client, eventId, onOpenOrganizer }: EventDetailPro
     else if (res.value === 'downloaded') setNote({ downloaded: true });
   };
   const failure = ev.goingError ?? (note && 'error' in note ? note.error : null);
+  const cancel = () =>
+    act(async () => {
+      setSaving(true);
+      const res = await cancelEvent(client, event.id);
+      setSaving(false);
+      if (res.ok) {
+        setConfirming(false);
+        eventsChanged();
+      }
+      return res;
+    });
 
   return (
     <Card testID="event-detail" className="mx-3">
@@ -141,6 +164,44 @@ export function EventDetail({ client, eventId, onOpenOrganizer }: EventDetailPro
             label={term('screens.event.addToCalendar')}
             onPress={() => void act(() => addToPhoneCalendar(event))}
           />
+        </View>
+      ) : null}
+      {event.mine && open ? (
+        <View className="flex-row flex-wrap gap-2">
+          {onEdit ? (
+            <Button
+              testID="event-edit"
+              variant="secondary"
+              label={term('screens.event.edit')}
+              onPress={() => onEdit(event.id)}
+            />
+          ) : null}
+          <Button
+            testID="event-cancel"
+            variant="secondary"
+            label={term('screens.event.cancel')}
+            onPress={() => setConfirming(true)}
+          />
+        </View>
+      ) : null}
+      {confirming && open ? (
+        <View testID="event-cancel-confirm" className="gap-2">
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {t('screens.event.cancelConfirm')}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              label={term(saving ? 'screens.event.cancelling' : 'screens.event.cancelYes')}
+              disabled={saving}
+              onPress={() => void cancel()}
+            />
+            <Button
+              variant="secondary"
+              label={term('screens.event.cancelNo')}
+              onPress={() => setConfirming(false)}
+            />
+          </View>
         </View>
       ) : null}
       {failure || note ? (
