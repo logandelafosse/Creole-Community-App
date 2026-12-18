@@ -1,5 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { Text } from 'react-native';
 
 let mockRoles: string[] = [];
 
@@ -25,6 +26,8 @@ async function open(url: string) {
       '(app)/admin/_layout': require('../app/(app)/admin/_layout').default,
       '(app)/admin/index': require('../app/(app)/admin/index').default,
       '(app)/settings': require('../app/(app)/settings').default,
+      '(app)/moderation/_layout': require('../app/(app)/moderation/_layout').default,
+      '(app)/moderation/claims': () => <Text>Claims</Text>,
     },
     { initialUrl: url },
   );
@@ -53,9 +56,28 @@ test('Settings links to the admin screen for an admin', async () => {
   expect(await screen.findByRole('button', { name: 'Admin' })).toBeTruthy();
 });
 
-test('Settings shows no admin link to a member', async () => {
+test('Settings shows no admin or moderation link to a member', async () => {
   mockRoles = [];
   await open('/settings');
   expect(await screen.findByRole('header', { name: 'Notify me about' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review reports' })).toBeNull();
+});
+
+test.each([[['moderator']], [['admin']]])(
+  'Settings links to the moderation queue for %j',
+  async (roles) => {
+    mockRoles = roles;
+    await open('/settings');
+    expect(await screen.findByRole('button', { name: 'Review reports' })).toBeTruthy();
+  },
+);
+
+test.each([
+  [['moderator'], 'Claims'],
+  [[], 'Only moderators and admins can open this screen.'],
+])('roles %j opening a moderation route see %s', async (roles, shown) => {
+  mockRoles = roles;
+  await open('/moderation/claims');
+  expect(await screen.findByText(shown)).toBeTruthy();
 });

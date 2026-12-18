@@ -433,6 +433,8 @@
       "manage": "Manage group"
     },
     "moderation": {
+      "title": "Moderation",
+      "notAllowed": "Only moderators and admins can open this screen.",
       "case": {
         "title": "Moderation case"
       },
@@ -492,7 +494,8 @@
     "settings": {
       "title": "Settings",
       "editProfile": "Edit profile",
-      "admin": "Admin"
+      "admin": "Admin",
+      "moderation": "Review reports"
     },
     "profileEdit": {
       "title": "Edit profile",
