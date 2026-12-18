@@ -222,6 +222,11 @@ export type Database = {
               "description": string,"group_id": string,"join_policy": string,"may_join": boolean,"may_leave": boolean,"may_post": boolean,"may_read": boolean,"may_see_members": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
                            },
+"import_source":
+{ Args: { "error"?: string,"export": Json,"source_key": string }; Returns: {
+              "announced": boolean,"failed": Json,"organizations": number,"resources": number
+            }[]
+                           },
 "job_finish":
 { Args: { "error"?: string,"run_id": number,"stats"?: Json,"status": string }; Returns: undefined
                            },

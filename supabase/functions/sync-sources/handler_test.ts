@@ -51,6 +51,8 @@ function fake(feed: Result<string>, sync?: Result<SyncCounts>): Fake {
     skipped: (skips) => {
       f.skips.push(skips);
     },
+    importSource: () => Promise.resolve(err('unknown')),
+    rowsFailed: () => {},
   };
   return f;
 }
