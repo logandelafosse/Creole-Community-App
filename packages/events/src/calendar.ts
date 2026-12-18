@@ -1,5 +1,6 @@
-// What Add to calendar hands the phone (K83): an iCalendar (.ics) file and a
-// Google Calendar link, both made from an event. Times go out in UTC, so no
+// What Add to calendar hands the calendar (K83): an iCalendar (.ics) file, a
+// Google Calendar link, and the place and notes the phone's own new-event
+// screen is filled with, all made from an event. Times go out in UTC, so no
 // zone table is needed; the calendar shows them in its own zone.
 /** How long an event with no end counts as running; events.default_length_minutes. */
 export const DEFAULT_LENGTH_MINUTES = 120;
@@ -14,6 +15,8 @@ export type CalendarEvent = {
   mode: 'online' | 'in_person';
   place: string | null;
   onlineUrl: string | null;
+  /** The event's IANA zone; the phone's new-event screen keeps the event in it. */
+  timeZone?: string;
 };
 
 /** The event's end: its own, or the default length after the start. */
@@ -29,9 +32,11 @@ const utcStamp = (d: Date) =>
     .replace(/[-:]/g, '')
     .replace(/\.\d{3}/, '');
 
-const where = (e: CalendarEvent) => (e.mode === 'online' ? e.onlineUrl : e.place);
+/** Where the event is: its place, or its link when it is online. */
+export const where = (e: CalendarEvent) => (e.mode === 'online' ? e.onlineUrl : e.place);
 
-const details = (e: CalendarEvent) =>
+/** The calendar entry's notes: the description, then the online link. */
+export const details = (e: CalendarEvent) =>
   [e.description, e.mode === 'online' ? e.onlineUrl : null].filter(Boolean).join('\n\n');
 
 /** RFC 5545 TEXT: backslash, semicolon, comma and newlines escaped. */

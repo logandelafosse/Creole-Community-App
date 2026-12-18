@@ -551,7 +551,9 @@
     "messages_off": "Your messages are set to nobody. Let people message you to start a conversation.",
     "group_chat_too_large": "A group chat can have up to {{max}} people, you included.",
     "conversation_closed": "This chat is closed. Everyone else has left.",
-    "open_failed": "The link could not be opened."
+    "open_failed": "The link could not be opened.",
+    "calendar_failed": "Your calendar didn't open. Try again.",
+    "calendar_denied": "Calendar access is off for this app. Turn it on in Settings, then try again."
   },
   "term": {
     "unchecked": "No checked term yet, shown in English."

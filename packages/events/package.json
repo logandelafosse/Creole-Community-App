@@ -15,6 +15,7 @@
     "@kv/content": "*",
     "@kv/kernel": "*",
     "@kv/localization": "*",
-    "@kv/ui": "*"
+    "@kv/ui": "*",
+    "expo-calendar": "~58.0.8"
   }
 }

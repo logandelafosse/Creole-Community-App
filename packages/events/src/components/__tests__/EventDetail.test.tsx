@@ -1,12 +1,19 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Calendar from 'expo-calendar/legacy';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { EventDetail } from '../../native';
 
 jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
+jest.mock('expo-calendar/legacy', () => ({
+  createEventInCalendarAsync: jest.fn(),
+  getCalendarPermissionsAsync: jest.fn(),
+  requestCalendarPermissionsAsync: jest.fn(),
+}));
+const addEvent = jest.mocked(Calendar.createEventInCalendarAsync);
 
 // Jest's zone is America/Chicago; the event is in New York: 7 PM there, 6 PM here.
 // Next year's March 6 at 00:00 UTC: always ahead, and always in standard time.
@@ -55,6 +62,7 @@ const show = (client: Client, onOpenOrganizer = jest.fn(), onEdit?: (id: string)
 
 afterEach(() => {
   openLink.mockReset();
+  addEvent.mockReset();
   jest.restoreAllMocks();
 });
 
@@ -142,20 +150,29 @@ describe('EventDetail', () => {
     await waitFor(() => expect(openLink).toHaveBeenCalledWith('https://example.com/m'));
   });
 
-  test("Add to calendar opens Google Calendar's new-event page on a phone", async () => {
-    openLink.mockResolvedValue(ok(undefined));
+  test("Add to calendar opens the phone's own calendar with this one event", async () => {
+    addEvent.mockResolvedValue({ action: 'saved', id: 'x' } as never);
     await show(fakeClient().client);
     fireEvent.press(await screen.findByText('Add to calendar'));
-    await waitFor(() => expect(openLink).toHaveBeenCalledTimes(1));
-    expect(openLink.mock.calls[0]?.[0]).toMatch(/^https:\/\/calendar\.google\.com\//);
+    await waitFor(() => expect(addEvent).toHaveBeenCalledTimes(1));
+    expect(addEvent.mock.calls[0]?.[0]).toMatchObject({
+      title: 'Bal de maison',
+      startDate: new Date(`${YEAR}-03-06T00:00:00Z`),
+      endDate: new Date(`${YEAR}-03-06T02:00:00Z`),
+      location: 'Hall, Breaux Bridge',
+      notes: 'Bring a dish.',
+      timeZone: 'America/New_York',
+    });
+    expect(openLink).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('Add to calendar says why, when the page would not open', async () => {
-    openLink.mockResolvedValue(err('open_failed'));
+  test('Add to calendar says why, when the calendar would not open', async () => {
+    addEvent.mockRejectedValue(new Error('No activity found'));
     await show(fakeClient().client);
     fireEvent.press(await screen.findByText('Add to calendar'));
     expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText("Your calendar didn't open. Try again.")).toBeTruthy();
   });
 
   test('a cancelled event says so and offers neither Going nor Add to calendar', async () => {
