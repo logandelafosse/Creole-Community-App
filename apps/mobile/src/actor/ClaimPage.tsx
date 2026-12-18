@@ -14,22 +14,30 @@ import type { Client, Result } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { pickPhoto, uploadFromDevice } from '@kv/media/native';
 import { Button, Card, ErrorState, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, View } from 'react-native';
 
 type Props = { client: Client | null; pageId: string };
 
 type Loaded = { page: Actor; claim: MyClaim | null };
 
-/** Uploads each photo for a claim, in order; the first failure stops. */
-async function uploadAll(client: Client, uris: string[]): Promise<Result<string[]>> {
-  const ids: string[] = [];
+/**
+ * Uploads each photo for a claim that `done` doesn't hold yet, in order, and
+ * records its id there, so a retry after a failure uploads nothing twice.
+ * The first failure stops.
+ */
+async function uploadAll(
+  client: Client,
+  uris: string[],
+  done: Map<string, string>,
+): Promise<Result<string[]>> {
   for (const uri of uris) {
+    if (done.has(uri)) continue;
     const res = await uploadFromDevice(client, uri, 'claim');
     if (!res.ok) return res;
-    ids.push(res.value);
+    done.set(uri, res.value);
   }
-  return { ok: true, value: ids };
+  return { ok: true, value: uris.flatMap((uri) => done.get(uri) ?? []) };
 }
 
 function ClaimStatus({ claim }: { claim: MyClaim }) {
@@ -57,6 +65,8 @@ export function ClaimPage({ client, pageId }: Props) {
   const [errors, setErrors] = useState<ClaimErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Photos already uploaded, by their local uri.
+  const uploaded = useRef(new Map<string, string>());
 
   useEffect(() => {
     if (!client) return;
@@ -106,8 +116,8 @@ export function ClaimPage({ client, pageId }: Props) {
     setBusy(true);
     setFormError(null);
     setErrors({});
-    const uploaded = await uploadAll(client, photos);
-    const res = uploaded.ok ? await submitClaim(client, page.id, proof, uploaded.value) : uploaded;
+    const ids = await uploadAll(client, photos, uploaded.current);
+    const res = ids.ok ? await submitClaim(client, page.id, proof, ids.value) : ids;
     setBusy(false);
     if (!res.ok) {
       const fields = res.params?.fields as ClaimErrors | undefined;
@@ -117,6 +127,7 @@ export function ClaimPage({ client, pageId }: Props) {
     }
     setProof('');
     setPhotos([]);
+    uploaded.current.clear();
     setLoaded({ page, claim: { id: res.value, state: 'pending', note: null } });
   };
 

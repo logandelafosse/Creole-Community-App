@@ -307,6 +307,7 @@
         "openPage": "Opens the page",
         "claimedBy": "Claimed by {{name}}",
         "note": "Note to the claimant (optional)",
+        "noteTooLong": "This is too long. Keep it under 1000 characters.",
         "approve": "Approve",
         "reject": "Reject",
         "approveFor": "Approve the claim for {{name}}",

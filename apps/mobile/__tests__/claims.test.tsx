@@ -71,6 +71,27 @@ describe('ClaimPage', () => {
     expect(screen.queryByTestId('claim-send')).toBeNull();
   });
 
+  test('a retry after a refused claim sends the photos already uploaded', async () => {
+    const { client, rpc } = fakeClient(
+      jest.fn().mockReturnValueOnce(err('retry')).mockReturnValue(ok('c1')),
+      { actor_view: () => [pageRow] },
+    );
+    mockPick.mockResolvedValue(ok('file:///a.jpg'));
+    mockUpload.mockResolvedValue(ok('m1'));
+    await render(<ClaimPage client={client} pageId="p1" />);
+    await fireEvent.changeText(await screen.findByTestId('claim-proof'), 'Mine');
+    await fireEvent.press(screen.getByTestId('claim-add-photo'));
+    await fireEvent.press(await screen.findByTestId('claim-send'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('claim-send'));
+    expect(await screen.findByText(/waiting for a moderator/)).toBeTruthy();
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenLastCalledWith(
+      'submit_claim',
+      expect.objectContaining({ media_ids: ['m1'] }),
+    );
+  });
+
   test('asks for the proof before sending anything', async () => {
     const { client, rpc } = fakeClient(() => ok('c1'), { actor_view: () => [pageRow] });
     await render(<ClaimPage client={client} pageId="p1" />);
@@ -169,6 +190,18 @@ describe('ClaimsQueue', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Show more claims' }));
     expect(await screen.findByText('Proof c2')).toBeTruthy();
     expect(page).toBe(2);
+  });
+
+  test('a note that is too long is marked on the field and not sent', async () => {
+    const { client, rpc } = fakeClient(() => ok([claimRow('c1', 'p1')]));
+    await render(<ClaimsQueue client={client} onOpenPage={jest.fn()} />);
+    await fireEvent.changeText(
+      await screen.findByLabelText('Note to the claimant (optional)'),
+      'a'.repeat(1001),
+    );
+    await fireEvent.press(screen.getByTestId('claim-reject'));
+    expect(await screen.findByText(/Keep it under 1000 characters/)).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith('decide_claim', expect.anything());
   });
 
   test('a member who is not a moderator sees the refusal', async () => {

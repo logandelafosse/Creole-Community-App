@@ -288,7 +288,8 @@ export function ProfileView({
           />
         </View>
       ) : null}
-      {actor.kind === 'page' && !actor.claimed && onClaim ? (
+      {/* The server refuses a claim on a page with no organization type. */}
+      {actor.kind === 'page' && !actor.claimed && actor.organizationType && onClaim ? (
         <Button
           testID="page-claim"
           variant="secondary"

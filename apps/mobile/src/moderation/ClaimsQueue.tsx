@@ -58,14 +58,18 @@ function ClaimRow({ client, claim, onOpenPage, onDecided }: RowProps) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [noteTooLong, setNoteTooLong] = useState(false);
 
   const decide = async (approve: boolean) => {
     setBusy(true);
     setError(null);
+    setNoteTooLong(false);
     const res = await decideClaim(client, claim.id, approve, note);
     setBusy(false);
-    if (!res.ok) return setError(res.code);
-    onDecided(approve);
+    if (res.ok) return onDecided(approve);
+    const fields = res.params?.fields as { note?: string } | undefined;
+    if (fields?.note) setNoteTooLong(true);
+    else setError(res.code);
   };
 
   return (
@@ -91,6 +95,7 @@ function ClaimRow({ client, claim, onOpenPage, onDecided }: RowProps) {
         multiline
         editable={!busy}
         maxLength={CLAIM_LIMITS.note + 200}
+        error={noteTooLong ? term('screens.moderation.claims.noteTooLong') : undefined}
       />
       {error ? (
         <Text tone="destructive" accessibilityRole="alert">
