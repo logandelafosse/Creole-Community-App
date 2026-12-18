@@ -8,6 +8,7 @@ import { createInstance } from 'i18next';
 import { useSyncExternalStore } from 'react';
 
 import { formatDateIn, type DateStyle } from './format';
+import { makeRenderMessage, type RenderMessage } from './render';
 
 export { UI_LANGUAGES, type UiLanguage } from '@kv/catalogs';
 
@@ -160,3 +161,13 @@ export function formatDate(
 }
 
 export { dateLocale, type DateStyle } from './format';
+
+// ── Push text ────────────────────────────────────────────────────────────────
+
+/**
+ * A notification's push title and body in `lang` (checked text only, else
+ * English); null for a type with no push text. send-push uses the same file.
+ */
+export const renderMessage: RenderMessage = makeRenderMessage(catalogs, checked);
+
+export { PUSH_TYPES, type PushParams, type PushText, type RenderMessage } from './render';

@@ -559,5 +559,24 @@
         "join_request": "Requests to join my groups"
       }
     }
+  },
+  "push": {
+    "someone": "Someone",
+    "new_message": {
+      "title": "New message",
+      "body": "{{name}} sent you a message."
+    },
+    "reply": {
+      "title": "New comment",
+      "body": "{{name}} commented on your post."
+    },
+    "new_follower": {
+      "title": "New follower",
+      "body": "{{name}} started following you."
+    },
+    "join_request": {
+      "title": "Join request",
+      "body": "{{name}} asked to join {{group}}."
+    }
   }
 }

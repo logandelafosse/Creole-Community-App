@@ -1,20 +1,24 @@
-// String catalog lookup for text a function sends (push and email copy).
-// English is the source. K24 adds packages/catalogs/src/en.json; functions will
-// import that file through this module, so no function holds copy of its own.
-// Until then the catalog is empty and a lookup returns its key.
+// Text a function sends (push copy) comes from the app's string catalogs,
+// never from the function: the catalog files in packages/catalogs and the
+// renderer in packages/localization/src/render.ts, the same ones the app uses.
+// English is the source; fr and lou text is used only for keys checked.json
+// lists.
 
-export type Catalog = Readonly<Record<string, string>>;
+import checked from '../../../packages/catalogs/checked.json' with { type: 'json' };
+import en from '../../../packages/catalogs/en.json' with { type: 'json' };
+import fr from '../../../packages/catalogs/fr.json' with { type: 'json' };
+import lou from '../../../packages/catalogs/lou.json' with { type: 'json' };
+import {
+  makeRenderMessage,
+  type PushParams,
+  type PushText,
+  type RenderMessage,
+} from '../../../packages/localization/src/render.ts';
 
-export const EMPTY_CATALOG: Catalog = Object.freeze({});
+export type { PushParams, PushText, RenderMessage };
 
-/** Looks up `key` and fills `{name}` placeholders. A missing key returns the key. */
-export function translate(
-  catalog: Catalog,
-  key: string,
-  vars: Readonly<Record<string, string | number>> = {},
-): string {
-  const text = catalog[key] ?? key;
-  return text.replace(/\{([a-zA-Z0-9_]+)\}/g, (whole, name: string) =>
-    name in vars ? String(vars[name]) : whole,
-  );
-}
+/** A notification's push title and body in `lang`, English when unchecked; null for no push text. */
+export const renderMessage: RenderMessage = makeRenderMessage(
+  { en, fr, lou },
+  checked as Readonly<Record<string, readonly string[] | undefined>>,
+);
