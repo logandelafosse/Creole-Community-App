@@ -9,6 +9,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@kv/actors": "*",
     "@kv/content": "*",
+    "@kv/events": "*",
     "@kv/feed": "*",
     "@kv/graph": "*",
     "@kv/groups": "*",

@@ -1,2 +1,2 @@
 // Events: React Native entry (module-owned components).
-export {};
+export { EventList, type EventListProps } from './components/EventList';

@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@kv/content": "*",
-    "@kv/kernel": "*"
+    "@kv/kernel": "*",
+    "@kv/localization": "*",
+    "@kv/ui": "*"
   }
 }
