@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { getSubscribeUrl, listArticles } from '../index';
+import { articleFromPreview, getSubscribeUrl, listArticles, listSections } from '../index';
 
 type Rpc = jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
 
@@ -111,4 +111,57 @@ describe('getSubscribeUrl', () => {
       err('unauthenticated'),
     );
   });
+});
+
+describe('listSections', () => {
+  it("keeps the source's own names, in the app's section order, for known codes only", async () => {
+    const { client, rpc } = fakeClient(
+      ok([
+        { section_code: 'recipe', name: 'Kitchen' },
+        { section_code: 'weather', name: 'Sky' },
+        { section_code: 'news', name: 'Front Page' },
+        { section_code: 'music', name: ' ' },
+      ]),
+    );
+    expect(await listSections(client)).toEqual(
+      ok([
+        { code: 'news', name: 'Front Page' },
+        { code: 'recipe', name: 'Kitchen' },
+      ]),
+    );
+    expect(rpc).toHaveBeenCalledWith('list_article_sections', {});
+  });
+
+  it('passes refusals through as codes', async () => {
+    expect(await listSections(fakeClient(err('not_active')).client)).toEqual(err('not_active'));
+  });
+});
+
+describe('articleFromPreview', () => {
+  const preview = {
+    headline: 'Headline',
+    published_at: '2026-12-10T12:00:00Z',
+    image_url: 'https://example.com/i.jpg',
+    section: 'press',
+    url: 'https://example.com/a/1',
+  };
+
+  it("reads the article an article post's preview describes, with null for what it lacks", () => {
+    expect(articleFromPreview('p1', 'a1', preview)).toEqual({
+      id: 'a1',
+      postId: 'p1',
+      headline: 'Headline',
+      teaser: null,
+      author: null,
+      publishedAt: '2026-12-10T12:00:00Z',
+      imageUrl: 'https://example.com/i.jpg',
+      section: 'press',
+      url: 'https://example.com/a/1',
+    });
+  });
+
+  it.each([null, 'text', { ...preview, url: 'javascript:alert(1)' }, { ...preview, headline: '' }])(
+    'is null for a preview it cannot show: %p',
+    (bad) => expect(articleFromPreview('p1', 'a1', bad)).toBeNull(),
+  );
 });

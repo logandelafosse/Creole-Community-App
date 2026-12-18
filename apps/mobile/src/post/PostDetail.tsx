@@ -3,15 +3,18 @@
 // report. A post that is gone, or in a private group the caller isn't in,
 // shows that instead (the group's card, with Join). Share (K61) opens the
 // share sheet with the post's link; a private group's post has no Share.
+// An article's post (K76) is the article's preview: the article, with Read
+// article, above the post and its comments.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { ReportSheet } from '@kv/moderation/native';
+import { ArticlePreview } from '@kv/sources/native';
 import { color, softShadow } from '@kv/ui';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -39,12 +42,13 @@ type Nav = {
 };
 
 type Props = Nav & { client: Client | null; postId: string };
+type DetailProps = Props & { client: Client; onArticle: (article: boolean) => void };
 
 const Separator = () => <View className="h-2" />;
 
-function Header({ onBack }: Pick<Nav, 'onBack'>) {
+function Header({ onBack, article }: Pick<Nav, 'onBack'> & { article: boolean }) {
   const scheme = useColorScheme();
-  const title = term('screens.post.title');
+  const title = term(article ? 'screens.article.title' : 'screens.post.title');
   return (
     <View className="flex-row items-center gap-1 px-2.5 pb-1.5 pt-2">
       <Pressable
@@ -63,8 +67,10 @@ function Header({ onBack }: Pick<Nav, 'onBack'>) {
   );
 }
 
-function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { client: Client }) {
+function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: DetailProps) {
   const d = usePostDetail(client, postId);
+  const article = d.state.kind === 'ready' && d.state.post.subject?.type === 'article';
+  useEffect(() => onArticle(article), [article, onArticle]);
   const actingAs = useActingAs(client);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -163,6 +169,14 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { c
 
   const header = (
     <View className="gap-3 pb-3">
+      {post.subject?.type === 'article' ? (
+        <ArticlePreview
+          client={client}
+          postId={post.id}
+          subjectId={post.subject.id}
+          preview={post.subject.preview}
+        />
+      ) : null}
       <FeedItem
         post={post}
         author={postAuthor}
@@ -330,11 +344,12 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted }: Props & { c
 }
 
 export function PostDetail({ client, ...props }: Props) {
+  const [article, setArticle] = useState(false);
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <Header onBack={props.onBack} />
+      <Header onBack={props.onBack} article={article} />
       {client ? (
-        <Detail client={client} {...props} />
+        <Detail client={client} onArticle={setArticle} {...props} />
       ) : (
         <Text tone="muted" className="px-4">
           {errorText('unavailable')}

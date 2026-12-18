@@ -208,6 +208,11 @@ export type Database = {
 "leave_conversation":
 { Args: { "conversation": string }; Returns: undefined
                            },
+"list_article_sections":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "name": string,"section_code": string
+            }[]
+                           },
 "list_articles":
 { Args: { "cursor"?: string,"section"?: string }; Returns: {
               "article_id": string,"author": string,"headline": string,"image_url": string,"next_cursor": string,"post_id": string,"published_at": string,"section_code": string,"source_key": string,"teaser": string,"url": string

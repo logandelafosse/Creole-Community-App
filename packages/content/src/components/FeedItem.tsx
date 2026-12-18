@@ -85,10 +85,12 @@ export function ageText(createdAt: string, now: Date): string {
   return shownText(age(createdAt, now));
 }
 
+// An event or resource names its title; an article, its headline.
 function subjectTitle(preview: unknown): string | null {
   if (!preview || typeof preview !== 'object') return null;
-  const title = (preview as { title?: unknown }).title;
-  return typeof title === 'string' && title.trim() ? title : null;
+  const { title, headline } = preview as { title?: unknown; headline?: unknown };
+  const text = typeof title === 'string' && title.trim() ? title : headline;
+  return typeof text === 'string' && text.trim() ? text : null;
 }
 
 function host(url: string): string {
