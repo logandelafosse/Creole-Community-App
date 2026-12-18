@@ -143,6 +143,14 @@
       "cancel": "Cancel",
       "text": "Your post",
       "placeholder": "What would you like to share?",
+      "addPhotos": "Add photos",
+      "photoCount": "{{count}} of {{max}} photos",
+      "photo": "Photo {{n}}",
+      "remove": "Remove",
+      "removePhoto": "Remove photo {{n}}",
+      "uploading": "Uploading",
+      "addLink": "Add a link",
+      "link": "Link",
       "postAs": "Post as",
       "myself": "Myself",
       "postTo": "Post to",
@@ -159,7 +167,11 @@
       "errors": {
         "empty": "Write something, or add a photo or a link.",
         "textTooLong": "Posts can be up to {{max}} characters. Shorten it and try again.",
-        "forbidden": "You can't post there right now. Check where and who it's posted as, then try again."
+        "forbidden": "You can't post there right now. Check where and who it's posted as, then try again.",
+        "linkInvalid": "Enter a web address starting with http:// or https://.",
+        "linkTooLong": "That web address is too long.",
+        "tooManyPhotos": "A post can have up to {{max}} photos. Remove some and try again.",
+        "photosFailed": "Some photos didn't upload, so nothing was sent. Try again, or remove them."
       }
     },
     "event": {

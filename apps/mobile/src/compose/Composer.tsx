@@ -1,6 +1,6 @@
-// The composer (K53): text, where it goes, its language and who posts it.
-// Checks the post with validatePost, then makes one call to send:
-// content.createPost. A refusal keeps the draft; the draft is also kept on the
+// The composer (K53): text, photos, a link, where it goes, its language and
+// who posts it. Checks the post with validatePost, uploads picked photos
+// through media, then makes one call to send: content.createPost. A refusal keeps the draft; the draft is also kept on the
 // device, for the signed-in account, while writing and when the app goes to
 // the background, and read back when the composer opens.
 import { listMyActors, type MyActor } from '@kv/actors';
@@ -8,6 +8,7 @@ import {
   CONTENT_LANGUAGES,
   createPost,
   isContentLanguage,
+  MAX_POST_PHOTOS,
   POST_LIMITS,
   validatePost,
   type ContentLanguage,
@@ -31,6 +32,9 @@ import {
   type ComposeStore,
   type DraftOwner,
 } from './draft';
+import { LinkField } from './LinkField';
+import { PhotoStrip } from './PhotoStrip';
+import { usePhotos } from './usePhotos';
 
 type Props = {
   client: Client | null;
@@ -62,6 +66,15 @@ function messages(errors: PostErrors): Partial<Record<keyof PostErrors, TermRef>
     text: errors.text
       ? term('screens.compose.errors.textTooLong', { max: POST_LIMITS.text })
       : undefined,
+    link:
+      errors.link === 'invalid'
+        ? term('screens.compose.errors.linkInvalid')
+        : errors.link
+          ? term('screens.compose.errors.linkTooLong')
+          : undefined,
+    photos: errors.photos
+      ? term('screens.compose.errors.tooManyPhotos', { max: MAX_POST_PHOTOS })
+      : undefined,
   };
 }
 
@@ -86,6 +99,9 @@ function Alert({ children }: { children: ReactNode }) {
 
 export function Composer({ client, store, onDone, onCancel, onBackground = appBackground }: Props) {
   const [text, setText] = useState('');
+  const [link, setLink] = useState('');
+  const [linkOpen, setLinkOpen] = useState(false);
+  const { photos, restore, add, remove, uploadAll, forgetUploads } = usePhotos();
   const [groupId, setGroupId] = useState<string | null>(null);
   const [actingAs, setActingAs] = useState<string | null>(null);
   const [language, setLanguage] = useState<ContentLanguage>(() => {
@@ -153,7 +169,14 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
   );
   const pageGone = Boolean(lists && actingAs && !pages.some((p) => p.id === actingAs));
 
-  const draft: ComposeDraft = { text, link: '', groupId, actingAs, language, photos: [] };
+  const draft: ComposeDraft = {
+    text,
+    link,
+    groupId,
+    actingAs,
+    language,
+    photos: photos.map((p) => ({ uri: p.uri })),
+  };
   const latest = useRef(draft);
   useEffect(() => {
     latest.current = draft;
@@ -178,6 +201,9 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
       if (last) setLanguage(last);
       if (saved) {
         setText(saved.text);
+        setLink(saved.link);
+        setLinkOpen(saved.link !== '');
+        restore(saved.photos);
         setGroupId(saved.groupId);
         setActingAs(saved.actingAs);
         setLanguage(saved.language);
@@ -187,7 +213,7 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
     return () => {
       live = false;
     };
-  }, [client, store]);
+  }, [client, store, restore]);
 
   // Kept on the device a moment after each change, when the app leaves the
   // foreground, and when the screen closes.
@@ -205,8 +231,22 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
     };
   }, [save, onBackground]);
 
+  function removeLink() {
+    setLink('');
+    setLinkOpen(false);
+    setErrors((e) => ({ ...e, link: undefined }));
+  }
+
+  async function addPhoto() {
+    setFormError(null);
+    const res = await add();
+    if (!res.ok) setFormError(res.code);
+  }
+
   function discard() {
     setText('');
+    removeLink();
+    restore([]);
     setErrors({});
     setFormError(null);
     void store.clearDraft();
@@ -215,11 +255,19 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
   async function send() {
     if (!client || !me || sending.current || groupGone || groupUnread || pageGone) return;
     setFormError(null);
-    const found = validatePost({ text, link: '', photoCount: 0 });
+    const found = validatePost({ text, link, photoCount: photos.length });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     sending.current = true;
     setBusy(true);
+    const photoIds = await uploadAll(client);
+    if (!photoIds) {
+      sending.current = false;
+      if (!open.current) return;
+      setBusy(false);
+      setFormError(term('screens.compose.errors.photosFailed'));
+      return;
+    }
     // Another account signed in since the composer opened: the post isn't theirs.
     if ((await signedInAccount(client)) !== account.current?.account) {
       sending.current = false;
@@ -230,12 +278,16 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
       actingAs: actingAs ?? me.id,
       contentLanguage: language,
       text: text.trim() || null,
+      photoIds,
+      link: link.trim() || null,
       groupId,
     });
     sending.current = false;
     if (!res.ok) {
       if (!open.current) return;
       setBusy(false);
+      // The photos may be what was refused (gone, or not this account's): upload again.
+      if (res.code === 'invalid' && photoIds.length > 0) forgetUploads();
       // A refusal keeps everything as written, with the reason in plain words.
       if (res.code !== 'forbidden') return setFormError(res.code);
       // The group or page may be gone since the lists were read.
@@ -301,6 +353,45 @@ export function Composer({ client, store, onDone, onCancel, onBackground = appBa
               textAlignVertical="top"
               className="min-h-32"
             />
+
+            <View className="flex-row flex-wrap gap-2">
+              <Button
+                testID="compose-add-photos"
+                variant="secondary"
+                label={term('screens.compose.addPhotos')}
+                disabled={busy || photos.length >= MAX_POST_PHOTOS}
+                onPress={() => void addPhoto()}
+                className="flex-1"
+              />
+              {linkOpen ? null : (
+                <Button
+                  testID="compose-add-link"
+                  variant="secondary"
+                  label={term('screens.compose.addLink')}
+                  disabled={busy}
+                  onPress={() => setLinkOpen(true)}
+                  className="flex-1"
+                />
+              )}
+            </View>
+
+            <PhotoStrip photos={photos} busy={busy} onRemove={remove} />
+            {shown.photos ? (
+              <Alert>
+                <ShownText value={shown.photos} />
+              </Alert>
+            ) : null}
+
+            {linkOpen ? (
+              <LinkField
+                client={client}
+                value={link}
+                onChange={setLink}
+                error={shown.link}
+                onRemove={removeLink}
+                disabled={busy}
+              />
+            ) : null}
 
             {(pages.length > 0 || pageGone) && me ? (
               <Section label={term('screens.compose.postAs')}>

@@ -6,6 +6,13 @@ import { composeStore, forgetCompose, type ComposeDraft } from '@/compose/draft'
 
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
 
+const mockPick = jest.fn();
+const mockUpload = jest.fn();
+jest.mock('@kv/media/native', () => ({
+  pickPhoto: (purpose: string) => mockPick(purpose),
+  uploadFromDevice: (_client: unknown, uri: string, purpose: string) => mockUpload(uri, purpose),
+}));
+
 type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
 
 const ME = { actor_id: 'me', kind: 'member', name: 'Ada', avatar_media_id: null };
@@ -22,9 +29,11 @@ const ACCOUNT = 'acct-me';
 function fakeClient({
   actors = [ME],
   handlers = {},
+  invoke = async () => err('unreachable'),
 }: {
   actors?: unknown[];
   handlers?: Record<string, Handler>;
+  invoke?: (name: string, body: Record<string, unknown>) => Promise<Result<unknown>>;
 } = {}) {
   const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
     const all: Record<string, Handler> = {
@@ -41,7 +50,7 @@ function fakeClient({
   const auth = {
     getSession: async () => ({ data: { session: { user: { id: who.id } } }, error: null }),
   };
-  const client = { rpc, view, auth } as unknown as Client;
+  const client = { rpc, view, auth, invoke: jest.fn(invoke) } as unknown as Client;
   const posts = () => rpc.mock.calls.filter(([name]) => name === 'create_post');
   return { client, rpc, posts, who };
 }
@@ -113,6 +122,8 @@ const saveNow = async (data: Map<string, string>) => {
 };
 
 beforeEach(() => {
+  mockPick.mockReset();
+  mockUpload.mockReset();
   background = null;
 });
 
@@ -122,6 +133,8 @@ describe('composer', () => {
     await open(client);
     expect(screen.getByText('New post')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'New post' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add photos' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add a link' })).toBeTruthy();
   });
 
   test('sends one createPost call with the text, the group, the language and me', async () => {
@@ -173,6 +186,34 @@ describe('composer', () => {
       ).toBeTruthy();
       expect(posts()).toHaveLength(0);
     });
+
+    test('more photos than a post holds are refused, and none is uploaded', async () => {
+      const { client, posts } = fakeClient();
+      const photos = [1, 2, 3, 4, 5].map((n) => ({ uri: `file:///${n}.jpg` }));
+      await open(client, { 'kv.compose.draft': draftOf({ photos }) });
+      await screen.findByLabelText('Photo 5');
+      expect(screen.getByRole('button', { name: 'Add photos' }).props.accessibilityState).toEqual({
+        disabled: true,
+      });
+      await send();
+      expect(
+        await screen.findByText('A post can have up to 4 photos. Remove some and try again.'),
+      ).toBeTruthy();
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(posts()).toHaveLength(0);
+    });
+
+    test('a link must be a full web address', async () => {
+      const { client, posts } = fakeClient();
+      await open(client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
+      await fireEvent.changeText(screen.getByLabelText('Link'), 'example.com');
+      await send();
+      expect(
+        await screen.findByText('Enter a web address starting with http:// or https://.'),
+      ).toBeTruthy();
+      expect(posts()).toHaveLength(0);
+    });
   });
 
   test('the language starts as the one used last', async () => {
@@ -220,6 +261,195 @@ describe('composer', () => {
       await waitFor(() => expect(onDone).toHaveBeenCalled());
       expect(posts()[0]?.[1]).toMatchObject({ acting_as: 'page1' });
     });
+  });
+
+  describe('photos', () => {
+    test('photos upload through media before the post is sent', async () => {
+      const order: string[] = [];
+      mockPick
+        .mockResolvedValueOnce(ok('file:///a.jpg'))
+        .mockResolvedValueOnce(ok('file:///b.jpg'));
+      mockUpload.mockImplementation(async (uri: string) => {
+        order.push(`upload ${uri}`);
+        return ok(uri === 'file:///a.jpg' ? 'm1' : 'm2');
+      });
+      const { client, posts } = fakeClient({
+        handlers: {
+          create_post: () => {
+            order.push('create_post');
+            return ok([{ post_id: 'new', state: 'published', reason: null }]);
+          },
+        },
+      });
+      const { onDone } = await open(client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+      await screen.findByLabelText('Photo 1');
+      await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+      await screen.findByLabelText('Photo 2');
+      expect(screen.getByText('2 of 4 photos')).toBeTruthy();
+      expect(mockUpload).not.toHaveBeenCalled();
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockPick).toHaveBeenCalledWith('post');
+      expect(mockUpload).toHaveBeenCalledWith('file:///a.jpg', 'post');
+      expect(order[order.length - 1]).toBe('create_post');
+      expect(posts()[0]?.[1]).toEqual({
+        acting_as: 'me',
+        content_language: 'en',
+        photo_ids: ['m1', 'm2'],
+      });
+    });
+
+    test('a failed upload sends nothing, says why, and keeps the photo to retry', async () => {
+      mockPick.mockResolvedValue(ok('file:///big.jpg'));
+      mockUpload.mockResolvedValueOnce(err('too_large')).mockResolvedValueOnce(ok('m9'));
+      const { client, posts } = fakeClient();
+      const { onDone } = await open(client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+      await screen.findByLabelText('Photo 1');
+      await send();
+      expect(await screen.findByText('That photo is too large. Try a smaller one.')).toBeTruthy();
+      expect(screen.getByText(/Some photos didn't upload/)).toBeTruthy();
+      expect(posts()).toHaveLength(0);
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(posts()[0]?.[1]).toMatchObject({ photo_ids: ['m9'] });
+    });
+
+    test('a post refused as invalid uploads its photos again when sent again', async () => {
+      mockPick.mockResolvedValue(ok('file:///a.jpg'));
+      mockUpload.mockResolvedValueOnce(ok('m1')).mockResolvedValueOnce(ok('m2'));
+      let refuse = true;
+      const { client, posts } = fakeClient({
+        handlers: {
+          create_post: () =>
+            refuse ? err('invalid') : ok([{ post_id: 'new', state: 'published', reason: null }]),
+        },
+      });
+      const { onDone } = await open(client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+      await screen.findByLabelText('Photo 1');
+      await send();
+      await waitFor(() => expect(posts()).toHaveLength(1));
+      refuse = false;
+      await waitFor(() => expect(sendDisabled()).toBe(false));
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(mockUpload).toHaveBeenCalledTimes(2);
+      expect(posts()[1]?.[1]).toMatchObject({ photo_ids: ['m2'] });
+    });
+
+    test('a photo can be removed', async () => {
+      mockPick.mockResolvedValue(ok('file:///a.jpg'));
+      const { client } = fakeClient();
+      await open(client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+      await screen.findByLabelText('Photo 1');
+      await fireEvent.press(screen.getByRole('button', { name: 'Remove photo 1' }));
+      expect(screen.queryByLabelText('Photo 1')).toBeNull();
+    });
+  });
+
+  test('the link waits while posting too', async () => {
+    let finish: () => void = () => undefined;
+    const { client } = fakeClient({
+      handlers: {
+        create_post: () =>
+          new Promise((resolve) => {
+            finish = () => resolve(ok([{ post_id: 'new', state: 'published', reason: null }]));
+          }),
+      },
+    });
+    const { onDone } = await open(client);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
+    await fireEvent.changeText(screen.getByLabelText('Link'), 'https://example.com');
+    await send();
+    expect(screen.getByLabelText('Link').props.editable).toBe(false);
+    await act(async () => finish());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  test('a link gets a preview card that can be removed', async () => {
+    const { client, posts } = fakeClient({
+      invoke: async () =>
+        ok({
+          preview: { title: 'Festival dates', imageUrl: null, siteName: 'Example News' },
+          cached: false,
+        }),
+    });
+    const { onDone } = await open(client);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
+    const field = screen.getByLabelText('Link');
+    await fireEvent.changeText(field, 'https://example.com/festival');
+    await fireEvent(field, 'blur');
+    expect(await screen.findByText('Festival dates')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove link preview' }));
+    expect(screen.queryByText('Festival dates')).toBeNull();
+    expect(screen.queryByLabelText('Link')).toBeNull();
+    await write('No link after all.');
+    await send();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(posts()[0]?.[1]).not.toHaveProperty('link');
+  });
+
+  test('a slow preview for an earlier link does not replace the newer one', async () => {
+    const replies: Record<string, (v: Result<unknown>) => void> = {};
+    const { client } = fakeClient({
+      invoke: (_name, body) =>
+        new Promise((resolve) => {
+          replies[body.url as string] = resolve;
+        }),
+    });
+    await open(client);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
+    const field = screen.getByLabelText('Link');
+    const preview = (title: string) =>
+      ok({ preview: { title, imageUrl: null, siteName: 'Example' }, cached: false });
+    await fireEvent.changeText(field, 'https://example.com/old');
+    await fireEvent(field, 'blur');
+    await fireEvent.changeText(field, 'https://example.com/new');
+    await fireEvent(field, 'blur');
+    await act(async () => replies['https://example.com/new']?.(preview('Newer page')));
+    expect(await screen.findByText('Newer page')).toBeTruthy();
+    await act(async () => replies['https://example.com/old']?.(preview('Older page')));
+    expect(screen.getByText('Newer page')).toBeTruthy();
+  });
+
+  test('a kept draft holds no media ids: its photos upload again when sent', async () => {
+    mockPick.mockResolvedValue(ok('file:///a.jpg'));
+    mockUpload.mockResolvedValue(ok('m1'));
+    const { client } = fakeClient({ handlers: { create_post: () => err('blocked_term') } });
+    const first = await open(client);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+    await screen.findByLabelText('Photo 1');
+    await send();
+    await screen.findByText(/doesn't allow/);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    const saved = await saveNow(first.data);
+    expect(saved?.photos).toEqual([{ uri: 'file:///a.jpg' }]);
+    await first.view.unmount();
+
+    const again = fakeClient();
+    const { onDone } = await open(again.client, { 'kv.compose.draft': JSON.stringify(saved) });
+    await screen.findByLabelText('Photo 1');
+    await send();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockUpload).toHaveBeenCalledTimes(2);
+    expect(again.posts()[0]?.[1]).toMatchObject({ photo_ids: ['m1'] });
+  });
+
+  test('Discard draft also drops the photos and the link', async () => {
+    const { client } = fakeClient();
+    await open(client, {
+      'kv.compose.draft': draftOf({
+        link: 'https://example.com/a',
+        photos: [{ uri: 'file:///a.jpg' }],
+      }),
+    });
+    await screen.findByLabelText('Photo 1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Discard draft' }));
+    expect(screen.queryByLabelText('Photo 1')).toBeNull();
+    expect(screen.queryByLabelText('Link')).toBeNull();
   });
 
   test('a held post is reported with its reason', async () => {
@@ -513,8 +743,12 @@ describe('composer', () => {
   });
 
   test('every control is labelled and big enough to touch', async () => {
+    mockPick.mockResolvedValue(ok('file:///a.jpg'));
     const { client } = fakeClient({ actors: [ME, PAGE] });
     const { view } = await open(client);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add photos' }));
+    await screen.findByLabelText('Photo 1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
     const tree = view.toJSON();
     expect(unlabeledControls(tree)).toEqual([]);
     expect(smallTouchTargets(tree)).toEqual([]);
