@@ -33,7 +33,13 @@ import {
 } from '@kv/identity';
 import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
 import { follow } from '@kv/graph';
-import { getMessagePolicy, setMessagePolicy } from '@kv/messaging';
+import {
+  canMessage,
+  getMessagePolicy,
+  listConversations,
+  openDirect,
+  setMessagePolicy,
+} from '@kv/messaging';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
@@ -421,6 +427,22 @@ describe('fake account client', () => {
     expect(await client.rpc('set_message_policy', { policy: 'friends' })).toEqual({
       ok: false,
       code: 'invalid',
+    });
+  });
+
+  test('has a sample conversation with one unread message, opened from the profile', async () => {
+    const client = await activeClient();
+    const list = await listConversations(client);
+    expect(list.ok && list.value.items.map((c) => [c.other.name, c.unreadCount])).toEqual([
+      ['Sample Member', 1],
+    ]);
+    const id = list.ok ? list.value.items[0]?.id : undefined;
+    expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: true });
+    expect(await openDirect(client, 'fake-member')).toEqual({ ok: true, value: id });
+    expect(await canMessage(client, 'nobody-here')).toEqual({ ok: true, value: false });
+    expect(await openDirect(client, 'nobody-here')).toEqual({
+      ok: false,
+      code: 'not_accepting_messages',
     });
   });
 

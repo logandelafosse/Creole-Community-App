@@ -18,6 +18,7 @@ export type ListRowProps = {
   /** Overrides the accessible name; defaults to title and subtitle. */
   accessibilityLabel?: string;
   className?: string;
+  testID?: string;
 };
 
 export function ListRow({
@@ -29,6 +30,7 @@ export function ListRow({
   variant = 'plain',
   accessibilityLabel,
   className,
+  testID,
 }: ListRowProps) {
   const body = (
     <>
@@ -61,13 +63,14 @@ export function ListRow({
       .join(', ');
   if (!onPress) {
     return (
-      <View className={classes} style={style} accessible accessibilityLabel={name}>
+      <View testID={testID} className={classes} style={style} accessible accessibilityLabel={name}>
         {body}
       </View>
     );
   }
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={name}
       onPress={onPress}

@@ -1,5 +1,5 @@
 // A member's or page's profile (K42): who they are, follow counts, Follow or
-// Edit, Message (waiting for messaging), the mute and block menu, their posts
+// Edit, Message (K67), the mute and block menu, their posts
 // (K54), and their groups (K55). The action buttons wait
 // until the caller's own profile is known, so their own page never offers Follow.
 import { getActor, type Actor } from '@kv/actors';
@@ -19,8 +19,8 @@ import {
 } from '@kv/graph';
 import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
 import type { Client, Result } from '@kv/kernel';
-import { errorText, shownLabel, t, term } from '@kv/localization';
-import { ShownText } from '@kv/localization/native';
+import { errorText, t, term } from '@kv/localization';
+import { MessageButton } from '@kv/messaging/native';
 import { ReportSheet } from '@kv/moderation/native';
 import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
@@ -40,6 +40,8 @@ type Props = {
   onEdit: () => void;
   onOpenPost: (id: string) => void;
   onOpenGroup: (id: string) => void;
+  /** Opens a direct conversation by its id. */
+  onMessage: (conversationId: string) => void;
 };
 
 type Loaded = { actor: Actor; counts: Counts; relationship: Relationship };
@@ -77,6 +79,7 @@ export function ProfileView({
   onEdit,
   onOpenPost,
   onOpenGroup,
+  onMessage,
 }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   // Set when the caller blocks from this screen, so they can undo it here.
@@ -241,21 +244,7 @@ export function ProfileView({
               }))
             }
           />
-          <Button
-            testID="profile-message"
-            variant="secondary"
-            label={term('screens.actor.message')}
-            disabled
-            onPress={() => undefined}
-          />
-          <Text
-            variant="caption"
-            tone="muted"
-            className="text-center"
-            accessibilityLabel={shownLabel(term('screens.actor.messageSoon'))}
-          >
-            <ShownText value={term('screens.actor.messageSoon')} />
-          </Text>
+          <MessageButton client={client} actorId={actor.id} onOpen={onMessage} />
           <Button
             testID="profile-more"
             variant="ghost"

@@ -4,7 +4,7 @@
 // not_accepting_messages, messages_off and rate_limited. Message text is never
 // logged or reported: results carry it to the caller and nowhere else.
 import { err, ok, type Client, type Page, type Result } from '@kv/kernel';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 /** Who may start writing to me: anyone, members I follow, or nobody. */
 export type MessagePolicy = 'everyone' | 'following' | 'nobody';
@@ -17,6 +17,17 @@ export const MESSAGE_PAGE = 30;
 
 /** The longest message the server takes. */
 export const MAX_MESSAGE = 2000;
+
+/**
+ * Refusals that mean writing won't work now, whatever I type: the other
+ * member's policy or a block (not_accepting_messages), my own policy
+ * (messages_off), or a paused account.
+ */
+export const SEND_STOPS: readonly string[] = [
+  'not_accepting_messages',
+  'messages_off',
+  'suspended',
+];
 
 /** A direct conversation in my list: the other member and the latest message I can see. */
 export type Conversation = {
@@ -444,6 +455,8 @@ export type ConversationStore = {
   listen(onChange: () => void): () => void;
   refresh(): Promise<void>;
   loadMore(): Promise<void>;
+  /** Show a conversation as read at once, after markRead, until the next reload. */
+  markSeen(conversationId: string): void;
 };
 
 type Loaded = { items: Conversation[]; cursor?: string; pages: number; error: string | null };
@@ -458,14 +471,28 @@ export function conversationStore(client: Client): ConversationStore {
   let snapshot: ConversationList = { items: [], loading: true, error: null, hasMore: false };
   const watchers = new Set<() => void>();
   let stop: (() => void) | null = null;
+  // Counts resets, so a read started for an earlier account is dropped.
+  let gen = 0;
+  // The account the list is for; undefined until known.
+  let account: string | null | undefined;
   const put = (next: Loaded) => {
     cur = next;
     snapshot = { items: next.items, loading: false, error: next.error, hasMore: !!next.cursor };
     watchers.forEach((w) => w());
   };
+  /** Forget everything loaded, so no account sees another's conversations. */
+  const reset = () => {
+    gen++;
+    cur = { items: [], pages: 0, error: null };
+    snapshot = { items: [], loading: true, error: null, hasMore: false };
+    watchers.forEach((w) => w());
+  };
 
   const refresh = serial(async () => {
+    const g = gen;
     const res = await listConversations(client);
+    // Nobody watching (all left, or a reset since): keep the store empty.
+    if (g !== gen || !stop) return;
     if (!res.ok) return put({ ...cur, error: res.code });
     const ids = new Set(res.value.items.map((c) => c.id));
     const rest = cur.items.filter((c) => !ids.has(c.id));
@@ -481,7 +508,10 @@ export function conversationStore(client: Client): ConversationStore {
 
   const loadMore = serial(async () => {
     if (!cur.cursor) return;
+    const g = gen;
     const res = await listConversations(client, cur.cursor);
+    // Nobody watching (all left, or a reset since): keep the store empty.
+    if (g !== gen || !stop) return;
     if (!res.ok) return put({ ...cur, error: res.code });
     const ids = new Set(cur.items.map((c) => c.id));
     const items = [...cur.items, ...res.value.items.filter((c) => !ids.has(c.id))];
@@ -494,25 +524,72 @@ export function conversationStore(client: Client): ConversationStore {
       watchers.add(onChange);
       if (!stop) {
         void refresh();
-        stop = subscribe(client, { onEvent: () => void refresh(), onJoin: () => void refresh() });
+        const stopInbox = subscribe(client, {
+          onEvent: () => void refresh(),
+          onJoin: () => void refresh(),
+        });
+        // Signing out, or in as someone else, clears the list before it reloads.
+        const { data } = client.auth.onAuthStateChange((event, session) => {
+          const id = event === 'SIGNED_OUT' ? null : (session?.user.id ?? null);
+          const changed = account !== undefined && id !== account;
+          account = id;
+          if (!changed) return;
+          reset();
+          if (id) void refresh();
+        });
+        void signedInAccount(client).then((id) => {
+          if (account === undefined) account = id;
+        });
+        stop = () => {
+          data.subscription.unsubscribe();
+          stopInbox();
+        };
       }
       return () => {
         watchers.delete(onChange);
         if (watchers.size || !stop) return;
         stop();
         stop = null;
+        account = undefined;
+        reset();
       };
     },
     refresh,
     loadMore,
+    markSeen: (id) => {
+      if (!cur.items.some((c) => c.id === id && c.unreadCount > 0)) return;
+      put({ ...cur, items: cur.items.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)) });
+    },
   };
+}
+
+// One list per client, so the Messages tab, its badge and an open conversation agree.
+const stores = new WeakMap<Client, ConversationStore>();
+
+/** The conversation store every screen shares for `client`. */
+export function sharedConversations(client: Client): ConversationStore {
+  let store = stores.get(client);
+  if (!store) {
+    store = conversationStore(client);
+    stores.set(client, store);
+  }
+  return store;
 }
 
 export type ConversationsState = ConversationList & Pick<ConversationStore, 'refresh' | 'loadMore'>;
 
-/** The live conversation list for a screen. Pass a stable `client`. */
+/** The live conversation list for a screen, shared with the tab badge. */
 export function useConversations(client: Client): ConversationsState {
-  const store = useMemo(() => conversationStore(client), [client]);
+  const store = sharedConversations(client);
   const list = useSyncExternalStore(store.listen, store.get);
   return { ...list, refresh: store.refresh, loadMore: store.loadMore };
+}
+
+const none = () => () => undefined;
+
+/** Unread messages over the conversations loaded so far, for the Messages tab. */
+export function useUnreadTotal(client: Client | null): number {
+  const store = client ? sharedConversations(client) : null;
+  const total = () => store?.get().items.reduce((n, c) => n + c.unreadCount, 0) ?? 0;
+  return useSyncExternalStore(store ? store.listen : none, total);
 }

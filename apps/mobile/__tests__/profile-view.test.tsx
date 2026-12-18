@@ -79,6 +79,7 @@ function renderProfile(
   onEdit = jest.fn(),
   onOpenPost = jest.fn(),
   onOpenGroup = jest.fn(),
+  onMessage = jest.fn(),
 ) {
   return render(
     <>
@@ -90,6 +91,7 @@ function renderProfile(
         onEdit={onEdit}
         onOpenPost={onOpenPost}
         onOpenGroup={onOpenGroup}
+        onMessage={onMessage}
       />
       <PortalHost />
     </>,
@@ -187,6 +189,25 @@ describe('profile', () => {
     expect(screen.getByTestId('profile-message').props.accessibilityState).toMatchObject({
       disabled: true,
     });
+  });
+
+  test('Message opens the direct conversation when I may write to them', async () => {
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client, rpc } = fakeClient({
+      rpc: (name, args) =>
+        name === 'can_message'
+          ? Promise.resolve(ok(true))
+          : name === 'open_direct'
+            ? Promise.resolve(ok('c1'))
+            : base(name, args),
+    });
+    const onMessage = jest.fn();
+    await renderProfile(client, 'b1', jest.fn(), jest.fn(), jest.fn(), onMessage);
+    const button = await screen.findByTestId('profile-message');
+    await waitFor(() => expect(button.props.accessibilityState?.disabled).toBe(false));
+    await fireEvent.press(button);
+    expect(rpc).toHaveBeenCalledWith('open_direct', { actor: 'b1' });
+    await waitFor(() => expect(onMessage).toHaveBeenCalledWith('c1'));
   });
 
   test('follow updates the button and the count at once', async () => {
