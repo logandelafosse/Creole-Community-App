@@ -1,8 +1,22 @@
 // Notifications: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // The inbox and its switches (K72). A notification is a type, an actor and
 // ids (K70), never text: screens make its sentence from catalog keys.
+// Push (K71): the device's Expo push token is stored with api.register_push_token
+// and removed with api.remove_push_token. A push carries ids only
+// (send-push: notification_id, type, subject_type, subject_id, actor_id);
+// pushRoute turns them into the screen a tap opens.
 import { toActor } from '@kv/actors';
-import { err, ok, type Client, type Page, type Result } from '@kv/kernel';
+import {
+  buildShareLink,
+  err,
+  ok,
+  parseLink,
+  type Client,
+  type LinkKind,
+  type LinkRoute,
+  type Page,
+  type Result,
+} from '@kv/kernel';
 
 /** The kinds of notification this build knows, in the order the switches show. */
 export type NotificationType = 'new_message' | 'reply' | 'new_follower' | 'join_request';
@@ -163,4 +177,64 @@ export async function listNotifications(
 export async function markSeen(client: Client, upTo: string): Promise<Result<null>> {
   const res = await client.rpc('mark_seen', { up_to: upTo });
   return res.ok ? ok(null) : res;
+}
+
+export type PushPlatform = 'ios' | 'android';
+
+/** Store this device's push token for the signed-in member. */
+export async function registerPushToken(
+  client: Client,
+  token: string,
+  platform: PushPlatform,
+): Promise<Result<null>> {
+  const res = await client.rpc('register_push_token', { token, platform });
+  return res.ok ? ok(null) : res;
+}
+
+/** Forget this device's push token for the signed-in member. */
+export async function removePushToken(client: Client, token: string): Promise<Result<null>> {
+  const res = await client.rpc('remove_push_token', { token });
+  return res.ok ? ok(null) : res;
+}
+
+// What a push names, and the kind of link that opens it. No prototype: a
+// subject such as "constructor" must not find a kind.
+const LINKED: Record<string, LinkKind | undefined> = Object.assign(Object.create(null), {
+  post: 'post',
+  actor: 'actor',
+  group: 'group',
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The route kernel's link parser gives for `kind` and `id` (which checks the id), or null. */
+function linked(kind: LinkKind, id: unknown): LinkRoute | null {
+  if (typeof id !== 'string') return null;
+  try {
+    return parseLink(buildShareLink(kind, id));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The app path a tapped push opens, or null. A follow opens the follower
+ * (`actor_id`), a message its conversation, a join request the group's
+ * Manage screen; posts, profiles and groups go through kernel's link parser.
+ */
+export function pushRoute(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const {
+    type,
+    subject_type: subjectType,
+    subject_id: id,
+    actor_id: actorId,
+  } = data as Record<string, unknown>;
+  if (type === 'new_follower') return linked('actor', actorId)?.path ?? null;
+  if (typeof subjectType !== 'string' || typeof id !== 'string') return null;
+  if (subjectType === 'conversation') return UUID.test(id) ? `/conversation/${id}` : null;
+  const kind = LINKED[subjectType];
+  const route = kind ? linked(kind, id) : null;
+  if (!route) return null;
+  return type === 'join_request' ? `/group/manage/${route.id}` : route.path;
 }

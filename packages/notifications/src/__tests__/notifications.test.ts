@@ -6,8 +6,13 @@ import {
   markSeen,
   NOTIFICATION_PAGE,
   NOTIFICATION_TYPES,
+  pushRoute,
+  registerPushToken,
+  removePushToken,
   setPreference,
 } from '../index';
+
+const ID = '0b5c3a1e-1111-4222-8333-444455556666';
 
 function fakeClient(result: unknown = ok(null)) {
   const rpc = jest.fn(async () => result);
@@ -223,5 +228,67 @@ describe('preferences', () => {
     const { client, rpc } = fakeClient(ok(undefined));
     expect(await setPreference(client, 'new_follower', false)).toEqual(ok(null));
     expect(rpc).toHaveBeenCalledWith('set_preference', { type: 'new_follower', on: false });
+  });
+});
+
+describe('pushRoute', () => {
+  const OTHER = '1c6d4b2f-2222-4333-8444-555566667777';
+
+  it('opens the post for a reply, the follower for a follow, the group for a request', () => {
+    expect(pushRoute({ type: 'reply', subject_type: 'post', subject_id: ID })).toBe(`/post/${ID}`);
+    expect(
+      pushRoute({ type: 'new_follower', subject_type: 'actor', subject_id: OTHER, actor_id: ID }),
+    ).toBe(`/actor/${ID}`);
+    expect(pushRoute({ type: 'join_request', subject_type: 'group', subject_id: ID })).toBe(
+      `/group/manage/${ID}`,
+    );
+  });
+
+  it('opens the conversation for a message', () => {
+    expect(pushRoute({ type: 'new_message', subject_type: 'conversation', subject_id: ID })).toBe(
+      `/conversation/${ID}`,
+    );
+  });
+
+  it('opens nothing for anything else', () => {
+    expect(pushRoute(null)).toBeNull();
+    expect(pushRoute('text')).toBeNull();
+    expect(pushRoute({ type: 'reply', subject_type: 'post', subject_id: 'not-an-id' })).toBeNull();
+    expect(pushRoute({ type: 'reply', subject_type: 'post', subject_id: `${ID}/x` })).toBeNull();
+    expect(pushRoute({ type: 'other', subject_type: 'event', subject_id: ID })).toBeNull();
+    expect(pushRoute({ type: 'reply', subject_type: 'constructor', subject_id: ID })).toBeNull();
+    expect(
+      pushRoute({ type: 'new_message', subject_type: 'conversation', subject_id: '../settings' }),
+    ).toBeNull();
+    expect(
+      pushRoute({ type: 'new_message', subject_type: 'conversation', subject_id: `${ID}?x=1` }),
+    ).toBeNull();
+    // A follow push without its follower opens nothing rather than the member's own profile.
+    expect(
+      pushRoute({ type: 'new_follower', subject_type: 'actor', subject_id: OTHER }),
+    ).toBeNull();
+    expect(
+      pushRoute({ type: 'new_follower', subject_type: 'actor', subject_id: OTHER, actor_id: 'x' }),
+    ).toBeNull();
+  });
+});
+
+describe('push tokens', () => {
+  it('registers a token for this platform', async () => {
+    const { client, rpc } = fakeClient();
+    expect(await registerPushToken(client, 'ExponentPushToken[x]', 'ios')).toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('register_push_token', {
+      token: 'ExponentPushToken[x]',
+      platform: 'ios',
+    });
+  });
+
+  it('removes a token, and passes on a failure', async () => {
+    const { client, rpc } = fakeClient({ ok: false, code: 'network' });
+    expect(await removePushToken(client, 'ExponentPushToken[x]')).toEqual({
+      ok: false,
+      code: 'network',
+    });
+    expect(rpc).toHaveBeenCalledWith('remove_push_token', { token: 'ExponentPushToken[x]' });
   });
 });

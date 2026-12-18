@@ -5,13 +5,15 @@ import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
 import { useAvatarUrls } from '@/media/avatars';
+import { useAskForPush } from '@/push';
 import { getClient } from '@/session';
 
 const useAvatars = (ids: readonly (string | null)[]) => useAvatarUrls(getClient(), ids);
 
 // The Messages tab (K67): my conversations, latest first, and a way to start
-// a group chat (K68).
+// a group chat (K68). The first visit asks for push (K71), once ever on this phone.
 export default function MessagesScreen() {
+  useAskForPush();
   return (
     <Placeholder title={term('screens.messages.title')}>
       <Button

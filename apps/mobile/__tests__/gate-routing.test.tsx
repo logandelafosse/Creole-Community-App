@@ -21,7 +21,10 @@ jest.mock('@/gate/appGate', () => {
   };
 });
 
-/* eslint-disable import/first -- the layouts load after the mock above */
+// Push setup (K71) has its own tests; here the layouts render without it.
+jest.mock('@/push', () => ({ PushSetup: () => null }));
+
+/* eslint-disable import/first -- the layouts load after the mocks above */
 import { redirectSystemPath } from '../app/+native-intent';
 import AppLayout from '../app/(app)/_layout';
 import GateLayout from '../app/(gate)/_layout';
