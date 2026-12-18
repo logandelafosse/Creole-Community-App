@@ -1,6 +1,6 @@
 // The directory (K80): Creole organizations and businesses by name, a type
 // filter, a name search that runs as the member types, and Show more after a
-// full page. A row opens the page.
+// full page. A row opens the page. A page edit reads the list again.
 import { listOrganizations, listOrganizationTypes, type OrganizationCard } from '@kv/actors';
 import { organizationTypeLabel } from '@kv/actors/native';
 import type { Client } from '@kv/kernel';
@@ -9,6 +9,8 @@ import { ShownText } from '@kv/localization/native';
 import { Button, Chip, ErrorState, Input, ListRow, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+
+import { usePagesVersion } from '@/actor/changed';
 
 type Props = { client: Client | null; onOpenPage: (id: string) => void };
 
@@ -26,6 +28,8 @@ export function Directory({ client, onOpenPage }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // A page edited on the edit screen may have a new name or type.
+  const pagesVersion = usePagesVersion();
   // Only the newest request may change the list.
   const latest = useRef(0);
   const key = `${type ?? ''}|${search.trim()}`;
@@ -50,7 +54,7 @@ export function Directory({ client, onOpenPage }: Props) {
       search === '' ? 0 : SEARCH_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [client, type, search, key, attempt]);
+  }, [client, type, search, key, attempt, pagesVersion]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
 

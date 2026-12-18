@@ -2,6 +2,8 @@ import { err, ok, type Client } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { pagesChanged } from '@/actor/changed';
+import { EditPage } from '@/actor/EditPage';
 import { ProfileView } from '@/actor/ProfileView';
 import { Directory } from '@/directory/Directory';
 import { setMyProfile } from '@/profile/store';
@@ -112,6 +114,16 @@ describe('Directory', () => {
     expect(onOpenPage).toHaveBeenCalledWith('p2');
   });
 
+  test('reads the list again after a page is edited', async () => {
+    let name = 'Accordion Club';
+    const { client } = fakeClient(() => ok([card('p1', name)]), { organization_types: types });
+    await render(<Directory client={client} onOpenPage={jest.fn()} />);
+    expect(await screen.findByText('Accordion Club')).toBeTruthy();
+    name = 'Accordion Club of Lafayette';
+    await act(async () => pagesChanged());
+    expect(await screen.findByText('Accordion Club of Lafayette')).toBeTruthy();
+  });
+
   test('says when nothing matches, and retries a failed read', async () => {
     let fail = true;
     const { client } = fakeClient(() => (fail ? err('network') : ok([])));
@@ -124,6 +136,7 @@ describe('Directory', () => {
 
 async function renderPage(client: Client, extra: { onClaim?: () => void } = {}) {
   const props = {
+    onEditPage: jest.fn(),
     onPostAsPage: jest.fn(),
     onClaim: extra.onClaim,
   };
@@ -155,7 +168,7 @@ describe('page view', () => {
     expect(await screen.findByText('337 555 0100')).toBeTruthy();
     expect(screen.getByText('Saturday')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Follow' })).toBeTruthy();
-    expect(screen.queryByTestId('page-post-as')).toBeNull();
+    expect(screen.queryByTestId('page-edit')).toBeNull();
     await fireEvent.press(screen.getByTestId('page-claim'));
     expect(onClaim).toHaveBeenCalled();
   });
@@ -169,7 +182,7 @@ describe('page view', () => {
     expect(screen.queryByTestId('page-claim')).toBeNull();
   });
 
-  test('a manager can post as the page, and is not offered Follow, Message or More', async () => {
+  test('a manager can edit the page or post as it, and is not offered Follow, Message or More', async () => {
     const { client } = fakeClient(() => ok([]), {
       actor_view: () => [pageRow],
       my_actors: () => [
@@ -177,11 +190,57 @@ describe('page view', () => {
       ],
     });
     const props = await renderPage(client);
-    await fireEvent.press(await screen.findByTestId('page-post-as'));
+    await fireEvent.press(await screen.findByTestId('page-edit'));
+    await fireEvent.press(screen.getByTestId('page-post-as'));
+    expect(props.onEditPage).toHaveBeenCalled();
     expect(props.onPostAsPage).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
     expect(screen.queryByTestId('profile-message')).toBeNull();
     expect(screen.queryByTestId('profile-more')).toBeNull();
     expect(screen.queryByTestId('profile-edit')).toBeNull();
+  });
+});
+
+describe('EditPage', () => {
+  test('saves only what changed, then the open page view shows the edit', async () => {
+    let row = pageRow;
+    const { client, rpc } = fakeClient(
+      (name, args) => {
+        if (name === 'update_page') {
+          row = { ...row, name: (args.patch as { name: string }).name };
+          return ok(null);
+        }
+        return ok([]);
+      },
+      { actor_view: () => [row], organization_types: types },
+    );
+    const page = await renderPage(client);
+    expect(await page.view.findByText('Café Kréyòl')).toBeTruthy();
+    const onSaved = jest.fn();
+    await render(<EditPage client={client} pageId="p1" onSaved={onSaved} />);
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Café Lafayette');
+    await fireEvent.press(screen.getByTestId('page-save'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(rpc).toHaveBeenCalledWith('update_page', {
+      page: 'p1',
+      patch: { name: 'Café Lafayette' },
+    });
+    expect(await page.view.findByText('Café Lafayette')).toBeTruthy();
+  });
+
+  test('shows a refusal in plain words and keeps the draft', async () => {
+    const { client } = fakeClient(() => err('forbidden'), {
+      actor_view: () => [pageRow],
+      organization_types: types,
+    });
+    const onSaved = jest.fn();
+    await render(<EditPage client={client} pageId="p1" onSaved={onSaved} />);
+    await fireEvent.changeText(await screen.findByLabelText('Name'), '');
+    await fireEvent.press(screen.getByTestId('page-save'));
+    expect(await screen.findByText('Enter a name.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'Café');
+    await fireEvent.press(screen.getByTestId('page-save'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });

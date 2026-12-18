@@ -236,6 +236,7 @@
       "postsEmpty": "No posts yet.",
       "morePosts": "Show more posts",
       "groupsEmpty": "No groups to show.",
+      "editPage": "Edit page",
       "postAsPage": "Post as this page",
       "claim": "Claim this page"
     },
@@ -380,6 +381,10 @@
       "none": "No organizations yet.",
       "noMatch": "No organizations match.",
       "more": "Show more"
+    },
+    "pageEdit": {
+      "title": "Edit page",
+      "save": "Save changes"
     }
   },
   "errors": {
@@ -693,7 +698,18 @@
       "website": "Website",
       "address": "Address"
     },
+    "name": "Name",
+    "description": "About",
+    "type": "Kind of organization",
+    "contactTitle": "Contact",
     "links": "Links",
-    "hours": "Hours"
+    "linksHint": "Links, one per line",
+    "hours": "Hours",
+    "fieldErrors": {
+      "required": "Enter a name.",
+      "too_long": "This is too long.",
+      "too_many": "Too many links. A page can have up to ten.",
+      "invalid": "This doesn't look right. Check it and try again."
+    }
   }
 }

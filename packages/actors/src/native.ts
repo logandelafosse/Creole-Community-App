@@ -2,3 +2,4 @@
 export { ProfileForm, type ProfileFormProps } from './components/ProfileForm';
 export { ActorHeader, type ActorHeaderProps } from './components/ActorHeader';
 export { PageDetails, organizationTypeLabel } from './components/PageDetails';
+export { PageForm, type PageFormProps } from './components/PageForm';

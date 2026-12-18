@@ -22,6 +22,7 @@ const ROUTES = [
     'post/[id]',
     'conversation/[id]',
     'actor/[id]',
+    'actor/edit/[id]',
     'directory',
     'group/[id]',
     'group/new',

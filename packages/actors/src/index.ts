@@ -4,6 +4,7 @@
 import { err, ok, type Client, type Database, type Result } from '@kv/kernel';
 
 import { KV_LEVELS, type KvLevel } from './levels';
+import { pagePatch, validatePage, type PageDraft } from './pages';
 
 export { KV_LEVELS, type KvLevel } from './levels';
 
@@ -87,15 +88,38 @@ export async function listMyActors(client: Client): Promise<Result<MyActor[]>> {
   return ok(actors);
 }
 
+/**
+ * Saves a page I manage. Checks the draft first (`invalid` with the field
+ * errors), sends only what changed, and returns the page as saved.
+ */
+export async function updatePage(
+  client: Client,
+  before: Actor,
+  draft: PageDraft,
+): Promise<Result<Actor>> {
+  const errors = validatePage(draft);
+  if (Object.keys(errors).length > 0) return err('invalid', { fields: errors });
+  const res = await client.rpc('update_page', { page: before.id, patch: pagePatch(before, draft) });
+  if (!res.ok) return res;
+  return getActor(client, before.id);
+}
+
 export {
   CONTACT_FIELDS,
   DAYS,
   listOrganizations,
   listOrganizationTypes,
+  PAGE_LIMITS,
+  pageDraftOf,
+  pagePatch,
+  validatePage,
   type ContactField,
   type Day,
   type OrganizationCard,
   type Organizations,
+  type PageDraft,
+  type PageErrors,
+  type PageField,
 } from './pages';
 
 export {
