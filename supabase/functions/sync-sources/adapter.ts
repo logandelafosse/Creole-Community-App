@@ -1,9 +1,11 @@
-// Outside calls for sync-sources: the feed fetch and api.sync_source.
+// Outside calls for sync-sources: the feed or export fetch, api.sync_source and
+// api.import_source.
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { SyncAdapter, SyncCounts } from './handler.ts';
+import type { ImportCounts } from './importer.ts';
 
 export interface SyncDeps {
   /** RPCs with the service key. */
@@ -48,13 +50,18 @@ async function readText(res: Response, maxBytes: number): Promise<Result<string>
 
 export function makeAdapter(deps: SyncDeps): SyncAdapter {
   return {
-    fetchFeed: async (url, { timeoutMs, maxBytes }) => {
+    fetchFeed: async (url, { timeoutMs, maxBytes, accept = ACCEPT, httpsOnly = false }) => {
       try {
         const res = await deps.fetch(url, {
-          headers: { accept: ACCEPT, 'user-agent': 'kv-sync-sources' },
+          headers: { accept, 'user-agent': 'kv-sync-sources' },
           redirect: 'follow',
           signal: AbortSignal.timeout(timeoutMs),
         });
+        // Redirects are followed; an https-only fetch must still end on https.
+        if (httpsOnly && !/^https:\/\//i.test(res.url || url)) {
+          await res.body?.cancel().catch(() => {});
+          return err('not_https');
+        }
         if (!res.ok) {
           await res.body?.cancel().catch(() => {});
           if (res.status === 429 || res.status >= 500) return err('provider_unavailable');
@@ -74,6 +81,16 @@ export function makeAdapter(deps: SyncDeps): SyncAdapter {
     },
     skipped: (skips) => {
       for (const skip of skips) deps.log('warn', 'item_skipped', { ...skip });
+    },
+    importSource: async (sourceKey, rows, error) => {
+      const args = { source_key: sourceKey, export: rows, error };
+      const out = await callRpc<ImportCounts[] | null>(deps.service, 'import_source', args);
+      return out.ok ? ok(out.value?.[0] ?? null) : out;
+    },
+    rowsFailed: (failures) => {
+      for (const { list, index, external_id: id, reason } of failures) {
+        deps.log('warn', 'row_failed', { list, index, id, reason });
+      }
     },
   };
 }

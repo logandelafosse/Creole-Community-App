@@ -1,0 +1,47 @@
+{
+  "exported_at": "2026-12-01T00:00:00Z",
+  "resources": [
+    {
+      "external_id": "res-1",
+      "title": "Sample book one",
+      "type": "book",
+      "url": "https://example.com/r/res-1",
+      "description": "A placeholder description.",
+      "image_url": "https://example.com/i/res-1.jpg",
+      "body": "FULL TEXT never sent"
+    },
+    {
+      "external_id": "res-2",
+      "title": "Sample lesson",
+      "type": "learning",
+      "url": "https://example.com/r/res-2"
+    },
+    {
+      "external_id": "res-3",
+      "title": "Sample with an unknown type",
+      "type": "poster",
+      "url": "https://example.com/r/res-3"
+    },
+    "not a row"
+  ],
+  "organizations": [
+    {
+      "external_id": "org-1",
+      "name": "Sample cultural center",
+      "type": "cultural",
+      "description": "A placeholder description.",
+      "contact": {
+        "website": "https://example.com/o/org-1",
+        "email": "info@example.com",
+        "fax": "dropped"
+      },
+      "links": ["https://example.com/o/org-1/events"],
+      "notes": "internal, never sent"
+    },
+    {
+      "external_id": "shop-1",
+      "name": "Sample shop",
+      "type": "business"
+    }
+  ]
+}

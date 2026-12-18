@@ -1,9 +1,16 @@
 // sync-sources (K75): sources.sync_tick() posts one due source (sources.sync_request).
 // A run fetches the RSS 2.0 feed, reads each item's metadata (never the body) and calls
 // api.sync_source once, with the items or the error code. The database does the rest.
+// A request with an export_url instead is an import run (K78, importer.ts).
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
+import {
+  type ImportAdapter,
+  type ImportCounts,
+  type ImportInput,
+  parseExport,
+} from './importer.ts';
 
 export interface SyncInput {
   source_key: string;
@@ -36,9 +43,13 @@ export interface Skip {
 
 export type SyncCounts = Record<'ingested' | 'updated' | 'unchanged' | 'skipped', number>;
 
-export interface SyncAdapter {
-  /** The feed's text. Never throws: timeout, network, provider_*, too_large. */
-  fetchFeed(url: string, limits: { timeoutMs: number; maxBytes: number }): Promise<Result<string>>;
+export interface SyncAdapter extends ImportAdapter {
+  /** The feed's or export's text. Never throws: timeout, network, provider_*, too_large;
+   *  not_https when httpsOnly and a redirect left https. */
+  fetchFeed(
+    url: string,
+    limits: { timeoutMs: number; maxBytes: number; accept?: string; httpsOnly?: boolean },
+  ): Promise<Result<string>>;
   /** api.sync_source: ingests the items, or records the error code. */
   sync(sourceKey: string, items: ArticleItem[], error: string | null): Promise<Result<SyncCounts>>;
   /** Logs the items left out, by index and id only. */
@@ -209,14 +220,26 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : fallback;
 
-export function parse(body: unknown): Result<SyncInput> {
+const isHttps = (s: string) => isLink(s) && /^https:\/\//i.test(s);
+
+const isKey = (v: unknown): v is string =>
+  typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v);
+
+export function parse(body: unknown): Result<SyncInput | ImportInput> {
   if (!isRecord(body)) return err('invalid');
-  const { source_key, feed_url, sections = {} } = body;
+  const { source_key, feed_url, export_url, sections = {} } = body;
   const timeout_ms = clamp(body.timeout_ms, 1000, 60000, 15000);
+  if (export_url !== undefined) {
+    // The export carries contact details, so it is only fetched over https.
+    if (!isKey(source_key) || typeof export_url !== 'string' || !isHttps(export_url)) {
+      return err('invalid');
+    }
+    const max_bytes = clamp(body.max_bytes, 1000, 10_000_000, 10_000_000);
+    return ok({ source_key, export_url, timeout_ms, max_bytes });
+  }
   const max_bytes = clamp(body.max_bytes, 1000, 10_000_000, 2_000_000);
   if (
-    typeof source_key !== 'string' ||
-    !/^[a-z][a-z0-9_]{0,39}$/.test(source_key) ||
+    !isKey(source_key) ||
     typeof feed_url !== 'string' ||
     !isLink(feed_url) ||
     !isRecord(sections) ||
@@ -235,7 +258,41 @@ async function failed(adapter: SyncAdapter, key: string, error: string, code: st
   return recorded.ok ? err<SyncResult>(code) : recorded;
 }
 
-export async function handle(input: SyncInput, adapter: SyncAdapter): Promise<Result<SyncResult>> {
+const JSON_ACCEPT = 'application/json, */*;q=0.1';
+
+/** An import run: fetch the export, send its rows, log the rows the database refused. */
+export async function handleImport(
+  input: ImportInput,
+  adapter: SyncAdapter,
+): Promise<Result<ImportCounts>> {
+  const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
+  const limits = { timeoutMs, maxBytes, accept: JSON_ACCEPT, httpsOnly: true };
+  const key = input.source_key;
+  const doc = await adapter.fetchFeed(input.export_url, limits);
+  const rows = doc.ok ? parseExport(doc.value) : doc;
+  if (!rows.ok) {
+    const error = `${doc.ok ? 'parse' : 'fetch'}:${rows.code}`;
+    const recorded = await adapter.importSource(key, null, error);
+    return recorded.ok ? err(rows.code) : recorded;
+  }
+  const run = await adapter.importSource(key, rows.value, null);
+  if (!run.ok) return run;
+  if (run.value === null) return err('unknown');
+  if (run.value.failed.length > 0) adapter.rowsFailed(run.value.failed);
+  return ok(run.value);
+}
+
+export function handle(
+  input: SyncInput | ImportInput,
+  adapter: SyncAdapter,
+): Promise<Result<SyncResult | ImportCounts>> {
+  return 'export_url' in input ? handleImport(input, adapter) : handleFeed(input, adapter);
+}
+
+export async function handleFeed(
+  input: SyncInput,
+  adapter: SyncAdapter,
+): Promise<Result<SyncResult>> {
   const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
   const feed = await adapter.fetchFeed(input.feed_url, { timeoutMs, maxBytes });
   if (!feed.ok) return failed(adapter, input.source_key, `fetch:${feed.code}`, feed.code);
@@ -248,7 +305,7 @@ export async function handle(input: SyncInput, adapter: SyncAdapter): Promise<Re
   return synced.ok ? ok({ ...synced.value, malformed: skips.length }) : synced;
 }
 
-export const spec: FunctionSpec<SyncInput, SyncResult, SyncAdapter> = {
+export const spec: FunctionSpec<SyncInput | ImportInput, SyncResult | ImportCounts, SyncAdapter> = {
   name: 'sync-sources',
   callers: ['cron', 'service'],
   parse,
