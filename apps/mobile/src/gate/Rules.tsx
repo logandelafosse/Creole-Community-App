@@ -1,10 +1,10 @@
 import type { Client } from '@kv/kernel';
 import { acceptRules, getRules, type AccessState, type Rules as RulesText } from '@kv/identity';
-import { errorText, shownLabel, term, useUiLanguage } from '@kv/localization';
+import { errorText, shownLabel, t, term, useUiLanguage } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Text } from '@kv/ui/native';
+import { Button, ErrorState, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
 
@@ -62,6 +62,18 @@ export function Rules({ client, again = false, onDone }: Props) {
     <Placeholder title={term('screens.gate.rules.title')}>
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
+      ) : !onDone && error ? (
+        // Read only (from Settings): a failed read gets a retry, as nothing else is on screen.
+        <ErrorState
+          title={errorText(error)}
+          retryLabel={term('app.error.retry')}
+          onRetry={() => {
+            setError(null);
+            setReads((n) => n + 1);
+          }}
+        />
+      ) : !onDone && !rules ? (
+        <ActivityIndicator accessibilityLabel={t('app.loading')} />
       ) : (
         <View className="gap-3">
           {onDone ? (

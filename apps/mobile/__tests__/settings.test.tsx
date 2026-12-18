@@ -8,8 +8,13 @@ import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-h
 import { clearAvatarCache } from '@/media/avatars';
 
 let mockBlocked: { actor_id: string; kind: string; name: string; blocked_at: string }[] = [];
+let mockRoles: string[] = [];
+// Codes the next calls of an RPC fail with, one per call.
+let mockFail: Record<string, string[]> = {};
 const mockRpc = jest.fn(async (name: string) => {
-  if (name === 'get_my_roles') return ok([]);
+  const fail = mockFail[name]?.shift();
+  if (fail) return err(fail);
+  if (name === 'get_my_roles') return ok(mockRoles);
   if (name === 'get_preferences') return ok([]);
   if (name === 'get_message_policy') return ok('everyone');
   if (name === 'my_blocked') return ok(mockBlocked);
@@ -27,6 +32,8 @@ jest.mock('@/signOut', () => ({ signOutOfApp: (client: unknown) => mockSignOut(c
 
 beforeEach(() => {
   mockBlocked = [];
+  mockRoles = [];
+  mockFail = {};
   mockRpc.mockClear();
   mockSignOut.mockClear();
   clearAvatarCache();
@@ -76,6 +83,50 @@ test('the blocked list shows whom I block, and Unblock removes them', async () =
   await fireEvent.press(await screen.findByRole('button', { name: 'Unblock Rémi Fontenot' }));
   expect(mockRpc).toHaveBeenCalledWith('unblock', { actor: 'x1' });
   expect(screen.queryByText('Rémi Fontenot')).toBeNull();
+});
+
+test('the blocked list failing to load shows an error, and Try again reads it again', async () => {
+  mockFail = { my_blocked: ['network'] };
+  mockBlocked = [
+    { actor_id: 'x1', kind: 'member', name: 'Rémi Fontenot', blocked_at: '2026-12-01T00:00:00Z' },
+  ];
+  await open();
+  expect(
+    await screen.findByText('You seem to be offline. Check your connection and try again.'),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Rémi Fontenot')).toBeTruthy();
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'my_blocked')).toHaveLength(2);
+});
+
+test('Unblock failing says so and keeps the row', async () => {
+  mockFail = { unblock: ['network'] };
+  mockBlocked = [
+    { actor_id: 'x1', kind: 'member', name: 'Rémi Fontenot', blocked_at: '2026-12-01T00:00:00Z' },
+  ];
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Unblock Rémi Fontenot' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'You seem to be offline. Check your connection and try again.',
+  );
+  expect(screen.getByText('Rémi Fontenot')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Unblock Rémi Fontenot' })).toBeTruthy();
+});
+
+test('a member sees no staff section', async () => {
+  await open();
+  await screen.findByText("You haven't blocked anyone");
+  expect(mockRpc).toHaveBeenCalledWith('get_my_roles', {});
+  expect(screen.queryByRole('header', { name: 'Community staff' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review reports' })).toBeNull();
+});
+
+test('a moderator sees the staff section, without Admin', async () => {
+  mockRoles = ['moderator'];
+  await open();
+  expect(await screen.findByRole('header', { name: 'Community staff' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Review reports' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
 });
 
 test('signing out asks first, then signs out on this phone', async () => {

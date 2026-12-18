@@ -5,7 +5,10 @@ import type { ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-/** Stand-in for a screen that a later issue builds. Shows the screen's name only. */
+/**
+ * The generic screen container: safe area, scrolling, and the screen's title as
+ * its header, with the screen's content below.
+ */
 export function Placeholder({ title, children }: { title: Shown; children?: ReactNode }) {
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
