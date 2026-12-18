@@ -94,7 +94,12 @@ function fakeClient(handlers: Record<string, Handler>) {
   return { client: { rpc, view: async () => ok([]) } as unknown as Client, calls };
 }
 
-const nav = () => ({ onOpenPost: jest.fn(), onOpenAuthor: jest.fn(), onCompose: jest.fn() });
+const nav = () => ({
+  onOpenPost: jest.fn(),
+  onOpenAuthor: jest.fn(),
+  onCompose: jest.fn(),
+  onManage: jest.fn(),
+});
 
 // The groups-changed count, as the Community tab and profiles see it.
 let changes: number[] = [];
@@ -227,13 +232,28 @@ describe('group page', () => {
     });
   });
 
-  test('the owner has no Leave', async () => {
+  test('the owner has no Leave, and opens Manage group', async () => {
     const { client } = fakeClient({
       group_view: () => ok([view({ my_role: 'owner', may_leave: false })]),
     });
-    await show(client);
+    const { nav: n } = await show(client);
     await screen.findByRole('header', { name: 'Porch Talk' });
     expect(screen.queryByRole('button', { name: 'Leave group' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Manage group' }));
+    expect(n.onManage).toHaveBeenCalledWith('g1');
+  });
+
+  test('an organizer has Manage group too', async () => {
+    const { client } = fakeClient({ group_view: () => ok([view({ my_role: 'organizer' })]) });
+    await show(client);
+    expect(await screen.findByRole('button', { name: 'Manage group' })).toBeTruthy();
+  });
+
+  test('a member has no Manage group', async () => {
+    const { client } = fakeClient({ group_view: () => ok([view()]) });
+    await show(client);
+    await screen.findByRole('header', { name: 'Porch Talk' });
+    expect(screen.queryByRole('button', { name: 'Manage group' })).toBeNull();
   });
 
   test('an outsider reads a public group and joins it', async () => {

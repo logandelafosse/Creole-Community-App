@@ -10,12 +10,16 @@ import {
 import {
   canCreateGroup,
   createGroup,
+  decideJoinRequest,
   getGroup,
   join,
   listActorGroups,
   listGroupMembers,
+  listJoinRequests,
   listPostableGroups,
+  removeMember,
   searchGroups,
+  setOrganizer,
 } from '@kv/groups';
 import { uploadPhoto } from '@kv/media';
 import {
@@ -139,7 +143,7 @@ describe('fake account client', () => {
       value: [{ id: 'fake-actor', kind: 'member', name: 'Tester', avatarMediaId: null }],
     });
     const groups = await listPostableGroups(client);
-    expect(groups.ok && groups.value.map((g) => g.name)).toEqual(['Sample Group']);
+    expect(groups.ok && groups.value.map((g) => g.name)).toEqual(['Sample Group', 'Sample Club']);
     const photo = await uploadPhoto(client, 'post', photoOf(), () => 'fake-media');
     expect(photo).toEqual({ ok: true, value: 'fake-media' });
     expect(await unfurlLink(client, 'https://example.com')).toEqual({ ok: true, value: null });
@@ -235,6 +239,7 @@ describe('fake account client', () => {
     expect(all.ok && all.value.items.map((g) => [g.name, g.myRole])).toEqual([
       ['Sample Group', 'member'],
       ['Sample Private Group', null],
+      ['Sample Club', 'owner'],
     ]);
     const found = await searchGroups(client, 'private');
     expect(found.ok && found.value.items.map((g) => g.id)).toEqual(['fake-private']);
@@ -260,6 +265,53 @@ describe('fake account client', () => {
       code: 'forbidden',
     });
     expect(await getGroup(client, 'nope')).toEqual({ ok: false, code: 'not_found' });
+    const theirs = await listActorGroups(client, 'fake-member');
+    expect(theirs.ok && theirs.value.map((g) => g.id)).toEqual(['fake-group', 'fake-club']);
+  });
+
+  test('manages Sample Club: approves the request, names an organizer, removes a member', async () => {
+    const client = createFakeAccountClient(NOW);
+    const sent = await requestEmailCode(client, 'tester@example.com');
+    if (sent.ok)
+      await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+    expect(await listJoinRequests(client, 'fake-club')).toEqual({ ok: false, code: 'not_active' });
+    await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
+    await redeemInvite(client, FAKE_INVITE_CODE);
+    await acceptRules(client, 1);
+
+    const club = await getGroup(client, 'fake-club');
+    expect(club.ok && [club.value.myRole, club.value.memberCount]).toEqual(['owner', 2]);
+    expect(await listJoinRequests(client, 'fake-group')).toEqual({ ok: false, code: 'forbidden' });
+    const asks = await listJoinRequests(client, 'fake-club');
+    if (!asks.ok) throw new Error(asks.code);
+    expect(asks.value.map((r) => r.name)).toEqual(['Sample Requester']);
+    expect(await decideJoinRequest(client, asks.value[0]!.id, true)).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(await listJoinRequests(client, 'fake-club')).toEqual({ ok: true, value: [] });
+
+    expect(await setOrganizer(client, 'fake-club', 'fake-member', true)).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(await removeMember(client, 'fake-club', 'fake-actor')).toEqual({
+      ok: false,
+      code: 'owner_role_fixed',
+    });
+    expect(await removeMember(client, 'fake-club', 'fake-requester')).toEqual({
+      ok: true,
+      value: null,
+    });
+    const members = await listGroupMembers(client, 'fake-club');
+    expect(members.ok && members.value.items.map((m) => [m.name, m.role])).toEqual([
+      [null, 'owner'],
+      ['Sample Member', 'organizer'],
+    ]);
+    expect(await removeMember(client, 'fake-club', 'fake-member')).toEqual({
+      ok: true,
+      value: null,
+    });
     const theirs = await listActorGroups(client, 'fake-member');
     expect(theirs.ok && theirs.value.map((g) => g.id)).toEqual(['fake-group']);
   });
