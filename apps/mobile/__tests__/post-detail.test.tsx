@@ -383,23 +383,24 @@ describe('post detail', () => {
     ]);
   });
 
+  const groupRow = (role: string | null) => ({
+    group_id: 'g1',
+    name: 'Porch Talk',
+    description: null,
+    photo_media_id: null,
+    visibility: 'public',
+    join_policy: 'open',
+    member_count: 4,
+    my_role: role,
+    requested: false,
+    may_read: true,
+    may_post: true,
+    may_join: false,
+    may_leave: true,
+    may_see_members: true,
+  });
+
   test("an organizer of the post's group hides the post or a comment with a note (K89)", async () => {
-    const groupRow = (role: string | null) => ({
-      group_id: 'g1',
-      name: 'Porch Talk',
-      description: null,
-      photo_media_id: null,
-      visibility: 'public',
-      join_policy: 'open',
-      member_count: 4,
-      my_role: role,
-      requested: false,
-      may_read: true,
-      may_post: true,
-      may_join: false,
-      may_leave: true,
-      may_see_members: true,
-    });
     let comments = [
       commentRow('c1'),
       commentRow('c3', { author_actor_id: 'a3', author_name: 'Mae Doucet' }),
@@ -448,7 +449,42 @@ describe('post detail', () => {
     expect(removed.result.current.has('p1')).toBe(true);
   });
 
-  test('a member of the group, or a post outside groups, offers no Hide', async () => {
+  test('an organizer gets no Hide on their own post or comment (K89)', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1', mine: true })]),
+      list_comments: () => ok([commentRow('c1', { mine: true })]),
+      group_view: () => ok([groupRow('organizer')]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(await screen.findByRole('button', { name: 'Delete post' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide post' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    expect(await screen.findByRole('button', { name: 'Delete comment' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide comment' })).toBeNull();
+  });
+
+  test("a member of the post's group gets no Hide (K89)", async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1' })]),
+      list_comments: () => ok([commentRow('c1')]),
+      group_view: () => ok([groupRow('member')]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    expect(calls).toContainEqual(['group_view', { group: 'g1' }]);
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(await screen.findByRole('button', { name: 'Report post' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide post' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    expect(await screen.findByRole('button', { name: 'Report comment' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide comment' })).toBeNull();
+  });
+
+  test('a post outside groups offers no Hide', async () => {
     const { client, calls } = fakeClient({});
     await show(client);
     await screen.findByText('Comment c1');

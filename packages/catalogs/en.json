@@ -799,6 +799,7 @@
     "case": {
       "forbidden": "You can't review this case.",
       "alreadyDecided": "Another moderator already decided this case.",
+      "newerOpen": "A newer report on this is open.",
       "opened": "Opened {{date}}",
       "closed": "This case is closed.",
       "evidence": "What was reported",

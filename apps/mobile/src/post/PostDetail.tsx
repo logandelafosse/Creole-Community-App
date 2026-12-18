@@ -1,8 +1,9 @@
 // The post screen (K54): the post, its comments and a comment box. The
 // author's menu edits or deletes the post or their comment; anyone else can
-// report, and the group's organizers can hide (K89). A post that is gone, or in a private group the caller isn't in,
-// shows that instead (the group's card, with Join). Share (K61) opens the
-// share sheet with the post's link; a private group's post has no Share.
+// report, and the group's organizers can hide (K89). A post that is gone, or
+// in a private group the caller isn't in, shows that instead (the group's
+// card, with Join). Share (K61) opens the share sheet with the post's link;
+// a private group's post has no Share.
 // An article's post (K76) is the article's preview: the article, with Read
 // article, above the post and its comments. An event's post (K83) is the
 // event's screen: the event, Going and Add to calendar, above the same.

@@ -112,7 +112,8 @@ function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
     if (!res.ok) {
       // Someone else closed it: the queue drops it all the same.
       if (res.code === 'already_decided') markDecided(detail.caseId);
-      return setError(res.code);
+      // The server refuses a reopen while a newer case on the subject is open.
+      return setError(action === 'reopen' && res.code === 'invalid' ? 'newer_open' : res.code);
     }
     if (action === 'reopen') {
       markReopened(detail.caseId);
@@ -170,7 +171,11 @@ function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
       />
       {error ? (
         <Text tone="destructive" accessibilityRole="alert">
-          {error === 'already_decided' ? t('moderation.case.alreadyDecided') : errorText(error)}
+          {error === 'already_decided'
+            ? t('moderation.case.alreadyDecided')
+            : error === 'newer_open'
+              ? t('moderation.case.newerOpen')
+              : errorText(error)}
         </Text>
       ) : null}
       {action ? (

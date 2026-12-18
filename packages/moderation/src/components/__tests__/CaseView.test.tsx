@@ -244,6 +244,21 @@ describe('CaseView', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test('a reopen refused while a newer report is open says so', async () => {
+    const { client } = fakeClient((name) =>
+      name === 'get_case'
+        ? ok(caseRow('post', { text: 'x' }, { state: 'resolved' }))
+        : err('invalid'),
+    );
+    await renderCase(client);
+    expect(await screen.findByText('This case is closed.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Reopen' }));
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Look');
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply: Reopen' }));
+    expect(await screen.findByText('A newer report on this is open.')).toBeTruthy();
+    expect(screen.getByText('This case is closed.')).toBeTruthy();
+  });
+
   test('an open case, or an organizer, is offered no reopen', async () => {
     const open = reader(caseRow('post', { text: 'x' }));
     await renderCase(open.client);
