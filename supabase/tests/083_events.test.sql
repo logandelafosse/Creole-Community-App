@@ -279,7 +279,11 @@ select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::te
 select pg_temp.external('cal', 'now', :'page_id', pg_temp.input('Started', jsonb_build_object(
   'starts_at', to_char(now() - interval '30 minutes', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
   'ends_at', null)));
-select is(pg_temp.titles(:'x_id', 'online'), 'Started,Supper,Imported again',
+-- Supper and Imported again start at the same instant, so their order is the id tie-break.
+select is((select split_part(t, ',', 1) || '|' || (select string_agg(x, ',' order by x)
+             from unnest(string_to_array(t, ',')) x)
+           from pg_temp.titles(:'x_id', 'online') t),
+  'Started|Imported again,Started,Supper',
   'an event with no end stays listed for the default length after its start');
 
 -- Pages: 25 more imported events; two pages with no overlap cover them all.
