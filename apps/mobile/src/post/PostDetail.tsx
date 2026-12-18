@@ -186,6 +186,7 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onArticle }: 
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
         onMore={() => setMenu({ type: 'post' })}
         onShare={shareable ? () => void share() : undefined}
+        hideTitle={post.subject?.type === 'article'}
       />
       {shared ? (
         <Text

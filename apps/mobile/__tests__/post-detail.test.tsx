@@ -1,5 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { shareUrl } from '@kv/kernel/native';
+import { openExternal, shareUrl } from '@kv/kernel/native';
 import { PortalHost } from '@kv/ui/native';
 import {
   act,
@@ -22,6 +22,7 @@ configure({ defaultIncludeHiddenElements: true });
 
 jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
 const shareSheet = shareUrl as jest.MockedFunction<typeof shareUrl>;
+const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
 
 const postRow = (over: Record<string, unknown> = {}) => ({
   post_id: 'p1',
@@ -874,6 +875,28 @@ describe('post detail', () => {
     expect(await screen.findByText('Read article')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Article' })).toBeTruthy();
     expect(screen.getByText('Comment c1')).toBeTruthy();
+    // The headline shows once: in the preview, not again as the post's title.
+    expect(screen.getAllByText('Boats')).toHaveLength(1);
+  });
+
+  test("Read article on an article's post opens the article in the phone's browser", async () => {
+    openLink.mockResolvedValue(ok(undefined));
+    const preview = { headline: 'Boats', published_at: '2026-12-10', url: 'https://example.com/a' };
+    const { client } = fakeClient({
+      get_post: () =>
+        ok([
+          postRow({
+            text: null,
+            subject_type: 'article',
+            subject_id: 's1',
+            subject_preview: preview,
+          }),
+        ]),
+      list_article_sections: () => ok([]),
+    });
+    await show(client);
+    await act(async () => fireEvent.press(await screen.findByText('Read article')));
+    expect(openLink).toHaveBeenCalledWith('https://example.com/a');
   });
 
   test('without a client it says the app is not set up', async () => {

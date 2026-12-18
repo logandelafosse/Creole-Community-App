@@ -1,6 +1,6 @@
--- 0043 article sections (K76): the News tab's section picker. Names are the
+-- 0044 article sections (K76): the News tab's section picker. Names are the
 -- sources' own, from each config (0042: name -> code), shown as supplied. One
--- row per code (the first name where two map to it); inactive pages left out.
+-- row per code (the oldest source's name wins); inactive pages left out.
 
 create function api.list_article_sections()
 returns table (section_code text, name text)
@@ -22,7 +22,7 @@ begin
   cross join lateral jsonb_each_text(
     case when jsonb_typeof(s.config -> 'sections') = 'object' then s.config -> 'sections'
          else '{}'::jsonb end) e
-  order by e.value, e.key;
+  order by e.value, s.created_at, s.source_key, e.key;
 end
 $$;
 

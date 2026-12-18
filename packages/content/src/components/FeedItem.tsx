@@ -46,6 +46,8 @@ export type FeedItemProps = {
   onMore?: () => void;
   /** Adds a Share button. Left out where the post may not be shared (a private group's). */
   onShare?: () => void;
+  /** Leaves the subject's title out of sight where the screen already shows it. */
+  hideTitle?: boolean;
 };
 
 const LANGUAGES: Record<string, TKey> = {
@@ -119,6 +121,7 @@ export function FeedItem({
   onOpenAuthor,
   onMore,
   onShare,
+  hideTitle,
 }: FeedItemProps) {
   const scheme = useColorScheme();
   const hidden = author.hidden;
@@ -222,7 +225,7 @@ export function FeedItem({
   };
   const content = (
     <>
-      {title ? <Text variant="title">{title}</Text> : null}
+      {title && !hideTitle ? <Text variant="title">{title}</Text> : null}
       {post.text ? <Text>{post.text}</Text> : null}
       {post.photoMediaIds.map((id) => {
         const uri = photoUri?.(id) ?? null;
