@@ -191,6 +191,9 @@ export type Database = {
 "get_message_policy":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"get_my_roles":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
 "get_post":
 { Args: { "post": string }; Returns: {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"shareable": boolean,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string,"unavailable": string
@@ -215,6 +218,9 @@ export type Database = {
 { Args: { "lang"?: string }; Returns: {
               "accepted": boolean,"body": string,"body_lang": string,"version": number
             }[]
+                           },
+"get_signup_mode":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "get_subscribe_url":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -292,6 +298,11 @@ export type Database = {
               "description": string,"ends_at": string,"event_id": string,"event_mode": string,"going": boolean,"going_count": number,"group_id": string,"mine": boolean,"next_cursor": string,"online_url": string,"organizer_actor_id": string,"organizer_avatar_media_id": string,"organizer_hidden": boolean,"organizer_kind": string,"organizer_name": string,"place": string,"post_id": string,"starts_at": string,"state": string,"time_zone": string,"title": string
             }[]
                            },
+"list_invite_codes":
+{ Args: { "before_id"?: number }; Returns: {
+              "code_id": number,"created_at": string,"expires_at": string,"max_uses": number,"uses": number
+            }[]
+                           },
 "list_join_requests":
 { Args: { "group": string }; Returns: {
               "actor_id": string,"avatar_media_id": string,"created_at": string,"hidden": boolean,"kind": string,"name": string,"request_id": string
@@ -315,6 +326,11 @@ export type Database = {
 "list_organizations":
 { Args: { "cursor"?: string,"search"?: string,"type"?: string }; Returns: {
               "actor_id": string,"claimed": boolean,"description": string,"following": boolean,"name": string,"next_cursor": string,"organization_type": string
+            }[]
+                           },
+"list_pending_accounts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "account_id": string,"email": string,"name": string,"waiting_since": string
             }[]
                            },
 "list_sign_in_methods":
