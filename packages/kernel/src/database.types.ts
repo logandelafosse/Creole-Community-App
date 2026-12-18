@@ -52,6 +52,11 @@ export type Database = {
             "accept_rules":
 { Args: { "version": number }; Returns: string
                            },
+"actor_groups":
+{ Args: { "actor": string }; Returns: {
+              "description": string,"group_id": string,"join_policy": string,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"visibility": string
+            }[]
+                           },
 "add_comment":
 { Args: { "acting_as": string,"post": string,"text": string }; Returns: {
               "comment_id": string,"reason": string,"state": string
@@ -128,6 +133,16 @@ export type Database = {
 "get_timeline":
 { Args: { "cursor"?: string,"id"?: string,"kind": string }; Returns: {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_url": string,"mine": boolean,"my_reaction": string,"next_cursor": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string
+            }[]
+                           },
+"group_members":
+{ Args: { "cursor_at"?: string,"cursor_id"?: string,"group": string,"page_size"?: number }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"hidden": boolean,"joined_at": string,"kind": string,"name": string,"role": string
+            }[]
+                           },
+"group_view":
+{ Args: { "group": string }; Returns: {
+              "description": string,"group_id": string,"join_policy": string,"may_join": boolean,"may_leave": boolean,"may_post": boolean,"may_read": boolean,"may_see_members": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
                            },
 "job_finish":

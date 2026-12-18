@@ -4,7 +4,7 @@
 // group that can't be read says why, with Try again; one not found keeps
 // the private note alone.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { getGroup, join, type Group } from '@kv/groups';
+import { getGroup, join, type GroupView } from '@kv/groups';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
@@ -21,7 +21,7 @@ type State =
   | { kind: 'loading' }
   | { kind: 'missing' }
   | { kind: 'error'; code: string }
-  | { kind: 'ready'; group: Group };
+  | { kind: 'ready'; group: GroupView };
 
 export function PrivateGroupCard({ client, groupId, onJoined }: Props) {
   const scheme = useColorScheme();
@@ -83,7 +83,8 @@ export function PrivateGroupCard({ client, groupId, onJoined }: Props) {
     setBusy(false);
     if (!res.ok) return setError(res.code);
     if (res.value === 'joined') return onJoined();
-    setState({ kind: 'ready', group: { ...group, requested: true } });
+    // Read the card again: it now shows the request.
+    setAttempt((a) => a + 1);
   };
 
   return (
@@ -112,21 +113,21 @@ export function PrivateGroupCard({ client, groupId, onJoined }: Props) {
           </View>
         </View>
         {group.description ? <Text>{group.description}</Text> : null}
-        {group.requested ? (
+        {group.membership === 'requested' ? (
           <Button
             testID="private-group-requested"
             variant="secondary"
             label={term('groups.card.requested')}
             disabled
           />
-        ) : (
+        ) : group.may.join ? (
           <Button
             testID="private-group-join"
             label={term(group.joinPolicy === 'open' ? 'groups.card.join' : 'groups.card.askToJoin')}
             disabled={busy}
             onPress={() => void ask()}
           />
-        )}
+        ) : null}
         {error ? (
           <Text tone="destructive" accessibilityRole="alert">
             {errorText(error)}

@@ -686,7 +686,7 @@ describe('post detail', () => {
     let answer: Result<unknown> = err('network');
     const { client } = fakeClient({
       get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
-      get_group: () => answer,
+      group_view: () => answer,
     });
     await show(client);
     await screen.findByText(/You seem to be offline/);
@@ -701,7 +701,11 @@ describe('post detail', () => {
         member_count: 12,
         my_role: null,
         requested: false,
+        may_read: false,
         may_post: false,
+        may_join: true,
+        may_leave: false,
+        may_see_members: false,
       },
     ]);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -711,7 +715,7 @@ describe('post detail', () => {
   test('a private group that is not found shows the private note without a card', async () => {
     const { client } = fakeClient({
       get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
-      get_group: () => err('not_found'),
+      group_view: () => err('not_found'),
     });
     await show(client);
     expect(await screen.findByText('This post is in a private group')).toBeTruthy();
@@ -728,7 +732,7 @@ describe('post detail', () => {
             ? postRow({ group_id: 'g1' })
             : postRow({ unavailable: 'private_group', group_id: 'g1', text: null }),
         ]),
-      get_group: () =>
+      group_view: () =>
         ok([
           {
             group_id: 'g1',
@@ -740,7 +744,11 @@ describe('post detail', () => {
             member_count: 12,
             my_role: null,
             requested: false,
+            may_read: false,
             may_post: false,
+            may_join: true,
+            may_leave: false,
+            may_see_members: false,
           },
         ]),
       join: () => {
@@ -760,9 +768,10 @@ describe('post detail', () => {
   });
 
   test('a private group that approves members takes a request', async () => {
+    let asked = false;
     const { client } = fakeClient({
       get_post: () => ok([postRow({ unavailable: 'private_group', group_id: 'g1' })]),
-      get_group: () =>
+      group_view: () =>
         ok([
           {
             group_id: 'g1',
@@ -773,15 +782,23 @@ describe('post detail', () => {
             join_policy: 'approval',
             member_count: 12,
             my_role: null,
-            requested: false,
+            requested: asked,
+            may_read: false,
             may_post: false,
+            may_join: !asked,
+            may_leave: false,
+            may_see_members: false,
           },
         ]),
-      join: () => ok('requested'),
+      join: () => {
+        asked = true;
+        return ok('requested');
+      },
     });
     await show(client);
     await fireEvent.press(await screen.findByRole('button', { name: 'Ask to join' }));
-    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Requested' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask to join' })).toBeNull();
   });
 
   test('every control is named and large enough', async () => {
