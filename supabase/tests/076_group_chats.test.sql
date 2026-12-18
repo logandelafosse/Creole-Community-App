@@ -77,6 +77,17 @@ language sql as $$
 $$;
 
 -- Inbox topics a message is broadcast to, sorted.
+-- Text from a query on realtime.messages, run only where the table exists (a static
+-- reference fails to plan on databases without it, even in a skipped branch).
+create function pg_temp.rt(sql text) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  execute sql into result;
+  return coalesce(result, '');
+end $$;
+
 create function pg_temp.topics(message text) returns text
 language sql as $$
   select coalesce(string_agg(e.topic, ',' order by e.topic), '')
@@ -167,8 +178,8 @@ select is(pg_temp.topics(:'m1'),
   (select string_agg('inbox:' || x::text, ',' order by 'inbox:' || x::text)
    from unnest(array[:'a_id', :'c_id']::uuid[]) x),
   'the message is broadcast to each other participant''s inbox');
-select case when :'has_rt' then is(
-    (select count(*)::integer from realtime.messages where payload->>'message_id' = :'m1'), 2,
+select case when :'has_rt' then is(pg_temp.rt(format(
+    $q$select count(*)::text from realtime.messages where payload->>'message_id' = %L$q$, :'m1')), '2',
     'sending calls realtime.send once per other participant')
   else skip('no realtime.messages in this database', 1) end;
 select is(pg_temp.texts(:'a_id', :'g'), 'Who brings the bread?', 'participants read it');
