@@ -1,5 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { LearningList, LibraryList } from '../../native';
@@ -24,7 +24,7 @@ const ALL = [
   row('l1', 'learning'),
 ];
 
-type Handler = (args: Record<string, unknown>) => Result<unknown>;
+type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
 
 function fakeClient(handlers: Record<string, Handler> = {}) {
   const calls: [string, Record<string, unknown>][] = [];
@@ -118,6 +118,102 @@ describe('LibraryList', () => {
     await fireEvent.press(screen.getByText('Try again'));
     await waitFor(() => expect(screen.getByText('No resources yet')).toBeTruthy());
     expect(screen.queryByText('Clear search')).toBeNull();
+  });
+});
+
+const rows = () => screen.getAllByTestId('resource-row');
+const box = () => screen.getByLabelText('Search the library');
+const endReached = () => act(() => screen.getByTestId('resource-list').props.onEndReached());
+
+describe('LibraryList loading', () => {
+  afterEach(() => jest.useRealTimers());
+
+  test('the search waits for typing to pause; the search key searches at once', async () => {
+    jest.useFakeTimers();
+    const { client, calls } = fakeClient();
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    for (const text of ['z', 'zy', 'zyd']) await fireEvent.changeText(box(), text);
+    await act(() => jest.advanceTimersByTime(299));
+    expect(searches(calls)).toEqual([{}]);
+    await act(() => jest.advanceTimersByTime(1));
+    expect(searches(calls)).toEqual([{}, { search: 'zyd' }]);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await fireEvent.changeText(box(), 'zydeco v');
+    await fireEvent(box(), 'submitEditing');
+    expect(searches(calls).at(-1)).toEqual({ search: 'zydeco v' });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await act(() => jest.advanceTimersByTime(300));
+    expect(searches(calls)).toHaveLength(3);
+  });
+
+  test("a slow older search's answer is dropped when a newer one has come back", async () => {
+    let answerOld: (r: Result<unknown>) => void = () => undefined;
+    const { client } = fakeClient({
+      search_resources: ({ search }) =>
+        search === 'video'
+          ? new Promise((resolve) => (answerOld = resolve))
+          : ok(ALL.filter((r) => !search || r.title.includes(String(search)))),
+    });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.changeText(box(), 'video');
+    await fireEvent(box(), 'submitEditing');
+    await fireEvent.changeText(box(), 'book');
+    await fireEvent(box(), 'submitEditing');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.getByText('Zydeco book')).toBeTruthy();
+    await act(async () => answerOld(ok(ALL.filter((r) => r.type_code === 'video'))));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('Zydeco book')).toBeTruthy();
+    expect(screen.queryByText('Zydeco video')).toBeNull();
+  });
+
+  test('more loads from the cursor without repeats; a failed load of more offers to try again', async () => {
+    let failMore = true;
+    const { client, calls } = fakeClient({
+      search_resources: ({ cursor }) =>
+        !cursor
+          ? ok([ALL[0], { ...ALL[1]!, next_cursor: 'c1' }])
+          : failMore
+            ? err('network')
+            : ok([ALL[1], ALL[2], ALL[3]]),
+    });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByLabelText('Loading more resources')).toBeTruthy();
+    await endReached();
+    await waitFor(() => expect(screen.getByText('Try again')).toBeTruthy());
+    expect(rows()).toHaveLength(2);
+    expect(searches(calls).at(-1)).toEqual({ cursor: 'c1' });
+    // The footer's retry carries on from the same cursor; the end of the list doesn't retry by itself.
+    await endReached();
+    expect(searches(calls)).toHaveLength(2);
+    failMore = false;
+    await fireEvent.press(screen.getByText('Try again'));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(searches(calls)).toEqual([{}, { cursor: 'c1' }, { cursor: 'c1' }]);
+    expect(rows().map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
+      'Zydeco book',
+      'Zydeco video',
+      'Title v2',
+      'Title l1',
+    ]);
+    expect(screen.queryByText('Try again')).toBeNull();
+    expect(screen.queryByLabelText('Loading more resources')).toBeNull();
+  });
+
+  test('Clear search also sets the type back to All', async () => {
+    const { client, calls } = fakeClient();
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.press(screen.getByLabelText('Music'));
+    await waitFor(() => expect(screen.getByText('No resources match your search')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Clear search'));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(screen.getByLabelText('All').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByLabelText('Music').props.accessibilityState.checked).toBe(false);
+    expect(searches(calls)).toEqual([{}, { type: 'music' }, {}]);
   });
 });
 

@@ -120,7 +120,7 @@ function Resources({ client, filter, header, empty, onOpenResource }: ListProps)
       ListHeaderComponent={top}
       ListEmptyComponent={none}
       ListFooterComponent={footer}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerClassName="pb-6"
       keyboardShouldPersistTaps="handled"
       onEndReachedThreshold={0.5}
       onEndReached={() => {
