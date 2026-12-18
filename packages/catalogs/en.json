@@ -352,7 +352,10 @@
       "summaryPhotos": "Photos: {{count}}.",
       "summaryLink": "Link to {{host}}.",
       "summaryCounts": "Likes: {{likes}}. Comments: {{comments}}.",
-      "noText": "Photo or link post."
+      "noText": "Photo or link post.",
+      "more": "More options",
+      "moreOf": "More options for {{name}}'s post",
+      "moreUnnamed": "More options for this post"
     },
     "subject": {
       "article": "Article",
@@ -363,6 +366,15 @@
       "now": "Just now",
       "minutes": "{{n}} min ago",
       "hours": "{{n}} h ago"
+    },
+    "comment": {
+      "likeOf": "Like {{name}}'s comment",
+      "unlikeOf": "Remove like from {{name}}'s comment",
+      "moreOf": "More options for {{name}}'s comment",
+      "likeUnnamed": "Like this comment",
+      "unlikeUnnamed": "Remove like from this comment",
+      "moreUnnamed": "More options for this comment",
+      "likes": "Likes: {{count}}"
     }
   }
 }

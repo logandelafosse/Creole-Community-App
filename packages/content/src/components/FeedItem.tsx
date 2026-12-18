@@ -22,21 +22,28 @@ import {
 import { contentStatusKey, type Post } from '../index';
 import { LinkPreviewCard } from './LinkPreviewCard';
 
-/** Who wrote a feed item: a member, or a page (a source's page for subject posts). */
-export type FeedItemAuthor = { kind: 'member' | 'page'; name: string | null };
+/**
+ * Who wrote a feed item: a member, or a page (a source's page for subject
+ * posts). `hidden` is a profile a moderator hid; a null name that is not
+ * hidden is a member who set none.
+ */
+export type FeedItemAuthor = { kind: 'member' | 'page'; name: string | null; hidden: boolean };
 
 export type FeedItemProps = {
   post: Post;
-  /** A null name is a hidden profile: a neutral label stands in for it. */
+  /** A hidden profile shows a neutral label; a member with no name shows No name. */
   author: FeedItemAuthor;
   avatarUri?: string | null;
   /** The link for a photo, or null while it is not known (a sand frame shows). */
   photoUri?: (mediaId: string) => string | null;
   /** For relative times; defaults to now. */
   now?: Date;
-  onOpen: () => void;
+  /** Opens the post. Left out where the post is already open (its own screen). */
+  onOpen?: () => void;
   onToggleLike: () => void;
   onOpenAuthor?: () => void;
+  /** Adds a More button: the app shows the post's menu (edit and delete, or report). */
+  onMore?: () => void;
 };
 
 const LANGUAGES: Record<string, TKey> = {
@@ -106,10 +113,14 @@ export function FeedItem({
   onOpen,
   onToggleLike,
   onOpenAuthor,
+  onMore,
 }: FeedItemProps) {
   const scheme = useColorScheme();
-  const hidden = author.name === null;
-  const name: Shown = author.name ?? term('content.feedItem.unavailableAuthor');
+  const hidden = author.hidden;
+  const name: Shown = hidden
+    ? term('content.feedItem.unavailableAuthor')
+    : (author.name ?? term('profile.noName'));
+  const named = !hidden && author.name !== null;
   const nameText = shownText(name);
   const time = age(post.createdAt, now ?? new Date());
   const langKey = LANGUAGES[post.contentLanguage];
@@ -146,15 +157,17 @@ export function FeedItem({
   const summary = parts.map(shownText).join(' ');
   const label = marked ? `${summary} ${t('term.unchecked')}` : summary;
   const actions = [
-    { name: 'activate' },
+    ...(onOpen ? [{ name: 'activate' }] : []),
     { name: 'like', label: likeLabel },
     ...(canOpenAuthor ? [{ name: 'author', label: t('content.feedItem.openAuthor') }] : []),
+    ...(onMore ? [{ name: 'more', label: t('content.feedItem.more') }] : []),
   ];
   const onAction = (e: AccessibilityActionEvent) => {
     const action = e.nativeEvent.actionName;
-    if (action === 'activate') onOpen();
+    if (action === 'activate') onOpen?.();
     else if (action === 'like') onToggleLike();
     else if (action === 'author' && canOpenAuthor) onOpenAuthor?.();
+    else if (action === 'more') onMore?.();
   };
 
   // Only the body is a screen-reader element; the author row and the heart
@@ -193,6 +206,57 @@ export function FeedItem({
     </>
   );
 
+  const body = {
+    testID: 'feed-item',
+    accessible: true,
+    accessibilityLabel: label,
+    accessibilityActions: actions,
+    onAccessibilityAction: onAction,
+  };
+  const content = (
+    <>
+      {title ? <Text variant="title">{title}</Text> : null}
+      {post.text ? <Text>{post.text}</Text> : null}
+      {post.photoMediaIds.map((id) => {
+        const uri = photoUri?.(id) ?? null;
+        // Keyed by link, so a recycled row never shows the last post's photo.
+        return uri ? (
+          <Image
+            key={uri}
+            testID={`feed-item-photo-${id}`}
+            source={{ uri }}
+            className="rounded-row bg-muted dark:bg-muted-dark aspect-video w-full"
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <View
+            key={`${id}-placeholder`}
+            testID={`feed-item-photo-${id}-placeholder`}
+            className="rounded-row border-border bg-muted dark:border-border-dark dark:bg-muted-dark aspect-video w-full border-2 border-dashed"
+          />
+        );
+      })}
+      {post.linkUrl ? (
+        <LinkPreviewCard
+          inset
+          preview={{
+            url: post.linkUrl,
+            title: null,
+            imageUrl: null,
+            siteName: host(post.linkUrl),
+          }}
+        />
+      ) : null}
+      {status ? (
+        <View className="rounded-row bg-muted dark:bg-muted-dark px-4 py-3">
+          <Text variant="caption">
+            <ShownText value={term(status)} />
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+
   return (
     <View className="rounded-card bg-card dark:bg-card-dark mx-3 gap-3 p-4" style={softShadow}>
       <View className="gap-3" {...silent}>
@@ -211,7 +275,11 @@ export function FeedItem({
             <Pressable
               testID="feed-item-author"
               accessibilityRole="button"
-              accessibilityLabel={t('content.feedItem.openAuthorOf', { name: nameText })}
+              accessibilityLabel={
+                named
+                  ? t('content.feedItem.openAuthorOf', { name: nameText })
+                  : t('content.feedItem.openAuthor')
+              }
               onPress={onOpenAuthor}
               className="min-h-11 min-w-11 flex-1 flex-row items-center gap-2.5"
               {...silent}
@@ -230,58 +298,39 @@ export function FeedItem({
               <ShownText value={language} />
             </Text>
           </View>
+          {onMore ? (
+            <Pressable
+              testID="feed-item-more"
+              accessibilityRole="button"
+              accessibilityLabel={
+                named
+                  ? t('content.feedItem.moreOf', { name: nameText })
+                  : t('content.feedItem.moreUnnamed')
+              }
+              onPress={onMore}
+              className="active:bg-muted dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full"
+              {...silent}
+            >
+              <Ionicons name="ellipsis-horizontal" size={24} color={color('foreground', scheme)} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
-      <Pressable
-        testID="feed-item"
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityActions={actions}
-        onAccessibilityAction={onAction}
-        onPress={onOpen}
-        className="min-h-touch min-w-touch gap-3"
-      >
-        {title ? <Text variant="title">{title}</Text> : null}
-        {post.text ? <Text>{post.text}</Text> : null}
-        {post.photoMediaIds.map((id) => {
-          const uri = photoUri?.(id) ?? null;
-          // Keyed by link, so a recycled row never shows the last post's photo.
-          return uri ? (
-            <Image
-              key={uri}
-              testID={`feed-item-photo-${id}`}
-              source={{ uri }}
-              className="rounded-row bg-muted dark:bg-muted-dark aspect-video w-full"
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View
-              key={`${id}-placeholder`}
-              testID={`feed-item-photo-${id}-placeholder`}
-              className="rounded-row border-border bg-muted dark:border-border-dark dark:bg-muted-dark aspect-video w-full border-2 border-dashed"
-            />
-          );
-        })}
-        {post.linkUrl ? (
-          <LinkPreviewCard
-            inset
-            preview={{
-              url: post.linkUrl,
-              title: null,
-              imageUrl: null,
-              siteName: host(post.linkUrl),
-            }}
-          />
-        ) : null}
-        {status ? (
-          <View className="rounded-row bg-muted dark:bg-muted-dark px-4 py-3">
-            <Text variant="caption">
-              <ShownText value={term(status)} />
-            </Text>
-          </View>
-        ) : null}
-      </Pressable>
+      {onOpen ? (
+        <Pressable
+          {...body}
+          accessibilityRole="button"
+          onPress={onOpen}
+          className="min-h-touch min-w-touch gap-3"
+        >
+          {content}
+        </Pressable>
+      ) : (
+        // On the post's own screen the body only reads: no button role.
+        <View {...body} className="gap-3">
+          {content}
+        </View>
+      )}
       <View className="-mx-1.5 flex-row items-center gap-1" {...silent}>
         <Pressable
           testID="feed-item-like"

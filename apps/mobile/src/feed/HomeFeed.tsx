@@ -76,7 +76,7 @@ const Row = memo(function Row({
   onToggle: (id: string) => void;
 }) {
   // A hidden profile's photo is not looked up.
-  const avatarId = item.author.name === null ? null : item.author.avatarMediaId;
+  const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
   const avatar = useMediaUrls(client, [avatarId], 'thumb');
   const photo = useMediaUrls(client, item.photoMediaIds, 'feed');
   return (

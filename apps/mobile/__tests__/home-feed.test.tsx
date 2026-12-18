@@ -337,7 +337,8 @@ describe('home feed', () => {
 
   test('a hidden author has no avatar lookup', async () => {
     const { client } = fakeClient({
-      get_timeline: () => ok([row('p1', { author_name: null, author_avatar_media_id: 'm9' })]),
+      get_timeline: () =>
+        ok([row('p1', { author_name: null, author_avatar_media_id: 'm9', author_hidden: true })]),
     });
     const view = jest.fn(async () => ok([]));
     (client as unknown as { view: typeof view }).view = view;

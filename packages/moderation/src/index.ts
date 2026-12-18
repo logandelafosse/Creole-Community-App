@@ -4,7 +4,7 @@
 import { ok, type Client, type Result } from '@kv/kernel';
 
 /** Kinds of thing a member can report. Each is registered on the server. */
-export type SubjectType = 'profile';
+export type SubjectType = 'profile' | 'post' | 'comment';
 
 /** Why a member reports something, in the order the report sheet lists them. */
 export const REPORT_REASONS = [
