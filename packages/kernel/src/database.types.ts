@@ -79,6 +79,11 @@ export type Database = {
 "can_message":
 { Args: { "actor": string }; Returns: boolean
                            },
+"create_event":
+{ Args: { "input": Json }; Returns: {
+              "event_id": string,"post_id": string,"reason": string,"state": string
+            }[]
+                           },
 "create_group":
 { Args: { "description"?: string,"join_policy"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
                            },
@@ -132,6 +137,11 @@ export type Database = {
 "following":
 { Args: { "actor": string,"cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"followed_at": string,"kind": string,"name": string
+            }[]
+                           },
+"get_event":
+{ Args: { "event": string }; Returns: {
+              "description": string,"ends_at": string,"event_id": string,"event_mode": string,"going": boolean,"going_count": number,"group_id": string,"mine": boolean,"online_url": string,"organizer_actor_id": string,"organizer_avatar_media_id": string,"organizer_hidden": boolean,"organizer_kind": string,"organizer_name": string,"place": string,"post_id": string,"starts_at": string,"state": string,"time_zone": string,"title": string
             }[]
                            },
 "get_gate":
@@ -231,6 +241,11 @@ export type Database = {
 "list_conversations":
 { Args: { "cursor_at"?: string,"cursor_id"?: string }; Returns: {
               "closed": boolean,"conversation_id": string,"kind": string,"last_at": string,"last_message_id": string,"last_sender_actor_id": string,"last_text": string,"other_actor_id": string,"other_avatar_media_id": string,"other_name": string,"title": string,"unread_count": number
+            }[]
+                           },
+"list_events":
+{ Args: { "cursor"?: string,"group"?: string,"mode"?: string }; Returns: {
+              "description": string,"ends_at": string,"event_id": string,"event_mode": string,"going": boolean,"going_count": number,"group_id": string,"mine": boolean,"next_cursor": string,"online_url": string,"organizer_actor_id": string,"organizer_avatar_media_id": string,"organizer_hidden": boolean,"organizer_kind": string,"organizer_name": string,"place": string,"post_id": string,"starts_at": string,"state": string,"time_zone": string,"title": string
             }[]
                            },
 "list_join_requests":
@@ -393,6 +408,9 @@ export type Database = {
                            },
 "send":
 { Args: { "conversation": string,"text": string }; Returns: string
+                           },
+"set_going":
+{ Args: { "event": string,"going": boolean }; Returns: number
                            },
 "set_message_policy":
 { Args: { "policy": string }; Returns: undefined
