@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { checkCaller, CRON_HEADER, sameSecret, type CallerDeps } from './caller.ts';
-import { translate } from './catalog.ts';
+import { renderMessage } from './catalog.ts';
 import { makeLogger, redact } from './log.ts';
 import { err, ok } from './result.ts';
 import { respond, statusFor, type FunctionSpec } from './serve.ts';
@@ -82,11 +82,12 @@ Deno.test('logs are one JSON line with secrets redacted', () => {
   assertEquals(redact({ count: 2 }), { count: 2 });
 });
 
-Deno.test('translate fills placeholders and falls back to the key', () => {
-  const catalog = { 'notify.follow': '{name} followed you' };
-  assertEquals(translate(catalog, 'notify.follow', { name: 'Ana' }), 'Ana followed you');
-  assertEquals(translate(catalog, 'notify.missing'), 'notify.missing');
-  assertEquals(translate(catalog, 'notify.follow'), '{name} followed you');
+Deno.test('renderMessage reads the app catalogs, in English when a language is unchecked', () => {
+  const en = renderMessage('en', 'new_follower', { name: 'Ana' });
+  assertEquals(en?.body.includes('Ana'), true);
+  assertEquals(renderMessage('fr', 'new_follower', { name: 'Ana' }), en);
+  assertEquals(renderMessage(null, 'new_follower', { name: 'Ana' }), en);
+  assertEquals(renderMessage('en', 'no_such_type', {}), null);
 });
 
 Deno.test('statusFor maps codes, with domain codes as 422', () => {
