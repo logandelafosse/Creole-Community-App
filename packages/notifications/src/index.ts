@@ -19,13 +19,16 @@ import {
 } from '@kv/kernel';
 
 /** The kinds of notification this build knows, in the order the switches show. */
-export type NotificationType = 'new_message' | 'reply' | 'new_follower' | 'join_request';
+export type NotificationType =
+  'new_message' | 'reply' | 'new_follower' | 'join_request' | 'claim_submitted' | 'claim_decided';
 
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'new_message',
   'reply',
   'new_follower',
   'join_request',
+  'claim_decided',
+  'claim_submitted',
 ];
 
 export const isNotificationType = (v: unknown): v is NotificationType =>
@@ -62,14 +65,17 @@ export const NOTIFICATION_PAGE = 20;
 
 /** What a notification is about, for opening it. */
 export type NotificationTarget = {
-  kind: 'conversation' | 'post' | 'actor' | 'group';
+  /** `claims` is the moderators' claims queue; its id is the claim. */
+  kind: 'conversation' | 'post' | 'actor' | 'group' | 'claims';
   id: string;
 };
 
 export type Notification = {
   id: string;
   type: NotificationType;
-  /** Who did it; the name is null when unset, hidden or gone. */
+  /** A decided claim's result; null for every other type. */
+  variant: 'approved' | 'rejected' | null;
+  /** Who did it (for a claim, the page); the name is null when unset, hidden or gone. */
   actor: { id: string; name: string | null } | null;
   /** Null when the row names no subject: it shows but opens nothing. */
   target: NotificationTarget | null;
@@ -102,7 +108,10 @@ function param(params: unknown, key: string): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 
-/** A message opens its conversation, a reply its post, a follower their profile, a request its group. */
+/**
+ * A message opens its conversation, a reply its post, a follower their profile,
+ * a request its group, a new claim the claims queue, a decided claim its page.
+ */
 function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
   const at = (kind: NotificationTarget['kind'], id: string | null) => (id ? { kind, id } : null);
   switch (type) {
@@ -114,7 +123,18 @@ function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
       return at('actor', r.actor_id);
     case 'join_request':
       return at('group', param(r.params, 'group_id') ?? r.subject_id);
+    case 'claim_submitted':
+      return at('claims', param(r.params, 'claim_id') ?? r.subject_id);
+    case 'claim_decided':
+      return at('actor', param(r.params, 'page_id') ?? r.actor_id);
   }
+}
+
+function variantOf(type: NotificationType, r: Row): Notification['variant'] {
+  const result = param(r.params, 'result');
+  return type === 'claim_decided' && (result === 'approved' || result === 'rejected')
+    ? result
+    : null;
 }
 
 // A page carries on from the last row's time and id, as one opaque string.
@@ -153,9 +173,13 @@ export async function listNotifications(
   const items: Notification[] = [];
   for (const r of rows) {
     if (!r.notification_id || !r.created_at || !isNotificationType(r.type)) continue;
+    const variant = variantOf(r.type, r);
+    // A decided claim says how it was decided; without that there is no sentence.
+    if (r.type === 'claim_decided' && !variant) continue;
     items.push({
       id: r.notification_id,
       type: r.type,
+      variant,
       actor: r.actor_id ? { id: r.actor_id, name: names.get(r.actor_id) ?? null } : null,
       target: targetOf(r.type, r),
       seenAt: r.seen_at ?? null,
