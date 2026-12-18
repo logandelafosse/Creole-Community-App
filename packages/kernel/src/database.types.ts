@@ -107,6 +107,9 @@ export type Database = {
 "can_message":
 { Args: { "actor": string }; Returns: boolean
                            },
+"cancel_event":
+{ Args: { "event": string }; Returns: undefined
+                           },
 "create_event":
 { Args: { "input": Json }; Returns: {
               "event_id": string,"post_id": string,"reason": string,"state": string
@@ -503,6 +506,11 @@ export type Database = {
                            },
 "unmute":
 { Args: { "actor": string }; Returns: undefined
+                           },
+"update_event":
+{ Args: { "event": string,"patch": Json }; Returns: {
+              "event_id": string,"post_id": string,"reason": string,"state": string
+            }[]
                            },
 "update_my_profile":
 { Args: { "patch": Json }; Returns: undefined
