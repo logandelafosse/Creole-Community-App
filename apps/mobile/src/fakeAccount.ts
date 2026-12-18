@@ -214,6 +214,20 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   const talks = new Map<string, Talk>([
     ['fake-talk', { with: 'fake-member', messages: [welcome], read: 0 }],
   ]);
+  // Sample notifications (K72), newest first: two unseen and one seen.
+  const ago = (min: number) => new Date(now().getTime() - min * 60_000).toISOString();
+  const inbox = [
+    ['fake-note-1', 'reply', { post_id: FAKE_POST_IDS[0], comment_id: 'fake-comment-1' }, 4],
+    ['fake-note-2', 'new_follower', {}, 50],
+    ['fake-note-3', 'join_request', { group_id: 'fake-club', request_id: 'fake-request' }, 1500],
+  ].map(([id, type, params, min]) => ({
+    notification_id: id,
+    type,
+    params,
+    actor_id: 'fake-member',
+    seen_at: min === 1500 ? ago(1400) : null,
+    created_at: ago(min as number),
+  }));
   // Notification switches (K72), all on to start.
   const notify = new Map(
     ['join_request', 'new_follower', 'new_message', 'reply'].map((t) => [t, true]),
@@ -617,6 +631,18 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       const at = talk?.messages.findIndex((m) => m.message_id === args.up_to) ?? -1;
       if (!talk || at < 0) return err('not_found');
       talk.read = Math.max(talk.read, at + 1);
+      return ok(null);
+    },
+    list_notifications: () =>
+      state === 'active'
+        ? ok(inbox.map((n) => ({ ...n, subject_type: null, subject_id: null })))
+        : err('not_active'),
+    mark_seen: (args) => {
+      if (state !== 'active') return err('not_active');
+      // Newest first, so up_to and everything after it is at or older.
+      const at = inbox.findIndex((n) => n.notification_id === args.up_to);
+      if (at < 0) return err('not_found');
+      for (const n of inbox.slice(at)) n.seen_at ??= now().toISOString();
       return ok(null);
     },
     get_preferences: () =>

@@ -2,6 +2,7 @@
 // the kit holds no user-facing text of its own.
 export { PortalHost } from '@rn-primitives/portal';
 export { Avatar, initials, type AvatarProps } from './components/Avatar';
+export { Badge, type BadgeProps } from './components/Badge';
 export { Button, type ButtonProps } from './components/Button';
 export { Card, type CardProps } from './components/Card';
 export { Chip, type ChipProps } from './components/Chip';

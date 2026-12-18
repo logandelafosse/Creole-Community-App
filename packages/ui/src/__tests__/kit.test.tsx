@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 
 import {
   Avatar,
+  Badge,
   Button,
   Card,
   Chip,
@@ -39,6 +40,7 @@ const kit = {
   'ListRow card': <ListRow variant="card" title="Notifications" subtitle="On" onPress={() => {}} />,
   Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
   'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
+  Badge: <Badge label="New" />,
   SwitchRow: <SwitchRow label="New followers" value onValueChange={() => {}} />,
   Tabs: (
     <Tabs

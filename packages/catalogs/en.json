@@ -537,6 +537,18 @@
     }
   },
   "notifications": {
+    "types": {
+      "new_message": "{{name}} sent you a message",
+      "reply": "{{name}} commented on your post",
+      "new_follower": "{{name}} started following you",
+      "join_request": "{{name}} asked to join a group you organize"
+    },
+    "someone": "Someone",
+    "unseen": "New",
+    "empty": {
+      "title": "No notifications yet",
+      "body": "When someone messages you, comments on your post, follows you or asks to join your group, it shows here."
+    },
     "settings": {
       "title": "Notify me about",
       "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app.",

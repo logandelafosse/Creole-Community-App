@@ -1,7 +1,8 @@
 // Notifications: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // The inbox and its switches (K72). A notification is a type, an actor and
 // ids (K70), never text: screens make its sentence from catalog keys.
-import { ok, type Client, type Result } from '@kv/kernel';
+import { toActor } from '@kv/actors';
+import { err, ok, type Client, type Page, type Result } from '@kv/kernel';
 
 /** The kinds of notification this build knows, in the order the switches show. */
 export type NotificationType = 'new_message' | 'reply' | 'new_follower' | 'join_request';
@@ -39,5 +40,127 @@ export async function setPreference(
   on: boolean,
 ): Promise<Result<null>> {
   const res = await client.rpc('set_preference', { type, on });
+  return res.ok ? ok(null) : res;
+}
+
+/** The server's page size: `limit 20` in notifications.list_notifications (0038). */
+export const NOTIFICATION_PAGE = 20;
+
+/** What a notification is about, for opening it. */
+export type NotificationTarget = {
+  kind: 'conversation' | 'post' | 'actor' | 'group';
+  id: string;
+};
+
+export type Notification = {
+  id: string;
+  type: NotificationType;
+  /** Who did it; the name is null when unset, hidden or gone. */
+  actor: { id: string; name: string | null } | null;
+  /** Null when the row names no subject: it shows but opens nothing. */
+  target: NotificationTarget | null;
+  /** When it was marked seen; null while unseen. */
+  seenAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * A page, with what the server sent before unknown types were left out: its
+ * newest row's id and whether any row is unseen, for marking seen.
+ */
+export type NotificationPage = Page<Notification> & {
+  newestId: string | null;
+  anyUnseen: boolean;
+};
+
+type Row = {
+  notification_id: string;
+  type: string;
+  params: unknown;
+  actor_id: string | null;
+  subject_id: string | null;
+  seen_at: string | null;
+  created_at: string;
+};
+
+function param(params: unknown, key: string): string | null {
+  const v = params && typeof params === 'object' ? (params as Record<string, unknown>)[key] : null;
+  return typeof v === 'string' && v ? v : null;
+}
+
+/** A message opens its conversation, a reply its post, a follower their profile, a request its group. */
+function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
+  const at = (kind: NotificationTarget['kind'], id: string | null) => (id ? { kind, id } : null);
+  switch (type) {
+    case 'new_message':
+      return at('conversation', param(r.params, 'conversation_id') ?? r.subject_id);
+    case 'reply':
+      return at('post', param(r.params, 'post_id') ?? r.subject_id);
+    case 'new_follower':
+      return at('actor', r.actor_id);
+    case 'join_request':
+      return at('group', param(r.params, 'group_id') ?? r.subject_id);
+  }
+}
+
+// A page carries on from the last row's time and id, as one opaque string.
+const SEP = '|';
+
+/** The names of the actors, read in one call; a failed read leaves them unnamed. */
+async function namesOf(client: Client, ids: string[]): Promise<Map<string, string | null>> {
+  if (ids.length === 0) return new Map();
+  const res = await client.view('actor_view', (q) => q.in('actor_id', ids));
+  if (!res.ok) return new Map();
+  return new Map(
+    res.value.flatMap((r) => {
+      const a = toActor(r);
+      return a ? [[a.id, a.name] as const] : [];
+    }),
+  );
+}
+
+/** My notifications, newest first, each with its actor's name. */
+export async function listNotifications(
+  client: Client,
+  cursor?: string,
+): Promise<Result<NotificationPage>> {
+  let after = {};
+  if (cursor !== undefined) {
+    const at = cursor.lastIndexOf(SEP);
+    if (at <= 0 || at === cursor.length - 1) return err('invalid');
+    after = { cursor_at: cursor.slice(0, at), cursor_id: cursor.slice(at + 1) };
+  }
+  const res = await client.rpc('list_notifications', after);
+  if (!res.ok) return res;
+  const rows: Row[] = res.value;
+  const names = await namesOf(client, [
+    ...new Set(rows.flatMap((r) => (r.actor_id ? [r.actor_id] : []))),
+  ]);
+  const items: Notification[] = [];
+  for (const r of rows) {
+    if (!r.notification_id || !r.created_at || !isNotificationType(r.type)) continue;
+    items.push({
+      id: r.notification_id,
+      type: r.type,
+      actor: r.actor_id ? { id: r.actor_id, name: names.get(r.actor_id) ?? null } : null,
+      target: targetOf(r.type, r),
+      seenAt: r.seen_at ?? null,
+      createdAt: r.created_at,
+    });
+  }
+  // The cursor comes from the last row the server sent, before dropping any.
+  const last = rows[rows.length - 1];
+  const raw = {
+    newestId: rows[0]?.notification_id ?? null,
+    anyUnseen: rows.some((r) => !r.seen_at),
+  };
+  return rows.length === NOTIFICATION_PAGE && last
+    ? ok({ items, cursor: `${last.created_at}${SEP}${last.notification_id}`, ...raw })
+    : ok({ items, ...raw });
+}
+
+/** Mark `upTo` and every older notification of mine seen. */
+export async function markSeen(client: Client, upTo: string): Promise<Result<null>> {
+  const res = await client.rpc('mark_seen', { up_to: upTo });
   return res.ok ? ok(null) : res;
 }
