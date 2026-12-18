@@ -41,20 +41,31 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 
 1. Pick the next issue in build order (K-codes in the plan). One PR per issue.
 2. The build session coordinates and does not implement. For each issue it starts a `coding-specialist` agent with a short brief: the K-code, the issue text, the spec sections it needs (by path and line), the files to touch, and the tests to add.
-3. The coding agent reads what the brief names first and searches only for what the brief leaves out. It reads several files or ranges in one command, not one per turn.
+3. The coding agent reads what the brief names first and searches only for what the brief leaves out. It reads several files or ranges in one command, not one per turn, and runs independent reads, searches and checks together in one turn.
 4. Tests first: the coding agent writes the tests from the issue's acceptance criteria before the code and shows them failing once. Tests go next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
-5. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI. The coding agent reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
+5. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
 6. PR description follows `.github/pull_request_template.md`.
-7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go back to the coding agent.
+7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
 8. Merge only when the reviewer passes the PR and every check is green.
+
+### Agents
+
+- Start agents only by their names in `.agents/agents/` (`coding-specialist`, `fixer`, `reviewer`, `explore`, `general`), never as a general-purpose agent. Each named agent loads only the tools it lists, which keeps its starting context small.
+- The build session starts in the repo root so that `.claude/agents/` loads. Its first step is to check that the named agents are available. If they aren't, it says so in its next report and carries on with general-purpose agents.
 
 ### Waiting on CI
 
 - Subscribe to the PR's activity and end the turn, or run one blocking command that waits for every check and prints the results. Never sleep and poll across several turns.
 - While CI runs, prepare the next issue's brief.
+- Once a PR has passed review and only its checks are left, the coordinator may start the next issue's coding agent on a fresh branch from `main`, if the next issue touches none of the same files. Merges still go in build order. If the open PR's checks fail, fix it before starting another issue.
 - When a check fails, read only the failing job's log lines, not the whole log.
 
 Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) are limited to 1,000 per PR; over 250 gets a warning.
+
+### A new coordinator per arc
+
+- One build session coordinates one arc of the plan. When the arc's last PR merges, the coordinator copies `docs/agents/handover/TEMPLATE.md` to `docs/agents/handover/arc-<n>.md`, fills it in, merges it in its own PR, and stops.
+- A fresh build session starts the next arc. Before its first brief it reads `AGENTS.md`, the newest handover file and the next arc's issues, and nothing else. Git history and the issue tracker hold the rest.
 
 ## Checks
 
