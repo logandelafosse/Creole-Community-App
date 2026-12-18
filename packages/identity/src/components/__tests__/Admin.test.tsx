@@ -4,7 +4,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Share } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
-import { AdminOnly, InviteCodes, PendingAccounts, SignupModeSetting } from '../../native';
+import {
+  AdminOnly,
+  InviteCodes,
+  PendingAccounts,
+  SignupModeSetting,
+  StaffOnly,
+} from '../../native';
 
 type Handlers = Record<string, (args: Record<string, unknown>) => Result<unknown>>;
 
@@ -51,6 +57,20 @@ describe('AdminOnly', () => {
     expect(await screen.findByText('Not for you')).toBeTruthy();
     expect(screen.queryByText('Admin tools')).toBeNull();
   });
+});
+
+test.each([
+  [['moderator'], 'Staff tools'],
+  [['admin'], 'Staff tools'],
+  [[], 'Not for you'],
+])('StaffOnly with roles %j shows %s', async (roles, shown) => {
+  const { client } = fakeClient({ get_my_roles: () => ok(roles) });
+  await render(
+    <StaffOnly client={client} fallback={<Text>Not for you</Text>}>
+      <Text>Staff tools</Text>
+    </StaffOnly>,
+  );
+  expect(await screen.findByText(shown)).toBeTruthy();
 });
 
 describe('SignupModeSetting', () => {

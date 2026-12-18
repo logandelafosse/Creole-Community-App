@@ -1,4 +1,4 @@
-import { AdminOnly } from '@kv/identity/native';
+import { AdminOnly, StaffOnly } from '@kv/identity/native';
 import { term } from '@kv/localization';
 import { LanguageSwitch } from '@kv/localization/native';
 import { MessagePolicySetting } from '@kv/messaging/native';
@@ -27,6 +27,13 @@ export default function SettingsScreen() {
           onPress={() => router.push('/admin')}
         />
       </AdminOnly>
+      <StaffOnly client={getClient()}>
+        <Button
+          variant="secondary"
+          label={term('screens.settings.moderation')}
+          onPress={() => router.push('/moderation/queue')}
+        />
+      </StaffOnly>
     </Placeholder>
   );
 }
