@@ -163,6 +163,21 @@ describe('act', () => {
     const { client } = fakeClient(err('forbidden'));
     await expect(act(client, { caseId: 'c1' }, 'warn', 'spam')).resolves.toEqual(err('forbidden'));
   });
+
+  it('reopens a case, never a subject (K89)', async () => {
+    const { client, rpc } = fakeClient(ok(14));
+    await expect(act(client, { caseId: 'c1' }, 'reopen', 'second look')).resolves.toEqual(ok(14));
+    expect(rpc).toHaveBeenCalledWith('act', {
+      case_or_subject: { case_id: 'c1' },
+      action: 'reopen',
+      note: 'second look',
+    });
+    rpc.mockClear();
+    await expect(
+      act(client, { subjectType: 'post', subjectId: 'p1' }, 'reopen', 'look'),
+    ).resolves.toEqual(err('invalid'));
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe('listActions', () => {

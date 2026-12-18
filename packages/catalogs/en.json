@@ -522,7 +522,10 @@
       "missing": "This group isn't available",
       "hiddenMember": "Unavailable",
       "moreMembers": "Show more members",
-      "manage": "Manage group"
+      "manage": "Manage group",
+      "reports": "Review reports",
+      "queueTitle": "Group reports",
+      "caseTitle": "Group report"
     },
     "moderation": {
       "title": "Moderation",
@@ -581,7 +584,9 @@
       "goneBody": "It may have been deleted, or you can't see it.",
       "privateTitle": "This post is in a private group",
       "privateBody": "Join the group to see its posts and comments.",
-      "linkCopied": "Link copied."
+      "linkCopied": "Link copied.",
+      "hidePost": "Hide post",
+      "hideComment": "Hide comment"
     },
     "settings": {
       "title": "Settings",
@@ -821,7 +826,8 @@
       "suspend": "Suspend",
       "dismiss": "Dismiss",
       "remove_member": "Remove from group",
-      "other": "Other action"
+      "other": "Other action",
+      "reopen": "Reopen"
     },
     "queue": {
       "overdue": "{{n}} waiting more than 24 hours",
@@ -834,11 +840,13 @@
       "reportCount": "Reports: {{n}}",
       "empty": "No reports are waiting.",
       "more": "Show more cases",
-      "notAllowed": "Only moderators and admins can see this."
+      "notAllowed": "Only moderators and admins can see this.",
+      "notOrganizer": "Only this group's organizers can see this."
     },
     "case": {
       "forbidden": "You can't review this case.",
       "alreadyDecided": "Another moderator already decided this case.",
+      "newerOpen": "A newer report on this is open.",
       "opened": "Opened {{date}}",
       "closed": "This case is closed.",
       "evidence": "What was reported",
@@ -862,7 +870,16 @@
       "days7": "7 days",
       "days30": "30 days",
       "apply": "Apply",
-      "applyAction": "Apply: {{action}}"
+      "applyAction": "Apply: {{action}}",
+      "byOrganizer": "By a group organizer",
+      "byModerator": "By a moderator",
+      "inGroup": "Reported in a group. Its organizers can decide it too."
+    },
+    "hide": {
+      "postTitle": "Hide this post?",
+      "commentTitle": "Hide this comment?",
+      "body": "Members stop seeing it. Your note goes in the moderation record.",
+      "confirm": "Hide"
     }
   },
   "content": {

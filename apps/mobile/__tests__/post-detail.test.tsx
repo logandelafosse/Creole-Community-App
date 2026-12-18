@@ -383,6 +383,116 @@ describe('post detail', () => {
     ]);
   });
 
+  const groupRow = (role: string | null) => ({
+    group_id: 'g1',
+    name: 'Porch Talk',
+    description: null,
+    photo_media_id: null,
+    visibility: 'public',
+    join_policy: 'open',
+    member_count: 4,
+    my_role: role,
+    requested: false,
+    may_read: true,
+    may_post: true,
+    may_join: false,
+    may_leave: true,
+    may_see_members: true,
+  });
+
+  test("an organizer of the post's group hides the post or a comment with a note (K89)", async () => {
+    let comments = [
+      commentRow('c1'),
+      commentRow('c3', { author_actor_id: 'a3', author_name: 'Mae Doucet' }),
+    ];
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1' })]),
+      list_comments: () => ok(comments),
+      group_view: () => ok([groupRow('organizer')]),
+      act: (args) => {
+        const target = args.case_or_subject as { subject_id: string };
+        comments = comments.filter((c) => c.comment_id !== target.subject_id);
+        return ok(5);
+      },
+    });
+    const removed = await renderHook(() => useRemovedPosts());
+    const { n } = await show(client);
+    await screen.findByText('Comment c1');
+    expect(calls).toContainEqual(['group_view', { group: 'g1' }]);
+
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Hide comment' }));
+    expect(await screen.findByText('Hide this comment?')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Rude');
+    await fireEvent.press(screen.getByTestId('hide-confirm'));
+    expect(calls).toContainEqual([
+      'act',
+      {
+        case_or_subject: { subject_type: 'comment', subject_id: 'c1' },
+        action: 'hide',
+        note: 'Rude',
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByText('Comment c1')).toBeNull());
+    expect(screen.getByText('Comment c3')).toBeTruthy();
+
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(screen.getByRole('button', { name: 'Report post' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hide post' }));
+    await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Spam');
+    await fireEvent.press(screen.getByTestId('hide-confirm'));
+    expect(calls).toContainEqual([
+      'act',
+      { case_or_subject: { subject_type: 'post', subject_id: 'p1' }, action: 'hide', note: 'Spam' },
+    ]);
+    await waitFor(() => expect(n.onDeleted).toHaveBeenCalled());
+    expect(removed.result.current.has('p1')).toBe(true);
+  });
+
+  test('an organizer gets no Hide on their own post or comment (K89)', async () => {
+    const { client } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1', mine: true })]),
+      list_comments: () => ok([commentRow('c1', { mine: true })]),
+      group_view: () => ok([groupRow('organizer')]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(await screen.findByRole('button', { name: 'Delete post' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide post' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    expect(await screen.findByRole('button', { name: 'Delete comment' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide comment' })).toBeNull();
+  });
+
+  test("a member of the post's group gets no Hide (K89)", async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ group_id: 'g1' })]),
+      list_comments: () => ok([commentRow('c1')]),
+      group_view: () => ok([groupRow('member')]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    expect(calls).toContainEqual(['group_view', { group: 'g1' }]);
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(await screen.findByRole('button', { name: 'Report post' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide post' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(moreFor("Jules Guidry's comment"));
+    expect(await screen.findByRole('button', { name: 'Report comment' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hide comment' })).toBeNull();
+  });
+
+  test('a post outside groups offers no Hide', async () => {
+    const { client, calls } = fakeClient({});
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(screen.queryByRole('button', { name: 'Hide post' })).toBeNull();
+    expect(calls.some(([name]) => name === 'group_view')).toBe(false);
+  });
+
   test('deleting my post asks first, then leaves the screen and drops it elsewhere', async () => {
     const { client, calls } = fakeClient({
       get_post: () => ok([postRow({ mine: true })]),

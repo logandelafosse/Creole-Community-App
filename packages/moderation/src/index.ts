@@ -47,9 +47,19 @@ export async function report(
 // The server checks authority for the scope on every call; these only shape
 // the calls and the replies.
 
-export type ModerationAction = 'hide' | 'restore' | 'warn' | 'suspend' | 'dismiss';
+/**
+ * Organizers hide, restore and dismiss in their own group; only global
+ * moderators warn, suspend, and reopen a closed case (K89).
+ */
+export type ModerationAction = 'hide' | 'restore' | 'warn' | 'suspend' | 'dismiss' | 'reopen';
 
-/** Where a queue lives: the global one (moderators) or one group's (its organizers). */
+/** What an organizer may do in their group's queue. */
+export const GROUP_ACTIONS: readonly ModerationAction[] = ['hide', 'restore', 'dismiss'];
+
+/**
+ * Where a queue lives: the global one (moderators; it holds every group's
+ * cases too) or one group's (its organizers).
+ */
 export type Scope = { kind: 'global' } | { kind: 'group'; id: string };
 
 /** What an action is about: a case, or a subject with or without an open case. */
@@ -177,7 +187,8 @@ export async function getCase(client: Client, caseId: string): Promise<Result<Ca
 
 /**
  * Act on a case or a subject; returns the action's id in the log. A note is
- * required; a suspension needs `until`, an ISO time in the future.
+ * required; a suspension needs `until`, an ISO time in the future; a reopen
+ * takes a closed case.
  * Errors: `invalid`, `forbidden`, `not_found`, `already_decided`, the gate codes.
  */
 export async function act(
@@ -193,6 +204,8 @@ export async function act(
     return err('invalid', { fields: { note: 'too_long' } });
   }
   if (action === 'suspend' && !opts.until) return err('invalid', { fields: { until: 'required' } });
+  // A reopen names a closed case, never a subject.
+  if (action === 'reopen' && !('caseId' in target)) return err('invalid');
   const res = await client.rpc('act', {
     case_or_subject:
       'caseId' in target

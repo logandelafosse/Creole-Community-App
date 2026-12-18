@@ -1,14 +1,15 @@
-// The global moderation queue (K88): open cases oldest first, each with how
-// long it has waited. Cases over 24 hours are marked and counted in the
-// header; the marker is all, nothing is automated. The server decides who may
-// read it; anyone else sees a plain "not allowed".
+// A moderation queue (K88): open cases oldest first, each with how long it
+// has waited. Cases over 24 hours are marked and counted in the header; the
+// marker is all, nothing is automated. The global queue (moderators) holds
+// every group's cases too; a group's queue (K89) is for its organizers. The
+// server decides who may read it; anyone else sees a plain "not allowed".
 import type { Client } from '@kv/kernel';
 import { errorText, t, term, type TermRef } from '@kv/localization';
 import { Badge, Button, EmptyState, ErrorState, ListRow, Text } from '@kv/ui/native';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { listQueue, OVERDUE_AFTER_SECONDS, type QueueItem } from '../index';
+import { listQueue, OVERDUE_AFTER_SECONDS, type QueueItem, type Scope } from '../index';
 
 // Cases decided in this session, so the queue drops them at once, before any
 // reload (the server has closed them already).
@@ -20,6 +21,14 @@ export function markDecided(caseId: string): void {
   decided.add(caseId);
   version += 1;
   listeners.forEach((l) => l());
+}
+
+/** A case reopened here (K89): the queue lists it again on its next read. */
+export function markReopened(caseId: string): void {
+  if (decided.delete(caseId)) {
+    version += 1;
+    listeners.forEach((l) => l());
+  }
 }
 
 export function isDecided(caseId: string): boolean {
@@ -91,9 +100,17 @@ type State =
   | { kind: 'error'; code: string }
   | { kind: 'ready'; items: QueueItem[]; next: string | null; more: boolean };
 
-export type ReviewQueueProps = { client: Client | null; onOpenCase: (caseId: string) => void };
+export type ReviewQueueProps = {
+  client: Client | null;
+  onOpenCase: (caseId: string) => void;
+  /** Which queue: the global one by default, or one group's. */
+  scope?: Scope;
+};
 
-export function ReviewQueue({ client, onOpenCase }: ReviewQueueProps) {
+const GLOBAL: Scope = { kind: 'global' };
+
+export function ReviewQueue({ client, onOpenCase, scope = GLOBAL }: ReviewQueueProps) {
+  const groupId = scope.kind === 'group' ? scope.id : null;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useSyncExternalStore(subscribe, () => version);
@@ -103,7 +120,8 @@ export function ReviewQueue({ client, onOpenCase }: ReviewQueueProps) {
     let live = true;
     // A fresh read already leaves out what was decided before it.
     decided.clear();
-    void listQueue(client, { kind: 'global' }).then((res) => {
+    const where: Scope = groupId ? { kind: 'group', id: groupId } : GLOBAL;
+    void listQueue(client, where).then((res) => {
       if (!live) return;
       setState(
         res.ok
@@ -114,7 +132,7 @@ export function ReviewQueue({ client, onOpenCase }: ReviewQueueProps) {
     return () => {
       live = false;
     };
-  }, [client, attempt]);
+  }, [client, attempt, groupId]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
   if (state.kind === 'loading') return <ActivityIndicator accessibilityLabel={t('app.loading')} />;
@@ -123,13 +141,14 @@ export function ReviewQueue({ client, onOpenCase }: ReviewQueueProps) {
       setState({ kind: 'loading' });
       setAttempt((a) => a + 1);
     };
-    return <Problem code={state.code} onRetry={retry} />;
+    const forbidden = groupId ? term('moderation.queue.notOrganizer') : undefined;
+    return <Problem code={state.code} onRetry={retry} forbidden={forbidden} />;
   }
 
   const more = async () => {
     if (!state.next) return;
     setState({ ...state, more: true });
-    const res = await listQueue(client, { kind: 'global' }, state.next);
+    const res = await listQueue(client, scope, state.next);
     setState((s) =>
       s.kind !== 'ready'
         ? s

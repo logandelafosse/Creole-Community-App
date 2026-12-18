@@ -18,6 +18,7 @@ export default function GroupScreen() {
         onOpenAuthor={(actorId) => router.push(`/actor/${actorId}`)}
         onCompose={(groupId) => router.push({ pathname: '/compose', params: { group: groupId } })}
         onManage={(groupId) => router.push(`/group/manage/${groupId}`)}
+        onReports={(groupId) => router.push(`/group/queue/${groupId}`)}
       />
     </Placeholder>
   );
