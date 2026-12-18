@@ -25,7 +25,9 @@ serve(spec, () => {
         invoke,
         () => callRpc<number>(call, 'screening_timeout_ms', {}),
         (id) => callRpc<number>(call, 'deliver_notifications', { event_id: id }),
+        (id) => callRpc<number>(call, 'drop_push_tokens', { event_id: id }),
       ),
+      invoke,
     ),
     log,
   };

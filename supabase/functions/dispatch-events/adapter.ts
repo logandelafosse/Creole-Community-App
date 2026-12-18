@@ -4,7 +4,11 @@
 // function as the server with the event's type and payload (ids only), and
 // waits INVOKE_MARGIN_MS past the provider time limit
 // (moderation.screening_timeout_ms, read once per run) for the RPCs around the
-// provider call. Each route must be idempotent: delivery is at least once.
+// provider call. notifications.forget_devices calls api.drop_push_tokens with
+// the event's id. sendPushes calls send-push as the server with no body (it
+// pushes whatever the inbox queued) and logs a failure without failing any
+// event.
+// Each route must be idempotent: delivery is at least once.
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Invoke } from '../_shared/invoke.ts';
@@ -24,11 +28,14 @@ export type RouteImpl = (event: OutboxEvent) => Promise<Result<null>>;
 export const INVOKE_MARGIN_MS = 7_000;
 /** The provider time limit when it can't be read. */
 export const DEFAULT_SCREENING_TIMEOUT_MS = 8_000;
+/** What send-push may take: a receipts check and a few Expo requests. */
+export const SEND_PUSH_TIMEOUT_MS = 30_000;
 
 export function makeRoutes(
   invoke: Invoke,
   screeningTimeoutMs: () => Promise<Result<number>>,
   deliver: (eventId: number) => Promise<Result<unknown>>,
+  dropTokens: (eventId: number) => Promise<Result<unknown>>,
 ): Record<RouteName, RouteImpl> {
   let limit: Promise<number> | null = null;
   return {
@@ -45,6 +52,10 @@ export function makeRoutes(
       );
       return res.ok ? ok(null) : res;
     },
+    'notifications.forget_devices': async (event) => {
+      const res = await dropTokens(event.id);
+      return res.ok ? ok(null) : res;
+    },
   };
 }
 
@@ -52,6 +63,7 @@ export function makeAdapter(
   call: RpcCall,
   log: Logger,
   routes: Record<RouteName, RouteImpl>,
+  invoke: Invoke,
 ): DispatchAdapter {
   return {
     now: () => Date.now(),
@@ -73,6 +85,10 @@ export function makeAdapter(
       return outcome;
     },
     release: (ids) => callRpc<number>(call, 'outbox_release', { ids }),
+    sendPushes: async () => {
+      const res = await invoke('send-push', {}, SEND_PUSH_TIMEOUT_MS);
+      if (!res.ok) log('warn', 'send_push_failed', { code: res.code });
+    },
     finishRun: async (runId, status, stats: DispatchStats, error?: string) => {
       const done = await callRpc<null>(call, 'job_finish', {
         run_id: runId,

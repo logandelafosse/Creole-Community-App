@@ -7,6 +7,7 @@ import {
   INVOKE_MARGIN_MS,
   makeAdapter,
   makeRoutes,
+  SEND_PUSH_TIMEOUT_MS,
 } from './adapter.ts';
 import {
   DELIVER_CHUNK,
@@ -16,6 +17,7 @@ import {
   handle,
   type OutboxEvent,
   parse,
+  PUSH_EVENTS,
   routesFor,
   RUN_BUDGET_MS,
   type RouteName,
@@ -35,6 +37,7 @@ interface Fake extends DispatchAdapter {
   deliveredIds: number[][];
   failures: Array<[number, string]>;
   released: number[][];
+  pushCalls: number;
   finished: Array<[string, DispatchStats, string | undefined]>;
 }
 
@@ -54,6 +57,7 @@ function fake(opts: {
     deliveredIds: [],
     failures: [],
     released: [],
+    pushCalls: 0,
     finished: [],
     startRun: () => Promise.resolve(ok(7)),
     claim: () => Promise.resolve(opts.claim ?? ok(opts.events ?? [])),
@@ -74,6 +78,10 @@ function fake(opts: {
       f.released.push(ids);
       return Promise.resolve(opts.release ?? ok(ids.length));
     },
+    sendPushes: () => {
+      f.pushCalls++;
+      return Promise.resolve();
+    },
     finishRun: (_runId, status, stats, error) => {
       f.finished.push([status, { ...stats }, error]);
       return Promise.resolve(ok(null));
@@ -84,16 +92,32 @@ function fake(opts: {
 }
 
 Deno.test('every event goes to notifications; posts and comments also to screening', () => {
-  assertEquals(routesFor('follow.created'), ['notifications.deliver']);
   assertEquals(routesFor('post.published'), ['notifications.deliver', 'screen-content']);
-  assertEquals(routesFor('comment.created'), ['notifications.deliver', 'screen-content']);
   assertEquals(routesFor('post.edited'), ['notifications.deliver', 'screen-content']);
+  assertEquals(routesFor('comment.created'), ['notifications.deliver', 'screen-content']);
+});
+
+Deno.test('push is not a route: an outage at Expo never fails an event', () => {
+  for (const type of ['message.sent', 'follow.created', 'group.join_requested']) {
+    assertEquals(routesFor(type), ['notifications.deliver'], type);
+    assertEquals(PUSH_EVENTS.has(type), true, type);
+  }
+  assertEquals(PUSH_EVENTS.has('comment.created'), true);
+  assertEquals(PUSH_EVENTS.has('post.published'), false);
+});
+
+Deno.test("a deletion request forgets the account's devices", () => {
+  assertEquals(routesFor('account.deletion_requested'), [
+    'notifications.deliver',
+    'notifications.forget_devices',
+  ]);
 });
 
 Deno.test('messages and other events never go to screening', () => {
   for (const type of ['message.sent', 'message.created', 'post.deleted', 'comment.deleted']) {
-    assertEquals(routesFor(type), ['notifications.deliver'], type);
+    assertEquals(routesFor(type).includes('screen-content'), false, type);
   }
+  assertEquals(routesFor('post.deleted'), ['notifications.deliver']);
 });
 
 Deno.test('a run delivers every claimed event and records the run', async () => {
@@ -107,6 +131,36 @@ Deno.test('a run delivers every claimed event and records the run', async () => 
   ]);
   assertEquals(f.deliveredIds, [[1, 2]]);
   assertEquals(f.finished, [['ok', stats, undefined]]);
+  // A follow may notify someone: send-push once, after the loop.
+  assertEquals(f.pushCalls, 1);
+});
+
+Deno.test('send-push is called once per run, however many events may notify', async () => {
+  const f = fake({
+    events: [event(1, 'message.sent'), event(2, 'follow.created'), event(3, 'message.sent')],
+  });
+  await handle({}, f);
+  assertEquals(f.pushCalls, 1);
+});
+
+Deno.test('no push call when nothing delivered may notify, or the run is out of time', async () => {
+  const quiet = fake({ events: [event(1, 'post.edited'), event(2, 'post.deleted')] });
+  await handle({}, quiet);
+  assertEquals(quiet.pushCalls, 0);
+
+  const failed = fake({
+    events: [event(1, 'message.sent')],
+    route: () => err('invalid'),
+  });
+  await handle({}, failed);
+  assertEquals(failed.pushCalls, 0);
+
+  const late = fake({
+    events: [event(1, 'comment.created')],
+    screenMs: RUN_BUDGET_MS,
+  });
+  assertEquals((await handle({}, late)).ok, true);
+  assertEquals(late.pushCalls, 0);
 });
 
 Deno.test('a failing route leaves its row for retry and does not block later rows', async () => {
@@ -261,7 +315,12 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
         delivered.push(id);
         return Promise.resolve(ok(1));
       },
+      () => Promise.resolve(ok(0)),
     ),
+    (fn, body, timeoutMs) => {
+      invoked.push([fn, body, timeoutMs]);
+      return Promise.resolve(err('provider_unavailable'));
+    },
   );
 
   assertEquals(a.now() > 0, true);
@@ -295,6 +354,15 @@ Deno.test('the adapter calls the outbox RPCs and logs parked rows', async () => 
   );
   const parked = JSON.parse(lines[0] ?? '{}');
   assertEquals([parked.event, parked.id, parked.event_type], ['event_parked', 3, 'follow.created']);
+
+  // send-push as the server, no body; a failure is logged, never thrown.
+  await a.sendPushes();
+  assertEquals(invoked, [['send-push', {}, SEND_PUSH_TIMEOUT_MS]]);
+  const push = JSON.parse(lines[1] ?? '{}');
+  assertEquals(
+    [push.level, push.event, push.code],
+    ['warn', 'send_push_failed', 'provider_unavailable'],
+  );
 });
 
 Deno.test(
@@ -312,6 +380,7 @@ Deno.test(
         limitReads++;
         return Promise.resolve(ok(5000));
       },
+      () => Promise.resolve(ok(0)),
       () => Promise.resolve(ok(0)),
     );
     const e = { ...event(4, 'post.published'), payload: { post_id: 'p1', state: 'held' } };
@@ -334,6 +403,7 @@ Deno.test(
       },
       () => Promise.resolve(err('network')),
       () => Promise.resolve(ok(0)),
+      () => Promise.resolve(ok(0)),
     );
     await fallback['screen-content'](e);
     assertEquals(invoked.at(-1)?.[2], DEFAULT_SCREENING_TIMEOUT_MS + INVOKE_MARGIN_MS);
@@ -350,9 +420,29 @@ Deno.test('the notifications route delivers by event id and passes on failures',
       ids.push(id);
       return Promise.resolve(reply);
     },
+    () => Promise.resolve(ok(0)),
   );
   assertEquals(await routes['notifications.deliver'](event(9, 'message.sent')), ok(null));
   reply = err('network');
   assertEquals(await routes['notifications.deliver'](event(9, 'message.sent')), err('network'));
   assertEquals(ids, [9, 9]);
+});
+
+Deno.test('the forget-devices route drops tokens by event id', async () => {
+  const ids: number[] = [];
+  let reply: Result<unknown> = ok(2);
+  const routes = makeRoutes(
+    () => Promise.resolve(ok(null)),
+    () => Promise.resolve(ok(5000)),
+    () => Promise.resolve(ok(0)),
+    (id) => {
+      ids.push(id);
+      return Promise.resolve(reply);
+    },
+  );
+  const e = event(6, 'account.deletion_requested');
+  assertEquals(await routes['notifications.forget_devices'](e), ok(null));
+  reply = err('network');
+  assertEquals(await routes['notifications.forget_devices'](e), err('network'));
+  assertEquals(ids, [6, 6]);
 });
