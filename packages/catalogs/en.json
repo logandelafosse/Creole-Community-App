@@ -535,5 +535,17 @@
       "held": "Only you can see this until it's checked.",
       "empty": "No messages yet."
     }
+  },
+  "notifications": {
+    "settings": {
+      "title": "Notify me about",
+      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app.",
+      "types": {
+        "new_message": "Messages",
+        "reply": "Comments on my posts",
+        "new_follower": "New followers",
+        "join_request": "Requests to join my groups"
+      }
+    }
   }
 }
