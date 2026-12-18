@@ -6,9 +6,10 @@
 import type { Author, ContentLanguage } from '@kv/content';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { formatDate, t } from '@kv/localization';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { eventEnd } from './calendar';
+import type { EventPatch } from './edit';
 export {
   EVENT_LIMITS,
   filterZones,
@@ -29,6 +30,16 @@ export {
   toIcs,
   type CalendarEvent,
 } from './calendar';
+export {
+  checkDraft,
+  draftOf,
+  patchOf,
+  wallTime,
+  type EditableEvent,
+  type EventDraft,
+  type EventDraftErrors,
+  type EventPatch,
+} from './edit';
 
 export type EventMode = 'online' | 'in_person';
 
@@ -50,7 +61,7 @@ export type CommunityEvent = {
   state: 'scheduled' | 'cancelled';
   goingCount: number;
   going: boolean;
-  /** The caller's account is behind the event. */
+  /** The caller may change or cancel it: they organize it, or manage its page (K85). */
   mine: boolean;
 };
 
@@ -217,6 +228,44 @@ export async function setGoing(
   return Number.isInteger(res.value) ? ok(res.value as number) : err('unknown');
 }
 
+/** A change the server took: `held` while a held term waits for a moderator. */
+export type UpdatedEvent = { state: 'published' | 'held'; reason: string | null };
+
+/**
+ * Change an event the caller may manage, sending only the fields in `patch`
+ * (null clears). Everyone going gets one notice. Refusals come back as codes:
+ * `forbidden`, `not_found`, `invalid` (a bad field, a cancelled or finished
+ * event, or a time in the past), and admit's codes.
+ */
+export async function updateEvent(
+  client: Client,
+  eventId: string,
+  patch: EventPatch,
+): Promise<Result<UpdatedEvent>> {
+  const fields: Record<string, string | null | undefined> = {
+    title: patch.title,
+    description: patch.description,
+    starts_at: patch.startsAt,
+    ends_at: patch.endsAt,
+    place: patch.place,
+    online_url: patch.onlineUrl,
+  };
+  const res = await client.rpc('update_event', {
+    event: eventId,
+    patch: Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
+  });
+  if (!res.ok) return res;
+  const row = res.value[0];
+  if (row?.state !== 'published' && row?.state !== 'held') return err('unknown');
+  return ok({ state: row.state, reason: row.reason ?? null });
+}
+
+/** Cancel an event the caller may manage; everyone going is told. Cancelling twice is fine. */
+export async function cancelEvent(client: Client, eventId: string): Promise<Result<null>> {
+  const res = await client.rpc('cancel_event', { event: eventId });
+  return res.ok ? ok(null) : res;
+}
+
 // ── Screen state (K83): the upcoming list, page by page, and one event with a
 // Going toggle that answers at once. ──────────────────────────────────────────
 
@@ -271,9 +320,11 @@ export function useEvents(client: Client, mode: EventMode | null): EventsState {
     [client, mode, key],
   );
 
+  // Again after an event changes: a cancelled one leaves the list.
+  const changes = useEventsVersion();
   useEffect(() => {
     void fetchPage(null);
-  }, [fetchPage]);
+  }, [fetchPage, changes]);
 
   const cursor = current?.cursor ?? null;
   const loadMore = useCallback(async () => {
@@ -310,6 +361,27 @@ export type EventState = {
   goingError: string | null;
 };
 
+// Event changes (K85): a count bumped after each, so open event screens and
+// lists read again and show the change at once.
+let version = 0;
+const listeners = new Set<() => void>();
+
+/** Call after changing or cancelling an event. */
+export function eventsChanged(): void {
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const readVersion = () => version;
+const useEventsVersion = () => useSyncExternalStore(subscribe, readVersion, readVersion);
+
 /** One event by id. `gone` when the caller may not see it (or it was deleted). */
 export function useEvent(client: Client, eventId: string): EventState {
   const [attempt, setAttempt] = useState(0);
@@ -319,6 +391,8 @@ export function useEvent(client: Client, eventId: string): EventState {
   const [goingError, setGoingError] = useState<string | null>(null);
   const busy = useRef(false);
   const load: EventLoad = data?.key === key ? data.load : { kind: 'loading' };
+  // After a change the event reads again, showing the old one until then.
+  const changes = useEventsVersion();
 
   useEffect(() => {
     let live = true;
@@ -334,7 +408,7 @@ export function useEvent(client: Client, eventId: string): EventState {
     return () => {
       live = false;
     };
-  }, [client, eventId, key]);
+  }, [client, eventId, key, changes]);
 
   const event = load.kind === 'ready' ? load.event : null;
   const toggleGoing = useCallback(async () => {

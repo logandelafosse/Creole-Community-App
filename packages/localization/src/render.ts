@@ -11,7 +11,15 @@
 // names the sender and never shows the message.
 
 /** Notification types that have push text: `push.<type>.title` and `.body`. */
-export const PUSH_TYPES = ['new_message', 'reply', 'new_follower', 'join_request'] as const;
+export const PUSH_TYPES = [
+  'new_message',
+  'reply',
+  'new_follower',
+  'join_request',
+  'event_changed',
+  'event_cancelled',
+  'event_reminder',
+] as const;
 
 export type PushText = { title: string; body: string };
 export type PushParams = Readonly<Record<string, string | number | undefined>>;

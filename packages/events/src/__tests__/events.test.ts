@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { createEvent, getEvent, listEvents, setGoing } from '../index';
+import { cancelEvent, createEvent, getEvent, listEvents, setGoing, updateEvent } from '../index';
 
 type Rpc = jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
 
@@ -150,5 +150,42 @@ describe('setGoing', () => {
 
   it('gives unknown for a malformed answer', async () => {
     expect(await setGoing(fakeClient(ok(null)).client, 'e1', true)).toEqual(err('unknown'));
+  });
+});
+
+describe('updateEvent and cancelEvent (K85)', () => {
+  it('sends only the fields in the patch, with null to clear, and says when a term holds it', async () => {
+    const { client, rpc } = fakeClient(ok([{ state: 'held', reason: 'held_term' }]));
+    const patch = { title: 'Supper', endsAt: null, place: 'Hall', description: undefined };
+    expect(await updateEvent(client, 'e1', patch)).toEqual(
+      ok({ state: 'held', reason: 'held_term' }),
+    );
+    expect(rpc).toHaveBeenCalledWith('update_event', {
+      event: 'e1',
+      patch: { title: 'Supper', ends_at: null, place: 'Hall' },
+    });
+    const link = { startsAt: '2030-01-10 19:00', onlineUrl: 'https://x.test' };
+    const sent = fakeClient(ok([{ state: 'published', reason: null }]));
+    expect(await updateEvent(sent.client, 'e1', link)).toEqual(
+      ok({ state: 'published', reason: null }),
+    );
+    expect(sent.rpc.mock.calls[0]?.[1].patch).toEqual({
+      starts_at: '2030-01-10 19:00',
+      online_url: 'https://x.test',
+    });
+  });
+
+  it('passes refusals through and rejects a malformed answer', async () => {
+    const update = (result: unknown) => updateEvent(fakeClient(result).client, 'e1', {});
+    expect(await update(err('forbidden'))).toEqual(err('forbidden'));
+    expect(await update(ok([]))).toEqual(err('unknown'));
+    expect(await update(ok([{ state: 'deleted' }]))).toEqual(err('unknown'));
+  });
+
+  it('cancels by id, and passes refusals through', async () => {
+    const { client, rpc } = fakeClient(ok(undefined));
+    expect(await cancelEvent(client, 'e1')).toEqual(ok(null));
+    expect(rpc).toHaveBeenCalledWith('cancel_event', { event: 'e1' });
+    expect(await cancelEvent(fakeClient(err('invalid')).client, 'e1')).toEqual(err('invalid'));
   });
 });

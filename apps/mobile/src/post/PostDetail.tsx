@@ -41,6 +41,8 @@ type Nav = {
   onOpenAuthor: (actorId: string) => void;
   /** The post was deleted: leave its screen. */
   onDeleted: () => void;
+  /** An event post: open its edit screen (organizers only see the button). */
+  onEditEvent?: (eventId: string) => void;
 };
 
 type Props = Nav & { client: Client | null; postId: string };
@@ -77,7 +79,15 @@ export function Header({ onBack, subject }: Pick<Nav, 'onBack'> & { subject: Sub
   );
 }
 
-function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onSubject }: DetailProps) {
+function Detail({
+  client,
+  postId,
+  onBack,
+  onOpenAuthor,
+  onDeleted,
+  onEditEvent,
+  onSubject,
+}: DetailProps) {
   const d = usePostDetail(client, postId);
   const type = d.state.kind === 'ready' ? d.state.post.subject?.type : null;
   const subject: Subject = type === 'article' || type === 'event' ? type : null;
@@ -189,7 +199,12 @@ function Detail({ client, postId, onBack, onOpenAuthor, onDeleted, onSubject }: 
         />
       ) : null}
       {post.subject?.type === 'event' ? (
-        <EventDetail client={client} eventId={post.subject.id} onOpenOrganizer={onOpenAuthor} />
+        <EventDetail
+          client={client}
+          eventId={post.subject.id}
+          onOpenOrganizer={onOpenAuthor}
+          onEdit={onEditEvent}
+        />
       ) : null}
       <FeedItem
         post={post}

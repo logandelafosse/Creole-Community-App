@@ -172,9 +172,30 @@ describe('listNotifications', () => {
     );
   });
 
+  test('an event notice (K85) leads to its event, by its event_id or else its subject', async () => {
+    const { client } = listClient(
+      ok([
+        row(3, {
+          type: 'event_changed',
+          params: { event_id: 'e1', post_id: 'p1' },
+          subject_type: 'event',
+          subject_id: 'e1',
+        }),
+        row(2, { type: 'event_cancelled', params: {}, subject_type: 'event', subject_id: 'e2' }),
+        row(1, { type: 'event_reminder', params: { event_id: 'e3' }, subject_type: 'event' }),
+      ]),
+    );
+    const res = await listNotifications(client);
+    expect(res.ok && res.value.items.map((i) => [i.type, i.target])).toEqual([
+      ['event_changed', { kind: 'event', id: 'e1' }],
+      ['event_cancelled', { kind: 'event', id: 'e2' }],
+      ['event_reminder', { kind: 'event', id: 'e3' }],
+    ]);
+  });
+
   test('leaves out types this build does not know, and rows with no subject', async () => {
     const { client } = listClient(
-      ok([row(2, { type: 'event_reminder' }), row(1, { params: {}, subject_id: null })]),
+      ok([row(2, { type: 'future_type' }), row(1, { params: {}, subject_id: null })]),
     );
     const res = await listNotifications(client);
     expect(res.ok && res.value.items).toEqual([
@@ -184,7 +205,7 @@ describe('listNotifications', () => {
 
   test('says the newest row and whether any is unseen from what the server sent', async () => {
     const { client } = listClient(
-      ok([row(2, { type: 'event_reminder' }), row(1, { seen_at: '2026-12-18T11:00:00Z' })]),
+      ok([row(2, { type: 'future_type' }), row(1, { seen_at: '2026-12-18T11:00:00Z' })]),
     );
     const res = await listNotifications(client);
     // The unknown type is not shown, but marking seen still covers it.
@@ -235,7 +256,7 @@ describe('preferences', () => {
     const { client, rpc } = fakeClient(
       ok([
         { type: 'reply', on: false },
-        { type: 'event_reminder', on: true },
+        { type: 'future_type', on: true },
         { type: 'new_message', on: true },
         { type: 'new_follower', on: true },
         { type: 'join_request', on: false },
@@ -257,6 +278,9 @@ describe('preferences', () => {
       'join_request',
       'claim_decided',
       'claim_submitted',
+      'event_changed',
+      'event_cancelled',
+      'event_reminder',
     ]);
   });
 
@@ -292,6 +316,13 @@ describe('pushRoute', () => {
     );
   });
 
+  it('opens the event for an event notice (K85)', () => {
+    for (const type of ['event_changed', 'event_cancelled', 'event_reminder']) {
+      expect(pushRoute({ type, subject_type: 'event', subject_id: ID })).toBe(`/event/${ID}`);
+    }
+    expect(pushRoute({ type: 'event_changed', subject_type: 'event', subject_id: 'x' })).toBeNull();
+  });
+
   it('opens the conversation for a message', () => {
     expect(pushRoute({ type: 'new_message', subject_type: 'conversation', subject_id: ID })).toBe(
       `/conversation/${ID}`,
@@ -303,7 +334,7 @@ describe('pushRoute', () => {
     expect(pushRoute('text')).toBeNull();
     expect(pushRoute({ type: 'reply', subject_type: 'post', subject_id: 'not-an-id' })).toBeNull();
     expect(pushRoute({ type: 'reply', subject_type: 'post', subject_id: `${ID}/x` })).toBeNull();
-    expect(pushRoute({ type: 'other', subject_type: 'event', subject_id: ID })).toBeNull();
+    expect(pushRoute({ type: 'other', subject_type: 'meeting', subject_id: ID })).toBeNull();
     expect(pushRoute({ type: 'reply', subject_type: 'constructor', subject_id: ID })).toBeNull();
     expect(
       pushRoute({ type: 'new_message', subject_type: 'conversation', subject_id: '../settings' }),

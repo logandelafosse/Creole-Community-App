@@ -20,7 +20,15 @@ import {
 
 /** The kinds of notification this build knows, in the order the switches show. */
 export type NotificationType =
-  'new_message' | 'reply' | 'new_follower' | 'join_request' | 'claim_submitted' | 'claim_decided';
+  | 'new_message'
+  | 'reply'
+  | 'new_follower'
+  | 'join_request'
+  | 'claim_submitted'
+  | 'claim_decided'
+  | 'event_changed'
+  | 'event_cancelled'
+  | 'event_reminder';
 
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'new_message',
@@ -29,6 +37,9 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'join_request',
   'claim_decided',
   'claim_submitted',
+  'event_changed',
+  'event_cancelled',
+  'event_reminder',
 ];
 
 export const isNotificationType = (v: unknown): v is NotificationType =>
@@ -66,7 +77,7 @@ export const NOTIFICATION_PAGE = 20;
 /** What a notification is about, for opening it. */
 export type NotificationTarget = {
   /** `claims` is the moderators' claims queue; its id is the claim. */
-  kind: 'conversation' | 'post' | 'actor' | 'group' | 'claims';
+  kind: 'conversation' | 'post' | 'actor' | 'group' | 'claims' | 'event';
   id: string;
 };
 
@@ -110,7 +121,8 @@ function param(params: unknown, key: string): string | null {
 
 /**
  * A message opens its conversation, a reply its post, a follower their profile,
- * a request its group, a new claim the claims queue, a decided claim its page.
+ * a request its group, a new claim the claims queue, a decided claim its page,
+ * an event notice (K85) its event.
  */
 function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
   const at = (kind: NotificationTarget['kind'], id: string | null) => (id ? { kind, id } : null);
@@ -127,6 +139,10 @@ function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
       return at('claims', param(r.params, 'claim_id') ?? r.subject_id);
     case 'claim_decided':
       return at('actor', param(r.params, 'page_id') ?? r.actor_id);
+    case 'event_changed':
+    case 'event_cancelled':
+    case 'event_reminder':
+      return at('event', param(r.params, 'event_id') ?? r.subject_id);
   }
 }
 
@@ -227,6 +243,7 @@ const LINKED: Record<string, LinkKind | undefined> = Object.assign(Object.create
   post: 'post',
   actor: 'actor',
   group: 'group',
+  event: 'event',
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -244,7 +261,7 @@ function linked(kind: LinkKind, id: unknown): LinkRoute | null {
 /**
  * The app path a tapped push opens, or null. A follow opens the follower
  * (`actor_id`), a message its conversation, a join request the group's
- * Manage screen; posts, profiles and groups go through kernel's link parser.
+ * Manage screen; posts, profiles, groups and events go through kernel's link parser.
  */
 export function pushRoute(data: unknown): string | null {
   if (typeof data !== 'object' || data === null) return null;

@@ -124,6 +124,23 @@ describe('NotificationList', () => {
     expect(screen.getByText('Someone claimed Remy Guidry. Review the claim.')).toBeTruthy();
   });
 
+  test('an event notice (K85) reads as a sentence and opens its event', async () => {
+    const event = (n: number, type: string) =>
+      row(n, { type, params: { event_id: `e${n}` }, subject_type: 'event', subject_id: `e${n}` });
+    const { client } = fakeClient({
+      list_notifications: () =>
+        ok([event(3, 'event_changed'), event(2, 'event_cancelled'), event(1, 'event_reminder')]),
+    });
+    const opened = jest.fn();
+    await render(<NotificationList client={client} onOpen={opened} now={NOW} />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.getByText("Ada Broussard changed an event you're going to")).toBeTruthy();
+    expect(screen.getByText("Ada Broussard cancelled an event you're going to")).toBeTruthy();
+    expect(screen.getByText("An event you're going to starts soon")).toBeTruthy();
+    fireEvent.press(rows()[1]!);
+    expect(opened).toHaveBeenCalledWith({ kind: 'event', id: 'e2' });
+  });
+
   test('opening the list marks what it shows seen, once', async () => {
     const { client, calls } = fakeClient({ list_notifications: () => ok(SAMPLE) });
     await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
@@ -140,7 +157,7 @@ describe('NotificationList', () => {
   });
 
   test('marks from the newest row the server sent, even one of a type not shown', async () => {
-    const rowsIn = [row(9, { type: 'event_reminder', seen_at: null }), row(1)];
+    const rowsIn = [row(9, { type: 'future_type', seen_at: null }), row(1)];
     const { client, calls } = fakeClient({ list_notifications: () => ok(rowsIn) });
     await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
     await waitFor(() => expect(seenCalls(calls)).toEqual([['mark_seen', { up_to: 'n9' }]]));
@@ -176,7 +193,7 @@ describe('NotificationList', () => {
   });
 
   test('a page with nothing to show but more after it loads the next by itself', async () => {
-    const unknown = Array.from({ length: 20 }, (_, i) => row(40 - i, { type: 'event_reminder' }));
+    const unknown = Array.from({ length: 20 }, (_, i) => row(40 - i, { type: 'future_type' }));
     const { client } = fakeClient({
       list_notifications: (args) => ok(args.cursor_at ? [row(1)] : unknown),
     });

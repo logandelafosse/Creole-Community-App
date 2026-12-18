@@ -111,7 +111,12 @@ function fakeClient(handlers: Record<string, Handler>, myActors = [actor('me', '
   return { client: { rpc, view, storage } as unknown as Client, calls, views };
 }
 
-const nav = () => ({ onBack: jest.fn(), onOpenAuthor: jest.fn(), onDeleted: jest.fn() });
+const nav = () => ({
+  onBack: jest.fn(),
+  onOpenAuthor: jest.fn(),
+  onDeleted: jest.fn(),
+  onEditEvent: jest.fn(),
+});
 
 async function show(client: Client, n = nav()) {
   const view = await render(
@@ -900,6 +905,7 @@ describe('post detail', () => {
       state: 'scheduled',
       going_count: 2,
       going: false,
+      mine: true,
     };
     const { client, calls } = fakeClient({
       get_post: () => ok([postRow(event)]),
@@ -913,8 +919,11 @@ describe('post detail', () => {
     // The event's card names it; the post below doesn't repeat the title.
     expect(screen.getAllByText('Bal de maison')).toHaveLength(1);
     expect(calls).toContainEqual(['get_event', { event: 'e1' }]);
-    fireEvent.press(screen.getByLabelText('Organized by Rosa Fontenot'));
+    await fireEvent.press(screen.getByLabelText('Organized by Rosa Fontenot'));
     expect(n.onOpenAuthor).toHaveBeenCalledWith('a1');
+    // Its organizer opens the edit screen from here (K85).
+    await fireEvent.press(screen.getByTestId('event-edit'));
+    expect(n.onEditEvent).toHaveBeenCalledWith('e1');
   });
 
   test('without a client it says the app is not set up', async () => {
