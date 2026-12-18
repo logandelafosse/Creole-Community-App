@@ -5,7 +5,7 @@
 // in the phone's zone.
 import type { Author, ContentLanguage } from '@kv/content';
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { formatDate } from '@kv/localization';
+import { formatDate, t } from '@kv/localization';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { eventEnd } from './calendar';
@@ -284,10 +284,22 @@ export function useEvents(client: Client, mode: EventMode | null): EventsState {
   };
 }
 
+/** A time on the event's own clock; null where the phone can't read that zone. */
+function inZone(date: Date, timeZone: string): string | null {
+  try {
+    return formatDate(date, 'dateTime', undefined, timeZone);
+  } catch (e) {
+    // Some phones can't read every IANA name (localtime, Factory, old aliases).
+    if (e instanceof RangeError) return null;
+    throw e;
+  }
+}
+
 /**
  * When an event happens, in the phone's zone: the day, the hours, and, where
  * the event's own zone reads another clock, its start there with the zone's
- * name (America/New_York as America/New York).
+ * name (America/New_York as America/New York). No note for a zone the phone
+ * can't read.
  */
 export function eventTimes(event: Pick<CommunityEvent, 'startsAt' | 'endsAt' | 'timeZone'>): {
   day: string;
@@ -297,13 +309,19 @@ export function eventTimes(event: Pick<CommunityEvent, 'startsAt' | 'endsAt' | '
   const start = new Date(event.startsAt);
   const end = eventEnd(event);
   const sameDay = formatDate(start, 'date') === formatDate(end, 'date');
-  const hours = `${formatDate(start, 'time')} – ${formatDate(end, sameDay ? 'time' : 'dateTime')}`;
-  const there = formatDate(start, 'dateTime', undefined, event.timeZone);
+  const hours = t('screens.events.hours', {
+    start: formatDate(start, 'time'),
+    end: formatDate(end, sameDay ? 'time' : 'dateTime'),
+  });
+  const there = inZone(start, event.timeZone);
   const here = formatDate(start, 'dateTime');
   return {
     day: formatDate(start, 'date'),
     hours,
-    inEventZone: there === here ? null : `${there} (${event.timeZone.replace(/_/g, ' ')})`,
+    inEventZone:
+      there === null || there === here
+        ? null
+        : t('screens.events.inZone', { time: there, zone: event.timeZone.replace(/_/g, ' ') }),
   };
 }
 

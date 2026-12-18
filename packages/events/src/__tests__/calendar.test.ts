@@ -103,6 +103,25 @@ describe('eventTimes', () => {
     );
   });
 
+  test("a zone the phone can't read shows no note and keeps the phone's times", () => {
+    for (const timeZone of ['localtime', 'posixrules', 'Factory', 'Not/A_Zone']) {
+      expect(eventTimes({ ...base, timeZone })).toEqual({
+        day: 'March 5, 2027',
+        hours: '6:00 PM – 9:00 PM',
+        inEventZone: null,
+      });
+    }
+  });
+
+  test('compares clocks, not names: a zone without daylight time matches only in one season', () => {
+    // Like Phoenix beside Los Angeles: Regina keeps standard time, which is
+    // the phone's (Chicago's) clock in winter but not in summer.
+    const at = (startsAt: string) =>
+      eventTimes({ ...base, startsAt, endsAt: null, timeZone: 'America/Regina' }).inEventZone;
+    expect(at('2027-01-15T18:00:00Z')).toBeNull();
+    expect(at('2027-07-01T18:00:00Z')).toBe('July 1, 2027 at 12:00 PM (America/Regina)');
+  });
+
   test('an end on another day shows its date', () => {
     const t = eventTimes({ ...base, endsAt: '2027-03-07T03:00:00Z', timeZone: 'America/Chicago' });
     expect(t.hours).toBe('6:00 PM – March 6, 2027 at 9:00 PM');

@@ -70,7 +70,9 @@
       "emptyMode": "No upcoming events of this kind",
       "loadMore": "Loading more events",
       "going": "{{count}} going",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "hours": "{{start}} – {{end}}",
+      "inZone": "{{time}} ({{zone}})"
     },
     "community": {
       "title": "Community",
