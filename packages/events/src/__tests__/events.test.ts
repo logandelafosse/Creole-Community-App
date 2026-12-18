@@ -147,4 +147,8 @@ describe('setGoing', () => {
       err('not_found'),
     );
   });
+
+  it('gives unknown for a malformed answer', async () => {
+    expect(await setGoing(fakeClient(ok(null)).client, 'e1', true)).toEqual(err('unknown'));
+  });
 });

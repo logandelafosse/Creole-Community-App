@@ -190,5 +190,5 @@ export async function setGoing(
 ): Promise<Result<number>> {
   const res = await client.rpc('set_going', { event: eventId, going });
   if (!res.ok) return res;
-  return ok(typeof res.value === 'number' ? res.value : 0);
+  return Number.isInteger(res.value) ? ok(res.value as number) : err('unknown');
 }
