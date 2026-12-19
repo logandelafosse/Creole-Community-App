@@ -7,10 +7,10 @@ Names, not values. Secret values never go in the repo.
 | Environment | Supabase | App variant |
 | --- | --- | --- |
 | local | Container Postgres for pgTAP | Dev client |
-| dev | None: the local stack is the test database (Logan, 2026-12-19) | Dev variant |
-| prod | `LACreoleCommunityApp` (organization `LACreoleCommunityApp`, us-east-1, free plan) | Prod variant |
+| dev | `LACreoleCommunityApp-Dev` (organization `LACreoleCommunityApp`, us-east-1, Supabase Pro) | Dev variant |
+| prod | `LACreoleCommunityApp` (organization `LACreoleCommunityApp`, us-east-1, Supabase Pro) | Prod variant |
 
-The Supabase project `LAFrenchLearner` runs the nouzot.app website; it is not the app's, and the app reads Nouzòt's content only as an outside source (`sources`). Without a hosted dev project, Google and Apple sign-in don't work in Expo Go (they need `exp://**`, which only a dev project may list, `docs/setup/auth.md`): use the email code there, or a dev build.
+The Supabase project `LAFrenchLearner` runs the nouzot.app website; it is not the app's, and the app reads Nouzòt's content only as an outside source (`sources`). Logan moved the organization to Supabase Pro on 2026-12-19. Google and Apple sign-in in Expo Go use the dev project, whose redirect URLs list `exp://**` (`docs/setup/auth.md`); prod never lists it.
 
 ## Applying migrations to hosted projects
 
@@ -18,21 +18,21 @@ The Supabase project `LAFrenchLearner` runs the nouzot.app website; it is not th
 
 | Project | Ref variable | Status |
 | --- | --- | --- |
-| dev | `SUPABASE_DEV_REF` | None (Logan, 2026-12-19): try changes on the local stack |
+| dev | `SUPABASE_DEV_REF` | `llubcuglktmufqjbllvv`, created 2026-12-19 |
 | prod | `SUPABASE_PROD_REF` | `wvrcauxtrqdyqtwryadz`, created 2026-12-19 |
 
 The owner runs these against hosted projects. Agents don't, and they don't use write tools of any Supabase connector.
 
 ## First run on a hosted project (K99, owner steps)
 
-Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrdi, Nouzòt and Chinbo, groups Music and Louisiana History, the suggestion list, a starter word filter, every config key) comes with the migrations, last `0061_seed_beta.sql`, whose header lists every placeholder value under "Placeholders for Logan". There is no hosted dev project: try migrations on the local stack first (`migrate.mjs apply --env local`, `docs/setup/local.md`), then run these steps on prod with `--env prod` (the prod ref is typed back, as for `migrate.mjs`).
+Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrdi, Nouzòt and Chinbo, groups Music and Louisiana History, the suggestion list, a starter word filter, every config key) comes with the migrations, last `0061_seed_beta.sql`, whose header lists every placeholder value under "Placeholders for Logan". Do dev first, then prod with `--env prod` (the prod ref is typed back, as for `migrate.mjs`).
 
-1. `node scripts/db/migrate.mjs apply --env prod`, then `verify --env prod`.
-2. Invite codes: `node scripts/db/bootstrap.mjs invites --env prod --count 25` (add `--max-uses <n>` for a code several people share). The codes are printed once and only their hashes are stored, so keep them somewhere safe right away.
-3. Sign up in the app, pointed at prod, with one of the codes, through the rules step.
-4. `node scripts/db/bootstrap.mjs admin --env prod --email <the email you signed in with>`: your account becomes the admin and the owner of Music and Louisiana History. It is refused once another account is admin; name later admins on the admin screen.
+1. `node scripts/db/migrate.mjs apply --env dev`, then `verify --env dev`.
+2. Invite codes: `node scripts/db/bootstrap.mjs invites --env dev --count 25` (add `--max-uses <n>` for a code several people share). The codes are printed once and only their hashes are stored, so keep them somewhere safe right away.
+3. Sign up in the dev app with one of the codes, through the rules step.
+4. `node scripts/db/bootstrap.mjs admin --env dev --email <the email you signed in with>`: your account becomes the admin and the owner of Music and Louisiana History. It is refused once another account is admin; name later admins on the admin screen.
 5. On the admin screen, publish the community's rules (version 1 is placeholder text) and check the word filter, before anyone else joins.
-6. The first Nouzòt import, with announcing off: set Nouzòt's `export_url` in `sources.sources.config` and run `select sources.start_import('nouzot');` (needs the functions and Vault secrets, step 5 of the outbox dispatcher below). Check that `select config -> 'announce' from sources.sources where source_key = 'nouzot';` is `false` before the run, then check the backfill as that step says. Turn `announce` on only after the check. Then check whether the import made a second Chinbo page (`select actor_id, source, external_id from actors.pages where name = 'Chinbo';`): 0061 seeds Chinbo under source `seed`, an import entry would be under `nouzot`. If there are two, see which one the suggestion list points to (`select ref_id from feed.feed_suggestions where kind = 'actor';`) and keep one.
+6. The first Nouzòt import, with announcing off: set Nouzòt's `export_url` in `sources.sources.config` and run `select sources.start_import('nouzot');` (needs the functions and Vault secrets, step 5 of the outbox dispatcher below). Check that `select config -> 'announce' from sources.sources where source_key = 'nouzot';` is `false` before the run, then check the backfill as that step says. Turn `announce` on only after the check. Then check whether the import made a second Chinbo page (`select actor_id, source, external_id from actors.pages where name = 'Chinbo';`): 0061 seeds Chinbo under source `seed`, an import entry would be under `nouzot`. If there are two, see which one the suggestion list points to (`select ref_id from feed.feed_suggestions where kind = 'actor';`) and keep one. On prod, run the import only after dev looks right.
 
 Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuse a URL for another project, and print no secret but the new codes. Agents never run them against a hosted project.
 
