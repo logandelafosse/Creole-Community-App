@@ -262,6 +262,14 @@
         "joined": "Joined",
         "skip": "Skip for now",
         "continue": "Continue"
+      },
+      "deletion": {
+        "title": "Your account is being deleted",
+        "hidden": "Your profile, posts, comments and messages are hidden from everyone.",
+        "erasedOn": "They will be erased for good on {{date}}.",
+        "erasedLater": "They will be erased for good when the waiting time ends.",
+        "cancelNote": "Changed your mind? Cancel the deletion and your profile, posts and messages come back.",
+        "cancel": "Cancel the deletion"
       }
     },
     "actor": {
@@ -657,7 +665,13 @@
     },
     "deleteAccount": {
       "title": "Delete account",
-      "soon": "Deleting your account from the app is coming soon."
+      "intro": "If you delete your account:",
+      "hidden": "Your profile, posts, comments and messages are hidden from everyone straight away.",
+      "erased": "After {{days}} days, they are erased for good.",
+      "cancel": "Until then, you can sign in again and cancel the deletion.",
+      "signedOut": "You'll be signed out on every phone.",
+      "confirm": "Delete my account",
+      "keep": "Keep my account"
     },
     "profileEdit": {
       "title": "Edit profile",

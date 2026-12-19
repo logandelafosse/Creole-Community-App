@@ -93,6 +93,8 @@ export const readStoreAgeSignal: AgeSignalReader = async () => {
 };
 
 export { AdminOnly, StaffOnly } from './components/AdminOnly';
+export { DeleteAccount, type DeleteAccountProps } from './components/DeleteAccount';
+export { DeletionPending, type DeletionPendingProps } from './components/DeletionPending';
 export { InviteCodes } from './components/InviteCodes';
 export { PendingAccounts } from './components/PendingAccounts';
 export { SignupModeSetting } from './components/SignupModeSetting';

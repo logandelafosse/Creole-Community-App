@@ -10,9 +10,11 @@ import { View } from 'react-native';
 export type SignOutButtonProps = {
   /** Ends the session on this phone. */
   onSignOut: () => Promise<Result<null>>;
+  /** Turns the button off, for example while the screen runs another action. */
+  disabled?: boolean;
 };
 
-export function SignOutButton({ onSignOut }: SignOutButtonProps) {
+export function SignOutButton({ onSignOut, disabled = false }: SignOutButtonProps) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export function SignOutButton({ onSignOut }: SignOutButtonProps) {
       <Button
         variant="secondary"
         label={term('screens.settings.signOut')}
+        disabled={disabled}
         onPress={() => setAsking(true)}
       />
     );
@@ -55,7 +58,7 @@ export function SignOutButton({ onSignOut }: SignOutButtonProps) {
         <Button
           variant="destructive"
           label={term('screens.settings.signOutYes')}
-          disabled={busy}
+          disabled={busy || disabled}
           onPress={() => void signOut()}
         />
         <Button
