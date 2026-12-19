@@ -17,25 +17,29 @@
 --   30  feed            the onboarding mark
 --   40  content         every post and comment the account wrote (as the
 --                       member or as a page), reactions by the member and on
---                       those posts and comments; revisions go with posts
---   50  messaging       the member's messages and participant rows, their
---                       message policy; a conversation left with fewer than
---                       two people in it is deleted; a read cursor on a
---                       deleted message moves to the message before it
+--                       those posts and comments; revisions go with posts;
+--                       their hidden marks and screenings
+--   50  messaging       the member's messages (and their hidden marks) and
+--                       participant rows, their message policy; a
+--                       conversation left with fewer than two people in it
+--                       is deleted, with the other person's messages; a read
+--                       cursor on a deleted message moves to the one before
 --   60  groups          memberships and join requests; an owned group goes
 --                       to the longest-serving active co-organizer, or is
 --                       archived (group.owner_changed / group.archived)
 --   70  graph           follows, blocks and mutes both ways
 --   80  moderation      reports the account filed, its sanctions, rate
 --                       counters and hidden-profile mark; log rows and
---                       evidence about it are kept (the tombstone, below)
+--                       evidence about it are kept (the tombstone, below);
+--                       its messages leave the context of other evidence
 --   90  media           references to the account's media in every
 --                       media.referrers column, then the media rows
 --   100 actors          page roles (a page left with no manager is unclaimed,
 --                       page.unclaimed), claims, the member actor and profile
---   110 identity        roles, acceptances, active days, invite attempts and
---                       the account, by deleting the auth user (as 0007's
---                       cleanup does)
+--   110 identity        roles, acceptances, active days, invite attempts,
+--                       Supabase Auth's audit log rows naming the account,
+--                       and the account, by deleting the auth user (as
+--                       0007's cleanup does)
 --
 -- The tombstone (Decision K95, Q2): moderation.actions stays append-only;
 -- its two account columns are cleared (the one change 0055's trigger
@@ -54,7 +58,8 @@
 -- Storage: every object of an account lives under `<account_id>/` in the
 -- media and claims buckets (media.media's path check), so the
 -- delete-account Edge Function (K98) removes that folder; SQL never touches
--- Storage. Only service_role runs the purge (api.purge_account).
+-- the storage schema. service_role may run api.purge_account and nothing
+-- else here; the steps run as the owner, inside kernel.purge_account.
 
 -- kernel: the steps and the runner -------------------------------------------------------
 
@@ -143,6 +148,16 @@ begin
   delete from identity.active_days d where d.account_id = purge_account.account;
   delete from identity.invite_attempts i where i.account_id = purge_account.account;
   delete from identity.invite_redemptions i where i.account_id = purge_account.account;
+  -- Supabase Auth's audit log names the user in its payload (actor_id, traits.user_id);
+  -- reached as 0058 reaches auth.sessions: only where it exists, else a warning.
+  begin
+    if to_regclass('auth.audit_log_entries') is not null then
+      execute 'delete from auth.audit_log_entries where payload::text like $1'
+        using '%' || purge_account.account::text || '%';
+    end if;
+  exception when insufficient_privilege then
+    raise warning 'kv: auth audit log not purged (no privilege on auth)';
+  end;
   if to_regclass('auth.users') is not null then
     delete from auth.users u where u.id = purge_account.account;
   end if;
@@ -229,6 +244,8 @@ begin
      or (r.target_type = 'post' and r.target_id = any (posts))
      or (r.target_type = 'comment' and r.target_id = any (comments));
   delete from content.comments c where c.comment_id = any (comments);
+  perform moderation.forget_subjects('post', posts);
+  perform moderation.forget_subjects('comment', comments);
   -- Revisions go with their posts (on delete cascade).
   delete from content.posts p where p.post_id = any (posts);
 end
@@ -269,6 +286,8 @@ begin
   where rc.conversation_id = moved.conversation_id and rc.actor_id = moved.actor_id
     and moved.prev is not null;
 
+  perform moderation.forget_subjects('message', array(
+    select m.message_id from messaging.messages m where m.sender_actor_id = me));
   delete from messaging.messages m where m.sender_actor_id = me;
   delete from messaging.participants p where p.actor_id = me;
   delete from messaging.message_policies p where p.actor_id = me;
@@ -358,10 +377,24 @@ alter table moderation.evidence add column tombstoned_at timestamptz;
 create index evidence_tombstoned on moderation.evidence (tombstoned_at)
   where tombstoned_at is not null;
 
+-- Drops hidden marks and screenings of gone subjects; their modules call it.
+create function moderation.forget_subjects(subject_type text, ids uuid[])
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from moderation.hidden_subjects h
+  where h.subject_type = forget_subjects.subject_type and h.subject_id = any (forget_subjects.ids);
+  delete from moderation.screenings s
+  where s.subject_type = forget_subjects.subject_type and s.subject_id = any (forget_subjects.ids);
+$$;
+
 -- Evidence is about the member when its snapshot is the member's profile
 -- (actor_id), one of their posts or comments (author_actor_id), or one of
 -- their messages (the reported message in `messages`). Reports about other
--- people's content keep their evidence on its own clock.
+-- people's content keep their evidence on its own clock, but a message
+-- snapshot also holds up to five earlier messages: the member's are taken
+-- out of it (the rest of the evidence stays).
 create function moderation.purge_account(account uuid)
 returns void
 language plpgsql
@@ -388,6 +421,14 @@ begin
          or e.snapshot @> jsonb_build_object('author_actor_id', me)
          or e.snapshot -> 'messages' @> jsonb_build_array(jsonb_build_object(
               'message_id', e.snapshot -> 'message_id', 'sender_actor_id', me)));
+  update moderation.evidence e
+  set snapshot = jsonb_set(e.snapshot, '{messages}', coalesce((
+        select jsonb_agg(x.m order by x.n)
+        from jsonb_array_elements(e.snapshot -> 'messages') with ordinality x(m, n)
+        where x.m ->> 'sender_actor_id' is distinct from me::text), '[]'))
+  where e.snapshot -> 'messages' @> jsonb_build_array(jsonb_build_object('sender_actor_id', me))
+    and not e.snapshot -> 'messages' @> jsonb_build_array(jsonb_build_object(
+          'message_id', e.snapshot -> 'message_id', 'sender_actor_id', me));
 end
 $$;
 
@@ -513,20 +554,19 @@ insert into kernel.purge_steps (sort, module, fn) values
   (100, 'actors', 'actors.purge_account(uuid)'),
   (110, 'identity', 'identity.purge_account(uuid)');
 
+-- The guard stays first: nothing else may sort at or below it.
+alter table kernel.purge_steps add constraint purge_steps_guard_first
+  check (sort > 0 or fn = 'identity.require_purge_due(uuid)'::regprocedure);
+
+-- pg_cron runs expire_evidence as postgres; only api.purge_account is granted.
 revoke execute on function
   kernel.purge_account(uuid), kernel.forget(uuid), identity.require_purge_due(uuid),
   identity.purge_account(uuid), notifications.purge_account(uuid), events.purge_account(uuid),
   feed.purge_account(uuid), content.purge_account(uuid), messaging.purge_account(uuid),
   groups.purge_account(uuid), graph.purge_account(uuid), moderation.purge_account(uuid),
-  moderation.expire_evidence(), media.purge_account(uuid), actors.purge_account(uuid)
-from public, anon, authenticated;
-grant execute on function
-  kernel.purge_account(uuid), kernel.forget(uuid), identity.require_purge_due(uuid),
-  identity.purge_account(uuid), notifications.purge_account(uuid), events.purge_account(uuid),
-  feed.purge_account(uuid), content.purge_account(uuid), messaging.purge_account(uuid),
-  groups.purge_account(uuid), graph.purge_account(uuid), moderation.purge_account(uuid),
-  moderation.expire_evidence(), media.purge_account(uuid), actors.purge_account(uuid)
-to service_role;
+  moderation.forget_subjects(text, uuid[]), moderation.expire_evidence(),
+  media.purge_account(uuid), actors.purge_account(uuid)
+from public, anon, authenticated, service_role;
 
 -- api: for the delete-account Edge Function (K98), service role only --------------------
 

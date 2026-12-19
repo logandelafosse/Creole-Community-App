@@ -1,13 +1,13 @@
 -- K97: purge_account in every module (US-61, architecture 3.7). A member with
 -- data in every module is purged; afterwards their account ID is found in no
--- column of any module table, and their member actor ID only in the kept
+-- column of any module table or of auth, and their member actor ID only in the kept
 -- (tombstoned) moderation rows. Ownership moves or the group is archived, a
 -- page left with no manager is unclaimed, a second purge changes nothing,
 -- and only service_role can run it.
 begin;
-select plan(33);
+select plan(39);
 
--- Every `schema.table.column` of a module table whose value holds `id`
+-- Every `schema.table.column` of a module or auth table whose value holds `id`
 -- (uuid, uuid[], text, text[], jsonb and json columns).
 create function pg_temp.hits(id uuid) returns text[]
 language plpgsql as $$
@@ -22,7 +22,7 @@ begin
     join information_schema.tables t
       on t.table_schema = x.table_schema and t.table_name = x.table_name
     where t.table_type = 'BASE TABLE'
-      and x.table_schema in (select tests.module_schemas())
+      and (x.table_schema in (select tests.module_schemas()) or x.table_schema = 'auth')
       and (x.data_type in ('uuid', 'text', 'character varying', 'jsonb', 'json')
            or x.udt_name in ('_uuid', '_text'))
     order by 1, 2, 3
@@ -143,7 +143,7 @@ union all select 'post', :'dp', :'va', min(kind) from content.reaction_kinds
 union all select 'comment', :'vc', :'wa', min(kind) from content.reaction_kinds;
 
 -- messaging: a direct conversation d-v; a group chat d, v, o where v has
--- read up to d's message.
+-- read up to d's message (and wrote after it); a group chat of d and o only.
 insert into messaging.conversations (kind, direct_pair)
 values ('direct', array[least(:'da'::uuid, :'va'::uuid), greatest(:'da'::uuid, :'va'::uuid)])
 returning conversation_id as dm \gset
@@ -162,6 +162,12 @@ values (:'gc', :'da', 'dee-chat') returning message_id as dmsg \gset
 insert into messaging.read_cursors (conversation_id, actor_id, last_read_message_id)
 values (:'gc', :'va', :'dmsg');
 insert into messaging.message_policies (actor_id, policy) values (:'da', 'nobody');
+insert into messaging.messages (conversation_id, sender_actor_id, text, created_at)
+values (:'gc', :'va', 'vic-after', now() + interval '1 second') returning message_id as vm2 \gset
+insert into messaging.conversations (kind, title) values ('group_chat', 'Two')
+returning conversation_id as gc2 \gset
+insert into messaging.participants (conversation_id, actor_id) values (:'gc2', :'da'), (:'gc2', :'oa');
+insert into messaging.messages (conversation_id, sender_actor_id, text) values (:'gc2', :'oa', 'oli-alone');
 
 -- events: d's future and past events, v's event with d going, and an event
 -- d made for page p.
@@ -214,7 +220,22 @@ insert into moderation.actions (actor_account_id, scope_kind, action, subject_ty
 insert into moderation.sanctions (account_id, kind) values (:'d_id', 'warning');
 insert into moderation.rate_counters (account_id, action_kind, window_start, period_seconds, count)
 values (:'d_id', 'post', now(), 3600, 1);
-insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'da');
+insert into moderation.hidden_subjects (subject_type, subject_id)
+values ('profile', :'da'), ('post', :'dp'), ('message', :'dmsg');
+insert into moderation.screenings (subject_type, subject_id, state, text_hash)
+values ('post', :'dp', 'passed', repeat('0', 64));
+-- c4: v's later group-chat message, with d's message in its context.
+insert into moderation.cases (subject_type, subject_id, scope_kind) values
+  ('message', :'vm2', 'global') returning case_id as c4 \gset
+insert into moderation.evidence (case_id, snapshot) values (:'c4', messaging.message_snapshot(:'vm2'));
+
+-- Supabase Auth's audit log (stood in where the database has none).
+do $$ begin if to_regclass('auth.audit_log_entries') is null then
+  create table auth.audit_log_entries (id uuid primary key, payload json); end if; end $$;
+insert into auth.audit_log_entries (id, payload) values
+  (gen_random_uuid(), json_build_object('actor_id', :'d_id', 'action', 'login')),
+  (gen_random_uuid(), json_build_object('actor_id', :'v_id', 'traits', json_build_object('user_id', :'d_id'))),
+  (gen_random_uuid(), json_build_object('actor_id', :'v_id', 'action', 'login'));
 
 select ok(array_length(pg_temp.hits(:'d_id'), 1) > 15,
   'before the purge, the account id is in many module tables');
@@ -233,10 +254,20 @@ select throws_ok(format('select api.purge_account(%L)', :'d_id'), '42501', null,
 select tests.reset_role();
 select is(
   (select array_agg(p.oid::regprocedure::text order by 1) from pg_proc p
-   where p.proname in ('purge_account', 'require_purge_due', 'forget', 'expire_evidence')
+   where p.proname in ('purge_account', 'require_purge_due', 'forget', 'expire_evidence',
+                       'forget_subjects')
      and (has_function_privilege('anon', p.oid, 'execute')
           or has_function_privilege('authenticated', p.oid, 'execute'))),
   null, 'no purge function is executable by anon or authenticated');
+select is(
+  (select array_agg(p.pronamespace::regnamespace::text || '.' || p.proname) from pg_proc p
+   where p.proname in ('purge_account', 'require_purge_due', 'forget', 'expire_evidence',
+                       'forget_subjects') and has_function_privilege('service_role', p.oid, 'execute')
+     and (p.proname <> 'forget' or p.pronamespace = 'kernel'::regnamespace)),
+  array['api.purge_account'], 'service_role can run api.purge_account and no step');
+select throws_ok($$insert into kernel.purge_steps (sort, module, fn)
+                   values (-1, 'kernel', 'kernel.forget(uuid)')$$, '23514', null,
+  'no step can sort at or below the guard');
 
 -- Only a deletion that is due ---------------------------------------------------------------
 
@@ -270,12 +301,14 @@ select lives_ok(format('select api.purge_account(%L)', :'d_id'), 'service_role p
 select tests.reset_role();
 
 select is(pg_temp.hits(:'d_id'), '{}'::text[],
-  'after the purge, the account id is in no column of any module table');
+  'after the purge, the account id is in no column of any module or auth table');
 select is(pg_temp.hits(:'da'),
   array['moderation.actions.subject_id', 'moderation.cases.subject_id',
         'moderation.evidence.snapshot'],
   'the member actor id is only in the kept moderation rows (its tombstone)');
 select is((select count(*)::int from auth.users where id = :'d_id'), 0, 'the auth user is gone');
+select is((select count(*)::int from auth.audit_log_entries), 1,
+  'audit log rows naming the account are deleted; others stay');
 select is((select array_agg(media_id) from media.media), array[:'mv']::uuid[],
   'the member''s media rows are deleted (Storage objects are K98''s)');
 
@@ -313,10 +346,13 @@ select is((select count(*)::int from content.reactions), 0,
 
 -- messaging
 select is(
-  (select string_agg(c.kind || ':' || (select string_agg(m.text, ',') from messaging.messages m
+  (select string_agg(c.kind || ':' || (select string_agg(m.text, ',' order by m.created_at)
+                                       from messaging.messages m
                                        where m.conversation_id = c.conversation_id), ',')
    from messaging.conversations c),
-  'group_chat:vic-chat', 'the direct conversation is gone; the group chat keeps v''s message');
+  'group_chat:vic-chat,vic-after', 'the direct conversation is gone; the group chat keeps v''s messages');
+select is((select count(*)::int from messaging.messages where conversation_id = :'gc2'), 0,
+  'a group chat left with one person is deleted, with that person''s messages');
 select is(
   (select last_read_message_id from messaging.read_cursors
    where conversation_id = :'gc' and actor_id = :'va'),
@@ -338,8 +374,18 @@ select is(
   (select string_agg(e.case_id::text || '/' || (e.tombstoned_at is not null)::text, ','
                      order by e.case_id) from moderation.evidence e),
   (select string_agg(x, ',' order by x) from unnest(array[
-     :'c1' || '/false', :'c2' || '/true', :'c3' || '/true']) x),
+     :'c1' || '/false', :'c2' || '/true', :'c3' || '/true', :'c4' || '/false']) x),
   'evidence about the member is kept and marked with the purge time');
+select is(
+  (select array[jsonb_path_query_array(snapshot, '$.messages[*].text')::text,
+                (snapshot::text like '%' || :'da' || '%')::text]
+   from moderation.evidence where case_id = :'c4'),
+  array['["vic-chat", "vic-after"]', 'false'],
+  'the member''s messages leave the context of evidence about someone else''s message');
+select is(
+  (select count(*)::int from moderation.hidden_subjects where subject_id in (:'dp', :'dmsg'))
+  + (select count(*)::int from moderation.screenings where subject_id = :'dp'), 0,
+  'hidden marks and screenings of the member''s posts and messages are deleted');
 select is(
   (select string_agg(action || '/' || coalesce(actor_account_id::text, '-') || '/'
                      || coalesce(subject_account_id::text, '-'), ',' order by action)
@@ -362,7 +408,7 @@ select is(moderation.expire_evidence(), 1,
   'evidence past moderation.evidence_retention_days is deleted');
 select is(
   (select string_agg(case_id::text, ',' order by case_id) from moderation.evidence),
-  (select string_agg(x, ',' order by x) from unnest(array[:'c1', :'c3']) x),
+  (select string_agg(x, ',' order by x) from unnest(array[:'c1', :'c3', :'c4']) x),
   'evidence within the retention period, or not about a purged member, stays');
 
 select * from finish();
