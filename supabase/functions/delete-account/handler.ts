@@ -15,9 +15,10 @@ export const BUCKETS = ['media', 'claims'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
 /**
- * revoked: Apple revoked the stored token; failed: Apple refused to (the
- * purge goes on); skipped: an Apple sign-in with no stored token, or no Apple
- * secrets; none: no Apple sign-in.
+ * revoked: Apple revoked the stored token; failed: it could not be revoked
+ * and identity.apple_revoke_retry_days have passed since purge_at (the purge
+ * goes on; before that the account fails and is retried); skipped: an Apple
+ * sign-in with no stored token; none: no Apple sign-in.
  */
 export type AppleOutcome = 'revoked' | 'failed' | 'skipped' | 'none';
 

@@ -70,6 +70,8 @@ insert into identity.roles (account_id, role, granted_by) values (:'d_id', 'mode
 insert into identity.active_days (account_id, day) values (:'d_id', current_date);
 insert into identity.invite_attempts (account_id) values (:'d_id');
 insert into identity.invite_codes (code_hash, max_uses, created_by) values ('h-d', 1, :'d_id');
+-- d's stored Sign in with Apple token (a Vault secret where Vault exists).
+select identity.store_apple_token(:'d_id', 'rt-dee');
 update kernel.config set updated_by = :'d_id' where key = 'events.reminder_lead_minutes';
 
 -- media: d's avatar, group photo and page-post photo; one of v's.

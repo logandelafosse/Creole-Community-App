@@ -1,4 +1,4 @@
--- 0063 Sign in with Apple tokens (App Store guideline 5.1.1(v); K98 follow-up).
+-- 0064 Sign in with Apple tokens (App Store guideline 5.1.1(v); K98 follow-up).
 --
 -- At Sign in with Apple on iOS the app sends Apple's one-time authorization
 -- code to the apple-token Edge Function, which exchanges it at Apple for a
@@ -13,6 +13,16 @@
 -- the row. Either way the table has RLS on and no grants: only these
 -- functions, run as their owner, touch it. Deleting a row (the purge, or the
 -- account's cascade) deletes its Vault secret too.
+--
+-- Placeholder (Logan to confirm): identity.apple_revoke_retry_days = 3. A
+-- revocation that fails (Apple down, refused, a wrong key, or the Apple
+-- secrets unset) holds the account's purge and is retried by the next daily
+-- run, until this many days after its purge_at; after that the purge goes on
+-- without it (apple_failed, logged at error level).
+
+insert into kernel.config (key, value) values
+  ('identity.apple_revoke_retry_days', '3')
+on conflict (key) do nothing;
 
 create table identity.apple_tokens (
   account_id uuid primary key references identity.accounts (account_id) on delete cascade,
@@ -139,7 +149,7 @@ insert into kernel.purge_steps (sort, module, fn) values
   (105, 'identity', 'identity.purge_apple_token(uuid)');
 
 revoke execute on function
-  identity.vault_on(), identity.store_apple_token(uuid, text),
+  identity.vault_on(), identity.apple_token_gone(), identity.store_apple_token(uuid, text),
   identity.apple_refresh_token(uuid), identity.purge_apple_token(uuid)
 from public, anon, authenticated, service_role;
 
@@ -156,15 +166,20 @@ begin
 end
 $$;
 
+-- The stored token (null if none), and whether the revoke retries are over:
+-- identity.apple_revoke_retry_days have passed since the account's purge_at.
 create function api.apple_refresh_token(account uuid)
-returns text
-language plpgsql
+returns table (refresh_token text, give_up boolean)
+language sql
 security definer
 set search_path = ''
 as $$
-begin
-  return identity.apple_refresh_token(apple_refresh_token.account);
-end
+  select identity.apple_refresh_token(apple_refresh_token.account),
+    coalesce((
+      select a.purge_at + make_interval(
+               days => greatest(0, kernel.config_int('identity.apple_revoke_retry_days', 3)))
+             <= now()
+      from identity.accounts a where a.account_id = apple_refresh_token.account), false)
 $$;
 
 revoke execute on function api.store_apple_token(uuid, text), api.apple_refresh_token(uuid)

@@ -97,7 +97,9 @@ export type Database = {
 { Args: { "actor": string,"conversation": string }; Returns: undefined
                            },
 "apple_refresh_token":
-{ Args: { "account": string }; Returns: string
+{ Args: { "account": string }; Returns: {
+              "give_up": boolean,"refresh_token": string
+            }[]
                            },
 "approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
