@@ -43,9 +43,7 @@ describe('incoming links', () => {
   });
 
   test("other links, such as sign-in's return, go on as they came", () => {
-    expect(open('nouzot-dev://auth/callback?code=abc')).toBe(
-      'nouzot-dev://auth/callback?code=abc',
-    );
+    expect(open('nouzot-dev://auth/callback?code=abc')).toBe('nouzot-dev://auth/callback?code=abc');
     expect(open(`/post/${ID}`)).toBe(`/post/${ID}`);
     expect(open('nouzot-dev://auth/callback')).toBe('nouzot-dev://auth/callback');
     // Other paths on the app's scheme are not share links and pass through unchanged.
