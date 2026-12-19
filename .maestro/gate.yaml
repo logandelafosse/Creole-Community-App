@@ -1,92 +1,13 @@
-# The sign-up path on a fake-account build (K33): language, sign-in by email
-# code, age, invite code, rules, profile with only a name (K36), suggestions
-# skipped (K59), then the tabs. Build with
-# EXPO_PUBLIC_FAKE_ACCOUNT=1 (docs/testing.md); the fake accepts the email
-# code 000000 and the invite code TEST-INVITE.
+# The sign-up path and a first look round the app on a fake-account build
+# (K33): the gate (common/sign-up.yaml), the Home feed (K52), writing a post
+# (K53) and the groups list (K55). Build with EXPO_PUBLIC_FAKE_ACCOUNT=1
+# (docs/testing.md).
 appId: org.creolecommunity.app.dev
 ---
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: 'Continue'
-    timeout: 30000
-- takeScreenshot: 01-language
-- tapOn: 'Continue'
-
-- tapOn: 'Continue with email'
-- tapOn:
-    id: 'email-address'
-- inputText: 'tester@example.com'
-- hideKeyboard
-- tapOn: 'Send code'
-- tapOn:
-    id: 'email-code'
-- inputText: '000000'
-- hideKeyboard
-- takeScreenshot: 02-email-code
-- tapOn: 'Continue'
-
-- extendedWaitUntil:
-    visible: 'When were you born?'
-    timeout: 10000
-- tapOn:
-    id: 'age-month'
-- inputText: '4'
-- tapOn:
-    id: 'age-year'
-- inputText: '1990'
-- hideKeyboard
-- takeScreenshot: 03-age
-- tapOn: 'Continue'
-
-- extendedWaitUntil:
-    visible:
-      id: 'invite-code'
-    timeout: 10000
-- tapOn:
-    id: 'invite-code'
-- inputText: 'TEST-INVITE'
-- hideKeyboard
-- takeScreenshot: 04-invite
-- tapOn: 'Continue'
-
-- extendedWaitUntil:
-    visible: 'Community rules'
-    timeout: 10000
-- scrollUntilVisible:
-    element: 'I agree'
-- takeScreenshot: 05-rules
-- tapOn: 'I agree'
-
-- extendedWaitUntil:
-    visible: 'About you'
-    timeout: 10000
-- tapOn:
-    id: 'profile-name'
-- inputText: 'Tester'
-- hideKeyboard
-- takeScreenshot: 06-profile
-- scrollUntilVisible:
-    element:
-      id: 'profile-save'
-- tapOn:
-    id: 'profile-save'
-
-# Suggestions (K59): the sample page and group, then Skip finishes the step.
-- extendedWaitUntil:
-    visible: '.*Sample Page.*'
-    timeout: 10000
-- takeScreenshot: 06b-suggestions
-- scrollUntilVisible:
-    element:
-      id: 'suggestions-finish'
-- tapOn:
-    id: 'suggestions-finish'
-
-- extendedWaitUntil:
-    visible: 'Home'
-    timeout: 10000
-- takeScreenshot: 07-tabs
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: gate
 
 # Home feed basics (K52): the fake account's sample posts on Everyone, then
 # Following's empty view and the write bar. Each item reads as one element,
@@ -94,18 +15,21 @@ appId: org.creolecommunity.app.dev
 - extendedWaitUntil:
     visible: '.*Sample article for device tests.*'
     timeout: 10000
-- takeScreenshot: 08-home-everyone
+    label: 'Home shows the sample posts on Everyone'
+- takeScreenshot: gate-08-home-everyone
 - tapOn: 'Following'
 - extendedWaitUntil:
     visible: 'Go to Community'
     timeout: 10000
-- takeScreenshot: 09-home-following
+    label: 'Following shows its empty view'
+- takeScreenshot: gate-09-home-following
 - tapOn: 'Everyone'
 - tapOn: 'Write a post'
 - extendedWaitUntil:
     visible: 'New post'
     timeout: 10000
-- takeScreenshot: 10-compose
+    label: 'The write bar opens the composer'
+- takeScreenshot: gate-10-compose
 
 # Write and send a short post (K53): back on Home, it shows first on Everyone
 # with the note that it is up.
@@ -113,7 +37,7 @@ appId: org.creolecommunity.app.dev
     id: 'compose-text'
 - inputText: 'Hello from the device test.'
 - hideKeyboard
-- takeScreenshot: 11-compose-written
+- takeScreenshot: gate-11-compose-written
 - scrollUntilVisible:
     element:
       id: 'compose-send'
@@ -122,10 +46,12 @@ appId: org.creolecommunity.app.dev
 - extendedWaitUntil:
     visible: 'Your post is up.'
     timeout: 10000
+    label: 'Home notes that the post is up'
 - extendedWaitUntil:
     visible: '.*Hello from the device test.*'
     timeout: 10000
-- takeScreenshot: 12-home-posted
+    label: 'The new post shows on Home'
+- takeScreenshot: gate-12-home-posted
 
 # Groups (K55): the Community tab lists the sample groups; the public one the
 # account is in opens with its post, Leave and the member list. The tab is
@@ -137,17 +63,21 @@ appId: org.creolecommunity.app.dev
     visible:
       id: 'groups-search'
     timeout: 10000
+    label: 'Community shows the group search'
 - extendedWaitUntil:
     visible: '.*Sample Group, Public group.*'
     timeout: 10000
-- takeScreenshot: 13-community-groups
+    label: 'Community lists Sample Group'
+- takeScreenshot: gate-13-community-groups
 - tapOn: '.*Sample Group, Public group.*'
 - extendedWaitUntil:
     visible: '.*Sample group post for device tests.*'
     timeout: 10000
-- takeScreenshot: 14-group-page
+    label: 'Sample Group opens with its post'
+- takeScreenshot: gate-14-group-page
 - tapOn: 'Members'
 - extendedWaitUntil:
     visible: '.*Sample Member, Owner.*'
     timeout: 10000
-- takeScreenshot: 15-group-members
+    label: 'The member list names the owner'
+- takeScreenshot: gate-15-group-members

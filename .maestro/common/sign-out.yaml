@@ -1,0 +1,18 @@
+# Sub-flow: sign out from Settings, starting on any tab, and wait for the
+# sign-in screen.
+appId: org.creolecommunity.app.dev
+---
+- tapOn:
+    id: 'header-settings'
+- scrollUntilVisible:
+    element:
+      id: 'sign-out'
+- tapOn:
+    id: 'sign-out'
+- tapOn:
+    id: 'sign-out-confirm'
+- extendedWaitUntil:
+    visible: 'Continue with email'
+    timeout: 15000
+    label: 'Sign-out: back on the sign-in screen'
+- takeScreenshot: ${FLOW}-signout-${STEP}

@@ -74,6 +74,7 @@ export function DeletionPending({ client, onCancelled, onSignOut }: DeletionPend
         </Text>
       </Card>
       <Button
+        testID="deletion-cancel"
         label={term('screens.gate.deletion.cancel')}
         disabled={busy}
         onPress={() => void cancel()}

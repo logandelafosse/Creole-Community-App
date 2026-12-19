@@ -1,0 +1,111 @@
+# Journey (K101): two sessions message each other. The tester writes to
+# Sample Member, signs out; the second seeded account (member@example.com,
+# Sample Member) reads it and answers; the tester signs in again and reads
+# the answer. The fake keeps both accounts in memory while the app runs.
+appId: org.creolecommunity.app.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: direct-message
+
+- tapOn:
+    id: 'tab-messages'
+- extendedWaitUntil:
+    visible:
+      id: 'conversation-fake-talk'
+    timeout: 10000
+    label: 'Messages lists the conversation with Sample Member'
+- takeScreenshot: direct-message-01-list
+- tapOn:
+    id: 'conversation-fake-talk'
+- extendedWaitUntil:
+    visible:
+      id: 'chat-composer'
+    timeout: 10000
+    label: 'The conversation opens'
+- tapOn:
+    id: 'chat-composer'
+- inputText: 'Hello from the first phone.'
+- hideKeyboard
+- tapOn:
+    id: 'chat-send'
+- extendedWaitUntil:
+    visible: '.*Hello from the first phone.*'
+    timeout: 10000
+    label: 'The tester sees the sent message'
+- takeScreenshot: direct-message-02-sent
+- tapOn:
+    id: 'chat-back'
+- runFlow:
+    file: common/sign-out.yaml
+    env:
+      FLOW: direct-message
+      STEP: tester
+
+# The second session: Sample Member reads and answers.
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      FLOW: direct-message
+      STEP: member
+      EMAIL: member@example.com
+- extendedWaitUntil:
+    visible:
+      id: 'tab-messages'
+    timeout: 15000
+    label: 'The second account signs in to the tabs'
+- tapOn:
+    id: 'tab-messages'
+- extendedWaitUntil:
+    visible:
+      id: 'conversation-fake-talk'
+    timeout: 10000
+    label: 'Sample Member sees the conversation with the tester'
+- takeScreenshot: direct-message-03-member-list
+- tapOn:
+    id: 'conversation-fake-talk'
+- extendedWaitUntil:
+    visible: '.*Hello from the first phone.*'
+    timeout: 10000
+    label: "Sample Member reads the tester's message"
+- tapOn:
+    id: 'chat-composer'
+- inputText: 'Hello back from the second phone.'
+- hideKeyboard
+- tapOn:
+    id: 'chat-send'
+- extendedWaitUntil:
+    visible: '.*Hello back from the second phone.*'
+    timeout: 10000
+    label: 'Sample Member sees the sent answer'
+- takeScreenshot: direct-message-04-answered
+- tapOn:
+    id: 'chat-back'
+- runFlow:
+    file: common/sign-out.yaml
+    env:
+      FLOW: direct-message
+      STEP: member
+
+# Back to the first session: the tester reads the answer.
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      FLOW: direct-message
+      STEP: tester-again
+      EMAIL: tester@example.com
+- extendedWaitUntil:
+    visible:
+      id: 'tab-messages'
+    timeout: 15000
+    label: 'The tester signs in again to the tabs'
+- tapOn:
+    id: 'tab-messages'
+- tapOn:
+    id: 'conversation-fake-talk'
+- extendedWaitUntil:
+    visible: '.*Hello back from the second phone.*'
+    timeout: 10000
+    label: 'The tester reads the answer'
+- takeScreenshot: direct-message-05-read

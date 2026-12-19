@@ -1,4 +1,4 @@
-import { getActor, listMyActors, updateMyProfile, draftOf } from '@kv/actors';
+import { getActor, getMyProfile, listMyActors, updateMyProfile, draftOf } from '@kv/actors';
 import {
   addComment,
   createPost,
@@ -23,16 +23,31 @@ import {
   setOrganizer,
 } from '@kv/groups';
 import { uploadPhoto } from '@kv/media';
+import { getEvent, listEvents, setGoing } from '@kv/events';
 import {
   acceptRules,
+  cancelDeletion,
+  getGate,
   getRules,
   redeemInvite,
+  requestDeletion,
   requestEmailCode,
+  signOut,
   submitAgeCheck,
   verifyEmailCode,
 } from '@kv/identity';
 import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
-import { follow, listFollowing } from '@kv/graph';
+import {
+  block,
+  follow,
+  getFollowCounts,
+  getRelationship,
+  listBlocked,
+  listFollowing,
+  mute,
+  unblock,
+} from '@kv/graph';
+import { report } from '@kv/moderation';
 import {
   canMessage,
   createGroupChat,
@@ -56,6 +71,7 @@ import {
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
   FAKE_POST_IDS,
+  FAKE_SECOND_EMAIL,
 } from '@/fakeAccount';
 import { createGateController } from '@/gate/controller';
 
@@ -72,11 +88,16 @@ const NOW = () => new Date(2026, 11, 15);
 const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 });
 const photoOf = () => ({ full: jpeg(), feed: jpeg(), thumb: jpeg() });
 
+/** Signs in by email code, as the device flows do. */
+async function signIn(client: ReturnType<typeof createFakeAccountClient>, email: string) {
+  const sent = await requestEmailCode(client, email);
+  if (sent.ok) await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+}
+
 /** A fake account signed in and through the gate's server steps. */
 async function activeClient() {
   const client = createFakeAccountClient(NOW);
-  const sent = await requestEmailCode(client, 'tester@example.com');
-  if (sent.ok) await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+  await signIn(client, 'tester@example.com');
   expect(await getSuggestions(client)).toEqual({ ok: false, code: 'not_active' });
   await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
   await redeemInvite(client, FAKE_INVITE_CODE);
@@ -301,6 +322,7 @@ describe('fake account client', () => {
       ['Sample Group', 'member'],
       ['Sample Private Group', null],
       ['Sample Club', 'owner'],
+      ['Sample Open Group', null],
     ]);
     const found = await searchGroups(client, 'private');
     expect(found.ok && found.value.items.map((g) => g.id)).toEqual(['fake-private']);
@@ -529,6 +551,137 @@ describe('fake account client', () => {
     expect(await leaveConversation(client, 'fake-chat')).toEqual({ ok: true, value: null });
     expect(await titles()).toEqual(['Sample Member']);
     expect(await leaveConversation(client, 'fake-talk')).toEqual({ ok: false, code: 'invalid' });
+  });
+
+  test('joins the open sample group and posts there (K101)', async () => {
+    const client = await activeClient();
+    expect(await join(client, 'fake-open')).toEqual({ ok: true, value: 'joined' });
+    const group = await getGroup(client, 'fake-open');
+    expect(group.ok && group.value.may.post).toBe(true);
+    const made = await createPost(client, {
+      actingAs: 'fake-actor',
+      text: 'Hello from the group test.',
+      groupId: 'fake-open',
+      contentLanguage: 'en',
+    });
+    expect(made.ok).toBe(true);
+    const posts = await getTimeline(client, 'group', 'fake-open');
+    expect(posts.ok && posts.value.items.map((p) => p.text)).toEqual([
+      'Hello from the group test.',
+    ]);
+  });
+
+  test('a second seeded account messages back and forth with the first (K101)', async () => {
+    const client = await activeClient();
+    await updateMyProfile(client, null, { ...draftOf(null), displayName: 'Tester' });
+    expect(await send(client, 'fake-talk', 'Hello from the first phone.')).toMatchObject({
+      ok: true,
+    });
+    await signOut(client);
+
+    await signIn(client, FAKE_SECOND_EMAIL);
+    expect(await getGate(client)).toMatchObject({ ok: true, value: { state: 'active' } });
+    expect(await suggestionsDue(client)).toEqual({ ok: true, value: false });
+    const mine = await listMyActors(client);
+    expect(mine.ok && mine.value.map((a) => [a.id, a.name])).toEqual([
+      ['fake-member', 'Sample Member'],
+    ]);
+    const list = await listConversations(client);
+    expect(
+      list.ok && list.value.items.map((c) => [c.id, c.other?.name ?? null, c.unreadCount]),
+    ).toEqual([
+      ['fake-talk', 'Tester', 1],
+      ['fake-chat', null, 1],
+    ]);
+    const page = await listMessages(client, 'fake-talk');
+    expect(page.ok && page.value.items.map((m) => [m.text, m.mine])).toEqual([
+      ['Hello from the first phone.', false],
+      ['Welcome! Write back any time.', true],
+    ]);
+    expect(await send(client, 'fake-talk', 'Hello back from the second phone.')).toMatchObject({
+      ok: true,
+    });
+    await signOut(client);
+
+    await signIn(client, 'tester@example.com');
+    const back = await listMessages(client, 'fake-talk');
+    expect(back.ok && back.value.items.map((m) => [m.text, m.mine])).toEqual([
+      ['Hello back from the second phone.', false],
+      ['Hello from the first phone.', true],
+      ['Welcome! Write back any time.', false],
+    ]);
+    const tester = await getMyProfile(client);
+    expect(tester.ok && tester.value.displayName).toBe('Tester');
+  });
+
+  test('reports and blocks Sample Member, who then shows on the blocked list (K101)', async () => {
+    const client = await activeClient();
+    expect(await getRelationship(client, 'fake-member')).toEqual({
+      ok: true,
+      value: { following: false, followedBy: false, blocking: false, muting: false },
+    });
+    expect((await getFollowCounts(client, 'fake-member')).ok).toBe(true);
+    expect(await report(client, 'profile', 'fake-member', 'spam')).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(await report(client, 'profile', 'fake-member', 'nonsense' as 'spam')).toEqual({
+      ok: false,
+      code: 'invalid',
+    });
+    expect(await mute(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await block(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await getRelationship(client, 'fake-member')).toMatchObject({
+      ok: true,
+      value: { blocking: true },
+    });
+    const blocked = await listBlocked(client);
+    expect(blocked.ok && blocked.value.map((a) => [a.id, a.name])).toEqual([
+      ['fake-member', 'Sample Member'],
+    ]);
+    expect(await unblock(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await listBlocked(client)).toEqual({ ok: true, value: [] });
+  });
+
+  test('lists a sample event, opens it from its post and says going (K101)', async () => {
+    const client = await activeClient();
+    const page = await listEvents(client);
+    const event = page.ok ? page.value.items[0] : undefined;
+    expect(event).toMatchObject({ title: 'Sample dance for device tests', going: false });
+    expect(page.ok && page.value.items).toHaveLength(1);
+    expect(event && event.startsAt > NOW().toISOString()).toBe(true);
+    const post = await getPost(client, event?.postId ?? '');
+    expect(post.ok && post.value.available && post.value.post.subject).toMatchObject({
+      type: 'event',
+      id: event?.id,
+    });
+    const before = event?.goingCount ?? 0;
+    expect(await setGoing(client, event?.id ?? '', true)).toEqual({ ok: true, value: before + 1 });
+    expect(await getEvent(client, event?.id ?? '')).toMatchObject({
+      ok: true,
+      value: { going: true, goingCount: before + 1 },
+    });
+    expect(await setGoing(client, 'nope', true)).toEqual({ ok: false, code: 'not_found' });
+    expect(await listEvents(client, { mode: 'online' })).toEqual({
+      ok: true,
+      value: { items: [], nextCursor: null },
+    });
+  });
+
+  test('asks for deletion, signs in again to the pending deletion and cancels it (K101)', async () => {
+    const client = await activeClient();
+    const asked = await requestDeletion(client);
+    expect(asked.ok && asked.value > NOW().toISOString()).toBe(true);
+    await signOut(client, 'global');
+    await signIn(client, 'tester@example.com');
+    expect(await getGate(client)).toMatchObject({
+      ok: true,
+      value: { state: 'deletion_pending', purgeAt: asked.ok ? asked.value : '' },
+    });
+    expect(await getTimeline(client, 'everyone')).toEqual({ ok: false, code: 'not_active' });
+    expect(await cancelDeletion(client)).toEqual({ ok: true, value: 'active' });
+    expect(await cancelDeletion(client)).toEqual({ ok: false, code: 'invalid_transition' });
+    expect(await getGate(client)).toMatchObject({ ok: true, value: { state: 'active' } });
   });
 
   test('refuses account calls before sign-in', async () => {
