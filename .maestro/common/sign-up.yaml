@@ -1,0 +1,98 @@
+# Sub-flow: a new account through the gate on a fake-account build (K33):
+# language, sign-in by email code, age, invite code, rules, profile with only
+# a name (K36), suggestions skipped (K59), then the tabs. The fake accepts the
+# email code 000000 and the invite code TEST-INVITE. Screenshots carry the
+# calling flow's name (FLOW), since every flow writes to one folder.
+appId: org.creolecommunity.app.dev
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 30000
+    label: 'Sign-up: the language screen shows'
+- takeScreenshot: ${FLOW}-signup-01-language
+- tapOn: 'Continue'
+
+- tapOn: 'Continue with email'
+- tapOn:
+    id: 'email-address'
+- inputText: 'tester@example.com'
+- hideKeyboard
+- tapOn: 'Send code'
+- tapOn:
+    id: 'email-code'
+- inputText: '000000'
+- hideKeyboard
+- takeScreenshot: ${FLOW}-signup-02-email-code
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible:
+      id: 'age-month'
+    timeout: 10000
+    label: 'Sign-up: the age step shows after the email code'
+- tapOn:
+    id: 'age-month'
+- inputText: '4'
+- tapOn:
+    id: 'age-year'
+- inputText: '1990'
+- hideKeyboard
+- takeScreenshot: ${FLOW}-signup-03-age
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible:
+      id: 'invite-code'
+    timeout: 10000
+    label: 'Sign-up: the invite step shows after the age'
+- tapOn:
+    id: 'invite-code'
+- inputText: 'TEST-INVITE'
+- hideKeyboard
+- takeScreenshot: ${FLOW}-signup-04-invite
+- tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible: 'Community rules'
+    timeout: 10000
+    label: 'Sign-up: the rules show after the invite code'
+- scrollUntilVisible:
+    element: 'I agree'
+- takeScreenshot: ${FLOW}-signup-05-rules
+- tapOn: 'I agree'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-name'
+    timeout: 10000
+    label: 'Sign-up: the profile step shows after the rules'
+- tapOn:
+    id: 'profile-name'
+- inputText: 'Tester'
+- hideKeyboard
+- takeScreenshot: ${FLOW}-signup-06-profile
+- scrollUntilVisible:
+    element:
+      id: 'profile-save'
+- tapOn:
+    id: 'profile-save'
+
+- extendedWaitUntil:
+    visible: '.*Sample Page.*'
+    timeout: 10000
+    label: 'Sign-up: the suggestions step shows after the profile'
+- takeScreenshot: ${FLOW}-signup-07-suggestions
+- scrollUntilVisible:
+    element:
+      id: 'suggestions-finish'
+- tapOn:
+    id: 'suggestions-finish'
+
+- extendedWaitUntil:
+    visible:
+      id: 'tab-home'
+    timeout: 10000
+    label: 'Sign-up: the tabs show'
+- takeScreenshot: ${FLOW}-signup-08-tabs

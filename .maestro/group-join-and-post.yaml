@@ -1,0 +1,56 @@
+# Journey (K101): join Sample Open Group from the Community tab and post there.
+appId: org.creolecommunity.app.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: group-join-and-post
+
+- tapOn:
+    id: 'tab-community'
+- extendedWaitUntil:
+    visible:
+      id: 'groups-search'
+    timeout: 10000
+    label: 'Community shows the group search'
+- scrollUntilVisible:
+    element: '.*Sample Open Group.*'
+- takeScreenshot: group-join-and-post-01-groups
+- tapOn: '.*Sample Open Group.*'
+- extendedWaitUntil:
+    visible:
+      id: 'group-join'
+    timeout: 10000
+    label: 'Sample Open Group opens with Join'
+- takeScreenshot: group-join-and-post-02-group
+- tapOn:
+    id: 'group-join'
+- extendedWaitUntil:
+    visible:
+      id: 'group-write'
+    timeout: 10000
+    label: 'After joining, the group offers Write'
+- takeScreenshot: group-join-and-post-03-joined
+
+- tapOn:
+    id: 'group-write'
+- extendedWaitUntil:
+    visible:
+      id: 'compose-text'
+    timeout: 10000
+    label: 'Write opens the composer for the group'
+- tapOn:
+    id: 'compose-text'
+- inputText: 'Hello from the group test.'
+- hideKeyboard
+- takeScreenshot: group-join-and-post-04-written
+- scrollUntilVisible:
+    element:
+      id: 'compose-send'
+- tapOn:
+    id: 'compose-send'
+- extendedWaitUntil:
+    visible: '.*Hello from the group test.*'
+    timeout: 10000
+    label: 'The post shows on the group page'
+- takeScreenshot: group-join-and-post-05-posted

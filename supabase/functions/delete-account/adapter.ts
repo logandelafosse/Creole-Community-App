@@ -1,6 +1,7 @@
-// Outside calls for delete-account: the purge and job RPCs, Storage, and the
-// Auth admin API (for Sign in with Apple).
+// Outside calls for delete-account: the purge and job RPCs, Storage, the
+// Auth admin API and Apple's revoke endpoint (for Sign in with Apple).
 
+import { type AppleConfig, revokeToken } from '../_shared/apple.ts';
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
@@ -53,17 +54,41 @@ async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth
   }
 }
 
+/** api.apple_refresh_token: the token; giveUp once apple_revoke_retry_days are past purge_at. */
+export type StoredToken = { token: string | null; giveUp: boolean };
+
+/** The stored Apple token (api.apple_refresh_token), and Apple's revoke call. */
+export interface AppleTokens {
+  read(account: string): Promise<Result<StoredToken>>;
+  /** Null unless every Apple secret is set: then nothing is sent to Apple. */
+  revoke: ((refreshToken: string) => Promise<Result<null>>) | null;
+}
+
 /**
- * Sign in with Apple revocation. Apple's revoke endpoint needs the user's
- * refresh or access token and a client secret signed with the team's key.
- * Supabase keeps neither token (native sign-in sends only an ID token), so
- * there is nothing to revoke yet: an account with an Apple sign-in is
- * reported as skipped. Follow-up before the beta (guideline 5.1.1(v)): store
- * Apple's token at sign-in, and the Apple key as function secrets.
+ * Revokes the refresh token apple-token stored at sign-in, before the purge
+ * deletes it. Any failure (Apple down or refusing, a wrong key, secrets unset)
+ * fails the account for this run until the retries are over (giveUp); then it
+ * is `failed`, logged at error level, and the purge goes on.
  */
-export function makeAppleRevoker(getUser: GetUser, log: Logger): RevokeApple {
+export function makeAppleRevoker(getUser: GetUser, log: Logger, tokens: AppleTokens): RevokeApple {
   return async (account) => {
     try {
+      const stored = await tokens.read(account);
+      if (!stored.ok) return err(stored.code);
+      const { token, giveUp } = stored.value;
+      if (token !== null) {
+        const done = tokens.revoke
+          ? await tokens.revoke(token)
+          : err<null>('provider_config', { reason: 'not_configured' });
+        if (done.ok) return ok('revoked');
+        const fields = { account_id: account, code: done.code, ...done.params };
+        if (giveUp) {
+          log('error', 'apple_revoke_failed', fields);
+          return ok('failed');
+        }
+        log('warn', 'apple_revoke_retry', fields);
+        return err(done.code);
+      }
       const { data, error } = await getUser(account);
       if (error) return error.status === 404 ? ok('none') : err('provider_unavailable');
       const apple = (data.user?.identities ?? []).some((i) => i.provider === 'apple');
@@ -73,6 +98,28 @@ export function makeAppleRevoker(getUser: GetUser, log: Logger): RevokeApple {
     } catch {
       return err('network');
     }
+  };
+}
+
+type TokenRow = { refresh_token: string | null; give_up: boolean | null };
+
+/** AppleTokens over the RPC and Apple's endpoint. */
+export function appleTokens(
+  call: RpcCall,
+  config: AppleConfig | null,
+  fetchFn: typeof fetch,
+  now: () => number = Date.now,
+): AppleTokens {
+  return {
+    read: async (account) => {
+      const rows = await callRpc<TokenRow[] | null>(call, 'apple_refresh_token', { account });
+      if (!rows.ok) return rows;
+      const row = rows.value?.[0];
+      return ok({ token: row?.refresh_token ?? null, giveUp: row?.give_up === true });
+    },
+    revoke: config
+      ? (token) => revokeToken(fetchFn, config, token, Math.floor(now() / 1000))
+      : null,
   };
 }
 

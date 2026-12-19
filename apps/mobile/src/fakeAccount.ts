@@ -10,13 +10,22 @@ export const FAKE_ACCOUNT_CLIENT_MARKER = '__kv_fake_account_client__';
 export const FAKE_EMAIL_CODE = '000000';
 /** The only invite code the fake accepts. */
 export const FAKE_INVITE_CODE = 'TEST-INVITE';
+/**
+ * The second seeded account (K101): signing in with this email is Sample
+ * Member, already through the gate, so the message flow can answer itself.
+ */
+export const FAKE_SECOND_EMAIL = 'member@example.com';
 const RULES_VERSION = 1;
 
 /** A UUID for a fake row: posts are UUIDs, so their share links can be built. */
 const fakeUuid = (series: number, n: number) =>
   `00000000-0000-4000-8${series}00-${String(n).padStart(12, '0')}`;
-/** The sample posts' ids: the first has sample comments; the last is the group's. */
-export const FAKE_POST_IDS = [1, 2, 3, 4].map((n) => fakeUuid(0, n)) as [
+/**
+ * The sample posts' ids: the first has sample comments; the fourth is the
+ * group's; the fifth announces the sample event.
+ */
+export const FAKE_POST_IDS = [1, 2, 3, 4, 5].map((n) => fakeUuid(0, n)) as [
+  string,
   string,
   string,
   string,
@@ -124,7 +133,7 @@ type GroupRow = {
 /**
  * English sample groups: a public one the account is in and a private one
  * (K55), and a private one the account owns, with a member and a request to
- * manage (K58).
+ * manage (K58), and a public one anyone can join (K101).
  */
 const SAMPLE_GROUPS: GroupRow[] = [
   {
@@ -148,6 +157,13 @@ const SAMPLE_GROUPS: GroupRow[] = [
     visibility: 'private',
     join_policy: 'approval',
   },
+  {
+    group_id: 'fake-open',
+    name: 'Sample Open Group',
+    description: 'A public sample group anyone can join, for device tests.',
+    visibility: 'public',
+    join_policy: 'open',
+  },
 ].map((g) => ({ ...g, photo_media_id: null }));
 
 /** The sample group's one post. */
@@ -165,6 +181,62 @@ function groupPosts(now: Date) {
   ];
 }
 
+/** The sample event (K101), soon, in person, organized by Sample Member. */
+function sampleEvent(now: Date, going: boolean) {
+  const at = (days: number, hours = 0) =>
+    new Date(now.getTime() + (days * 24 + hours) * 3_600_000).toISOString();
+  return {
+    event_id: 'fake-event',
+    post_id: FAKE_POST_IDS[4],
+    organizer_actor_id: 'fake-member',
+    organizer_kind: 'member',
+    organizer_name: 'Sample Member',
+    organizer_avatar_media_id: null,
+    organizer_hidden: false,
+    title: 'Sample dance for device tests',
+    description: 'A sample event for device tests.',
+    starts_at: at(3),
+    ends_at: at(3, 3),
+    time_zone: 'America/Chicago',
+    event_mode: 'in_person',
+    place: 'Sample Hall',
+    online_url: null,
+    group_id: null,
+    state: 'scheduled',
+    going_count: 12 + (going ? 1 : 0),
+    going,
+    mine: false,
+    next_cursor: null,
+  };
+}
+
+/** The sample event's announcing post. */
+function eventPost(now: Date) {
+  const [first] = samplePosts(now);
+  return {
+    ...first,
+    post_id: FAKE_POST_IDS[4],
+    text: 'A sample event for device tests.',
+    subject_type: 'event',
+    subject_id: 'fake-event',
+    subject_preview: { title: 'Sample dance for device tests' },
+    comment_count: 0,
+    reaction_counts: {},
+  };
+}
+
+const REPORT_SUBJECTS = ['profile', 'post', 'comment', 'message'];
+const REPORT_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'sexual',
+  'violence',
+  'false_information',
+  'impersonation',
+  'other',
+];
+
 type Session = { user: { id: string; email: string } };
 type Listener = (event: string, session: Session | null) => void;
 type Args = Record<string, unknown>;
@@ -179,6 +251,39 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   let state = 'pending_age';
   let uiLanguage: string | null = null;
   let profile: Record<string, unknown> = { display_name: null, setup_done: false };
+  // A pending deletion (K96): the state it came from and when the purge comes.
+  type Deletion = { before: string; purgeAt: string };
+  let deletion: Deletion | null = null;
+  let suggestionsDone = false;
+  // Who is signed in: the tester (fake-actor) or the second seeded account,
+  // Sample Member (K101), who owns Sample Group. Everything below that is one
+  // account's own (gate, profile, groups, follows, blocks, mutes, going, who
+  // may message it) is swapped on sign-in; the other's waits in `away`.
+  let me = 'fake-actor';
+  let away = {
+    state: 'active',
+    uiLanguage: null as string | null,
+    profile: { display_name: 'Sample Member', setup_done: true } as Record<string, unknown>,
+    deletion: null as Deletion | null,
+    suggestionsDone: true,
+    roles: new Map([['fake-group', 'owner']]),
+    requested: new Set<string>(),
+    following: new Set<string>(),
+    blocked: new Map<string, string>(),
+    muted: new Set<string>(),
+    going: false,
+    messagePolicy: 'everyone',
+  };
+  const switchTo = (actor: string) => {
+    if (actor === me) return;
+    const here = { state, uiLanguage, profile, deletion, suggestionsDone, roles, requested };
+    const more = { following, blocked, muted, going, messagePolicy };
+    ({ state, uiLanguage, profile, deletion, suggestionsDone, roles, requested } = away);
+    ({ following, blocked, muted, going, messagePolicy } = away);
+    away = { ...here, ...more };
+    me = actor;
+  };
+  const otherAccount = () => (me === 'fake-actor' ? 'fake-member' : 'fake-actor');
   // Posts written on the device (K53), newest first, shown on Everyone.
   const mine: Record<string, unknown>[] = [];
   const listeners = new Set<Listener>();
@@ -191,23 +296,27 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   };
   let made = 0;
   // My role by group (the sample member owns Sample Group), and my requests.
-  const roles = new Map<string, string>([
+  let roles = new Map<string, string>([
     ['fake-group', 'member'],
     ['fake-club', 'owner'],
   ]);
-  const requested = new Set<string>();
+  let requested = new Set<string>();
   // The suggestions step (K59): a sample page to follow and a group to ask to join.
-  const following = new Set<string>();
-  let suggestionsDone = false;
+  let following = new Set<string>();
+  // Blocks and mutes (K101), by actor; a block keeps when it was made.
+  let blocked = new Map<string, string>();
+  let muted = new Set<string>();
+  let going = false;
   // Who may message the account (K64), and its conversations (K67) by id,
-  // each with the other member (or a group chat's title, K68), its messages
-  // oldest first and how many are read.
+  // each with its members (two for a direct one; a group chat has a title,
+  // K68), its messages oldest first and how many each member has read.
   let messagePolicy = 'everyone';
   type Talk = {
-    with: string | null;
+    direct: boolean;
+    members: string[];
     title?: string;
     messages: Record<string, unknown>[];
-    read: number;
+    read: Record<string, number>;
   };
   const welcome = {
     message_id: 'fake-message-1',
@@ -215,7 +324,6 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     text: 'Welcome! Write back any time.',
     state: 'sent',
     created_at: new Date(now().getTime() - 30 * 60_000).toISOString(),
-    mine: false,
   };
   const said = (id: string, sender: string, minutes: number, text: string) => ({
     ...welcome,
@@ -229,10 +337,26 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     said('fake-chat-2', 'fake-member', 48, 'A second sample message.'),
     said('fake-chat-3', 'fake-requester', 45, 'Another sample group message.'),
   ];
+  const pair = ['fake-actor', 'fake-member'];
   const talks = new Map<string, Talk>([
-    ['fake-talk', { with: 'fake-member', messages: [welcome], read: 0 }],
-    ['fake-chat', { with: null, title: 'Sample group chat', messages: chat, read: 3 }],
+    ['fake-talk', { direct: true, members: pair, messages: [welcome], read: { 'fake-member': 1 } }],
+    [
+      'fake-chat',
+      {
+        direct: false,
+        members: [...pair, 'fake-requester'],
+        title: 'Sample group chat',
+        messages: chat,
+        read: { 'fake-actor': 3 },
+      },
+    ],
   ]);
+  const myTalk = (id: unknown) => {
+    const talk = talks.get(String(id));
+    return talk?.members.includes(me) ? talk : undefined;
+  };
+  const otherIn = (talk: Talk) =>
+    talk.direct ? (talk.members.find((m) => m !== me) ?? null) : null;
   // Sample notifications (K72), newest first: two unseen and one seen.
   const ago = (min: number) => new Date(now().getTime() - min * 60_000).toISOString();
   const inbox = [
@@ -265,6 +389,18 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     'fake-member': 'Sample Member',
     'fake-requester': 'Sample Requester',
   };
+  // The two accounts' names come from their profiles; the rest are samples.
+  const nameOf = (id: string): string | null => {
+    if (id === me) return (profile.display_name as string | null) ?? null;
+    if (id === 'fake-actor' || id === 'fake-member')
+      return (away.profile.display_name as string | null) ?? null;
+    return NAMES[id] ?? null;
+  };
+  // No message either way between two actors when one blocks the other.
+  const blockedWith = (id: string) =>
+    blocked.has(id) || (id === otherAccount() && away.blocked.has(me));
+  const canReach = (id: string) =>
+    id !== me && (id in NAMES || id === 'fake-actor') && !blockedWith(id);
   // The sample groups, and groups the account started (K56), which only it is in.
   const groups = [...SAMPLE_GROUPS];
   const started = new Set<string>();
@@ -280,10 +416,40 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     my_role: roles.get(g.group_id) ?? null,
   });
   const findGroup = (id: unknown) => groups.find((g) => g.group_id === id);
+  const allPosts = (): Record<string, unknown>[] => [
+    ...mine,
+    ...samplePosts(now()),
+    ...groupPosts(now()),
+    eventPost(now()),
+  ];
+  // A post or comment is mine when whoever is signed in wrote it.
+  const seen = (row: Record<string, unknown>) => ({ ...row, mine: row.author_actor_id === me });
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
   const signedIn: Record<string, (args: Args) => Result<unknown>> = {
-    get_gate: () => ok([{ state, rules_version_due: null, ui_language: uiLanguage }]),
+    get_gate: () =>
+      ok([
+        {
+          state,
+          rules_version_due: null,
+          ui_language: uiLanguage,
+          purge_at: deletion?.purgeAt ?? null,
+        },
+      ]),
+    // Deletion (K96): pending at once, cancelled back to the state it came from.
+    request_deletion: () => {
+      if (deletion) return err('invalid_transition');
+      const purgeAt = new Date(now().getTime() + 14 * 24 * 3_600_000).toISOString();
+      deletion = { before: state, purgeAt };
+      state = 'deletion_pending';
+      return ok(purgeAt);
+    },
+    cancel_deletion: () => {
+      if (!deletion) return err('invalid_transition');
+      state = deletion.before;
+      deletion = null;
+      return ok(state);
+    },
     save_ui_language: (args) => {
       uiLanguage = String(args.lang);
       return ok(null);
@@ -320,10 +486,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (args.kind === 'group') {
         if (args.cursor) return ok([]);
         const samples = args.id === 'fake-group' ? groupPosts(now()) : [];
-        return ok([...mine.filter((p) => p.group_id === args.id), ...samples]);
+        return ok([...mine.filter((p) => p.group_id === args.id), ...samples].map(seen));
       }
       // Following shows the empty view, which points to people to follow.
-      return ok(args.kind === 'everyone' && !args.cursor ? [...mine, ...samplePosts(now())] : []);
+      const everyone = args.kind === 'everyone' && !args.cursor;
+      return ok(everyone ? [...mine, ...samplePosts(now())].map(seen) : []);
     },
     postable_groups: () =>
       state === 'active'
@@ -368,11 +535,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         role,
         joined_at: at,
       });
-      const me = row('fake-actor', profile.display_name ?? null, 'owner');
-      if (started.has(String(args.group))) return ok(args.cursor_id ? [] : [me]);
+      const self = row('fake-actor', profile.display_name ?? null, 'owner');
+      if (started.has(String(args.group))) return ok(args.cursor_id ? [] : [self]);
       if (args.group === 'fake-club') {
         const others = [...club].map(([id, role]) => row(id, NAMES[id], role));
-        return ok(args.cursor_id ? [] : [me, ...others]);
+        return ok(args.cursor_id ? [] : [self, ...others]);
       }
       return ok(
         args.cursor_id
@@ -405,9 +572,12 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       // Sample Member is in Sample Group, and in Sample Club while a member there.
       const theirs =
-        args.actor === 'fake-member'
-          ? ['fake-group', ...(club.has('fake-member') ? ['fake-club'] : [])]
-          : [...roles.keys()];
+        args.actor === me
+          ? [...roles.keys()]
+          : args.actor === otherAccount()
+            ? [...away.roles.keys()]
+            : [];
+      if (args.actor === 'fake-member' && club.has('fake-member')) theirs.push('fake-club');
       return ok(
         groups
           .filter(
@@ -491,13 +661,13 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     register_media: () => (state === 'active' ? ok(null) : err('not_active')),
     create_post: (args) => {
       if (state !== 'active') return err('not_active');
-      if (args.acting_as !== 'fake-actor') return err('forbidden');
+      if (args.acting_as !== me) return err('forbidden');
       const [sample] = samplePosts(now());
       const id = fakeUuid(1, mine.length + 1);
       mine.unshift({
         ...sample,
         post_id: id,
-        author_actor_id: 'fake-actor',
+        author_actor_id: me,
         author_name: profile.display_name ?? null,
         text: args.text ?? null,
         photo_media_ids: args.photo_ids ?? [],
@@ -514,28 +684,25 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     get_post: (args) => {
       if (state !== 'active') return err('not_active');
       // The sample posts, and the account's own from create_post.
-      const row = [...mine, ...samplePosts(now()), ...groupPosts(now())].find(
-        (p) => p.post_id === args.post,
-      );
+      const row = allPosts().find((p) => p.post_id === args.post);
       if (!row) return ok([]);
       const count = commentsOn(String(row.post_id)).length;
       const group = groups.find((g) => g.group_id === row.group_id);
       const shareable = !row.group_id || group?.visibility === 'public';
-      return ok([{ ...row, unavailable: null, comment_count: count, shareable }]);
+      return ok([{ ...seen(row), unavailable: null, comment_count: count, shareable }]);
     },
     list_comments: (args) => {
       if (state !== 'active') return err('not_active');
-      const posts = [...mine, ...samplePosts(now()), ...groupPosts(now())];
-      if (!posts.some((p) => p.post_id === args.post)) return err('not_found');
-      return ok(args.cursor_id ? [] : commentsOn(String(args.post)));
+      if (!allPosts().some((p) => p.post_id === args.post)) return err('not_found');
+      return ok(args.cursor_id ? [] : commentsOn(String(args.post)).map(seen));
     },
     add_comment: (args) => {
       if (state !== 'active') return err('not_active');
-      if (args.acting_as !== 'fake-actor') return err('forbidden');
+      if (args.acting_as !== me) return err('forbidden');
       const id = `fake-comment-mine-${++made}`;
       commentsOn(String(args.post)).push({
         comment_id: id,
-        author_actor_id: 'fake-actor',
+        author_actor_id: me,
         author_kind: 'member',
         author_name: profile.display_name ?? null,
         author_avatar_media_id: null,
@@ -551,7 +718,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     delete_comment: (args) => {
       if (state !== 'active') return err('not_active');
       for (const list of comments.values()) {
-        const at = list.findIndex((c) => c.comment_id === args.comment && c.mine);
+        const at = list.findIndex((c) => c.comment_id === args.comment && c.author_actor_id === me);
         if (at >= 0) {
           list.splice(at, 1);
           return ok(null);
@@ -607,37 +774,39 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       const rows = [...talks].flatMap(([id, c]) => {
         const last = c.messages[c.messages.length - 1];
-        if (!last) return [];
-        const unread = c.messages.slice(c.read).filter((m) => !m.mine).length;
+        if (!last || !c.members.includes(me)) return [];
+        const other = otherIn(c);
+        const unread = c.messages.slice(c.read[me] ?? 0).filter((m) => m.sender_actor_id !== me);
         return [
           {
             conversation_id: id,
-            kind: c.with ? 'direct' : 'group_chat',
+            kind: c.direct ? 'direct' : 'group_chat',
             title: c.title ?? null,
             closed: false,
-            other_actor_id: c.with,
-            other_name: c.with ? (NAMES[c.with] ?? null) : null,
+            other_actor_id: other,
+            other_name: other ? nameOf(other) : null,
             other_avatar_media_id: null,
             last_message_id: last.message_id,
             last_sender_actor_id: last.sender_actor_id,
             last_text: last.text,
             last_at: last.created_at,
-            unread_count: unread,
+            unread_count: unread.length,
           },
         ];
       });
       return ok(rows.sort((a, b) => String(b.last_at).localeCompare(String(a.last_at))));
     },
     can_message: (args) =>
-      ok(state === 'active' && messagePolicy !== 'nobody' && String(args.actor) in NAMES),
+      ok(state === 'active' && messagePolicy !== 'nobody' && canReach(String(args.actor))),
     open_direct: (args) => {
       const actor = String(args.actor);
-      if (state !== 'active' || messagePolicy === 'nobody' || !(actor in NAMES))
+      if (state !== 'active' || messagePolicy === 'nobody' || !canReach(actor))
         return err('not_accepting_messages');
-      const found = [...talks].find(([, c]) => c.with === actor);
+      const found = [...talks].find(([, c]) => c.direct && otherIn(c) === actor);
       if (found) return ok(found[0]);
-      talks.set(`fake-talk-${actor}`, { with: actor, messages: [], read: 0 });
-      return ok(`fake-talk-${actor}`);
+      const id = `fake-talk-${actor}`;
+      talks.set(id, { direct: true, members: [me, actor], messages: [], read: {} });
+      return ok(id);
     },
     // The members the account follows, for the group chat picker (K68).
     following: () =>
@@ -656,38 +825,102 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       const others = [...new Set(args.actor_ids as string[])];
       if (others.some((a) => !(a in NAMES)) || others.length < 2) return err('invalid');
       const id = `fake-chat-${++made}`;
-      talks.set(id, { with: null, title: String(args.title), messages: [], read: 0 });
+      const members = [me, ...others];
+      talks.set(id, { direct: false, members, title: String(args.title), messages: [], read: {} });
       return ok(id);
     },
     leave_conversation: (args) => {
-      const talk = talks.get(String(args.conversation));
+      const talk = myTalk(args.conversation);
       if (!talk) return err('not_found');
-      if (talk.with) return err('invalid');
+      if (talk.direct) return err('invalid');
       talks.delete(String(args.conversation));
       return ok(null);
     },
     list_messages: (args) => {
-      const talk = talks.get(String(args.conversation));
+      const talk = myTalk(args.conversation);
       if (state !== 'active' || !talk) return err('not_found');
-      return ok([...talk.messages].reverse());
+      return ok(
+        [...talk.messages].reverse().map((m) => ({ ...m, mine: m.sender_actor_id === me })),
+      );
     },
     send: (args) => {
-      const talk = talks.get(String(args.conversation));
+      const talk = myTalk(args.conversation);
       if (state !== 'active' || !talk) return err('not_found');
       if (messagePolicy === 'nobody') return err('messages_off');
       const message_id = `fake-message-mine-${++made}`;
       const text = String(args.text);
       const created_at = now().toISOString();
-      const row = { message_id, sender_actor_id: 'fake-actor', text, state: 'sent', created_at };
-      talk.messages.push({ ...row, mine: true });
+      talk.messages.push({ message_id, sender_actor_id: me, text, state: 'sent', created_at });
       return ok(message_id);
     },
     mark_read: (args) => {
-      const talk = talks.get(String(args.conversation));
+      const talk = myTalk(args.conversation);
       const at = talk?.messages.findIndex((m) => m.message_id === args.up_to) ?? -1;
       if (!talk || at < 0) return err('not_found');
-      talk.read = Math.max(talk.read, at + 1);
+      talk.read[me] = Math.max(talk.read[me] ?? 0, at + 1);
       return ok(null);
+    },
+    // Profiles (K101): follows, blocks and mutes, and reports.
+    relationship: (args) => {
+      if (state !== 'active') return err('not_active');
+      const a = String(args.actor);
+      return ok([
+        {
+          following: following.has(a),
+          followed_by: false,
+          blocking: blocked.has(a),
+          muting: muted.has(a),
+        },
+      ]);
+    },
+    follow_counts: (args) => {
+      if (state !== 'active') return err('not_active');
+      return blocked.has(String(args.actor)) ? ok([]) : ok([{ followers: 3, following: 2 }]);
+    },
+    block: (args) => {
+      if (state !== 'active') return err('not_active');
+      const a = String(args.actor);
+      const known = a in NAMES || a === 'fake-actor' || SAMPLE_ACTORS.some((s) => s.actor_id === a);
+      if (a === me || !known) return err('not_found');
+      blocked.set(a, now().toISOString());
+      following.delete(a);
+      return ok(null);
+    },
+    unblock: (args) => (blocked.delete(String(args.actor)), ok(null)),
+    mute: (args) => (muted.add(String(args.actor)), ok(null)),
+    unmute: (args) => (muted.delete(String(args.actor)), ok(null)),
+    my_blocked: () =>
+      ok(
+        [...blocked].map(([actor_id, blocked_at]) => ({
+          actor_id,
+          kind: actor_id === 'fake-page' ? 'page' : 'member',
+          name: SAMPLE_ACTORS.find((s) => s.actor_id === actor_id)?.name ?? nameOf(actor_id),
+          avatar_media_id: null,
+          blocked_at,
+        })),
+      ),
+    report: (args) => {
+      if (state !== 'active') return err('not_active');
+      const known =
+        REPORT_SUBJECTS.includes(String(args.subject_type)) &&
+        REPORT_REASONS.includes(String(args.reason));
+      return known ? ok(null) : err('invalid');
+    },
+    // Events (K101): the one sample event, and whether the account is going.
+    list_events: (args) => {
+      if (state !== 'active') return err('not_active');
+      const shown = !args.cursor && !args.group && (!args.mode || args.mode === 'in_person');
+      return ok(shown ? [sampleEvent(now(), going)] : []);
+    },
+    get_event: (args) => {
+      if (state !== 'active') return err('not_active');
+      return ok(args.event === 'fake-event' ? [sampleEvent(now(), going)] : []);
+    },
+    set_going: (args) => {
+      if (state !== 'active') return err('not_active');
+      if (args.event !== 'fake-event') return err('not_found');
+      going = args.going === true;
+      return ok(sampleEvent(now(), going).going_count);
     },
     list_notifications: () =>
       state === 'active'
@@ -734,7 +967,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     verifyOtp: async ({ email, token }: { email: string; token: string }) => {
       if (token !== FAKE_EMAIL_CODE)
         return { data: null, error: { code: 'otp_expired', status: 403 } };
-      session = { user: { id: 'fake-account', email } };
+      const second = email.trim().toLowerCase() === FAKE_SECOND_EMAIL;
+      switchTo(second ? 'fake-member' : 'fake-actor');
+      session = { user: { id: second ? 'fake-account-2' : 'fake-account', email } };
       emit('SIGNED_IN');
       return { data: { session }, error: null };
     },
@@ -754,11 +989,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     view: async (name: string, query?: (q: unknown) => unknown) => {
       const active = !!session && state === 'active';
       if (name === 'my_profile' && active) {
-        return ok([{ actor_id: 'fake-actor', languages: null, ...profile }]);
+        return ok([{ actor_id: me, languages: null, ...profile }]);
       }
       if (name === 'my_actors' && active) {
-        const me = { actor_id: 'fake-actor', kind: 'member', name: profile.display_name ?? null };
-        return ok([{ ...me, avatar_media_id: null }]);
+        const self = { actor_id: me, kind: 'member', name: profile.display_name ?? null };
+        return ok([{ ...self, avatar_media_id: null }]);
       }
       if (name === 'actor_view' && active) {
         // Only the eq and in filters matter here; the rest pass the query on.

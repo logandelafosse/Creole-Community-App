@@ -15,7 +15,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | Local Supabase stack starts and signs up end to end (when config, seed, migrations or `tools/local/` change) | `npm run local:start`, then `LOCAL_PUBLISHABLE_KEY=<key> node tools/local/e2e.mjs` | `local-stack` (own workflow), not required |
 | PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
-| Sign-up flow on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
+| Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
 
 All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
 `build` fails if any one of the three platform exports fails; the log names the platform.
@@ -24,12 +24,13 @@ All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, 
 
 `npm run db:test` (`scripts/db/test-local.sh`) starts a throwaway `supabase/postgres` container (pinned by digest), applies every file in `supabase/migrations/` in order with the same runner used for hosted projects (`scripts/db/migrate.mjs --env local`), runs its `verify`, loads `supabase/tests/_helpers.sql`, and runs every `supabase/tests/*.test.sql` file. A file fails on `not ok`, on any `ERROR:`, or when the tests run differ from its plan.
 
-- Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles, `auth` and Realtime's `realtime.messages`, `realtime.topic()` and `realtime.send()` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
+- Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles, `auth`, Realtime's `realtime.messages`, `realtime.topic()` and `realtime.send()`, and Storage's `storage.buckets`, `storage.objects` and `storage.foldername()` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
 - Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change).
 - With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The job log prints the generated file; commit it as is.
 - After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
 - Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()` (a new account in `pending_age`), `tests.make_member()` (an `active` account that accepted the current rules), `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
-- Storage policies and Realtime delivery are outside pgTAP; cover them in Edge Function or app tests. The bare image has an empty `realtime` schema (Realtime's own migrations add the rest), so tests that read `realtime.messages`, such as the private-channel join policy, skip there and run against the stand-ins without Docker.
+- Realtime delivery and real Storage downloads are outside pgTAP; the hosted check is an owner step in `docs/security/review-2026-12.md`. The bare image has empty `realtime` and `storage` schemas (their own migrations add the rest), so tests that read `realtime.messages` or `storage.objects`, such as the private-channel join policy and the claim proof policy, skip there and run against the stand-ins without Docker (#173).
+- Query plans at launch size: `DATABASE_URL=... bash scripts/db/perf-baseline.sh` seeds 50,000 posts, 100,000 comments and 500 conversations (`scripts/db/perf-seed.sql`, rolled back) and prints time and buffers per feed, comments and conversation call. Test 102 runs the same seed small in CI and fails on a sequential scan.
 
 ## Edge Function tests
 
@@ -69,25 +70,86 @@ It also prints each platform's JS size and fails when one grows more than `maxGr
 
 ## Device tests
 
-The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs the Maestro flows in `.maestro/` on an Android emulator. It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required. Screenshots, a JUnit report and, on failure, the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days).
+The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow and the six core journeys (K101). It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.
 
-- The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps one account in memory, so the flow needs no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle.
-- `.maestro/gate.yaml` walks language, email sign-in, age, invite code, rules and the profile step (K36), then checks the Home feed (K52): the fake account's sample posts on Everyone, Following's empty view, and the write bar opening the composer.
-- Run it locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro/gate.yaml` from the repo root.
+A failed nightly run opens a GitHub issue labelled `bug` (or comments on the open one) that names each failed flow, its failed step (the step's label from the flow) and Maestro's message, and lists the failure screenshots. `tools/smoke/report.js` writes that text from the run's output.
+
+- The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps its seeded data in memory, so the flows need no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle. Its seeded data is the database the flows run against: sample posts and comments, groups (one public and open to join, `Sample Open Group`), conversations, one event (`Sample dance for device tests`, 12 going), and a second account, `member@example.com`, that signs in as Sample Member, already through the gate. The K99 seed (`supabase/seed.sql`) is not used here: the flows don't start the local Supabase stack.
+- Each flow starts from a fresh install and signs up through `.maestro/common/sign-up.yaml`; `common/sign-in.yaml` and `common/sign-out.yaml` are shared too. Every wait has a label, which is what a failure names, and screenshots carry the flow's name, since all flows write to one folder.
+- `tools/__tests__/maestro-flows.test.js` checks the flows without an emulator: each parses, uses only known commands, labels its waits, takes uniquely named screenshots, and uses only `testID`s that exist in the app.
+
+| Flow | Journey |
+| --- | --- |
+| `.maestro/gate.yaml` | Sign-up (K33, K36, K59), the Home feed (K52), a post (K53), the groups list (K55) |
+| `.maestro/post-and-comment.yaml` | Write a post, open it and comment on it |
+| `.maestro/group-join-and-post.yaml` | Join Sample Open Group and post there |
+| `.maestro/direct-message.yaml` | Two sessions: the tester writes to Sample Member, signs out; `member@example.com` reads and answers; the tester reads the answer |
+| `.maestro/report-and-block.yaml` | From a comment, open Sample Member's profile, report it, block them, find them under Blocked in Settings |
+| `.maestro/event-rsvp.yaml` | Open the sample event from Events and say I'm going |
+| `.maestro/account-deletion.yaml` | Ask to delete the account (signs out), sign in again to the pending deletion and cancel it |
+
+- Run them locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro` (or one file, such as `maestro test .maestro/event-rsvp.yaml`) from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
 
 ### iOS, by hand
 
-CI does not test iOS. Before a beta build, and after a change to sign-in, the gate or native config, run these steps on an iPhone simulator and on one real iPhone:
+CI does not test iOS. Before a beta build, and after a change to sign-in, the gate, one of the journeys below or native config, run these on an iPhone simulator and on one real iPhone, with a build that has the fake client: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:ios --configuration Release`. The fake keeps its data only while the app runs, so delete the app (or reinstall) before each journey. Each journey matches the Android flow named in its heading.
 
-1. Build with the fake client: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:ios --configuration Release`.
-2. On the first screen, pick a language and press Continue.
-3. Press Continue with email, enter any address, press Send code, enter `000000`, press Continue.
-4. Enter a birth month and a year at least 18 years back, press Continue.
-5. Enter `TEST-INVITE`, press Continue.
-6. Scroll the rules, press I agree, and check that the tabs show.
-7. Repeat with the largest text size (Settings, Accessibility, Larger Text) and with VoiceOver on, and check that every control is reachable and named.
-8. On a build with real keys, check Continue with Apple once; the fake client can't stand in for Apple's sheet.
+**Sign up** (`.maestro/gate.yaml`)
+
+1. On the first screen, pick a language and press Continue.
+2. Press Continue with email, enter `tester@example.com`, press Send code, enter `000000`, press Continue.
+3. Enter a birth month and a year at least 18 years back, press Continue.
+4. Enter `TEST-INVITE`, press Continue.
+5. Scroll the rules, press I agree.
+6. Enter a name (Tester), press Save; on the suggestions step press the finish button at the bottom. You see the tabs and Home with the sample posts.
+
+**Write a post and comment** (`.maestro/post-and-comment.yaml`)
+
+1. Sign up as above. On Home, press the write bar, type a short post, press Send.
+2. Back on Home, see the note that the post is up and the post first on Everyone.
+3. Open the post, type a comment in the comment box and send it. See the comment under the post.
+
+**Join a group and post there** (`.maestro/group-join-and-post.yaml`)
+
+1. Sign up. Open the Community tab and find Sample Open Group in the groups list.
+2. Open it and press Join. See Write appear in place of Join.
+3. Press Write, type a post, press Send. Back on the group page, see the post.
+
+**Send a direct message** (`.maestro/direct-message.yaml`)
+
+1. Sign up. Open the Messages tab and the conversation with Sample Member (it has one unread message).
+2. Type a message and send it. See it in the thread.
+3. Go back, open Settings from the header, press Sign out, then Yes, sign out.
+4. Sign in with `member@example.com` and `000000`. You land on the tabs as Sample Member, with no sign-up steps.
+5. Open Messages: the conversation with Tester shows one unread message. Open it, read the message, answer it.
+6. Sign out, sign in again with `tester@example.com` and `000000`, open the conversation and see the answer.
+
+**Report and block** (`.maestro/report-and-block.yaml`)
+
+1. Sign up. On Home, open the sample post about the dance at the hall.
+2. Press the name on the first comment (Sample Member) to open their profile.
+3. Press More, then Report. Pick Spam, press Send report. See the thank-you step with Block Sample Member.
+4. Press Block Sample Member, then Block. The profile says it isn't available, with Unblock.
+5. Go back to Home, open Settings and scroll to Blocked: Sample Member is listed with Unblock.
+
+**RSVP to an event** (`.maestro/event-rsvp.yaml`)
+
+1. Sign up. On Home, press Events. The list shows Sample dance for device tests, three days ahead, 12 going.
+2. Open it. See the date and time, Sample Hall, the organizer, 12 going and I'm going.
+3. Press I'm going. The button reads You're going and the count reads 13 going.
+
+**Request and cancel account deletion** (`.maestro/account-deletion.yaml`)
+
+1. Sign up. Open Settings from the header and press Delete account.
+2. Read what happens (hidden at once, erased after 14 days, signed out), press Delete my account. You are signed out.
+3. Sign in again with `tester@example.com` and `000000`. You see Your account is being deleted, with the erase date.
+4. Press Cancel the deletion. You are back on the tabs.
+
+**Every journey**
+
+- Repeat one journey with the largest text size (Settings, Accessibility, Larger Text) and one with VoiceOver on, and check that every control is reachable and named.
+- On a build with real keys, check Continue with Apple once; the fake client can't stand in for Apple's sheet.
 
 ## Accessibility checklist
 

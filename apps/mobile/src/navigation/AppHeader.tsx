@@ -33,6 +33,7 @@ export function AppHeader() {
         <Button variant="ghost" label={term('language.close')} onPress={() => setChoosing(false)} />
       </Sheet>
       <Pressable
+        testID="header-settings"
         accessibilityRole="button"
         accessibilityLabel={shownLabel(term('screens.settings.title'))}
         hitSlop={4}

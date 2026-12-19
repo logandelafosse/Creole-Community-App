@@ -1,0 +1,20 @@
+# Sub-flow: sign in again by email code (EMAIL) from the sign-in screen, as an
+# account that already passed the gate. The caller checks where it lands.
+appId: org.creolecommunity.app.dev
+---
+- extendedWaitUntil:
+    visible: 'Continue with email'
+    timeout: 15000
+    label: 'Sign-in: the sign-in screen shows'
+- tapOn: 'Continue with email'
+- tapOn:
+    id: 'email-address'
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: 'Send code'
+- tapOn:
+    id: 'email-code'
+- inputText: '000000'
+- hideKeyboard
+- takeScreenshot: ${FLOW}-signin-${STEP}
+- tapOn: 'Continue'

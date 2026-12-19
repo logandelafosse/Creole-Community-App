@@ -1,4 +1,4 @@
-import { getActor, listMyActors, updateMyProfile, draftOf } from '@kv/actors';
+import { getActor, getMyProfile, listMyActors, updateMyProfile, draftOf } from '@kv/actors';
 import {
   addComment,
   createPost,
@@ -23,16 +23,31 @@ import {
   setOrganizer,
 } from '@kv/groups';
 import { uploadPhoto } from '@kv/media';
+import { getEvent, listEvents, setGoing } from '@kv/events';
 import {
   acceptRules,
+  cancelDeletion,
+  getGate,
   getRules,
   redeemInvite,
+  requestDeletion,
   requestEmailCode,
+  signOut,
   submitAgeCheck,
   verifyEmailCode,
 } from '@kv/identity';
 import { finishSuggestions, getSuggestions, getTimeline, suggestionsDue } from '@kv/feed';
-import { follow, listFollowing } from '@kv/graph';
+import {
+  block,
+  follow,
+  getFollowCounts,
+  getRelationship,
+  listBlocked,
+  listFollowing,
+  mute,
+  unblock,
+} from '@kv/graph';
+import { report } from '@kv/moderation';
 import {
   canMessage,
   createGroupChat,
@@ -49,6 +64,9 @@ import {
 import { getPreferences, listNotifications, markSeen, setPreference } from '@kv/notifications';
 import { setUiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
+import fs from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
 
 import {
   createFakeAccountClient,
@@ -56,6 +74,7 @@ import {
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
   FAKE_POST_IDS,
+  FAKE_SECOND_EMAIL,
 } from '@/fakeAccount';
 import { createGateController } from '@/gate/controller';
 
@@ -72,11 +91,16 @@ const NOW = () => new Date(2026, 11, 15);
 const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 });
 const photoOf = () => ({ full: jpeg(), feed: jpeg(), thumb: jpeg() });
 
+/** Signs in by email code, as the device flows do. */
+async function signIn(client: ReturnType<typeof createFakeAccountClient>, email: string) {
+  const sent = await requestEmailCode(client, email);
+  if (sent.ok) await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+}
+
 /** A fake account signed in and through the gate's server steps. */
 async function activeClient() {
   const client = createFakeAccountClient(NOW);
-  const sent = await requestEmailCode(client, 'tester@example.com');
-  if (sent.ok) await verifyEmailCode(client, sent.value.email, FAKE_EMAIL_CODE, sent.value.sentAt);
+  await signIn(client, 'tester@example.com');
   expect(await getSuggestions(client)).toEqual({ ok: false, code: 'not_active' });
   await submitAgeCheck(client, { year: 1990, month: 4 }, 'unknown');
   await redeemInvite(client, FAKE_INVITE_CODE);
@@ -301,6 +325,7 @@ describe('fake account client', () => {
       ['Sample Group', 'member'],
       ['Sample Private Group', null],
       ['Sample Club', 'owner'],
+      ['Sample Open Group', null],
     ]);
     const found = await searchGroups(client, 'private');
     expect(found.ok && found.value.items.map((g) => g.id)).toEqual(['fake-private']);
@@ -529,6 +554,287 @@ describe('fake account client', () => {
     expect(await leaveConversation(client, 'fake-chat')).toEqual({ ok: true, value: null });
     expect(await titles()).toEqual(['Sample Member']);
     expect(await leaveConversation(client, 'fake-talk')).toEqual({ ok: false, code: 'invalid' });
+  });
+
+  test('joins the open sample group and posts there (K101)', async () => {
+    const client = await activeClient();
+    expect(await join(client, 'fake-open')).toEqual({ ok: true, value: 'joined' });
+    const group = await getGroup(client, 'fake-open');
+    expect(group.ok && group.value.may.post).toBe(true);
+    const made = await createPost(client, {
+      actingAs: 'fake-actor',
+      text: 'Hello from the group test.',
+      groupId: 'fake-open',
+      contentLanguage: 'en',
+    });
+    expect(made.ok).toBe(true);
+    const posts = await getTimeline(client, 'group', 'fake-open');
+    expect(posts.ok && posts.value.items.map((p) => p.text)).toEqual([
+      'Hello from the group test.',
+    ]);
+  });
+
+  test('a second seeded account messages back and forth with the first (K101)', async () => {
+    const client = await activeClient();
+    await updateMyProfile(client, null, { ...draftOf(null), displayName: 'Tester' });
+    expect(await send(client, 'fake-talk', 'Hello from the first phone.')).toMatchObject({
+      ok: true,
+    });
+    await signOut(client);
+
+    await signIn(client, FAKE_SECOND_EMAIL);
+    expect(await getGate(client)).toMatchObject({ ok: true, value: { state: 'active' } });
+    expect(await suggestionsDue(client)).toEqual({ ok: true, value: false });
+    const mine = await listMyActors(client);
+    expect(mine.ok && mine.value.map((a) => [a.id, a.name])).toEqual([
+      ['fake-member', 'Sample Member'],
+    ]);
+    const list = await listConversations(client);
+    expect(
+      list.ok && list.value.items.map((c) => [c.id, c.other?.name ?? null, c.unreadCount]),
+    ).toEqual([
+      ['fake-talk', 'Tester', 1],
+      ['fake-chat', null, 1],
+    ]);
+    const page = await listMessages(client, 'fake-talk');
+    expect(page.ok && page.value.items.map((m) => [m.text, m.mine])).toEqual([
+      ['Hello from the first phone.', false],
+      ['Welcome! Write back any time.', true],
+    ]);
+    expect(await send(client, 'fake-talk', 'Hello back from the second phone.')).toMatchObject({
+      ok: true,
+    });
+    await signOut(client);
+
+    await signIn(client, 'tester@example.com');
+    const back = await listMessages(client, 'fake-talk');
+    expect(back.ok && back.value.items.map((m) => [m.text, m.mine])).toEqual([
+      ['Hello back from the second phone.', false],
+      ['Hello from the first phone.', true],
+      ['Welcome! Write back any time.', false],
+    ]);
+    const tester = await getMyProfile(client);
+    expect(tester.ok && tester.value.displayName).toBe('Tester');
+  });
+
+  test('reports and blocks Sample Member, who then shows on the blocked list (K101)', async () => {
+    const client = await activeClient();
+    expect(await getRelationship(client, 'fake-member')).toEqual({
+      ok: true,
+      value: { following: false, followedBy: false, blocking: false, muting: false },
+    });
+    expect((await getFollowCounts(client, 'fake-member')).ok).toBe(true);
+    expect(await report(client, 'profile', 'fake-member', 'spam')).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(await report(client, 'profile', 'fake-member', 'nonsense' as 'spam')).toEqual({
+      ok: false,
+      code: 'invalid',
+    });
+    expect(await mute(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await block(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await getRelationship(client, 'fake-member')).toMatchObject({
+      ok: true,
+      value: { blocking: true },
+    });
+    const blocked = await listBlocked(client);
+    expect(blocked.ok && blocked.value.map((a) => [a.id, a.name])).toEqual([
+      ['fake-member', 'Sample Member'],
+    ]);
+    expect(await unblock(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await listBlocked(client)).toEqual({ ok: true, value: [] });
+  });
+
+  test('lists a sample event, opens it from its post and says going (K101)', async () => {
+    const client = await activeClient();
+    const page = await listEvents(client);
+    const event = page.ok ? page.value.items[0] : undefined;
+    expect(event).toMatchObject({ title: 'Sample dance for device tests', going: false });
+    expect(page.ok && page.value.items).toHaveLength(1);
+    expect(event && event.startsAt > NOW().toISOString()).toBe(true);
+    const post = await getPost(client, event?.postId ?? '');
+    expect(post.ok && post.value.available && post.value.post.subject).toMatchObject({
+      type: 'event',
+      id: event?.id,
+    });
+    const before = event?.goingCount ?? 0;
+    expect(await setGoing(client, event?.id ?? '', true)).toEqual({ ok: true, value: before + 1 });
+    expect(await getEvent(client, event?.id ?? '')).toMatchObject({
+      ok: true,
+      value: { going: true, goingCount: before + 1 },
+    });
+    expect(await setGoing(client, 'nope', true)).toEqual({ ok: false, code: 'not_found' });
+    expect(await listEvents(client, { mode: 'online' })).toEqual({
+      ok: true,
+      value: { items: [], nextCursor: null },
+    });
+  });
+
+  test('asks for deletion, signs in again to the pending deletion and cancels it (K101)', async () => {
+    const client = await activeClient();
+    const asked = await requestDeletion(client);
+    expect(asked.ok && asked.value > NOW().toISOString()).toBe(true);
+    await signOut(client, 'global');
+    await signIn(client, 'tester@example.com');
+    expect(await getGate(client)).toMatchObject({
+      ok: true,
+      value: { state: 'deletion_pending', purgeAt: asked.ok ? asked.value : '' },
+    });
+    expect(await getTimeline(client, 'everyone')).toEqual({ ok: false, code: 'not_active' });
+    expect(await cancelDeletion(client)).toEqual({ ok: true, value: 'active' });
+    expect(await cancelDeletion(client)).toEqual({ ok: false, code: 'invalid_transition' });
+    expect(await getGate(client)).toMatchObject({ ok: true, value: { state: 'active' } });
+  });
+
+  test('each account keeps its own groups, follows, blocks, mutes, going and policy (K101)', async () => {
+    const client = await activeClient();
+    await join(client, 'fake-open');
+    await follow(client, 'fake-page');
+    await mute(client, 'fake-requester');
+    await block(client, 'fake-requester');
+    await setGoing(client, 'fake-event', true);
+    await setMessagePolicy(client, 'following');
+    const made = await createPost(client, {
+      actingAs: 'fake-actor',
+      text: 'Mine.',
+      contentLanguage: 'en',
+    });
+    const postId = made.ok ? made.value.id : '';
+    await signOut(client);
+
+    await signIn(client, FAKE_SECOND_EMAIL);
+    const open = await getGroup(client, 'fake-open');
+    expect(open.ok && open.value.myRole).toBeNull();
+    const own = await getGroup(client, 'fake-group');
+    expect(own.ok && own.value.myRole).toBe('owner');
+    expect(await getRelationship(client, 'fake-page')).toMatchObject({
+      ok: true,
+      value: { following: false },
+    });
+    expect(await getRelationship(client, 'fake-requester')).toMatchObject({
+      ok: true,
+      value: { blocking: false, muting: false },
+    });
+    expect(await listBlocked(client)).toEqual({ ok: true, value: [] });
+    expect(await getEvent(client, 'fake-event')).toMatchObject({
+      ok: true,
+      value: { going: false },
+    });
+    expect(await getMessagePolicy(client)).toEqual({ ok: true, value: 'everyone' });
+    // The tester's post is there for Sample Member, but not as theirs.
+    const post = await getPost(client, postId);
+    expect(post.ok && post.value.available && post.value.post.mine).toBe(false);
+    await signOut(client);
+
+    await signIn(client, 'tester@example.com');
+    const back = await getGroup(client, 'fake-open');
+    expect(back.ok && back.value.myRole).toBe('member');
+    expect(await getRelationship(client, 'fake-requester')).toMatchObject({
+      ok: true,
+      value: { blocking: true, muting: true },
+    });
+    expect(await getEvent(client, 'fake-event')).toMatchObject({
+      ok: true,
+      value: { going: true },
+    });
+    expect(await getMessagePolicy(client)).toEqual({ ok: true, value: 'following' });
+  });
+
+  test('a block stops messages either way, and Sample Member may block the tester (K101)', async () => {
+    const client = await activeClient();
+    expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: true });
+    await block(client, 'fake-member');
+    expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: false });
+    expect(await openDirect(client, 'fake-member')).toEqual({
+      ok: false,
+      code: 'not_accepting_messages',
+    });
+    await signOut(client);
+
+    // Blocked by the tester: Sample Member can't write to them either.
+    await signIn(client, FAKE_SECOND_EMAIL);
+    expect(await canMessage(client, 'fake-actor')).toEqual({ ok: true, value: false });
+    expect(await openDirect(client, 'fake-actor')).toEqual({
+      ok: false,
+      code: 'not_accepting_messages',
+    });
+    await signOut(client);
+    await signIn(client, 'tester@example.com');
+    await unblock(client, 'fake-member');
+    await signOut(client);
+
+    await signIn(client, FAKE_SECOND_EMAIL);
+    expect(await canMessage(client, 'fake-actor')).toEqual({ ok: true, value: true });
+    expect(await block(client, 'fake-actor')).toEqual({ ok: true, value: null });
+    const blocked = await listBlocked(client);
+    expect(blocked.ok && blocked.value.map((a) => a.id)).toEqual(['fake-actor']);
+    expect(await canMessage(client, 'fake-actor')).toEqual({ ok: true, value: false });
+    expect(await block(client, 'fake-member')).toEqual({ ok: false, code: 'not_found' });
+    await signOut(client);
+    await signIn(client, 'tester@example.com');
+    expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: false });
+  });
+
+  test('every call the fake answers is a database function with those argument names', () => {
+    // Read both files' syntax trees: the fake's handlers and the args each
+    // reads, and the generated Functions with their Args.
+    const tree = (file: string) =>
+      ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const walk = (node: ts.Node, visit: (n: ts.Node) => void) => {
+      visit(node);
+      node.forEachChild((child) => walk(child, visit));
+    };
+    const fake = new Map<string, Set<string>>([['list_sign_in_methods', new Set()]]);
+    walk(tree(path.join(__dirname, '..', 'src', 'fakeAccount.ts')), (n) => {
+      if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'signedIn') return;
+      const handlers = n.initializer as ts.ObjectLiteralExpression;
+      for (const prop of handlers.properties) {
+        const used = new Set<string>();
+        walk(prop, (m) => {
+          if (ts.isPropertyAccessExpression(m) && m.expression.getText() === 'args')
+            used.add(m.name.text);
+        });
+        fake.set(prop.name?.getText() ?? '', used);
+      }
+    });
+    expect(fake.size).toBeGreaterThan(60);
+
+    const db = new Map<string, Set<string>>();
+    const types = path.join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      'packages',
+      'kernel',
+      'src',
+      'database.types.ts',
+    );
+    walk(tree(types), (n) => {
+      if (!ts.isPropertySignature(n) || n.name.getText() !== 'Functions') return;
+      for (const fn of (n.type as ts.TypeLiteralNode).members) {
+        const names = new Set<string>();
+        walk(fn, (m) => {
+          if (
+            ts.isPropertySignature(m) &&
+            m.name.getText() === 'Args' &&
+            m.type &&
+            ts.isTypeLiteralNode(m.type)
+          )
+            for (const arg of m.type.members) names.add((arg.name as ts.StringLiteral).text);
+        });
+        db.set((fn.name as ts.StringLiteral).text, names);
+      }
+    });
+    expect(db.size).toBeGreaterThan(60);
+
+    const wrong = [...fake].flatMap(([name, args]) =>
+      !db.has(name)
+        ? [`${name}: no such function`]
+        : [...args].filter((a) => !db.get(name)?.has(a)).map((a) => `${name}: no argument ${a}`),
+    );
+    expect(wrong).toEqual([]);
   });
 
   test('refuses account calls before sign-in', async () => {

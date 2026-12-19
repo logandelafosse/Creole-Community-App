@@ -1,0 +1,49 @@
+# Journey (K101): write a post, open it and comment on it.
+appId: org.creolecommunity.app.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: post-and-comment
+
+- tapOn:
+    id: 'home-write'
+- extendedWaitUntil:
+    visible:
+      id: 'compose-text'
+    timeout: 10000
+    label: 'The write bar opens the composer'
+- tapOn:
+    id: 'compose-text'
+- inputText: 'A post for the comment test.'
+- hideKeyboard
+- takeScreenshot: post-and-comment-01-written
+- scrollUntilVisible:
+    element:
+      id: 'compose-send'
+- tapOn:
+    id: 'compose-send'
+- extendedWaitUntil:
+    visible: '.*A post for the comment test.*'
+    timeout: 10000
+    label: 'The new post shows on Home'
+- takeScreenshot: post-and-comment-02-posted
+
+- tapOn: '.*A post for the comment test.*'
+- extendedWaitUntil:
+    visible:
+      id: 'comment-input'
+    timeout: 10000
+    label: 'The post opens with the comment box'
+- takeScreenshot: post-and-comment-03-post
+- tapOn:
+    id: 'comment-input'
+- inputText: 'First comment on my post.'
+- hideKeyboard
+- tapOn:
+    id: 'comment-send'
+- extendedWaitUntil:
+    visible: 'First comment on my post.'
+    timeout: 10000
+    label: 'The comment shows under the post'
+- takeScreenshot: post-and-comment-04-commented

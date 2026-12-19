@@ -73,6 +73,7 @@ export function DeleteAccount({ client, onSignOut, onPending, onKeep }: DeleteAc
         </Text>
       </Card>
       <Button
+        testID="delete-account-confirm"
         variant="destructive"
         label={term('screens.deleteAccount.confirm')}
         disabled={busy || !client}

@@ -44,6 +44,7 @@ export function SignOutButton({ onSignOut, disabled = false }: SignOutButtonProp
   if (!asking) {
     return (
       <Button
+        testID="sign-out"
         variant="secondary"
         label={term('screens.settings.signOut')}
         disabled={disabled}
@@ -56,6 +57,7 @@ export function SignOutButton({ onSignOut, disabled = false }: SignOutButtonProp
       <Text accessibilityLiveRegion="polite">{t('screens.settings.signOutConfirm')}</Text>
       <View className="flex-row flex-wrap gap-2">
         <Button
+          testID="sign-out-confirm"
           variant="destructive"
           label={term('screens.settings.signOutYes')}
           disabled={busy || disabled}
