@@ -365,17 +365,18 @@ function revokerHarness(opts: {
       error: null,
     });
   };
+  const answer = opts.revoke ?? ok(null);
   const tokens: AppleTokens = {
     read: (account) => {
       calls.push(`read:${account}`);
       return Promise.resolve(opts.stored ?? ok(TOKEN));
     },
     revoke:
-      opts.revoke === 'unset'
+      answer === 'unset'
         ? null
         : (token) => {
             calls.push(`revoke:${token === TOKEN ? 'stored' : 'other'}`);
-            return Promise.resolve(opts.revoke === undefined ? ok(null) : opts.revoke);
+            return Promise.resolve(answer);
           },
   };
   const events = () => lines.map((l) => JSON.parse(l));
