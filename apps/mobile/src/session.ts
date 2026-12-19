@@ -5,6 +5,7 @@
 import { createClient, type Client } from '@kv/kernel';
 import type { AgeSignalReader, ProviderAdapter } from '@kv/identity';
 import { createProviderAdapter, readStoreAgeSignal } from '@kv/identity/native';
+import { expoGoLink, inExpoGo } from '@kv/kernel/native';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -14,9 +15,14 @@ let made = false;
 let client: Client | null = null;
 let adapter: ProviderAdapter | null = null;
 
-/** Where a browser sign-in returns: the app's own scheme, or this page on web. */
+/**
+ * Where a browser sign-in returns: the app's own scheme, this page on web, or
+ * in Expo Go this dev server's exp:// address (Expo Go can't open the app's
+ * scheme; the dev project allows exp:// returns, docs/setup/auth.md).
+ */
 export function redirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
+  if (inExpoGo()) return expoGoLink('auth/callback');
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;
   return `${name ?? 'creolecommunity'}://auth/callback`;

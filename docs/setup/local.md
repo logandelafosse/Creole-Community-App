@@ -3,6 +3,7 @@
 This starts Supabase on your own computer, with every migration applied and a
 test invite code, so you can sign up in the app the way a real member would.
 Nothing here touches the hosted projects. Without Docker, `EXPO_PUBLIC_FAKE_ACCOUNT=1 npm run web -w @kv/mobile` shows the same screens with a stand-in account (code `000000`, invite `TEST-INVITE`).
+To try the app on your own phone with no build at all, see [Run it in Expo Go](#run-it-in-expo-go).
 
 ## What you need
 
@@ -48,6 +49,81 @@ Google and Apple buttons are hidden locally; they need the hosted setup in
   `npx expo run:android --device`.
 
 Restart the app's dev server after changing `.env.local`.
+
+## Run it in Expo Go
+
+The quickest way to try the app on a phone: no build, no Apple or Google
+developer account, no Docker. The app runs inside Expo's free Expo Go app with
+a stand-in account that keeps sample data in memory.
+
+1. On the phone, install Expo Go from the App Store or Google Play. The store
+   app runs one SDK, the newest; this project is on SDK 58. If Expo Go says
+   the project is incompatible, the store app has moved on and the project
+   needs an SDK upgrade first.
+2. On your computer: Node 22 (`.nvmrc`), then clone and install once:
+
+   ```sh
+   git clone https://github.com/logandelafosse/Creole-Community-App.git
+   cd Creole-Community-App
+   npm ci
+   ```
+
+3. Start the dev server for Expo Go:
+
+   ```sh
+   cd apps/mobile
+   EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo start --go
+   ```
+
+   `--go` matters: the project has `expo-dev-client`, so plain `npx expo start`
+   would wait for a development build instead (press `s` in the terminal to
+   switch to Expo Go). On Windows PowerShell, run
+   `$env:EXPO_PUBLIC_FAKE_ACCOUNT=1` first, then `npx expo start --go`.
+4. Scan the QR code: with the Camera app on iPhone, with Expo Go's own scanner
+   on Android. The phone and computer must be on the same Wi-Fi; if the phone
+   can't connect (guest or office Wi-Fi), stop the server and start it again
+   with `--tunnel` added.
+5. Pick a language, "Continue with email", any email address, code `000000`,
+   any birth month and year at least 18 years ago, invite code `TEST-INVITE`,
+   then accept the rules. The email `member@example.com` signs in as Sample
+   Member instead, already through the gate.
+
+Edits to the code show on the phone as soon as you save. Restart the server
+after changing an `EXPO_PUBLIC_*` value.
+
+### Against a real database
+
+- Your local stack (Docker): `npm run local:env -- --host <your computer's IP>`
+  writes `apps/mobile/.env.local`; then `cd apps/mobile && npx expo start --go`
+  without the fake account flag, and follow "Try it in a browser" above for
+  the code (mail catcher at `http://<your computer's IP>:54324`).
+- The hosted dev project, once it exists: put `EXPO_PUBLIC_SUPABASE_URL` and
+  `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `apps/mobile/.env.local` and start
+  with `npx expo start --go`. The email code works as set up in
+  `docs/setup/auth.md`. Google and Apple also need `exp://**` in the dev
+  project's redirect URLs (`docs/setup/auth.md`), because in Expo Go a sign-in
+  returns to an `exp://` address, not the app's own scheme. Never add it to
+  prod.
+
+### What Expo Go can't do
+
+Expo Go has only the native code Expo ships in it, so a few things behave
+differently there. Everything else (feed, posts, comments, groups, pages,
+messages, events, profile photos, settings) works as in a development build.
+
+| Feature | In Expo Go |
+| --- | --- |
+| Push notifications | Off. Expo Go has no remote push on Android since SDK 53, and its tokens would be Expo Go's, so the app never asks for push there. The in-app notification list works. Expo Go prints a warning about `expo-notifications` at start; ignore it. |
+| Add to calendar | Opens Google Calendar's new-event page in the browser: Expo Go has no calendar module. |
+| Sign in with Apple | Uses Apple's web sign-in in a browser window, not the iPhone's Apple sheet (the sheet's token would name Expo Go, not this app). Needs the dev project setup above. |
+| Store age signal | Expect unknown: Expo Go doesn't carry the app's age-range entitlement, and any failure reads as unknown, so the birth month and year decide alone, as on web. |
+| Share links and `creolecommunity-dev://` links | Don't open the app; links into Expo Go are `exp://` addresses. Shared links still open the right screen in a development or store build. |
+| App name, icon, permission texts | Expo Go's own, not this app's. |
+
+Test these in a development build (`npx expo run:ios` / `run:android`, or the
+EAS `development` profile) before a release. `tools/__tests__/expo-go.test.js`
+keeps every native module the app uses in Expo Go at Expo Go's version
+([testing](../testing.md#expo-go)).
 
 ## Other commands
 

@@ -1,0 +1,14 @@
+[
+  {
+    "package": "expo-age-range",
+    "reason": "Missing from bundledNativeModules.json, but its SDK 58 docs page says \"Included in Expo Go\" (docs.expo.dev/versions/latest/sdk/age-range). The age gate loads it on use and reads any failure as 'unknown', so Expo Go can't crash on it."
+  },
+  {
+    "package": "expo-calendar",
+    "reason": "Docs say it is unsupported in Expo Go. Add to calendar skips it there and opens Google Calendar's new-event page (packages/events/src/components/addToCalendar.ts)."
+  },
+  {
+    "package": "expo-dev-client",
+    "reason": "Development builds only; Expo Go never loads it. It only makes `expo start` default to a development build, so Expo Go runs use `npx expo start --go` (docs/setup/local.md)."
+  }
+]

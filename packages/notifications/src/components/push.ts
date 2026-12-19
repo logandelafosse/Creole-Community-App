@@ -3,6 +3,7 @@
 // opens the right screen when a push is tapped.
 // Web has no push in v1 (push.web.ts); it shows the in-app list only.
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { inExpoGo } from '@kv/kernel/native';
 import { t } from '@kv/localization';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
@@ -32,12 +33,15 @@ let registered: string | null = null;
 
 const isPhone = (os: string): os is PushPlatform => os === 'ios' || os === 'android';
 
+/** Push needs a phone build of this app: Expo Go has no remote push on Android, and its tokens are Expo Go's. */
+const canPush = (os: string): os is PushPlatform => isPhone(os) && !inExpoGo();
+
 /**
  * Stores this device's Expo push token when the member allows push.
  * Without `ask` it never shows the prompt: on launch it only refreshes a token
  * the member already allowed. With `ask` it may show the prompt, once ever on
  * this phone (`ask` remembers it), and never after a no. `projectId` is the
- * EAS project; without it no token can be made.
+ * EAS project; without it no token can be made. In Expo Go it does nothing.
  */
 export async function registerDevice(
   client: Client | null,
@@ -45,7 +49,7 @@ export async function registerDevice(
   ask?: PromptMemory,
 ): Promise<Result<RegisterOutcome>> {
   const platform = Platform.OS;
-  if (!client || !projectId || !isPhone(platform)) return ok('unsupported');
+  if (!client || !projectId || !canPush(platform)) return ok('unsupported');
   try {
     // A push that arrives while the app is open still shows.
     Notifications.setNotificationHandler({
@@ -87,7 +91,7 @@ async function removeToken(client: Client, projectId: string | undefined): Promi
   let token = registered;
   // Not registered in this run (say, the app was started offline): ask Expo
   // for this device's token, which needs permission and the EAS project.
-  if (!token && projectId && isPhone(Platform.OS)) {
+  if (!token && projectId && canPush(Platform.OS)) {
     const permission = await Notifications.getPermissionsAsync();
     if (permission.granted) {
       token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;

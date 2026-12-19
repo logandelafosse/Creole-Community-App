@@ -5,10 +5,10 @@
 //   calendar permission. iOS 17 and later show Calendar's sheet without
 //   calendar access; iOS 16 needs access for it, so the app asks then, on tap.
 // * A build without the calendar module (a dev build made before expo-calendar
-//   was added): Google Calendar's new-event page, as before.
+//   was added, or Expo Go, which has none): Google Calendar's new-event page.
 // * Web: the browser downloads an .ics file.
 import { err, ok, type Result } from '@kv/kernel';
-import { openExternal } from '@kv/kernel/native';
+import { inExpoGo, openExternal } from '@kv/kernel/native';
 import { Platform } from 'react-native';
 
 import {
@@ -106,7 +106,7 @@ const unavailable = (e: unknown) => (e as { code?: unknown } | null)?.code === '
 /** Opens the phone's calendar on a new event filled in with this one. */
 export async function addToPhoneCalendar(event: CalendarEvent): Promise<Result<CalendarOutcome>> {
   if (Platform.OS === 'web') return download(event);
-  const calendar = loadCalendar();
+  const calendar = inExpoGo() ? null : loadCalendar();
   if (!calendar) return openGoogle(event);
   try {
     if (needsAccess() && !(await hasAccess(calendar))) return err('calendar_denied');

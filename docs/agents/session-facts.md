@@ -44,6 +44,8 @@ Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, re
 | `preview` | development | preview | internal | Creole Community (Dev) | `org.creolecommunity.app.dev` |
 | `production` | production | production | store | Creole Community | `org.creolecommunity.app` |
 
+Expo Go also runs the development variant's JavaScript (`npx expo start --go`), with Expo Go's own bundle ID and `exp://` links; push, the calendar module, the Apple sheet and app links step aside there (`docs/setup/local.md`, "Run it in Expo Go"). Every native module must stay in Expo Go at its version (`tools/expo-go/check.js`).
+
 The dev and prod apps have different bundle IDs, schemes (`creolecommunity-dev`, `creolecommunity`) and icons (the dev icon has a red band), so they install side by side. Bundle IDs and the app name are placeholders until Logan confirms them; they can't change after the first store upload.
 
 EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas init`, which writes `extra.eas.projectId`).

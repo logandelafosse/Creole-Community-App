@@ -1,6 +1,6 @@
 // Identity: React Native entry (module-owned components and device sign-in).
 import type { Client } from '@kv/kernel';
-import * as AgeRange from 'expo-age-range';
+import { inExpoGo } from '@kv/kernel/native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
@@ -20,12 +20,15 @@ import {
  * with a nonce); everything else opens the provider in a browser window and
  * comes back to `redirectTo` with a one-time code. On web the page itself
  * goes to the provider and the kernel client finishes the sign-in on return.
+ * In Expo Go Apple uses the browser too: the sheet's token would name Expo
+ * Go's bundle ID, which the backend doesn't accept.
  */
 export function createProviderAdapter(client: Client, redirectTo: string): ProviderAdapter {
   return async (provider) => {
     if (
       provider === 'apple' &&
       Platform.OS === 'ios' &&
+      !inExpoGo() &&
       (await AppleAuthentication.isAvailableAsync())
     ) {
       return appleSheet();
@@ -76,11 +79,15 @@ async function browser(
 /**
  * The App Store or Google Play age signal. On Android the person is first
  * asked to share it; on iOS the system sheet asks. Declining, an error, an
- * old OS or web all give 'unknown', and the declared date decides alone.
+ * old OS, web or a build without the module (it loads on use, so a missing
+ * one can't stop the app from starting) all give 'unknown', and the
+ * declared date decides alone.
  */
 export const readStoreAgeSignal: AgeSignalReader = async () => {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'unknown';
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const AgeRange = require('expo-age-range') as typeof import('expo-age-range');
     if (Platform.OS === 'android') {
       const status = await AgeRange.requestAgeSignalsAccessAsync();
       if (status !== 'SHARED') return 'unknown';
