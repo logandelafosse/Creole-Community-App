@@ -101,19 +101,11 @@ Deno.test('a key pasted with literal \\n line breaks signs too', async () => {
 });
 
 Deno.test('the config needs every Apple secret', () => {
-  const all: Record<string, string> = {
-    APPLE_TEAM_ID: 'T',
-    APPLE_KEY_ID: 'K',
-    APPLE_PRIVATE_KEY: 'P',
-    APPLE_CLIENT_ID: 'org.creolecommunity.app',
-  };
+  const id = 'org.creolecommunity.app';
+  const all: Record<string, string> = { APPLE_TEAM_ID: 'T', APPLE_KEY_ID: 'K' };
+  Object.assign(all, { APPLE_PRIVATE_KEY: 'P', APPLE_CLIENT_ID: id });
   const env = (vars: Record<string, string>) => ({ get: (n: string) => vars[n] });
-  assertEquals(appleConfig(env(all)), {
-    teamId: 'T',
-    keyId: 'K',
-    privateKey: 'P',
-    clientId: 'org.creolecommunity.app',
-  });
+  assertEquals(appleConfig(env(all)), { teamId: 'T', keyId: 'K', privateKey: 'P', clientId: id });
   for (const name of Object.keys(all)) {
     assertEquals(appleConfig(env({ ...all, [name]: '' })), null, `${name} empty`);
     const { [name]: _gone, ...rest } = all;
@@ -121,20 +113,17 @@ Deno.test('the config needs every Apple secret', () => {
   }
 });
 
-Deno.test(
-  'exchange: posts the code with a client secret and returns the refresh token',
-  async () => {
-    const { pem } = await testKey();
-    const f = fakeFetch(reply(200, { access_token: 'a', refresh_token: 'rt-1', id_token: 'i' }));
-    assertEquals(await exchangeCode(f.fn, config(pem), 'code-1', NOW), ok('rt-1'));
-    const sent = f.sent[0];
-    assertEquals(sent?.url, TOKEN_URL);
-    assertEquals(sent?.form.get('client_id'), 'org.creolecommunity.app');
-    assertEquals(sent?.form.get('grant_type'), 'authorization_code');
-    assertEquals(sent?.form.get('code'), 'code-1');
-    assertEquals(sent?.form.get('client_secret')?.split('.').length, 3);
-  },
-);
+Deno.test('exchange: posts the code with a client secret, returns the token', async () => {
+  const { pem } = await testKey();
+  const f = fakeFetch(reply(200, { access_token: 'a', refresh_token: 'rt-1', id_token: 'i' }));
+  assertEquals(await exchangeCode(f.fn, config(pem), 'code-1', NOW), ok('rt-1'));
+  const sent = f.sent[0];
+  assertEquals(sent?.url, TOKEN_URL);
+  assertEquals(sent?.form.get('client_id'), 'org.creolecommunity.app');
+  assertEquals(sent?.form.get('grant_type'), 'authorization_code');
+  assertEquals(sent?.form.get('code'), 'code-1');
+  assertEquals(sent?.form.get('client_secret')?.split('.').length, 3);
+});
 
 Deno.test("exchange: Apple's refusals and outages become codes", async () => {
   const { pem } = await testKey();

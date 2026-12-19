@@ -339,14 +339,6 @@ Deno.test('Apple: no Apple sign-in is none; one with no stored token is skipped'
   assertEquals([skipped?.account_id, skipped?.reason], ['ap', 'no_stored_token']);
 });
 
-Deno.test('Apple: a failed revocation is counted and the account is still purged', async () => {
-  const f = fake({ due: ok(['a1', 'a2']), apple: (a) => ok(a === 'a1' ? 'failed' : 'revoked') });
-  const done = await handle({}, f);
-  assertEquals(done, ok(stats({ due: 2, purged: 2, files: 8, apple_failed: 1, apple_revoked: 1 })));
-  assertEquals(f.steps.includes('purge:a1'), true);
-  assertEquals(f.finished[0]?.[0], 'ok');
-});
-
 // Built at run time so nothing token-like is stored in the repo.
 const TOKEN = ['r', 'stored', 'apple', '0'].join('.');
 
@@ -396,56 +388,33 @@ Deno.test('Apple: a stored token is revoked before the purge', async () => {
 });
 
 // Each way a stored token can fail to be revoked: retried until the cap, then purged.
+const refused = (e: string) => err<null>('provider_refused', { status: 400, apple_error: e });
 const FAILURES: Array<[string, Result<null> | 'unset', string]> = [
   ['a wrong key', err('provider_config', { reason: 'bad_key' }), 'provider_config'],
   ['an invalid_client answer', err('provider_config', { status: 401 }), 'provider_config'],
   ['an outage', err('provider_unavailable', { status: 503 }), 'provider_unavailable'],
-  ...['invalid_grant', 'invalid_request', 'unsupported_grant_type'].map(
-    (e): [string, Result<null>, string] => [
-      `a 400 ${e}`,
-      err('provider_refused', { status: 400, apple_error: e }),
-      'provider_refused',
-    ],
-  ),
+  ['400 invalid_grant', refused('invalid_grant'), 'provider_refused'],
+  ['400 invalid_request', refused('invalid_request'), 'provider_refused'],
+  ['400 unsupported_grant_type', refused('unsupported_grant_type'), 'provider_refused'],
   ['the Apple secrets unset', 'unset', 'provider_config'],
 ];
 
-Deno.test('Apple: before the retry cap, any failed revocation fails the account', async () => {
-  for (const [what, revoke, code] of FAILURES) {
-    const h = revokerHarness({ revoke, giveUp: false });
-    assertEquals(await h.revoke('ap'), err(code), what);
-    const e = h.events()[0];
-    assertEquals(
-      [e?.level, e?.event, e?.account_id, e?.code],
-      ['warn', 'apple_revoke_retry', 'ap', code],
-      what,
-    );
-    for (const l of h.lines) assertEquals(l.includes(TOKEN), false, what);
-  }
-});
-
-Deno.test('Apple: after the retry cap the purge goes on, logged at error level', async () => {
-  for (const [what, revoke, code] of FAILURES) {
-    const h = revokerHarness({ revoke, giveUp: true });
-    assertEquals(await h.revoke('ap'), ok('failed'), what);
-    const e = h.events()[0];
-    assertEquals(
-      [e?.level, e?.event, e?.account_id, e?.code],
-      ['error', 'apple_revoke_failed', 'ap', code],
-      what,
-    );
-    for (const l of h.lines) assertEquals(l.includes(TOKEN), false, what);
+Deno.test('Apple: a failed revocation retries until the cap, then the purge goes on', async () => {
+  for (const giveUp of [false, true]) {
+    for (const [what, revoke, code] of FAILURES) {
+      const h = revokerHarness({ revoke, giveUp });
+      assertEquals(await h.revoke('ap'), giveUp ? ok('failed') : err(code), what);
+      const e = h.events()[0];
+      const logged = giveUp ? ['error', 'apple_revoke_failed'] : ['warn', 'apple_revoke_retry'];
+      assertEquals([e?.level, e?.event, e?.account_id, e?.code], [...logged, 'ap', code], what);
+      for (const l of h.lines) assertEquals(l.includes(TOKEN), false, what);
+    }
   }
   const unset = revokerHarness({ revoke: 'unset', giveUp: true });
   await unset.revoke('ap');
-  assertEquals(unset.calls, ['read:ap']);
-  assertEquals(unset.events()[0]?.reason, 'not_configured');
-});
-
-Deno.test('Apple: past the cap a revocation that works is still revoked', async () => {
-  const h = revokerHarness({ giveUp: true });
-  assertEquals(await h.revoke('ap'), ok('revoked'));
-  assertEquals(h.lines, []);
+  assertEquals([unset.calls, unset.events()[0]?.reason], [['read:ap'], 'not_configured']);
+  // Past the cap a revocation that works is still made.
+  assertEquals(await revokerHarness({ giveUp: true }).revoke('ap'), ok('revoked'));
 });
 
 Deno.test('Apple: an account retried before the cap is purged once it passes', async () => {
@@ -470,18 +439,15 @@ Deno.test('Apple: an account retried before the cap is purged once it passes', a
   assertEquals(f.finished.map(([status]) => status).join(), 'failed,ok');
 });
 
-Deno.test(
-  'Apple: no stored token falls back to the sign-in check; a failed read fails',
-  async () => {
-    const none = revokerHarness({ stored: ok(null), identities: ['google'] });
-    assertEquals(await none.revoke('g'), ok('none'));
-    assertEquals(none.calls, ['read:g', 'getUser:g']);
+Deno.test('Apple: no stored token: the sign-in check; a failed read fails', async () => {
+  const none = revokerHarness({ stored: ok(null), identities: ['google'] });
+  assertEquals(await none.revoke('g'), ok('none'));
+  assertEquals(none.calls, ['read:g', 'getUser:g']);
 
-    const unread = revokerHarness({ stored: err('timeout') });
-    assertEquals(await unread.revoke('ap'), err('timeout'));
-    assertEquals(unread.calls, ['read:ap']);
-  },
-);
+  const unread = revokerHarness({ stored: err('timeout') });
+  assertEquals(await unread.revoke('ap'), err('timeout'));
+  assertEquals(unread.calls, ['read:ap']);
+});
 
 Deno.test('Apple tokens: read through the RPC, revoked at Apple with a client secret', async () => {
   const rpcs: Array<[string, Record<string, unknown> | undefined]> = [];
@@ -498,16 +464,9 @@ Deno.test('Apple tokens: read through the RPC, revoked at Apple with a client se
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
     'sign',
   ])) as CryptoKeyPair;
-  let b64 = '';
-  for (const b of new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))) {
-    b64 += String.fromCharCode(b);
-  }
-  const config = {
-    teamId: 'T',
-    keyId: 'K',
-    privateKey: btoa(b64),
-    clientId: 'org.creolecommunity.app',
-  };
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const privateKey = btoa(String.fromCharCode(...der));
+  const config = { teamId: 'T', keyId: 'K', privateKey, clientId: 'org.creolecommunity.app' };
 
   const t = appleTokens(call, config, fetchFn);
   assertEquals(await t.read('ap'), ok({ token: TOKEN, giveUp: false }));

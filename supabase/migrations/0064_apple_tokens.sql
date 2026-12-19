@@ -14,11 +14,9 @@
 -- functions, run as their owner, touch it. Deleting a row (the purge, or the
 -- account's cascade) deletes its Vault secret too.
 --
--- Placeholder (Logan to confirm): identity.apple_revoke_retry_days = 3. A
--- revocation that fails (Apple down, refused, a wrong key, or the Apple
--- secrets unset) holds the account's purge and is retried by the next daily
--- run, until this many days after its purge_at; after that the purge goes on
--- without it (apple_failed, logged at error level).
+-- Placeholder (Logan to confirm): identity.apple_revoke_retry_days = 3. A failed
+-- revocation holds the purge (retried daily) until this many days past purge_at;
+-- then the purge goes on without it (apple_failed, logged at error level).
 
 insert into kernel.config (key, value) values
   ('identity.apple_revoke_retry_days', '3')

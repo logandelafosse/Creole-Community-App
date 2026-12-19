@@ -54,12 +54,8 @@ async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth
   }
 }
 
-/** api.apple_refresh_token: the stored token, and whether the retries are over. */
-export interface StoredToken {
-  token: string | null;
-  /** identity.apple_revoke_retry_days have passed since the account's purge_at. */
-  giveUp: boolean;
-}
+/** api.apple_refresh_token: the token; giveUp once apple_revoke_retry_days are past purge_at. */
+export type StoredToken = { token: string | null; giveUp: boolean };
 
 /** The stored Apple token (api.apple_refresh_token), and Apple's revoke call. */
 export interface AppleTokens {
@@ -69,14 +65,10 @@ export interface AppleTokens {
 }
 
 /**
- * Sign in with Apple revocation. The apple-token function stored Apple's
- * refresh token at sign-in (iOS); it is revoked here, before the purge
- * deletes it. Outcomes: revoked; skipped (an Apple sign-in with no stored
- * token); none (no Apple sign-in). Any failure to revoke a stored token (Apple
- * down or refusing, a wrong key, the Apple secrets unset) fails the account,
- * which the next run retries with the token still stored, until
- * identity.apple_revoke_retry_days after its purge_at; after that the outcome
- * is failed: logged at error level with the code, and the purge goes on.
+ * Revokes the refresh token apple-token stored at sign-in, before the purge
+ * deletes it. Any failure (Apple down or refusing, a wrong key, secrets unset)
+ * fails the account for this run until the retries are over (giveUp); then it
+ * is `failed`, logged at error level, and the purge goes on.
  */
 export function makeAppleRevoker(getUser: GetUser, log: Logger, tokens: AppleTokens): RevokeApple {
   return async (account) => {

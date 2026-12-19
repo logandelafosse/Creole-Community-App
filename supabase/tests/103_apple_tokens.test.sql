@@ -36,7 +36,6 @@ language sql as $$
     where s.nspname = 'vault' and p.proname = 'create_secret')
 $$;
 
--- The token api.apple_refresh_token reads, and whether its retries are over.
 create function pg_temp.read(account uuid) returns text
 language sql as $$ select refresh_token from api.apple_refresh_token(account) $$;
 create function pg_temp.give_up(account uuid) returns boolean
@@ -146,10 +145,8 @@ select is((select count(*) from identity.apple_tokens where account_id = :'a_id'
   'its token row is gone');
 select is(pg_temp.vault_holds('rt-a-2'), 0::bigint, 'and so is its Vault secret');
 
--- Where the owner may not delete from vault.secrets the trigger blanks the
--- secret instead. Simulated on the stand-in database: a Vault stand-in and a
--- role that may delete token rows but not Vault secrets. Where the real Vault
--- exists (CI, hosted) its grants are Supabase's, so this is skipped there.
+-- Without delete on vault.secrets the trigger blanks the secret. Simulated with a
+-- Vault stand-in and a role; skipped where the real Vault (Supabase's grants) exists.
 create function pg_temp.blank_fallback(account uuid) returns setof text
 language plpgsql as $$
 declare
