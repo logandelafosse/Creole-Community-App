@@ -1,0 +1,121 @@
+// Outside calls for delete-account: the purge and job RPCs, Storage, and the
+// Auth admin API (for Sign in with Apple).
+
+import { callRpc, type RpcCall } from '../_shared/db.ts';
+import type { Logger } from '../_shared/log.ts';
+import { err, ok, type Result } from '../_shared/result.ts';
+import type { AppleOutcome, DeleteAdapter, PurgeStats } from './handler.ts';
+
+/** One level of a Storage folder; Supabase Storage's `list`. A folder has no id. */
+export type ListFiles = (
+  bucket: string,
+  prefix: string,
+  offset: number,
+) => PromiseLike<{
+  data: Array<{ name: string; id: string | null }> | null;
+  error: { message?: string } | null;
+}>;
+
+/** Deletes files from one bucket; Supabase Storage's `remove`. */
+export type RemoveFiles = (
+  bucket: string,
+  files: string[],
+) => PromiseLike<{ error: { message?: string } | null }>;
+
+/** The auth user's sign-in identities; Supabase's `auth.admin.getUserById`. */
+export type GetUser = (id: string) => PromiseLike<{
+  data: { user: { identities?: Array<{ provider: string }> | null } | null };
+  error: { status?: number; message?: string } | null;
+}>;
+
+export type RevokeApple = (account: string) => Promise<Result<AppleOutcome>>;
+
+/** Page size of `list`, and the most files one `remove` takes. */
+export const PAGE = 1000;
+/** `<account>/<media id>/<file>`: two folder levels below the account. */
+const MAX_DEPTH = 3;
+
+class StorageFailed extends Error {}
+
+async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth: number) {
+  const files: string[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await list(bucket, prefix, offset);
+    if (error || !data) throw new StorageFailed();
+    for (const item of data) {
+      const path = `${prefix}/${item.name}`;
+      if (item.id !== null) files.push(path);
+      else if (depth < MAX_DEPTH) files.push(...(await filesUnder(list, bucket, path, depth + 1)));
+    }
+    if (data.length < PAGE) return files;
+  }
+}
+
+/**
+ * Sign in with Apple revocation. Apple's revoke endpoint needs the user's
+ * refresh or access token and a client secret signed with the team's key.
+ * Supabase keeps neither token (native sign-in sends only an ID token), so
+ * there is nothing to revoke yet: an account with an Apple sign-in is
+ * reported as skipped. Storing the token at sign-in and the Apple key
+ * secrets are follow-up work [verify].
+ */
+export function makeAppleRevoker(getUser: GetUser, log: Logger): RevokeApple {
+  return async (account) => {
+    try {
+      const { data, error } = await getUser(account);
+      if (error) return error.status === 404 ? ok('none') : err('provider_unavailable');
+      const apple = (data.user?.identities ?? []).some((i) => i.provider === 'apple');
+      if (!apple) return ok('none');
+      log('warn', 'apple_revoke_skipped', { account_id: account, reason: 'no_stored_token' });
+      return ok('skipped');
+    } catch {
+      return err('network');
+    }
+  };
+}
+
+export function makeAdapter(
+  call: RpcCall,
+  list: ListFiles,
+  remove: RemoveFiles,
+  revokeApple: RevokeApple,
+  log: Logger,
+): DeleteAdapter {
+  return {
+    now: () => Date.now(),
+    startRun: () => callRpc<number>(call, 'job_start', { job: 'delete-account' }),
+    due: async () => {
+      const rows = await callRpc<Array<{ account_id: string }> | null>(call, 'due_purges', {});
+      return rows.ok ? ok((rows.value ?? []).map((r) => r.account_id)) : rows;
+    },
+    revokeApple,
+    removeFolder: async (bucket, account) => {
+      try {
+        const files = await filesUnder(list, bucket, account, 1);
+        for (let i = 0; i < files.length; i += PAGE) {
+          const { error } = await remove(bucket, files.slice(i, i + PAGE));
+          if (error) throw new StorageFailed();
+        }
+        return ok(files.length);
+      } catch (e) {
+        if (!(e instanceof StorageFailed)) return err('network');
+        log('warn', 'storage_remove_failed', { bucket, account_id: account });
+        return err('storage');
+      }
+    },
+    purge: async (account) => {
+      const done = await callRpc<null>(call, 'purge_account', { account });
+      return done.ok ? ok(null) : done;
+    },
+    failed: (failure) => log('warn', 'account_failed', { ...failure }),
+    finishRun: async (runId, status, stats: PurgeStats, error?: string) => {
+      const done = await callRpc<null>(call, 'job_finish', {
+        run_id: runId,
+        status,
+        stats,
+        error: error ?? null,
+      });
+      return done.ok ? ok(null) : done;
+    },
+  };
+}

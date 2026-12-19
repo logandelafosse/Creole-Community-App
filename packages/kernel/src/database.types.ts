@@ -153,6 +153,11 @@ export type Database = {
 "drop_push_tokens":
 { Args: { "event_id": number }; Returns: number
                            },
+"due_purges":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "account_id": string
+            }[]
+                           },
 "edit_post":
 { Args: { "content_language"?: string,"post": string,"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
