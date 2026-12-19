@@ -176,11 +176,44 @@ describe('smoke workflow', () => {
     expect(smoke).toMatch(/upload-artifact[\s\S]*?if: always\(\)/);
   });
 
-  test('a failed scheduled night opens or updates a bug issue', () => {
-    expect(smoke).toMatch(/issues: write/);
-    expect(smoke).toMatch(/if: failure\(\) && github\.event_name == 'schedule'/);
-    expect(smoke).toContain('node tools/smoke/report.js smoke-output');
-    expect(smoke).toContain('labels[]=bug');
+  const workflow = yaml.load(smoke);
+  const { smoke: build, report: issue } = workflow.jobs;
+  const checkout = (job) => job.steps.find((s) => s.uses?.startsWith('actions/checkout@'));
+
+  test('every action is pinned by a full commit SHA', () => {
+    const uses = [...smoke.matchAll(/uses: (\S+)/g)].map(([, u]) => u);
+    expect(uses.length).toBeGreaterThanOrEqual(5);
+    for (const u of uses) expect(u).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/);
+  });
+
+  test('the job that builds and runs the app holds no token that writes', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(build.permissions).toEqual({ contents: 'read' });
+    expect(checkout(build).with['persist-credentials']).toBe(false);
+    expect(JSON.stringify(build)).not.toMatch(/GH_TOKEN|github\.token|secrets\./);
+  });
+
+  test('any failure writes the report to the run summary', () => {
+    const summary = build.steps.find((s) => /GITHUB_STEP_SUMMARY/.test(s.run ?? ''));
+    expect(summary.if).toMatch(/^failure\(\)/);
+    expect(summary.run).toContain('node tools/smoke/report.js smoke-output');
+  });
+
+  test('a failed scheduled night opens or updates a bug issue from its own job', () => {
+    expect(issue.needs).toBe('smoke');
+    expect(issue.if).toBe("failure() && github.event_name == 'schedule'");
+    expect(issue.permissions).toEqual({ contents: 'read', issues: 'write' });
+    expect(checkout(issue).with['persist-credentials']).toBe(false);
+    const download = issue.steps.find((s) => s.uses?.startsWith('actions/download-artifact@'));
+    expect(download.with).toEqual({ name: 'smoke-screenshots', path: 'smoke-output' });
+    const open = issue.steps[issue.steps.length - 1];
+    expect(open.env.GH_TOKEN).toBe('${{ github.token }}');
+    expect(open.run).toContain('node tools/smoke/report.js smoke-output');
+    expect(open.run).toContain('labels[]=bug');
+    // The only job that may write issues.
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      if (name !== 'report') expect(JSON.stringify(job.permissions ?? {})).not.toContain('write');
+    }
   });
 
   test('docs/testing.md walks each journey on iOS by hand', () => {
@@ -195,7 +228,7 @@ describe('tools/smoke/report.js', () => {
   <testsuite name="Test Suite" tests="3" failures="2">
     <testcase id="gate" name="gate" classname="gate" time="40.1"/>
     <testcase id="event-rsvp" name="event-rsvp" classname="event-rsvp" time="30">
-      <failure>Element not found: Id matching regex: event-going &amp; more</failure>
+      <failure>Element not found: Id matching regex: event-going &amp; more&#39;s &#x2014;</failure>
     </testcase>
     <testcase id="direct-message" name="direct-message" time="50">
       <error message="Assertion is false: &quot;x&quot; is visible"/>
@@ -205,7 +238,10 @@ describe('tools/smoke/report.js', () => {
 
   test('reads the failed flows and their messages from the JUnit report', () => {
     expect(parseJunit(junit)).toEqual([
-      { flow: 'event-rsvp', message: 'Element not found: Id matching regex: event-going & more' },
+      {
+        flow: 'event-rsvp',
+        message: "Element not found: Id matching regex: event-going & more's \u2014",
+      },
       { flow: 'direct-message', message: 'Assertion is false: "x" is visible' },
     ]);
   });
@@ -239,6 +275,36 @@ describe('tools/smoke/report.js', () => {
     expect(body).toContain('| direct-message | see the run log | Assertion is false');
     expect(body).toContain('screenshot-❌-1-(event-rsvp).png');
     expect(body).toContain('Run: https://example.com/run/1');
+    expect(body).toContain('`smoke-screenshots` artifact of the run below (kept 14 days)');
+  });
+
+  test('names the command that failed inside a sub-flow, not the sub-flow', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-'));
+    const runFlow = (status) => ({
+      command: {
+        runFlowCommand: {
+          sourceDescription: 'common/sign-in.yaml',
+          commands: [{ tapOnElement: { selector: { idRegex: 'sign-in-send' } } }],
+        },
+      },
+      metadata: { status },
+    });
+    const tap = {
+      command: { tapOnElement: { selector: { idRegex: 'sign-in-send' } } },
+      metadata: { status: 'FAILED' },
+    };
+    const log = (name, entries) =>
+      fs.writeFileSync(path.join(dir, `commands-(${name}).json`), JSON.stringify(entries));
+    // The sub-flow's entry comes before or after its commands' entries.
+    log('parent-first', [runFlow('FAILED'), tap]);
+    log('parent-last', [tap, runFlow('FAILED')]);
+    // Only the sub-flow failed: it is named by its file.
+    log('only-flow', [runFlow('FAILED')]);
+    expect(failedSteps(dir)).toEqual({
+      'parent-first': 'tapOnElement {"idRegex":"sign-in-send"}',
+      'parent-last': 'tapOnElement {"idRegex":"sign-in-send"}',
+      'only-flow': 'runFlowCommand common/sign-in.yaml',
+    });
   });
 
   test('says so when no report was written', () => {

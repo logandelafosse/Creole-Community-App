@@ -1,5 +1,6 @@
 # Journey (K101): ask to delete the account from Settings, which signs out;
-# sign in again to the pending deletion and cancel it, back to the tabs.
+# sign in again to the pending deletion, with its purge date, and cancel it,
+# back to the tabs.
 appId: org.creolecommunity.app.dev
 ---
 - runFlow:
@@ -34,6 +35,10 @@ appId: org.creolecommunity.app.dev
       id: 'deletion-cancel'
     timeout: 15000
     label: 'Signing in again shows the pending deletion'
+- extendedWaitUntil:
+    visible: '.*erased for good on .*[0-9]{4}.*'
+    timeout: 10000
+    label: 'The pending deletion shows the purge date'
 - takeScreenshot: account-deletion-02-pending
 - tapOn:
     id: 'deletion-cancel'

@@ -256,7 +256,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   let deletion: Deletion | null = null;
   let suggestionsDone = false;
   // Who is signed in: the tester (fake-actor) or the second seeded account,
-  // Sample Member (K101). The other account's own fields wait in `away`.
+  // Sample Member (K101), who owns Sample Group. Everything below that is one
+  // account's own (gate, profile, groups, follows, blocks, mutes, going, who
+  // may message it) is swapped on sign-in; the other's waits in `away`.
   let me = 'fake-actor';
   let away = {
     state: 'active',
@@ -264,14 +266,24 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     profile: { display_name: 'Sample Member', setup_done: true } as Record<string, unknown>,
     deletion: null as Deletion | null,
     suggestionsDone: true,
+    roles: new Map([['fake-group', 'owner']]),
+    requested: new Set<string>(),
+    following: new Set<string>(),
+    blocked: new Map<string, string>(),
+    muted: new Set<string>(),
+    going: false,
+    messagePolicy: 'everyone',
   };
   const switchTo = (actor: string) => {
     if (actor === me) return;
-    const here = { state, uiLanguage, profile, deletion, suggestionsDone };
-    ({ state, uiLanguage, profile, deletion, suggestionsDone } = away);
-    away = here;
+    const here = { state, uiLanguage, profile, deletion, suggestionsDone, roles, requested };
+    const more = { following, blocked, muted, going, messagePolicy };
+    ({ state, uiLanguage, profile, deletion, suggestionsDone, roles, requested } = away);
+    ({ following, blocked, muted, going, messagePolicy } = away);
+    away = { ...here, ...more };
     me = actor;
   };
+  const otherAccount = () => (me === 'fake-actor' ? 'fake-member' : 'fake-actor');
   // Posts written on the device (K53), newest first, shown on Everyone.
   const mine: Record<string, unknown>[] = [];
   const listeners = new Set<Listener>();
@@ -284,16 +296,16 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   };
   let made = 0;
   // My role by group (the sample member owns Sample Group), and my requests.
-  const roles = new Map<string, string>([
+  let roles = new Map<string, string>([
     ['fake-group', 'member'],
     ['fake-club', 'owner'],
   ]);
-  const requested = new Set<string>();
+  let requested = new Set<string>();
   // The suggestions step (K59): a sample page to follow and a group to ask to join.
-  const following = new Set<string>();
+  let following = new Set<string>();
   // Blocks and mutes (K101), by actor; a block keeps when it was made.
-  const blocked = new Map<string, string>();
-  const muted = new Set<string>();
+  let blocked = new Map<string, string>();
+  let muted = new Set<string>();
   let going = false;
   // Who may message the account (K64), and its conversations (K67) by id,
   // each with its members (two for a direct one; a group chat has a title,
@@ -384,7 +396,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       return (away.profile.display_name as string | null) ?? null;
     return NAMES[id] ?? null;
   };
-  const canReach = (id: string) => id !== me && (id in NAMES || id === 'fake-actor');
+  // No message either way between two actors when one blocks the other.
+  const blockedWith = (id: string) =>
+    blocked.has(id) || (id === otherAccount() && away.blocked.has(me));
+  const canReach = (id: string) =>
+    id !== me && (id in NAMES || id === 'fake-actor') && !blockedWith(id);
   // The sample groups, and groups the account started (K56), which only it is in.
   const groups = [...SAMPLE_GROUPS];
   const started = new Set<string>();
@@ -406,6 +422,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     ...groupPosts(now()),
     eventPost(now()),
   ];
+  // A post or comment is mine when whoever is signed in wrote it.
+  const seen = (row: Record<string, unknown>) => ({ ...row, mine: row.author_actor_id === me });
   const emit = (event: string) => listeners.forEach((listener) => listener(event, session));
 
   const signedIn: Record<string, (args: Args) => Result<unknown>> = {
@@ -468,10 +486,11 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (args.kind === 'group') {
         if (args.cursor) return ok([]);
         const samples = args.id === 'fake-group' ? groupPosts(now()) : [];
-        return ok([...mine.filter((p) => p.group_id === args.id), ...samples]);
+        return ok([...mine.filter((p) => p.group_id === args.id), ...samples].map(seen));
       }
       // Following shows the empty view, which points to people to follow.
-      return ok(args.kind === 'everyone' && !args.cursor ? [...mine, ...samplePosts(now())] : []);
+      const everyone = args.kind === 'everyone' && !args.cursor;
+      return ok(everyone ? [...mine, ...samplePosts(now())].map(seen) : []);
     },
     postable_groups: () =>
       state === 'active'
@@ -553,9 +572,12 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       // Sample Member is in Sample Group, and in Sample Club while a member there.
       const theirs =
-        args.actor === 'fake-member'
-          ? ['fake-group', ...(club.has('fake-member') ? ['fake-club'] : [])]
-          : [...roles.keys()];
+        args.actor === me
+          ? [...roles.keys()]
+          : args.actor === otherAccount()
+            ? [...away.roles.keys()]
+            : [];
+      if (args.actor === 'fake-member' && club.has('fake-member')) theirs.push('fake-club');
       return ok(
         groups
           .filter(
@@ -667,12 +689,12 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       const count = commentsOn(String(row.post_id)).length;
       const group = groups.find((g) => g.group_id === row.group_id);
       const shareable = !row.group_id || group?.visibility === 'public';
-      return ok([{ ...row, unavailable: null, comment_count: count, shareable }]);
+      return ok([{ ...seen(row), unavailable: null, comment_count: count, shareable }]);
     },
     list_comments: (args) => {
       if (state !== 'active') return err('not_active');
       if (!allPosts().some((p) => p.post_id === args.post)) return err('not_found');
-      return ok(args.cursor_id ? [] : commentsOn(String(args.post)));
+      return ok(args.cursor_id ? [] : commentsOn(String(args.post)).map(seen));
     },
     add_comment: (args) => {
       if (state !== 'active') return err('not_active');
@@ -696,7 +718,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     delete_comment: (args) => {
       if (state !== 'active') return err('not_active');
       for (const list of comments.values()) {
-        const at = list.findIndex((c) => c.comment_id === args.comment && c.mine);
+        const at = list.findIndex((c) => c.comment_id === args.comment && c.author_actor_id === me);
         if (at >= 0) {
           list.splice(at, 1);
           return ok(null);
@@ -858,8 +880,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     block: (args) => {
       if (state !== 'active') return err('not_active');
       const a = String(args.actor);
-      if (a === me || !(a in NAMES || SAMPLE_ACTORS.some((s) => s.actor_id === a)))
-        return err('not_found');
+      const known = a in NAMES || a === 'fake-actor' || SAMPLE_ACTORS.some((s) => s.actor_id === a);
+      if (a === me || !known) return err('not_found');
       blocked.set(a, now().toISOString());
       following.delete(a);
       return ok(null);

@@ -1,6 +1,6 @@
 # Journey (K101): from a comment, open Sample Member's profile, report it,
-# block them from the report's last step, and find them under Blocked in
-# Settings.
+# block them from the report's last step (the profile then offers no
+# Message), and find them under Blocked in Settings.
 appId: org.creolecommunity.app.dev
 ---
 - runFlow:
@@ -67,6 +67,8 @@ appId: org.creolecommunity.app.dev
       id: 'profile-unblock'
     timeout: 10000
     label: 'The profile is blocked, with Unblock'
+- assertNotVisible:
+    id: 'profile-message'
 - takeScreenshot: report-and-block-05-blocked
 
 - back

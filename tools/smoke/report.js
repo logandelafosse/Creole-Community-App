@@ -1,6 +1,7 @@
 // The issue text for a failed nightly smoke run (K101): which flow failed, at
-// which step, and the screenshots of the failure. The smoke workflow opens a
-// `bug` issue with it, or comments on the open one.
+// which step, and the screenshots of the failure. The smoke workflow writes it
+// to the run's summary on any failure, and on a failed night opens a `bug`
+// issue with it, or comments on the open one.
 //   node tools/smoke/report.js <test-output-dir> <run-url>
 // Reads the JUnit report (report.xml) and Maestro's per-flow command logs
 // (commands-*.json) from the folder; prints Markdown. No network.
@@ -9,6 +10,8 @@ const path = require('node:path');
 
 const unescape = (s) =>
   s
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -44,11 +47,16 @@ function files(dir) {
   });
 }
 
+// Commands that run others (a sub-flow, a repeat, a retry). When one fails,
+// the command inside it that failed is the step to name.
+const COMPOSITE = /^(runFlow|repeat|retry)/;
+
 /** How a command reads in the issue: its label, or its kind and target. */
 function describe(command) {
   const [kind, body] = Object.entries(command ?? {})[0] ?? ['unknown command', null];
   if (body && typeof body === 'object') {
     if (typeof body.label === 'string' && body.label) return body.label;
+    if (COMPOSITE.test(kind)) return `${kind} ${body.sourceDescription ?? ''}`.trim();
     const target = body.selector ?? body.element ?? body.condition ?? body;
     const text = JSON.stringify(target);
     return `${kind} ${text.length > 160 ? `${text.slice(0, 157)}...` : text}`;
@@ -58,7 +66,9 @@ function describe(command) {
 
 /**
  * The failed step of each flow, from Maestro's command logs
- * (commands-(flow).json, one entry per command with its status).
+ * (commands-(flow).json, one entry per command with its status; a sub-flow's
+ * commands have entries of their own). The innermost failed command: the
+ * last failed one that runs no others, else the last failed one.
  */
 function failedSteps(dir) {
   const steps = {};
@@ -73,7 +83,9 @@ function failedSteps(dir) {
     }
     if (!Array.isArray(entries)) continue;
     const failed = entries.filter((e) => e?.metadata?.status === 'FAILED');
-    const last = failed[failed.length - 1];
+    const kind = (e) => Object.keys(e.command ?? {})[0] ?? '';
+    const inner = failed.filter((e) => !COMPOSITE.test(kind(e)));
+    const last = inner[inner.length - 1] ?? failed[failed.length - 1];
     if (last) steps[match[1]] = describe(last.command);
   }
   return steps;
@@ -102,11 +114,12 @@ function issueBody({ failures, steps, screenshots, runUrl, reportFound }) {
     }
   }
   lines.push('');
+  const kept = 'the `smoke-screenshots` artifact of the run below (kept 14 days)';
   if (screenshots.length) {
-    lines.push('Screenshots of the failure, in the `smoke-screenshots` artifact:');
+    lines.push(`Screenshots of the failure are in ${kept}:`);
     for (const s of screenshots) lines.push(`- \`${s}\``);
   } else {
-    lines.push('Screenshots of every step are in the `smoke-screenshots` artifact.');
+    lines.push(`Screenshots of every step are in ${kept}.`);
   }
   lines.push('', `Run: ${runUrl}`);
   return lines.join('\n');
