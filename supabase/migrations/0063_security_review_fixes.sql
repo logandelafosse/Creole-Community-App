@@ -13,6 +13,10 @@
 -- only, so such an account could still read pending sign-ups with their email
 -- addresses, make invite codes, approve accounts or change the sign-up mode.
 -- Moderation already asks identity.require_participant of its staff.
+-- 3. The word filter is read only by an admin who may take part.
+-- moderation.list_word_filter (0056) checked the role only; it now asks
+-- identity.require_participant first, as update_word_filter does through
+-- moderation.admit. Its grants (none beyond the owner) are unchanged.
 
 do $$
 begin
@@ -57,5 +61,24 @@ begin
     raise exception 'kv:not_active';
   end if;
   return caller;
+end
+$$;
+
+create or replace function moderation.list_word_filter(account uuid)
+returns table (term text, list text, version integer, created_at timestamptz)
+language plpgsql
+stable
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform identity.require_participant(list_word_filter.account);
+  if not identity.has_role(list_word_filter.account, 'admin') then
+    raise exception 'kv:forbidden';
+  end if;
+  return query
+  select w.term, w.list, w.version, w.created_at
+  from moderation.word_filter w
+  order by w.list, w.term;
 end
 $$;

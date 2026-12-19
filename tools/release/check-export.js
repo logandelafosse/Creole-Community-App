@@ -38,10 +38,13 @@ function serverEnvNames(root = ROOT) {
 // JWT roles that must never ship; `anon` (the legacy public key) may.
 const SECRET_ROLES = new Set(['service_role', 'supabase_admin', 'postgres']);
 
-// The `role` claim of every JWT-shaped string in `s`.
+// The `role` claim of every JWT-shaped string in `s`. Each part is capped so a
+// long run of base64-like text in a bundle stays cheap to scan.
 function jwtRoles(s) {
   const roles = [];
-  for (const m of s.matchAll(/eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{16,}/g)) {
+  for (const m of s.matchAll(
+    /eyJ[A-Za-z0-9_-]{8,4096}\.(eyJ[A-Za-z0-9_-]{8,4096})\.[A-Za-z0-9_-]{16,4096}/g,
+  )) {
     try {
       const role = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')).role;
       if (typeof role === 'string') roles.push(role);

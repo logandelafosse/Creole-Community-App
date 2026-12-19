@@ -2,8 +2,10 @@
 -- * Realtime: a member who is not in a conversation cannot join or read any
 --   channel that carries it, and nobody can broadcast on a member's inbox.
 -- * Storage: claim proof is read only by its owner and by staff who may take
---   part; nobody writes into another member's folder.
--- * Admin RPCs refuse an admin whose account is not active.
+--   part (active, newest rules accepted); nobody writes into another member's
+--   folder.
+-- * Admin RPCs, and the word filter, refuse an admin whose account is not
+--   active.
 -- * The exposed schema: `api` holds only views and functions, with the
 --   expected grants; no module table is writable by members or visitors, and
 --   scripts/db/verify.sql finds nothing.
@@ -13,10 +15,17 @@
 -- scripts/db/local-shim.sql. The hosted run is an owner step
 -- (docs/security/review-2026-12.md).
 begin;
-select plan(33);
+select plan(44);
 
 select to_regclass('realtime.messages') is not null as has_rt,
        to_regclass('storage.objects') is not null as has_st \gset
+-- Assertions below that need each set of tables; keep in step with the skips.
+\set rt_n 8
+\set st_n 11
+select case when not (:'has_rt' and :'has_st') then diag(format(
+  'Storage/Realtime tables absent: %s assertions skipped',
+  (case when :'has_rt' then 0 else :rt_n end) + (case when :'has_st' then 0 else :st_n end)))
+  end;
 
 -- As the member, or as a visitor when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -163,6 +172,28 @@ select case when :'has_st' then is(pg_temp.q(format(
   'select public::text from storage.buckets where id = %L', 'claims')), 'false',
   'the claims bucket is private') else skip('no Storage tables', 1) end;
 
+-- An owner who may not take part, an admin, and staff behind on the rules.
+select tests.make_member() as c_id, tests.make_member() as cpa_id \gset
+insert into identity.roles (account_id, role) values (:'cpa_id', 'admin');
+select :'c_id' || '/' || gen_random_uuid() || '/full.jpg' as path \gset cproof_
+select case when :'has_st' then pg_temp.q(format(
+  'insert into storage.objects (bucket_id, name) values (%L, %L) returning name', 'claims', :'cproof_path'))
+  end;
+select identity.advance(:'c_id', 'suspend');
+select case when :'has_st' then is(pg_temp.as_account(:'c_id', format(
+  'select count(*)::text from storage.objects where bucket_id = %L and name = %L', 'claims', :'cproof_path')),
+  '0', 'a suspended owner does not read their own claim proof') else skip('no Storage tables', 1) end;
+select case when :'has_st' then is(pg_temp.as_account(:'cpa_id', format(
+  'select count(*)::text from storage.objects where bucket_id = %L and name = %L', 'claims', :'proof_path')),
+  '1', 'an admin reads claim proof') else skip('no Storage tables', 1) end;
+-- A newer rules version that the moderator has not accepted. Accounts made
+-- after this accept it (tests.make_member).
+insert into identity.rules_versions (version, body_en)
+select coalesce(max(version), 0) + 1, 'rules body for the security review test' from identity.rules_versions;
+select case when :'has_st' then is(pg_temp.as_account(:'mod_id', format(
+  'select count(*)::text from storage.objects where bucket_id = %L and name = %L', 'claims', :'proof_path')),
+  '0', 'a moderator who has not accepted the newest rules does not read it') else skip('no Storage tables', 1) end;
+
 -- Admins whose account is not active ------------------------------------------------------
 
 select tests.make_member() as adm_id, tests.make_member() as adm2_id \gset
@@ -174,6 +205,30 @@ select is(pg_temp.as_account(:'adm2_id', 'select count(*)::text from api.list_pe
   'kv:not_active', 'an admin waiting for deletion does not');
 select is(pg_temp.as_account(:'adm2_id', 'select api.get_signup_mode()'),
   'kv:not_active', 'nor reads the sign-up mode');
+select is(pg_temp.as_account(:'adm2_id', format('select api.approve_account(%L, true)', :'a_id')),
+  'kv:not_active', 'nor approves an account');
+select is(pg_temp.as_account(:'adm2_id', 'select count(*)::text from api.create_invite_codes(1)'),
+  'kv:not_active', 'nor makes invite codes');
+select is(pg_temp.as_account(:'adm2_id', 'select api.set_signup_mode(''open'')::text'),
+  'kv:not_active', 'nor changes the sign-up mode');
+select is(pg_temp.as_account(:'adm2_id', 'select count(*)::text from api.list_word_filter()'),
+  'kv:not_active', 'nor reads the word filter');
+
+-- An admin still at the gate (the rules step).
+select tests.make_account() as adm3_id \gset
+select identity.advance(:'adm3_id', 'age_adult');
+select case (select access_state from identity.accounts where account_id = :'adm3_id')
+  when 'pending_invite' then identity.advance(:'adm3_id', 'invite_redeemed')
+  when 'pending_approval' then identity.advance(:'adm3_id', 'approved') end;
+insert into identity.roles (account_id, role) values (:'adm3_id', 'admin');
+select is((select access_state from identity.accounts where account_id = :'adm3_id'), 'pending_rules',
+  'an admin account waits at the rules step');
+select is(pg_temp.as_account(:'adm3_id', 'select count(*)::text from api.list_pending_accounts()'),
+  'kv:not_active', 'an admin at the gate does not list accounts waiting for approval');
+select is(pg_temp.as_account(:'adm3_id', 'select count(*)::text from api.list_word_filter()'),
+  'kv:not_active', 'nor reads the word filter');
+select is(pg_temp.as_account(:'adm_id', 'select (count(*) >= 0)::text from api.list_word_filter()'),
+  'true', 'an active admin reads the word filter');
 
 -- The exposed schema -----------------------------------------------------------------------
 
