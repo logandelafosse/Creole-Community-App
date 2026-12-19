@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native';
 import type { JsonElement, JsonNode } from 'test-renderer';
 
 type Props = Record<string, unknown>;
@@ -80,6 +81,28 @@ function isIcon(el: JsonElement): boolean {
   );
 }
 
+// FlashList's row container (ViewHolderCollection): a box styled only with the
+// size, offset and opacity FlashList computes, whose children are all its row
+// holders (ViewHolder: an `index` prop, placed absolutely). Any other box with
+// a fixed height is still checked.
+const FLASH_LIST_ROWS_STYLE = new Set(['width', 'height', 'marginTop', 'marginLeft', 'opacity']);
+function isFlashListRows(el: JsonElement): boolean {
+  const style = StyleSheet.flatten((el.props as Props).style as never) as
+    Record<string, unknown> | undefined;
+  const kids = (el.children ?? []).filter((c: JsonNode): c is JsonElement => typeof c !== 'string');
+  return (
+    !!style &&
+    Object.keys(style).every((k) => FLASH_LIST_ROWS_STYLE.has(k)) &&
+    kids.length > 0 &&
+    kids.length === (el.children ?? []).length &&
+    kids.every((c) => {
+      const p = c.props as { index?: unknown; style?: unknown };
+      const st = StyleSheet.flatten(p.style as never) as { position?: string } | undefined;
+      return typeof p.index === 'number' && st?.position === 'absolute';
+    })
+  );
+}
+
 /** Text and text containers that could clip at large text sizes. */
 export function clippingRisks(tree: JsonElement | JsonElement[] | null): string[] {
   const risks: string[] = [];
@@ -93,18 +116,13 @@ export function clippingRisks(tree: JsonElement | JsonElement[] | null): string[
     if (isText && p.maxFontSizeMultiplier !== undefined) risks.push('font scaling capped');
     if (isText && p.numberOfLines !== undefined) risks.push('text cut to a line count');
     if (holdsText && /(^|\s)(h|max-h)-(\d|\[)/.test(cls)) risks.push(`fixed height "${cls}"`);
-    const style = p.style as { height?: unknown; maxHeight?: unknown } | undefined;
-    // A recycling list (FlashList) sizes its own container from what it
-    // measured and places rows absolutely inside it; that height follows the
-    // rows, so it is not a fixed box.
-    const placesRows = (el.children ?? []).some(
-      (c: JsonNode) =>
-        typeof c !== 'string' &&
-        (c.props as { style?: { position?: string } }).style?.position === 'absolute',
-    );
+    const style = StyleSheet.flatten(p.style as never) as
+      { height?: unknown; maxHeight?: unknown } | undefined;
+    // FlashList's own row container sizes itself from what it measured and
+    // places each row absolutely inside it, so its height follows the rows.
     if (
       holdsText &&
-      !placesRows &&
+      !isFlashListRows(el) &&
       style &&
       (style.height !== undefined || style.maxHeight !== undefined)
     ) {
@@ -117,7 +135,7 @@ export function clippingRisks(tree: JsonElement | JsonElement[] | null): string[
 /**
  * The screen checks in one call (K100): every control named and at least 44
  * points, and no text that can't grow. Line counts are left to the source
- * audit (tools/a11y/audit.js), which allows listed previews.
+ * audit (tools/a11y/audit.js), which allows marked previews.
  */
 export function expectAccessible(tree: JsonElement | JsonElement[] | null): void {
   expect(unlabeledControls(tree).map((el) => el.props)).toEqual([]);

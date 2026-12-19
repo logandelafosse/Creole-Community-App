@@ -30,12 +30,21 @@ export function LinkPreviewCard({ preview, onRemove, inset }: LinkPreviewCardPro
       ) : null}
       <View className="gap-1">
         {preview.title ? (
-          <Text variant="title" numberOfLines={2}>
+          <Text
+            variant="title"
+            // a11y-allow-line-cut: the page title, shown in the composer only (a post's card has none); the card isn't pressable, and the author's full link is in the field above it
+            numberOfLines={2}
+          >
             {preview.title}
           </Text>
         ) : null}
         {preview.siteName ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
+          <Text
+            variant="caption"
+            tone="muted"
+            // a11y-allow-line-cut: the site's host name, one line; the card isn't pressable
+            numberOfLines={1}
+          >
             {preview.siteName}
           </Text>
         ) : null}

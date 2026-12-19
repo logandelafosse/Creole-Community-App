@@ -41,7 +41,11 @@ function Row({ resource, onOpen }: { resource: Resource; onOpen: () => void }) {
     >
       <ResourceImage resource={resource} />
       <View className="min-w-0 flex-1 gap-1">
-        <Text variant="title" numberOfLines={2}>
+        <Text
+          variant="title"
+          // a11y-allow-line-cut: resource row title; the row opens the resource, which shows it in full
+          numberOfLines={2}
+        >
           {resource.title}
         </Text>
         {resource.type ? (
@@ -50,7 +54,11 @@ function Row({ resource, onOpen }: { resource: Resource; onOpen: () => void }) {
           </Text>
         ) : null}
         {resource.description ? (
-          <Text tone="muted" numberOfLines={2}>
+          <Text
+            tone="muted"
+            // a11y-allow-line-cut: resource row summary; the row opens the resource, which shows it in full
+            numberOfLines={2}
+          >
             {resource.description}
           </Text>
         ) : null}

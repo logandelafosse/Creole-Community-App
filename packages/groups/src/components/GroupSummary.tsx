@@ -77,7 +77,11 @@ export function GroupSummary({
         </View>
       </View>
       {group.description ? (
-        <Text tone={onOpen ? 'muted' : undefined} numberOfLines={onOpen ? 2 : undefined}>
+        <Text
+          tone={onOpen ? 'muted' : undefined}
+          // a11y-allow-line-cut: description, cut only on a row that opens the group; the row's name leaves it out, and the group page shows it in full
+          numberOfLines={onOpen ? 2 : undefined}
+        >
           {group.description}
         </Text>
       ) : null}

@@ -10,10 +10,12 @@ import { AppHeader } from './AppHeader';
 import { SECTIONS, type Section, type TabItem } from './tabs';
 
 // React Navigation's tab bar is 49 points plus the safe area, whatever the
-// text size. The names under the icons follow the text size (13 points, about
-// 17 a line), so at a larger size the bar grows by up to two lines' worth of
-// the growth, enough for a name that wraps. Device checks confirm it
-// (docs/testing.md, Accessibility checklist).
+// text size, and its one-line name under the icon takes about 17 of them (13
+// points). The names follow the text size, so at scale s a name that wraps
+// to two lines needs 2 * 17 * s, which is 17 * (2s - 1) more than the one
+// line the bar holds at the normal size (51 more at s = 2). The bar grows by
+// that above the normal size. Device checks confirm it (docs/testing.md,
+// Accessibility checklist).
 const BAR = 49;
 const LABEL_LINE = 17;
 
@@ -34,7 +36,7 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
   const scheme = useColorScheme();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const grow = fontScale > 1 ? Math.ceil(2 * LABEL_LINE * (fontScale - 1)) : 0;
+  const grow = fontScale > 1 ? Math.ceil(LABEL_LINE * (2 * fontScale - 1)) : 0;
   const shown = new Set(tabs.map((tab) => tab.name));
   return (
     <Tabs

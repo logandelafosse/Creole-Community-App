@@ -50,12 +50,20 @@ function Row({ event, onOpen }: { event: CommunityEvent; onOpen: () => void }) {
         {cancelled ? (
           <Badge label={term('screens.events.cancelled')} className="self-start" />
         ) : null}
-        <Text variant="title" numberOfLines={2}>
+        <Text
+          variant="title"
+          // a11y-allow-line-cut: event row title; the row opens the event, which shows it in full
+          numberOfLines={2}
+        >
           {event.title}
         </Text>
         <Text tone="muted">{hours}</Text>
         {where ? (
-          <Text tone="muted" numberOfLines={1}>
+          <Text
+            tone="muted"
+            // a11y-allow-line-cut: event row place; the row opens the event, which shows it in full
+            numberOfLines={1}
+          >
             {where}
           </Text>
         ) : null}
