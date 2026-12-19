@@ -36,6 +36,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - Client code never calls `.insert`, `.update`, `.upsert`, or `.delete` on a table.
 - Thresholds live in `kernel.config` under the owning module's namespace, not in code.
 - Edge Functions exist only where a secret or an outside call is needed. Each one calls one RPC; rules stay in the database.
+- Every cron job and outside sync writes `kernel.job_runs` and gets an `ops.expectations` row (owner and `docs/runbook/` page); every queue gets a backlog row (kind `queue`); all in the same PR. Health-check thresholds live in `ops.expectations`, not `kernel.config`. `api.health_checks()` reads the rows; `docs/runbook/README.md` lists them.
 
 ## Workflow
 
