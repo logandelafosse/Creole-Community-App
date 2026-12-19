@@ -136,16 +136,16 @@ select tests.make_account() as id \gset minor_
 select identity.advance(:'minor_id', 'age_minor');
 update identity.accounts set purge_at = now() - interval '1 minute' where account_id = :'minor_id';
 
-select is(identity.cleanup_pending(), 3,
-  'the cleanup purges the stale invite account, the turned-down one and the expired ineligible one');
+select is(identity.cleanup_pending(), 2,
+  'the cleanup purges the stale invite account and the turned-down one');
 select is(
   (select array_agg(id order by id) from auth.users where id in (:'old_id', :'new_id', :'x_id', :'minor_id', :'r3_id')),
-  (select array_agg(i order by i) from unnest(array[:'new_id', :'r3_id']::uuid[]) i),
-  'recent invite-step accounts are kept');
+  (select array_agg(i order by i) from unnest(array[:'new_id', :'r3_id', :'minor_id']::uuid[]) i),
+  'recent invite-step accounts are kept, and age_ineligible ones are left to delete-account (0060)');
 select is(
   (select count(*)::integer from kernel.domain_events
    where event_type = 'account.purged' and payload ->> 'account_id' in (:'old_id', :'x_id', :'minor_id')),
-  3, 'each purge emits account.purged');
+  2, 'each purge emits account.purged');
 select is(
   (select status from kernel.job_runs where job = 'identity_cleanup_pending' order by id desc limit 1),
   'ok', 'the run is recorded');

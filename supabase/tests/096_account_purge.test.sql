@@ -283,10 +283,12 @@ select tests.reset_role();
 select is((select count(*)::int from content.posts where account_id = :'d_id'), 3,
   'a refused purge changes nothing');
 
--- The last admin is not purged.
+-- The last admin is not purged (another admin stepped down after the request).
 select tests.make_member() as id \gset x_
-insert into identity.roles (account_id, role) values (:'x_id', 'admin');
+select tests.make_member() as id \gset x2_
+insert into identity.roles (account_id, role) values (:'x_id', 'admin'), (:'x2_id', 'admin');
 select identity.request_deletion(:'x_id');
+delete from identity.roles where account_id = :'x2_id';
 update identity.accounts set purge_at = now() - interval '1 minute'
 where account_id in (:'x_id', :'d_id');
 select tests.set_service();

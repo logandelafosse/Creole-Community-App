@@ -48,6 +48,21 @@ Each day at 09:30 UTC pg_cron runs `media.cleanup_tick()`, which posts to `media
 
 - A module that stores media ids adds its column to `media.referrers` in its migration, or cleanup deletes photos it still shows.
 
+## Account purge (`delete-account`)
+
+Each day at 09:00 UTC pg_cron runs `identity.purge_tick()` (`0060_account_purge_daily.sql`), which posts to `delete-account` (callers: `cron`, `service`) with the cron secret (same Vault secrets as the dispatcher) and waits up to 120 seconds. The function reads `api.due_purges()` (deletions past `purge_at` and `age_ineligible` accounts past their retention, longest due first, at most `identity.purge_batch`) and, for each account in turn:
+
+1. Sign in with Apple: `auth.admin.getUserById` tells whether the account has an Apple identity. Supabase keeps no Apple refresh or access token, so nothing can be revoked yet: such an account is counted as `apple_skipped` and logged as `apple_revoke_skipped`. A failed lookup fails the account. This does not meet the US-61 criterion "revokes the Sign in with Apple token" (App Store guideline 5.1.1(v)): storing Apple's authorization code or refresh token at sign-in, and the Team ID, Key ID, `.p8` key and Services ID as function secrets, are a follow-up before the beta.
+2. Storage: every object under `<account_id>/` in `media` and `claims` (listed page by page at every folder level, since the upload policy only checks the first folder; a tree deeper than 32 levels fails the account with `storage`) is removed.
+3. `api.purge_account` (0059): every module's purge and the auth user, in one transaction.
+
+The SQL purge goes last because it takes the account off the due list: until it succeeds the account is listed again, so a failed step (logged as `account_failed` with the account id, step and code; the response and `kernel.job_runs` hold counts only) is retried whole by the next run. Every step is idempotent. One account's failure never stops the others. No account starts after 100 seconds; the rest are counted as `left` and wait for the next run. A run that cannot be recorded is logged as `run_not_recorded`; its purges stand.
+
+- Because Storage goes before the SQL purge, a deletion can no longer be cancelled once `purge_at` has passed (`identity.cancel_deletion` refuses with `kv:invalid_transition`).
+- The last admin cannot ask for a deletion (`kv:last_admin`), and `api.due_purges` leaves out an account that has become the last admin since its request (another admin stepped down), so its files are never deleted; that admin can still cancel.
+- `identity.cleanup_pending` (0007) still deletes invite-step and turned-down accounts in SQL; `age_ineligible` accounts moved to this function.
+- Tests use a fake adapter and fake Storage and Auth calls.
+
 ## Link previews (`unfurl-link`)
 
 A member's app calls `unfurl-link` with a link (kernel `client.invoke`, used by `unfurlLink` in `@kv/content`). The function first calls `api.request_link_preview` with the member's own token (`memberClient` in `_shared/service.ts`; `serve()` hands `makeDeps` the request for this), which runs `admit('unfurl')` and returns a fresh cached preview or a miss with the fetch limits from `kernel.config` (`content.unfurl_timeout_ms`, `content.unfurl_max_bytes`, `content.unfurl_max_redirects`; cache time `content.link_preview_ttl_hours`). On a miss it fetches the page and stores the title, image and site name with `api.save_link_preview` (service only), which cleans the text again.
