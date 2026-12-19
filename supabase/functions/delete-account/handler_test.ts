@@ -3,6 +3,8 @@ import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import {
+  type AppleTokens,
+  appleTokens,
   type GetUser,
   type ListFiles,
   makeAdapter,
@@ -77,6 +79,7 @@ const stats = (s: Partial<PurgeStats>): PurgeStats => ({
   left: 0,
   files: 0,
   apple_revoked: 0,
+  apple_failed: 0,
   apple_skipped: 0,
   ...s,
 });
@@ -301,7 +304,12 @@ Deno.test('the adapter turns a Storage failure into a step failure', async () =>
   assertEquals(await rm(one, throws), err('network'));
 });
 
-Deno.test('Apple: no Apple sign-in is none; one is skipped until tokens are stored', async () => {
+const noTokens: AppleTokens = {
+  read: () => Promise.resolve(ok({ token: null, giveUp: false })),
+  revoke: () => Promise.resolve(ok(null)),
+};
+
+Deno.test('Apple: no Apple sign-in is none; one with no stored token is skipped', async () => {
   const lines: string[] = [];
   const log = makeLogger('delete-account', (l) => lines.push(l));
   const users: Record<string, string[]> = { g: ['google'], ap: ['email', 'apple'] };
@@ -314,15 +322,164 @@ Deno.test('Apple: no Apple sign-in is none; one is skipped until tokens are stor
             data: { user: { identities: (users[id] ?? []).map((provider) => ({ provider })) } },
             error: null,
           });
-  const revoke = makeAppleRevoker(getUser, log);
+  const revoke = makeAppleRevoker(getUser, log, noTokens);
 
   assertEquals(await revoke('g'), ok('none'));
   assertEquals(await revoke('gone'), ok('none'));
   assertEquals(await revoke('ap'), ok('skipped'));
   assertEquals(await revoke('down'), err('provider_unavailable'));
-  const thrower = makeAppleRevoker(() => Promise.reject(new TypeError('fetch failed')), log);
+  const thrower = makeAppleRevoker(
+    () => Promise.reject(new TypeError('fetch failed')),
+    log,
+    noTokens,
+  );
   assertEquals(await thrower('g'), err('network'));
 
   const skipped = lines.map((l) => JSON.parse(l)).find((l) => l.event === 'apple_revoke_skipped');
   assertEquals([skipped?.account_id, skipped?.reason], ['ap', 'no_stored_token']);
+});
+
+// Built at run time so nothing token-like is stored in the repo.
+const TOKEN = ['r', 'stored', 'apple', '0'].join('.');
+
+function revokerHarness(opts: {
+  stored?: Result<string | null>;
+  /** The retries are over (identity.apple_revoke_retry_days past purge_at). */
+  giveUp?: boolean;
+  revoke?: Result<null> | 'unset';
+  identities?: string[];
+}) {
+  const lines: string[] = [];
+  const calls: string[] = [];
+  const log = makeLogger('delete-account', (l) => lines.push(l));
+  const getUser: GetUser = (id) => {
+    calls.push(`getUser:${id}`);
+    return Promise.resolve({
+      data: { user: { identities: (opts.identities ?? []).map((provider) => ({ provider })) } },
+      error: null,
+    });
+  };
+  const answer = opts.revoke ?? ok(null);
+  const tokens: AppleTokens = {
+    read: (account) => {
+      calls.push(`read:${account}`);
+      const stored = opts.stored ?? ok(TOKEN);
+      return Promise.resolve(
+        stored.ok ? ok({ token: stored.value, giveUp: opts.giveUp ?? false }) : stored,
+      );
+    },
+    revoke:
+      answer === 'unset'
+        ? null
+        : (token) => {
+            calls.push(`revoke:${token === TOKEN ? 'stored' : 'other'}`);
+            return Promise.resolve(answer);
+          },
+  };
+  const events = () => lines.map((l) => JSON.parse(l));
+  return { revoke: makeAppleRevoker(getUser, log, tokens), calls, lines, events };
+}
+
+Deno.test('Apple: a stored token is revoked before the purge', async () => {
+  const h = revokerHarness({ identities: ['apple'] });
+  assertEquals(await h.revoke('ap'), ok('revoked'));
+  assertEquals(h.calls, ['read:ap', 'revoke:stored']);
+  assertEquals(h.lines, []);
+});
+
+// Each way a stored token can fail to be revoked: retried until the cap, then purged.
+const refused = (e: string) => err<null>('provider_refused', { status: 400, apple_error: e });
+const FAILURES: Array<[string, Result<null> | 'unset', string]> = [
+  ['a wrong key', err('provider_config', { reason: 'bad_key' }), 'provider_config'],
+  ['an invalid_client answer', err('provider_config', { status: 401 }), 'provider_config'],
+  ['an outage', err('provider_unavailable', { status: 503 }), 'provider_unavailable'],
+  ['400 invalid_grant', refused('invalid_grant'), 'provider_refused'],
+  ['400 invalid_request', refused('invalid_request'), 'provider_refused'],
+  ['400 unsupported_grant_type', refused('unsupported_grant_type'), 'provider_refused'],
+  ['the Apple secrets unset', 'unset', 'provider_config'],
+];
+
+Deno.test('Apple: a failed revocation retries until the cap, then the purge goes on', async () => {
+  for (const giveUp of [false, true]) {
+    for (const [what, revoke, code] of FAILURES) {
+      const h = revokerHarness({ revoke, giveUp });
+      assertEquals(await h.revoke('ap'), giveUp ? ok('failed') : err(code), what);
+      const e = h.events()[0];
+      const logged = giveUp ? ['error', 'apple_revoke_failed'] : ['warn', 'apple_revoke_retry'];
+      assertEquals([e?.level, e?.event, e?.account_id, e?.code], [...logged, 'ap', code], what);
+      for (const l of h.lines) assertEquals(l.includes(TOKEN), false, what);
+    }
+  }
+  const unset = revokerHarness({ revoke: 'unset', giveUp: true });
+  await unset.revoke('ap');
+  assertEquals([unset.calls, unset.events()[0]?.reason], [['read:ap'], 'not_configured']);
+  // Past the cap a revocation that works is still made.
+  assertEquals(await revokerHarness({ giveUp: true }).revoke('ap'), ok('revoked'));
+});
+
+Deno.test('Apple: an account retried before the cap is purged once it passes', async () => {
+  let giveUp = false;
+  const log = makeLogger('delete-account', () => {});
+  const tokens: AppleTokens = {
+    read: () => Promise.resolve(ok({ token: TOKEN, giveUp })),
+    revoke: () => Promise.resolve(err('provider_config', { status: 401 })),
+  };
+  const revokeApple = makeAppleRevoker(() => Promise.reject(new Error('unused')), log, tokens);
+  const f = fake({ due: ok(['a1']) });
+  f.revokeApple = (account) => {
+    f.steps.push(`apple:${account}`);
+    return revokeApple(account);
+  };
+  assertEquals(await handle({}, f), ok(stats({ due: 1, failed: 1 })));
+  assertEquals(f.reported, [{ account_id: 'a1', step: 'apple', code: 'provider_config' }]);
+  assertEquals(f.steps.includes('purge:a1'), false);
+  giveUp = true;
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 4, apple_failed: 1 })));
+  assertEquals(f.steps.includes('purge:a1'), true);
+  assertEquals(f.finished.map(([status]) => status).join(), 'failed,ok');
+});
+
+Deno.test('Apple: no stored token: the sign-in check; a failed read fails', async () => {
+  const none = revokerHarness({ stored: ok(null), identities: ['google'] });
+  assertEquals(await none.revoke('g'), ok('none'));
+  assertEquals(none.calls, ['read:g', 'getUser:g']);
+
+  const unread = revokerHarness({ stored: err('timeout') });
+  assertEquals(await unread.revoke('ap'), err('timeout'));
+  assertEquals(unread.calls, ['read:ap']);
+});
+
+Deno.test('Apple tokens: read through the RPC, revoked at Apple with a client secret', async () => {
+  const rpcs: Array<[string, Record<string, unknown> | undefined]> = [];
+  let row: unknown = [{ refresh_token: TOKEN, give_up: false }];
+  const call: RpcCall = (fn, args) => {
+    rpcs.push([fn, args]);
+    return Promise.resolve({ data: row, error: null });
+  };
+  const sent: Array<[string, URLSearchParams]> = [];
+  const fetchFn = ((url: string | URL | Request, init?: RequestInit) => {
+    sent.push([String(url), new URLSearchParams(String(init?.body))]);
+    return Promise.resolve(new Response('', { status: 200 }));
+  }) as typeof fetch;
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+  ])) as CryptoKeyPair;
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const privateKey = btoa(String.fromCharCode(...der));
+  const config = { teamId: 'T', keyId: 'K', privateKey, clientId: 'org.creolecommunity.app' };
+
+  const t = appleTokens(call, config, fetchFn);
+  assertEquals(await t.read('ap'), ok({ token: TOKEN, giveUp: false }));
+  assertEquals(rpcs, [['apple_refresh_token', { account: 'ap' }]]);
+  row = [{ refresh_token: null, give_up: true }];
+  assertEquals(await t.read('ap'), ok({ token: null, giveUp: true }));
+  row = [];
+  assertEquals(await t.read('ap'), ok({ token: null, giveUp: false }));
+  row = [{ refresh_token: TOKEN, give_up: false }];
+  assertEquals(await t.revoke?.(TOKEN), ok(null));
+  assertEquals(sent[0]?.[0], 'https://appleid.apple.com/auth/revoke');
+  assertEquals(sent[0]?.[1].get('token'), TOKEN);
+  assertEquals(sent[0]?.[1].get('token_type_hint'), 'refresh_token');
+
+  assertEquals(appleTokens(call, null, fetchFn).revoke, null);
 });

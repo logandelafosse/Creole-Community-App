@@ -17,6 +17,9 @@ prod). Nothing here is applied by CI.
    IDs and create a Services ID and a key for the web and Android flow.
 2. In Supabase, Authentication > Providers > Apple: turn it on, add the bundle
    IDs and the Services ID as client IDs, and paste the key.
+3. Token revocation on account deletion (App Store guideline 5.1.1(v)): the
+   Apple function secrets in `docs/agents/session-facts.md`, "Turning on Apple
+   token revocation".
 
 ## Email code (K28)
 
