@@ -466,7 +466,7 @@ Deno.test('Apple tokens: read through the RPC, revoked at Apple with a client se
   ])) as CryptoKeyPair;
   const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
   const privateKey = btoa(String.fromCharCode(...der));
-  const config = { teamId: 'T', keyId: 'K', privateKey, clientId: 'org.creolecommunity.app' };
+  const config = { teamId: 'T', keyId: 'K', privateKey, clientId: 'app.nouzot.community' };
 
   const t = appleTokens(call, config, fetchFn);
   assertEquals(await t.read('ap'), ok({ token: TOKEN, giveUp: false }));

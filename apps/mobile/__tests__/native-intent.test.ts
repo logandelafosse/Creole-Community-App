@@ -5,7 +5,7 @@ import { redirectSystemPath } from '../app/+native-intent';
 import PostScreen from '../app/(app)/post/[id]';
 
 // This build's scheme, as app.config.ts sets it for the development variant.
-jest.mock('expo-constants', () => ({ expoConfig: { scheme: 'creolecommunity-dev' } }));
+jest.mock('expo-constants', () => ({ expoConfig: { scheme: 'nouzot-dev' } }));
 
 // The post screen's client: the server answers with the row for a post that is gone.
 const mockRpc = jest.fn(async (name: string) =>
@@ -28,8 +28,8 @@ describe('incoming links', () => {
   });
 
   test("the app's own scheme opens the same screens", () => {
-    expect(open(`creolecommunity-dev://p/${ID}`)).toBe(`/post/${ID}`);
-    expect(open(`creolecommunity-dev:///g/${ID}`)).toBe(`/group/${ID}`);
+    expect(open(`nouzot-dev://p/${ID}`)).toBe(`/post/${ID}`);
+    expect(open(`nouzot-dev:///g/${ID}`)).toBe(`/group/${ID}`);
   });
 
   test('a link given as a bare path opens its screen', () => {
@@ -43,17 +43,17 @@ describe('incoming links', () => {
   });
 
   test("other links, such as sign-in's return, go on as they came", () => {
-    expect(open('creolecommunity-dev://auth/callback?code=abc')).toBe(
-      'creolecommunity-dev://auth/callback?code=abc',
+    expect(open('nouzot-dev://auth/callback?code=abc')).toBe(
+      'nouzot-dev://auth/callback?code=abc',
     );
     expect(open(`/post/${ID}`)).toBe(`/post/${ID}`);
-    expect(open('creolecommunity-dev://auth/callback')).toBe('creolecommunity-dev://auth/callback');
+    expect(open('nouzot-dev://auth/callback')).toBe('nouzot-dev://auth/callback');
     // Other paths on the app's scheme are not share links and pass through unchanged.
     for (const link of [
-      'creolecommunity-dev://home',
-      'creolecommunity-dev:///settings/language',
-      `creolecommunity-dev://x/${ID}`,
-      `creolecommunity-dev://constructor/${ID}`,
+      'nouzot-dev://home',
+      'nouzot-dev:///settings/language',
+      `nouzot-dev://x/${ID}`,
+      `nouzot-dev://constructor/${ID}`,
     ]) {
       expect(open(link)).toBe(link);
     }

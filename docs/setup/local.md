@@ -117,7 +117,7 @@ messages, events, profile photos, settings) works as in a development build.
 | Add to calendar | Opens Google Calendar's new-event page in the browser: Expo Go has no calendar module. |
 | Sign in with Apple | Uses Apple's web sign-in in a browser window, not the iPhone's Apple sheet (the sheet's token would name Expo Go, not this app). Needs the dev project setup above. |
 | Store age signal | Expect unknown: Expo Go doesn't carry the app's age-range entitlement, and any failure reads as unknown, so the birth month and year decide alone, as on web. |
-| Share links and `creolecommunity-dev://` links | Don't open the app; links into Expo Go are `exp://` addresses. Shared links still open the right screen in a development or store build. |
+| Share links and `nouzot-dev://` links | Don't open the app; links into Expo Go are `exp://` addresses. Shared links still open the right screen in a development or store build. |
 | App name, icon, permission texts | Expo Go's own, not this app's. |
 
 Test these in a development build (`npx expo run:ios` / `run:android`, or the

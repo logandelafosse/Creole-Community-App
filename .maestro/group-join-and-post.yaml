@@ -1,5 +1,5 @@
 # Journey (K101): join Sample Open Group from the Community tab and post there.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

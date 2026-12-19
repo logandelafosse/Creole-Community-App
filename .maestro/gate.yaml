@@ -2,7 +2,7 @@
 # (K33): the gate (common/sign-up.yaml), the Home feed (K52), writing a post
 # (K53) and the groups list (K55). Build with EXPO_PUBLIC_FAKE_ACCOUNT=1
 # (docs/testing.md).
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

@@ -1,6 +1,6 @@
 # Sub-flow: sign in again by email code (EMAIL) from the sign-in screen, as an
 # account that already passed the gate. The caller checks where it lands.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - extendedWaitUntil:
     visible: 'Continue with email'

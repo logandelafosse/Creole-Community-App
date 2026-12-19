@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Creole Community",
+    "name": "Nouzòt",
     "error": {
       "title": "Something went wrong",
       "body": "This screen could not be shown.",
@@ -224,11 +224,11 @@
       },
       "closed": {
         "title": "Thanks for your interest",
-        "body": "This account can't join Creole Community. You've been signed out."
+        "body": "This account can't join Nouzòt. You've been signed out."
       },
       "invite": {
         "title": "Your invite code",
-        "intro": "Creole Community is invite-only for now. Enter the code a member gave you.",
+        "intro": "Nouzòt is invite-only for now. Enter the code a member gave you.",
         "codeLabel": "Invite code",
         "continue": "Continue"
       },

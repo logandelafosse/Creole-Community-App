@@ -8,20 +8,21 @@ const { colors } = require('../../packages/ui/tailwind.config.js') as {
 };
 
 // Which app this build is. EAS build profiles set APP_VARIANT (see eas.json);
-// local runs default to development. Bundle identifiers are placeholders
-// until Logan confirms them (docs/agents/session-facts.md).
+// local runs default to development. App name and bundle identifiers are
+// Logan's (2026-12-19, docs/agents/session-facts.md); a bundle identifier
+// can't change after the first store upload.
 export const VARIANTS = {
   development: {
-    name: 'Creole Community (Dev)',
-    bundleId: 'org.creolecommunity.app.dev',
-    scheme: 'creolecommunity-dev',
+    name: 'Nouzòt (Dev)',
+    bundleId: 'app.nouzot.community.dev',
+    scheme: 'nouzot-dev',
     icon: './assets/icon-dev.png',
     androidForeground: './assets/android-icon-foreground-dev.png',
   },
   production: {
-    name: 'Creole Community',
-    bundleId: 'org.creolecommunity.app',
-    scheme: 'creolecommunity',
+    name: 'Nouzòt',
+    bundleId: 'app.nouzot.community',
+    scheme: 'nouzot',
     icon: './assets/icon.png',
     androidForeground: './assets/android-icon-foreground.png',
   },
@@ -52,7 +53,7 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
   const v = VARIANTS[variant];
   return {
     name: v.name,
-    slug: 'creole-community-app',
+    slug: 'nouzot',
     scheme: v.scheme,
     version: '0.1.0',
     orientation: 'portrait',
@@ -102,10 +103,10 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
         {
           writeOnlyAccess: true,
           calendarPermission:
-            'Creole Community adds an event to your calendar only when you tap Add to calendar.',
+            'Nouzòt adds an event to your calendar only when you tap Add to calendar.',
           writeOnlyCalendarPermission:
-            'Creole Community adds an event to your calendar only when you tap Add to calendar.',
-          remindersPermission: 'Creole Community does not read or change your reminders.',
+            'Nouzòt adds an event to your calendar only when you tap Add to calendar.',
+          remindersPermission: 'Nouzòt does not read or change your reminders.',
         },
       ],
       // Photos are picked with the system picker; no camera or microphone.
@@ -113,7 +114,7 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
         'expo-image-picker',
         {
           photosPermission:
-            'Creole Community opens your photos only when you choose one for your profile or a post.',
+            'Nouzòt opens your photos only when you choose one for your profile or a post.',
           cameraPermission: false,
           microphonePermission: false,
         },

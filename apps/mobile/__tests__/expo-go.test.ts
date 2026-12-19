@@ -14,7 +14,7 @@ afterEach(() => goApp.mockReturnValue(false));
 
 describe('sign-in return address', () => {
   test("a development or store build returns to the app's own scheme", () => {
-    expect(redirectUrl()).toMatch(/^creolecommunity(-dev)?:\/\/auth\/callback$/);
+    expect(redirectUrl()).toMatch(/^nouzot(-dev)?:\/\/auth\/callback$/);
     expect(expoGoLink).not.toHaveBeenCalled();
   });
 

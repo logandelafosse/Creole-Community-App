@@ -5,7 +5,7 @@ import { redirectUrl } from '@/session';
 // Google and Apple sign-in on web come back to the page the app is served
 // from (K104): the site's origin plus the base path, when there is one.
 const mockConfig: { scheme: string; experiments: { baseUrl?: string } } = {
-  scheme: 'creolecommunity-dev',
+  scheme: 'nouzot-dev',
   experiments: {},
 };
 jest.mock('expo-constants', () => ({
@@ -43,5 +43,5 @@ test('on web: the origin, then the base path', () => {
 test("on a phone: the app's own scheme", () => {
   setOs('ios');
   mockConfig.experiments = { baseUrl: '/Creole-Community-App' };
-  expect(redirectUrl()).toBe('creolecommunity-dev://auth/callback');
+  expect(redirectUrl()).toBe('nouzot-dev://auth/callback');
 });

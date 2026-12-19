@@ -3,7 +3,7 @@
 # a name (K36), suggestions skipped (K59), then the tabs. The fake accepts the
 # email code 000000 and the invite code TEST-INVITE. Screenshots carry the
 # calling flow's name (FLOW), since every flow writes to one folder.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - launchApp:
     clearState: true

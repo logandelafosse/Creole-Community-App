@@ -41,8 +41,8 @@ enabled = true
 site_url = "http://localhost:8081"
 additional_redirect_urls = [
   "http://localhost:8081",
-  "creolecommunity-dev://auth/callback",
-  "creolecommunity://auth/callback",
+  "nouzot-dev://auth/callback",
+  "nouzot://auth/callback",
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
@@ -63,9 +63,9 @@ otp_expiry = 3600
 max_frequency = "1s"
 
 [auth.email.template.magic_link]
-subject = "Your Creole Community sign-in code"
+subject = "Your Nouzòt sign-in code"
 content_path = "./supabase/templates/email-code.html"
 
 [auth.email.template.confirmation]
-subject = "Your Creole Community sign-in code"
+subject = "Your Nouzòt sign-in code"
 content_path = "./supabase/templates/email-code.html"

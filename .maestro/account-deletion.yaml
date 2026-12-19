@@ -1,7 +1,7 @@
 # Journey (K101): ask to delete the account from Settings, which signs out;
 # sign in again to the pending deletion, with its purge date, and cancel it,
 # back to the tabs.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

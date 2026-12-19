@@ -63,8 +63,9 @@ describe('beta docs', () => {
   test('the tester guide is in English only and links to no real store page yet', () => {
     const guide = read('docs/beta/tester-guide.md');
     // Interface languages other than English ship later (AGENTS.md); no
-    // translated text goes in the guide.
-    expect(guide).toMatch(/^[\x20-\x7E\n]*$/);
+    // translated text goes in the guide. The app's name, Nouzòt (Logan,
+    // 2026-12-19), is a proper name, not a translation.
+    expect(guide.replaceAll('Nouzòt', '')).toMatch(/^[\x20-\x7E\n]*$/);
     expect(guide).not.toMatch(/apps\.apple\.com|play\.google\.com\/store/);
     expect(guide).toMatch(/<TestFlight link>/);
     expect(guide).toMatch(/<Google Play link>/);

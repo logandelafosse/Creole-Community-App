@@ -213,17 +213,17 @@ describe('session', () => {
 
 describe('readRedirect', () => {
   it('reads the code from the return URL', () => {
-    expect(readRedirect('creolecommunity://auth/callback?code=abc')).toEqual({
+    expect(readRedirect('nouzot://auth/callback?code=abc')).toEqual({
       kind: 'code',
       code: 'abc',
     });
   });
 
   it('treats access_denied as cancelled and anything else as failed', () => {
-    expect(readRedirect('creolecommunity://auth/callback?error=access_denied')).toEqual({
+    expect(readRedirect('nouzot://auth/callback?error=access_denied')).toEqual({
       kind: 'cancelled',
     });
-    expect(readRedirect('creolecommunity://auth/callback?error=server_error')).toEqual({
+    expect(readRedirect('nouzot://auth/callback?error=server_error')).toEqual({
       kind: 'failed',
     });
     expect(readRedirect('not a url')).toEqual({ kind: 'failed' });

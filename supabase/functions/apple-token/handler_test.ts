@@ -125,7 +125,7 @@ async function testConfig(): Promise<AppleConfig> {
   for (const b of new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))) {
     b64 += String.fromCharCode(b);
   }
-  return { teamId: 'T', keyId: 'K', privateKey: btoa(b64), clientId: 'org.creolecommunity.app' };
+  return { teamId: 'T', keyId: 'K', privateKey: btoa(b64), clientId: 'app.nouzot.community' };
 }
 
 function harness(status: number, body: unknown, rpcData: unknown = null) {
