@@ -94,7 +94,8 @@ export function WordFilterEditor({ client }: { client: Client }) {
     };
   }, [client, attempt]);
 
-  const save = async (patch: WordFilterPatch) => {
+  // Only an add from the input clears it; a move or remove from a row keeps it.
+  const save = async (patch: WordFilterPatch, fromInput = false) => {
     setBusy(true);
     setNote(null);
     const res = await updateWordFilter(client, patch);
@@ -109,7 +110,7 @@ export function WordFilterEditor({ client }: { client: Client }) {
       ),
       error: false,
     });
-    setDraft('');
+    if (fromInput) setDraft('');
     setAttempt((a) => a + 1);
   };
 
@@ -132,10 +133,10 @@ export function WordFilterEditor({ client }: { client: Client }) {
         {FILTER_LISTS.map((list) => (
           <Button
             key={list}
-            variant={list === 'block' ? 'destructive' : 'secondary'}
+            variant="secondary"
             label={term(`screens.admin.wordFilter.add.${list}`)}
             disabled={busy || !draft.trim() || tooLong}
-            onPress={() => void save({ [list]: [draft] })}
+            onPress={() => void save({ [list]: [draft] }, true)}
           />
         ))}
       </View>

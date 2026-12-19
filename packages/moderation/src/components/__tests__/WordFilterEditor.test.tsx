@@ -36,6 +36,7 @@ test('lists both lists and adds a term to one', async () => {
   expect(rpc).toHaveBeenCalledWith('update_word_filter', { patch: { block: ['cc'] } });
   expect(await screen.findByText('The word filter is saved.')).toBeTruthy();
   expect(await screen.findByText('cc')).toBeTruthy();
+  expect(screen.getByLabelText('New term').props.value).toBe('');
 });
 
 test('removes a term after a confirm, and moves one to the other list', async () => {
@@ -44,6 +45,7 @@ test('removes a term after a confirm, and moves one to the other list', async ()
     update_word_filter: () => ok(1),
   });
   await render(<WordFilterEditor client={client} />);
+  await fireEvent.changeText(await screen.findByLabelText('New term'), 'kept');
   await fireEvent.press(await screen.findByRole('button', { name: 'Remove aa' }));
   expect(rpc).not.toHaveBeenCalledWith('update_word_filter', expect.anything());
   await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
@@ -51,6 +53,8 @@ test('removes a term after a confirm, and moves one to the other list', async ()
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Move bb to the block list' }));
   expect(rpc).toHaveBeenCalledWith('update_word_filter', { patch: { block: ['bb'] } });
+  // A move or remove from a row leaves the new-term input alone.
+  expect(await screen.findByDisplayValue('kept')).toBeTruthy();
 });
 
 test('shows a refusal', async () => {
