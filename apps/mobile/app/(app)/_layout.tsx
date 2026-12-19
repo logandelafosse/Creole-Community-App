@@ -30,6 +30,7 @@ export default function AppLayout() {
     return <GateError code={decision.code} onRetry={() => void appGate.refresh()} />;
   }
   // Kept in memory only; a plain assignment, so repeating it on re-render is harmless.
-  if (pathname !== '/') appGate.rememberResume(pathname);
+  // The delete screen is not reopened: after a cancelled deletion the app opens at Home.
+  if (pathname !== '/' && pathname !== '/delete-account') appGate.rememberResume(pathname);
   return <Redirect href={decision.step} />;
 }

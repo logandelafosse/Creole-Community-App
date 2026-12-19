@@ -17,6 +17,7 @@
     "/events",
     "/language",
     "/settings",
+    "/delete-account",
     "/notifications",
     "/sign-in",
     "/age",

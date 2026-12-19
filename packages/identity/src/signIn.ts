@@ -103,10 +103,16 @@ export async function signedInAccount(client: Client): Promise<string | null> {
   }
 }
 
-/** Ends the session on this phone only; other phones stay signed in. */
-export async function signOut(client: Client): Promise<Result<null>> {
+/**
+ * Ends the session on this phone only ('local'; other phones stay signed in),
+ * or on every phone ('global', after a deletion request).
+ */
+export async function signOut(
+  client: Client,
+  scope: 'local' | 'global' = 'local',
+): Promise<Result<null>> {
   try {
-    const { error } = await client.auth.signOut({ scope: 'local' });
+    const { error } = await client.auth.signOut({ scope });
     return error ? err('unknown') : ok(null);
   } catch {
     return err('network');

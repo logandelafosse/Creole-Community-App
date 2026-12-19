@@ -22,13 +22,19 @@ describe('nextGateStep', () => {
     ['age_ineligible', '/closed'],
     ['active', 'app'],
     ['suspended', 'app'],
-    ['deletion_pending', 'app'],
+    ['deletion_pending', '/deletion'],
   ] as const)('sends %s to %s', (state, step) => {
     expect(nextGateStep({ languageChosen: true, gate: gate(state) })).toBe(step);
   });
 
   it('asks a member to accept a new rules version before the app', () => {
     expect(nextGateStep({ languageChosen: true, gate: gate('active', 2) })).toBe('/rules?again=1');
+  });
+
+  it('shows a pending deletion its own screen, even with new rules due', () => {
+    expect(nextGateStep({ languageChosen: true, gate: gate('deletion_pending', 2) })).toBe(
+      '/deletion',
+    );
   });
 
   it('only an allowed state ever reaches the app', () => {
@@ -38,6 +44,7 @@ describe('nextGateStep', () => {
       'pending_approval',
       'pending_rules',
       'age_ineligible',
+      'deletion_pending',
     ];
     for (const state of states) {
       expect(nextGateStep({ languageChosen: true, gate: gate(state) })).not.toBe('app');

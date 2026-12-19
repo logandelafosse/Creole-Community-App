@@ -6,6 +6,13 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 
 import { isAccessState, type AccessState } from './gate';
 
+/**
+ * How many days a deletion waits before the purge, for the confirmation shown
+ * before the request. The server's identity.deletion_grace_days decides; once
+ * a deletion is pending the app shows the purge date the server returns.
+ */
+export const DELETION_GRACE_DAYS = 14;
+
 /** Asks for the caller's account to be deleted; returns when it will be purged (ISO time). */
 export async function requestDeletion(client: Client): Promise<Result<string>> {
   return client.rpc('request_deletion', {});

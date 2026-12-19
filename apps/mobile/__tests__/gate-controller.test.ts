@@ -138,7 +138,7 @@ describe('gate controller', () => {
     expect(clear).toHaveBeenCalledTimes(1);
   });
 
-  test('an account waiting to be deleted has its drafts forgotten', async () => {
+  test('an account waiting to be deleted sees its own screen and has its drafts forgotten', async () => {
     const forgetAccount = jest.fn();
     const fake = fakeAccountClient({ state: 'deletion_pending' });
     const gate = createGateController({
@@ -147,7 +147,7 @@ describe('gate controller', () => {
       forgetAccount,
     });
     gate.start();
-    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/deletion' }));
     expect(forgetAccount).toHaveBeenCalled();
   });
 
