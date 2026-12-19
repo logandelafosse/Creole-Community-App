@@ -86,6 +86,19 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 8. Decide `notifications.push_max_age_minutes` (placeholder 60): a push not sent within this time is dropped.
 9. The cron tick (`notifications.push_tick`, each minute) uses the same Vault secrets as the dispatcher (`kv_functions_url`, `kv_cron_secret`); it does nothing until they exist.
 
+## Web app (K104, needs Logan; not done yet)
+
+The web app is the web export of `apps/mobile`, for signed-in members only (ADR 0012, proposed until Logan answers K103). Hosting must be free; the options and their limits are in `docs/spikes/k103-web-hosting.md`.
+
+1. Answer K103: (1) web for signed-in members only, members may read posts there; (2) which free host, and whether the link site's fallback page offers a link to the web app. Then set ADR 0012's status to accepted.
+2. Make the site on the chosen host, one for dev and one for prod (two Cloudflare Pages projects or two Netlify sites; with GitHub Pages, one repo has one site, so prod would need a second repo or the dev site waits). Optional: a custom domain for each, apart from the link domain.
+3. Build settings for each site: `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` of the matching Supabase project, `EXPO_PUBLIC_LINK_DOMAIN`, `APP_VARIANT` (`development` or `production`), and `WEB_BASE_URL` only when the site is served below a path (a GitHub Pages project site without a custom domain: `/Creole-Community-App`). Public values only; no secret goes in a web build.
+4. Build command: `npm ci && npm run build && node tools/release/prepare-web.js --host <github-pages|cloudflare-pages|netlify>`; output folder `apps/mobile/dist/web`. The last step refuses a build without the Supabase settings. For GitHub Pages, set Pages' source to GitHub Actions or a `gh-pages` branch; a deploy workflow is a change to `.github/workflows/`, which is a person's change (AGENTS.md), so none is added yet. If one is added, it should run by hand (`workflow_dispatch`) only.
+5. In each Supabase project (Authentication, URL Configuration), add the web app's address to the redirect URLs, for example `https://<web host><WEB_BASE_URL>` and `https://<web host><WEB_BASE_URL>/**`. Google and Apple sign-in on the web return there (`redirectUrl()` in `apps/mobile/src/session.ts`). Email code sign-in needs no redirect.
+6. Google sign-in on the web: the Google OAuth client's authorized JavaScript origins and redirect URIs follow Supabase's Google guide [verify]; Apple sign-in on the web needs the Services ID's return URLs to include the Supabase callback [verify].
+7. If Logan says yes to the fallback link (Q2), give the web app's address to the link site (K63), which then offers "Open on the web" (`docs/testing.md`, "Share links on a desktop").
+8. Check on each site: a private window shows only the language and sign-in screens; email code sign-in reaches Home; a deep path such as `/post/<id>` loads after a reload (the host's fallback works); Add to calendar downloads an `.ics` file; Share copies the link where the browser has no share sheet.
+
 ## Server-only secrets (Supabase function secrets)
 
 - Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, in every function)

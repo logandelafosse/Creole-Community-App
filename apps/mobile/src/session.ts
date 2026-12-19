@@ -14,9 +14,14 @@ let made = false;
 let client: Client | null = null;
 let adapter: ProviderAdapter | null = null;
 
-/** Where a browser sign-in returns: the app's own scheme, or this page on web. */
+/**
+ * Where a browser sign-in returns: the app's own scheme, or on web the site
+ * the app is served from (its base path included, K104).
+ */
 export function redirectUrl(): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return window.location.origin + (Constants.expoConfig?.experiments?.baseUrl ?? '');
+  }
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;
   return `${name ?? 'creolecommunity'}://auth/callback`;
