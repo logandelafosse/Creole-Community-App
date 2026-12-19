@@ -31,6 +31,7 @@ export default function SettingsScreen() {
         />
         {client ? <SignOutButton onSignOut={() => signOutOfApp(client)} /> : null}
         <Button
+          testID="settings-delete-account"
           variant="destructive"
           label={term('screens.settings.deleteAccount')}
           onPress={() => router.push('/delete-account')}

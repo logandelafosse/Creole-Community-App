@@ -1,0 +1,6 @@
+# The device flows (K101). `maestro test .maestro` runs every flow in this
+# folder; common/ holds the sub-flows they share (runFlow), which never run
+# alone. Each flow starts from a fresh install, so one failure can't spill
+# into the next.
+flows:
+  - '*'

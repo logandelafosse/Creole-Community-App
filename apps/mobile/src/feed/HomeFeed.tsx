@@ -45,9 +45,15 @@ function Header({ onCompose, onEvents }: Pick<Nav, 'onCompose' | 'onEvents'>) {
         <Text variant="display" accessibilityRole="header" className="flex-1">
           <ShownText value={term('screens.home.greeting')} />
         </Text>
-        <Button variant="ghost" label={term('screens.home.openEvents')} onPress={onEvents} />
+        <Button
+          testID="home-events"
+          variant="ghost"
+          label={term('screens.home.openEvents')}
+          onPress={onEvents}
+        />
       </View>
       <Pressable
+        testID="home-write"
         accessibilityRole="button"
         accessibilityLabel={shownLabel(term('screens.home.writePost'))}
         onPress={onCompose}

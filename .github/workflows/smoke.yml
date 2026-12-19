@@ -1,10 +1,13 @@
 name: Smoke
 
-# The sign-up flow on an Android emulator (K33): a release APK built with the
-# fake account client, driven by Maestro (.maestro/). Not a required check.
-# Runs nightly when main changed in the last day, by hand, and on PRs that
-# change native config, the fake client or the flows. iOS is tested by hand
-# (docs/testing.md).
+# The device flows on an Android emulator (K33, K101): a release APK built
+# with the fake account client and its seeded data, driven by Maestro
+# (.maestro/: the gate and the six core journeys). Not a required check; a
+# pre-release check. Runs nightly when main changed in the last day, by hand,
+# and on PRs that change native config, the fake client or the flows. Any
+# failure writes the failed flow and step to the run's summary; a failed night
+# also opens a `bug` issue, or comments on the open one, from a separate job
+# (`report`) that alone may write issues. iOS is tested by hand (docs/testing.md).
 
 on:
   schedule:
@@ -19,6 +22,7 @@ on:
       - apps/mobile/package.json
       - apps/mobile/src/fakeAccount.ts
       - apps/mobile/src/session.ts
+      - tools/smoke/**
 
 permissions:
   contents: read
@@ -37,10 +41,15 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    # Read only: npm scripts, expo prebuild and Gradle run here, so no token
+    # that writes is in reach (none in .git/config either).
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Nightly runs only spend emulator minutes when main changed since the last one.
       - name: Skip a quiet night
@@ -136,13 +145,16 @@ jobs:
             "$adb" shell settings put global "$s" 0
           done
 
-      - name: Run the gate flow
+      # Every flow in .maestro/ (config.yaml), one after another on one emulator.
+      # Each takes screenshots as it goes; on a failure Maestro adds one of the
+      # screen and logs which command failed (commands-*.json).
+      - name: Run the device flows
         if: steps.quiet.outputs.skip != 'true'
         run: |
           adb install -r "$RUNNER_TEMP/app-release.apk"
           mkdir -p smoke-output
           cd smoke-output
-          maestro test ../.maestro/gate.yaml --format junit --output report.xml \
+          maestro test ../.maestro --format junit --output report.xml \
             --test-output-dir .
 
       - name: Device log on failure
@@ -159,3 +171,51 @@ jobs:
           path: smoke-output/
           retention-days: 14
           if-no-files-found: ignore
+
+      # Any failure: the failed flow and step, on the run's page. No token needed.
+      - name: Failure summary
+        if: failure() && steps.quiet.outputs.skip != 'true'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/smoke/report.js smoke-output "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  # A failed night opens one `bug` issue naming the failed flow and step, with
+  # the failure screenshots' names; later failed nights comment on it while it
+  # is open. PR and manual runs only fail their check. Its own job, so the
+  # token that writes issues never meets the build's code.
+  report:
+    needs: smoke
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/smoke
+      # None when the run failed before any output; the issue then says so.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: smoke-screenshots
+          path: smoke-output
+      - name: Open or update the bug issue for a failed night
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node tools/smoke/report.js smoke-output "$RUN_URL" > "$RUNNER_TEMP/issue.md"
+          title='Smoke: nightly device flows failed'
+          number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=bug&per_page=100" \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
+              -F body=@"$RUNNER_TEMP/issue.md" > /dev/null
+            echo "Commented on issue #$number."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -F body=@"$RUNNER_TEMP/issue.md" -f 'labels[]=bug' --jq '"Opened issue #\(.number)."'
+          fi

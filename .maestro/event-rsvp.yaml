@@ -1,0 +1,36 @@
+# Journey (K101): open the sample event from Events and say I'm going.
+appId: org.creolecommunity.app.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: event-rsvp
+
+- tapOn:
+    id: 'home-events'
+- extendedWaitUntil:
+    visible:
+      id: 'event-row'
+    timeout: 10000
+    label: 'Events lists the sample event'
+- takeScreenshot: event-rsvp-01-events
+- tapOn:
+    id: 'event-row'
+- extendedWaitUntil:
+    visible:
+      id: 'event-going'
+    timeout: 10000
+    label: "The event opens with I'm going"
+- assertVisible:
+    id: 'event-going-count'
+    text: '12 going'
+- takeScreenshot: event-rsvp-02-event
+- tapOn:
+    id: 'event-going'
+- extendedWaitUntil:
+    visible:
+      id: 'event-going-count'
+      text: '13 going'
+    timeout: 10000
+    label: 'Going counts the tester'
+- takeScreenshot: event-rsvp-03-going
