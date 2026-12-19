@@ -2,6 +2,9 @@
 begin;
 select plan(62);
 
+-- Search counts every group: start from none (0061 seeds two).
+delete from groups.groups;
+
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
 declare
