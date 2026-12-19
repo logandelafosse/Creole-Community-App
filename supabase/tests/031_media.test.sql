@@ -41,7 +41,9 @@ insert into identity.roles (account_id, role) values (:'mod_id', 'moderator');
 select gen_random_uuid() as id \gset avatar_
 select gen_random_uuid() as id \gset claim_
 select gen_random_uuid() as id \gset missing_
+select gen_random_uuid() as id \gset nowidth_
 select pg_temp.upload(:'a_id', :'avatar_id', 'media');
+select pg_temp.upload(:'a_id', :'nowidth_id', 'media');
 select pg_temp.upload(:'a_id', :'claim_id', 'claims');
 
 -- Registering.
@@ -79,7 +81,7 @@ select is(
   'kv:invalid', 'a file over the size limit is refused');
 select is(
   pg_temp.as_account(:'a_id', format(
-    'select api.register_media(%L, ''post'', 0, 480, 5000)::text', gen_random_uuid())),
+    'select api.register_media(%L, ''post'', 0, 480, 5000)::text', :'nowidth_id')),
   'kv:invalid', 'a photo with no width is refused');
 select is(
   pg_temp.as_account(:'gate_id', format(
