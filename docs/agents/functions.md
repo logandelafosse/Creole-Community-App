@@ -63,6 +63,16 @@ The SQL purge goes last because it takes the account off the due list: until it 
 - `identity.cleanup_pending` (0007) still deletes invite-step and turned-down accounts in SQL; `age_ineligible` accounts moved to this function.
 - Tests use a fake adapter and fake Storage and Auth calls.
 
+## Apple tokens (`apple-token`)
+
+App Store guideline 5.1.1(v): deleting an account must revoke its Sign in with Apple token. Supabase keeps no Apple token, so the app keeps one itself. After a Sign in with Apple on iOS succeeds, `signIn` (`@kv/identity`) sends Apple's one-time authorization code (from `expo-apple-authentication`, valid five minutes) to `apple-token` (callers: `member`) without waiting; every failure is ignored, so the exchange never holds up or fails a sign-in. The function exchanges the code at `https://appleid.apple.com/auth/token` with a client secret (an ES256 JWT signed with the `.p8` key: `kid` the Key ID; `iss` the Team ID, `sub` the client id, `aud` `https://appleid.apple.com`, five minutes; `_shared/apple.ts`) and stores the refresh token with `api.store_apple_token` (service only; `0063_apple_tokens.sql`). A later sign-in replaces it. It answers `stored` or `skipped`.
+
+- Secrets: `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the `.p8` PEM; literal `\n` line breaks work) and `APPLE_CLIENT_ID` (the bundle id of the project's app variant). Unless all four are set, neither function calls Apple: `apple-token` answers `skipped` and stores nothing, and `delete-account` counts a stored token as `apple_skipped`.
+- `identity.apple_tokens` has RLS on and no grants; only `api.store_apple_token` and `api.apple_refresh_token` (both service_role only) reach it. Where Vault exists (hosted projects, CI) the token is a Vault secret, encrypted at rest, and the row holds its id; deleting the row deletes the secret (trigger). The local stand-in database has no Vault and keeps the token in the row.
+- Logs carry codes, HTTP statuses and Apple's error word (`invalid_grant`), never the code, a token or the key: `apple_exchange_failed` (error level for `provider_config`, a wrong key or client id), `apple_token_not_stored`.
+- Only native iOS sign-in gives the app a code. Apple sign-ins on web and Android go through Supabase's browser flow and are reported as skipped at deletion.
+- Tests use a fake `fetch` and a P-256 key made per run; none calls Apple.
+
 ## Link previews (`unfurl-link`)
 
 A member's app calls `unfurl-link` with a link (kernel `client.invoke`, used by `unfurlLink` in `@kv/content`). The function first calls `api.request_link_preview` with the member's own token (`memberClient` in `_shared/service.ts`; `serve()` hands `makeDeps` the request for this), which runs `admit('unfurl')` and returns a fresh cached preview or a miss with the fetch limits from `kernel.config` (`content.unfurl_timeout_ms`, `content.unfurl_max_bytes`, `content.unfurl_max_redirects`; cache time `content.link_preview_ttl_hours`). On a miss it fetches the page and stores the title, image and site name with `api.save_link_preview` (service only), which cleans the text again.
