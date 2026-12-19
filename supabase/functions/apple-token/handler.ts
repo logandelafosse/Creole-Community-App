@@ -4,7 +4,11 @@
 // Apple's one-time authorization code. The adapter exchanges the code at
 // Apple and stores the refresh token with api.store_apple_token (service
 // only). Without the Apple secrets nothing is sent and the outcome is
-// `skipped`. The app ignores every answer: a failure never stops a sign-in.
+// `skipped`. Before Apple is called, a caller with no Apple identity is
+// refused (`forbidden`), and so is a second try within
+// identity.apple_token_min_seconds (`rate_limited`, api.admit_apple_token), so
+// no member can use the function to send Apple strings with the app's secret.
+// The app ignores every answer: a failure never stops a sign-in.
 // The code and the token never appear in a response or a log.
 
 import { err, ok, type Result } from '../_shared/result.ts';
@@ -19,6 +23,10 @@ export type AppleTokenOutcome = 'stored' | 'skipped';
 export interface AppleTokenAdapter {
   /** False unless every Apple secret is set; then nothing is sent to Apple. */
   configured: boolean;
+  /** Whether the auth user has an `apple` identity (Auth admin getUserById). */
+  hasAppleIdentity(account: string): Promise<Result<boolean>>;
+  /** api.admit_apple_token: false within identity.apple_token_min_seconds of the last try. */
+  admit(account: string): Promise<Result<boolean>>;
   /** Apple's refresh token for the code. */
   exchange(code: string): Promise<Result<string>>;
   /** api.store_apple_token: the account's newest token. */
@@ -53,6 +61,12 @@ export const spec: FunctionSpec<
   handle: async (input, adapter, caller) => {
     if (caller.kind !== 'member') return err('forbidden');
     if (!adapter.configured) return ok({ outcome: 'skipped' });
+    const apple = await adapter.hasAppleIdentity(caller.accountId);
+    if (!apple.ok) return err(apple.code);
+    if (!apple.value) return err('forbidden');
+    const admitted = await adapter.admit(caller.accountId);
+    if (!admitted.ok) return err(admitted.code);
+    if (!admitted.value) return err('rate_limited');
     const token = await adapter.exchange(input.code);
     if (!token.ok) return err(token.code);
     const stored = await adapter.store(caller.accountId, token.value);

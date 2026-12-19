@@ -96,6 +96,9 @@ export type Database = {
 "add_to_group_chat":
 { Args: { "actor": string,"conversation": string }; Returns: undefined
                            },
+"admit_apple_token":
+{ Args: { "account": string }; Returns: boolean
+                           },
 "apple_refresh_token":
 { Args: { "account": string }; Returns: {
               "give_up": boolean,"refresh_token": string

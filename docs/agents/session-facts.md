@@ -92,9 +92,10 @@ App Store guideline 5.1.1(v): deleting an account revokes its Sign in with Apple
 
 1. Apple Developer account, Certificates, Identifiers & Profiles > Keys: create a key with Sign in with Apple enabled, configured for the primary App ID `org.creolecommunity.app`. Download the `.p8` file (only once) and note its Key ID and the Team ID. The dev bundle `org.creolecommunity.app.dev` needs Sign in with Apple on too (and, if it is its own primary App ID, a key for it) [verify].
 2. Set the function secrets on dev: `supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_CLIENT_ID=org.creolecommunity.app.dev --project-ref <dev>` and `APPLE_PRIVATE_KEY` from the file (`supabase secrets set APPLE_PRIVATE_KEY="$(cat AuthKey_XXXX.p8)"`). Same on prod with `APPLE_CLIENT_ID=org.creolecommunity.app`. Keep the `.p8` file out of the repo; rotate it as `docs/runbook/rotate-secrets.md` says.
-3. Apply `0064_apple_tokens.sql`, then deploy: `supabase functions deploy apple-token --no-verify-jwt` and `supabase functions deploy delete-account --no-verify-jwt` (the updated one).
+3. Apply `0064_apple_tokens.sql` and `0065_apple_token_limit.sql`, then deploy: `supabase functions deploy apple-token --no-verify-jwt` and `supabase functions deploy delete-account --no-verify-jwt` (the updated one).
 4. Check on a dev build on an iPhone: sign in with Apple, then `select count(*) from identity.apple_tokens;` grows by one and the function logs show no `apple_exchange_failed`. Delete that test account, wait for its purge (or set its `purge_at` in the past and call the function), and check the run's `stats.apple_revoked` is 1 and the app is gone from the iPhone's Settings > Apple ID > Sign in with Apple list.
-5. Accounts that signed in with Apple before step 3, or on web or Android, have no stored token and are counted as `apple_skipped` when deleted.
+5. Accounts that signed in with Apple on web or Android have no stored token and are counted as `apple_skipped` when deleted. iOS members who signed in before step 3 get a token only at their next Sign in with Apple: the app sends Apple's code only at a sign-in, and a restored session sends none. Until then they too are counted as `apple_skipped` when deleted.
+6. Decide `identity.apple_token_min_seconds` (placeholder 60): the least time between two `apple-token` exchanges for one account.
 
 ## Server-only secrets (Supabase function secrets)
 
