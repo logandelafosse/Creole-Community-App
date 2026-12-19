@@ -41,6 +41,8 @@ const ROUTES = [
     'moderation/claims',
     'admin/index',
     'admin/log',
+    'admin/word-filter',
+    'admin/rules',
   ].map((r) => `(app)/${r}`),
 ];
 

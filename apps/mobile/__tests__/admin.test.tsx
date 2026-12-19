@@ -13,6 +13,9 @@ const mockClient = {
     if (name === 'list_pending_accounts') return ok([]);
     if (name === 'list_staff') return ok([]);
     if (name === 'list_actions') return ok([]);
+    if (name === 'list_word_filter') return ok([]);
+    if (name === 'get_rules')
+      return ok([{ version: 2, body: 'Be kind.', body_lang: 'en', accepted: true }]);
     if (name === 'get_preferences') return ok([]);
     if (name === 'get_message_policy') return ok('everyone');
     return err('not_found');
@@ -29,6 +32,8 @@ async function open(url: string) {
       '(app)/admin/_layout': require('../app/(app)/admin/_layout').default,
       '(app)/admin/index': require('../app/(app)/admin/index').default,
       '(app)/admin/log': require('../app/(app)/admin/log').default,
+      '(app)/admin/word-filter': require('../app/(app)/admin/word-filter').default,
+      '(app)/admin/rules': require('../app/(app)/admin/rules').default,
       '(app)/settings': require('../app/(app)/settings').default,
       '(app)/moderation/_layout': require('../app/(app)/moderation/_layout').default,
       '(app)/moderation/claims': () => <Text>Claims</Text>,
@@ -47,6 +52,30 @@ test('an admin opens the admin screen with its parts', async () => {
   expect(await screen.findByText('No one is waiting.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Moderators and admins' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Action log' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Word filter' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Community rules' })).toBeTruthy();
+});
+
+test('an admin opens the word filter', async () => {
+  mockRoles = ['admin'];
+  await open('/admin/word-filter');
+  expect(await screen.findByRole('header', { name: 'Word filter' })).toBeTruthy();
+  expect(await screen.findByText('No terms yet.')).toBeTruthy();
+});
+
+test('an admin opens the rules screen with the current version', async () => {
+  mockRoles = ['admin'];
+  await open('/admin/rules');
+  expect(await screen.findByText('Current version: 2')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Publish as version 3' })).toBeTruthy();
+});
+
+test.each(['/admin/word-filter', '/admin/rules'])('a moderator cannot open %s', async (url) => {
+  mockRoles = ['moderator'];
+  await open(url);
+  expect(await screen.findByText('Only admins can open this screen.')).toBeTruthy();
+  expect(screen.queryByText('No terms yet.')).toBeNull();
+  expect(screen.queryByText('Current version: 2')).toBeNull();
 });
 
 test('the Action log button opens the action log', async () => {

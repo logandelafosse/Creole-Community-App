@@ -287,3 +287,50 @@ export const OVERDUE_AFTER_SECONDS = 24 * 3600;
 
 /** The suspension lengths a moderator picks from, in days, shortest first. */
 export const SUSPEND_DAYS = [1, 3, 7, 30] as const;
+
+// ── The word filter (K92) ────────────────────────────────────────────────────────
+// Admins only on the server. A change applies to the next write; the server
+// stores terms normalized (lowercase, no accents) and logs each change.
+
+export type FilterList = 'block' | 'hold';
+
+export const FILTER_LISTS: readonly FilterList[] = ['block', 'hold'];
+
+/** The longest term the server takes, after normalizing. */
+export const MAX_FILTER_TERM = 60;
+
+export type FilterTerm = { term: string; list: FilterList; version: number; createdAt: string };
+
+/** The terms, by list then term. Errors: `forbidden`, the gate codes. */
+export async function listWordFilter(client: Client): Promise<Result<FilterTerm[]>> {
+  const res = await client.rpc('list_word_filter', {});
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((r) => ({
+      term: r.term,
+      list: (r.list === 'hold' ? 'hold' : 'block') as FilterList,
+      version: r.version,
+      createdAt: r.created_at,
+    })),
+  );
+}
+
+/** Terms to put on each list (a term on the other list moves) and terms to take off. */
+export type WordFilterPatch = { block?: string[]; hold?: string[]; remove?: string[] };
+
+/**
+ * Changes the word filter; returns how many terms changed (0 when none did).
+ * Errors: `invalid` (no term, a term twice, or one too long), `forbidden`, the gate codes.
+ */
+export async function updateWordFilter(
+  client: Client,
+  patch: WordFilterPatch,
+): Promise<Result<number>> {
+  const body: Record<string, string[]> = {};
+  for (const key of ['block', 'hold', 'remove'] as const) {
+    const terms = (patch[key] ?? []).map((t) => t.trim()).filter((t) => t !== '');
+    if (terms.length > 0) body[key] = terms;
+  }
+  if (Object.keys(body).length === 0) return err('invalid');
+  return client.rpc('update_word_filter', { patch: body as Json });
+}

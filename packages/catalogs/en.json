@@ -410,6 +410,8 @@
           "grant_moderator": "Made a moderator",
           "revoke_admin": "Admin role removed",
           "revoke_moderator": "Moderator role removed",
+          "update_word_filter": "Word filter changed",
+          "publish_rules": "Rules published",
           "other": "Other action"
         },
         "subjects": {
@@ -417,6 +419,7 @@
           "post": "A post",
           "comment": "A comment",
           "message": "A message",
+          "community": "Community settings",
           "other": "Something else"
         },
         "where": {
@@ -429,6 +432,51 @@
         "noNote": "No note",
         "empty": "No actions match.",
         "more": "Show more actions"
+      },
+      "wordFilter": {
+        "open": "Word filter",
+        "title": "Word filter",
+        "intro": "A post, comment or message with a blocked term is refused. One with a held term waits for review. A change applies to the next one written.",
+        "newTerm": "New term",
+        "tooLong": "A term can have up to {{max}} characters.",
+        "add": {
+          "block": "Add to the block list",
+          "hold": "Add to the hold list"
+        },
+        "lists": {
+          "block": "Blocked terms",
+          "hold": "Held terms"
+        },
+        "empty": "No terms yet.",
+        "remove": "Remove",
+        "removeName": "Remove {{term}}",
+        "removeConfirm": "Remove {{term}} from the word filter?",
+        "removeYes": "Yes, remove",
+        "removeNo": "Keep",
+        "move": {
+          "block": "Move to the block list",
+          "hold": "Move to the hold list"
+        },
+        "moveName": {
+          "block": "Move {{term}} to the block list",
+          "hold": "Move {{term}} to the hold list"
+        },
+        "saved": "The word filter is saved.",
+        "unchanged": "Nothing changed."
+      },
+      "rules": {
+        "open": "Community rules",
+        "title": "Community rules",
+        "intro": "Publish a new version when the rules change. Members keep reading, but they post, comment and message again only once they accept it.",
+        "current": "Current version: {{version}}",
+        "none": "No version is published yet.",
+        "english": "Only the English text is published here. Members who chose another language read it in English until a checked text in their language is added.",
+        "body": "Rules in English",
+        "publish": "Publish as version {{version}}",
+        "confirm": "Publish version {{version}}? Every member must accept them again before they can post, comment or message.",
+        "yes": "Yes, publish",
+        "no": "Keep editing",
+        "published": "Version {{version}} is published."
       }
     },
     "compose": {
