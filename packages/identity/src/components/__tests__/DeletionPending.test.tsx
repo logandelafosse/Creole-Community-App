@@ -62,6 +62,29 @@ test('a failed cancel says why and can be tried again', async () => {
   expect(rpc.mock.calls.filter(([name]) => name === 'cancel_deletion')).toHaveLength(2);
 });
 
+test('Sign out is off while a cancel is on its way', async () => {
+  let answer: (r: Result<unknown>) => void = () => {};
+  const rpc = jest.fn((name: string) =>
+    name === 'get_gate'
+      ? Promise.resolve(pendingGate())
+      : new Promise<Result<unknown>>((resolve) => {
+          answer = resolve;
+        }),
+  );
+  const client = { rpc } as unknown as Client;
+  const onSignOut = jest.fn(async () => ok(null));
+  await render(<DeletionPending client={client} onCancelled={jest.fn()} onSignOut={onSignOut} />);
+  await screen.findByText(/erased for good on/);
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+  await fireEvent.press(screen.getByRole('button', CANCEL));
+  expect(screen.getByRole('button', { name: 'Yes, sign out' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Yes, sign out' }));
+  expect(onSignOut).not.toHaveBeenCalled();
+  answer(err('network'));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Yes, sign out' })).toBeEnabled();
+});
+
 test('Sign out asks once, then signs out', async () => {
   const { onSignOut, rpc } = await setup();
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));

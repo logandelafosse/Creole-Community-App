@@ -83,7 +83,8 @@ export function DeletionPending({ client, onCancelled, onSignOut }: DeletionPend
           {errorText(error)}
         </Text>
       ) : null}
-      <SignOutButton onSignOut={onSignOut} />
+      {/* No sign-out while a cancel is on its way: its answer must reach this screen. */}
+      <SignOutButton onSignOut={onSignOut} disabled={busy} />
     </View>
   );
 }

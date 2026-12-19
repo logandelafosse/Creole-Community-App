@@ -268,7 +268,7 @@
         "hidden": "Your profile, posts, comments and messages are hidden from everyone.",
         "erasedOn": "They will be erased for good on {{date}}.",
         "erasedLater": "They will be erased for good when the waiting time ends.",
-        "cancelNote": "Changed your mind? Cancel the deletion and everything comes back.",
+        "cancelNote": "Changed your mind? Cancel the deletion and your profile, posts and messages come back.",
         "cancel": "Cancel the deletion"
       }
     },
