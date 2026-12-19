@@ -1,0 +1,36 @@
+# Cron job failure
+
+Checks `job_*`. Owner: Logan. Level: page for `job_dispatch_events`, ticket for the rest.
+
+## What it means
+
+Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed`). A check fails when a job has not run within its threshold, when its newest runs failed (3 in a row for the dispatcher, 1 for the others), or when a run has stayed `running` for more than `ops.stuck_run_minutes` (10). A SQL job that raises an error leaves no row at all, so for those a failure shows up as a missed run.
+
+| Check | Cron job | `job_runs` name | Schedule | What stops |
+| --- | --- | --- | --- | --- |
+| `job_dispatch_events` | `kv-dispatch-events` | `dispatch-events` | each minute | Notifications, screening, push (see [outbox lag](outbox-lag.md)) |
+| `job_identity_cleanup_pending` | `kv-identity-cleanup-pending` | `identity_cleanup_pending` | 09:15 UTC | Unfinished sign-ups are not removed |
+| `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused uploads are not deleted |
+| `job_moderation_prune_rate_counters` | `kv-moderation-prune-rate-counters` | `moderation_prune_rate_counters` | 09:30 UTC | Old rate-limit counters pile up |
+| `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders` | each minute (records only when it reminds) | Event reminders |
+| `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
+| `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
+| `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
+| `job_send_push` | `kv-send-push` | none yet (`skip`) | each minute | Pushes |
+| `job_screening_sweep` | `kv-screening-sweep` | none yet (`skip`) | every 15 minutes | The screening backlog |
+
+`send-push` and the screening sweep record no runs yet (monitoring plan M3), so their checks report `skip`. Until then, read their cron ticks (step 2 below).
+
+## First checks
+
+1. The runs: `select id, started_at, finished_at, status, stats, error from kernel.job_runs where job = '<job_runs name>' order by id desc limit 10;`
+2. The cron ticks: `select status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = '<cron job>') order by start_time desc limit 5;` A SQL job's error is in `return_message`.
+3. Jobs that call a function (`dispatch-events`, `media-cleanup`, `delete-account`, `send-push`, the sweep): the HTTP answer in `net._http_response` and the function's logs in the Supabase dashboard.
+4. The job is active: `select jobname, schedule, active from cron.job order by jobname;`
+
+## Fix
+
+- A SQL job that errors: read `return_message`, fix the cause in a new migration, then run the job once by hand from the SQL editor (for example `select moderation.end_suspensions();`).
+- A function job: redeploy the function (`supabase functions deploy <name> --no-verify-jwt`), check the Vault secrets and the cron secret ([rotating secrets](rotate-secrets.md)).
+- A stuck run (the process died mid-run): close it so it stops failing the check: `select kernel.finish_job(<id>, 'failed', '{}', 'closed by hand');`
+- A paused or missing cron job: `select cron.alter_job((select jobid from cron.job where jobname = '<cron job>'), active := true);`. A missing job is restored by re-running the `cron.schedule` line from its migration.

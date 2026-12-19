@@ -262,6 +262,11 @@ export type Database = {
               "description": string,"group_id": string,"join_policy": string,"may_join": boolean,"may_leave": boolean,"may_post": boolean,"may_read": boolean,"may_see_members": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
                            },
+"health_checks":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "check_key": string,"detail": string,"items": number,"kind": string,"level": string,"observed": number,"owner": string,"runbook": string,"status": string
+            }[]
+                           },
 "import_source":
 { Args: { "error"?: string,"export": Json,"source_key": string }; Returns: {
               "announced": boolean,"failed": Json,"organizations": number,"resources": number
@@ -579,6 +584,11 @@ export type Database = {
                            },
 "update_word_filter":
 { Args: { "patch": Json }; Returns: number
+                           },
+"weekly_report":
+{ Args: { "week_of"?: string }; Returns: {
+              "measure": string,"total": number,"value": number,"week_start": string
+            }[]
                            }
           }
           Enums: {

@@ -14,6 +14,8 @@ Written by the arc's coordinator when its last PR merges. The next arc's coordin
 
 <!-- Choices made during the arc that the next coordinator must keep, with the ADR or PR that records each. -->
 
+<!-- New cron jobs, queues or syncs this arc: each has its ops.expectations row and runbook page (docs/runbook/). -->
+
 ## Waiting on a person
 
 <!-- Steps only the owner can take, from "Things that need a person". -->
