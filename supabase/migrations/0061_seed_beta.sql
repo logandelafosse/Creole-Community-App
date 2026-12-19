@@ -40,22 +40,40 @@
 -- Decision K40 ([N] values; seeded by the migration named):
 --   content.max_photos = 4 (0019)
 --   messaging.group_chat_max = 10 (0039)
---   moderation.limit_<action>_<tier> = counts per period (0015, 0049)
---   moderation.new_account_days = 7 (0015)
+--   moderation.limit_<action>_<tier> = counts per period (0015, 0018, 0020, 0022,
+--     0032, 0049)
+--   moderation.new_account_days = 7, moderation.low_tier_days = 30 (0015)
 --   sources.sync_interval_minutes = 30 (0043)
---   events.reminder_lead_minutes = 60 (0046)
+--   events.reminder_lead_minutes = 60 (0051)
+-- Other placeholder values (no decision named; seeded by the migration named):
+--   content.link_preview_ttl_hours = 168, content.unfurl_timeout_ms = 4000 (0022)
+--   messaging.default_policy = everyone (0036)
+--   notifications.dedupe_seconds = 600 (0038)
+--   notifications.push_max_age_minutes = 60 (0040)
+--   events.default_length_minutes = 120 (0046)
+--   actors.claim_max_photos = 4 (0049)
+--   comment reaction kinds = like, love, laugh, wow, sad (content.reaction_kinds, 0020)
+-- Decision K57 (default): groups.create_min_active_days = 30 (0032)
+-- Decision K95 (Q2): moderation.evidence_retention_days = 365 (0059)
+-- Open point: identity.deletion_grace_days = 14 (seeded in 0004, used by 0058)
 -- Decision K51 (feed balance):
 --   feed.source_daily_cap = 3 (0028)
 -- Decision K74 (sources):
 --   sources.subscribe_url = null (no subscribe link; this migration)
---   Jou Jòrdi feed_url = https://example.com/jou-jordi/feed.xml (sources.sources.config)
+--   Jou Jòrdi feed_url = https://example.com/jou-jordi/feed.xml (sources.sources.config, 0043)
 --   Jou Jòrdi content_language = lou (sources.sources.config, 0042)
+--   Jou Jòrdi events_url = https://example.com/jou-jordi/events.ics and
+--     events_time_zone = America/Chicago (sources.sources.config, 0050)
 --   Nouzòt export_url = https://example.com/nouzot/export.json (sources.sources.config, 0048)
+--   Nouzòt content_language = lou (library.providers, 0045; sources.sources.config, 0048)
 -- Decision K60: the Louisiana Languages suggestion is left out (page or group?).
 -- Rules version 1: the English body from 0008 is placeholder text; publish the
 --   community's rules from the admin screen before anyone joins.
 -- Pages: Chinbo's organization type is 'other' (a page needs a type to be
---   in the directory and to be claimed); no page has a description.
+--   in the directory and to be claimed); no page has a description. Chinbo is
+--   seeded under page source 'seed'; if Nouzòt's directory lists Chinbo, the
+--   import (source 'nouzot') makes a second page. After the dev import, check
+--   for a second Chinbo page and which one the suggestion list points to.
 -- Groups: Music and Louisiana History are public and open to join, with no
 --   description or photo.
 -- Word filter: the starter hold terms below; the block list is empty.
@@ -188,6 +206,10 @@ begin
                  where a.account_id = account and a.access_state = 'active') then
     raise exception 'kv:not_active';
   end if;
+  -- Two first-admin runs at once: the row lock below finds no admin row to
+  -- lock while there is none, so both could pass the check. A transaction
+  -- advisory lock makes the second run wait and then see the first's admin.
+  perform pg_advisory_xact_lock(hashtext('identity.grant_first_admin'));
   -- Same lock as identity.change_role and the purge's last-admin check.
   perform from identity.roles r where r.role = 'admin' order by r.account_id for update;
   if exists (select from identity.roles r where r.role = 'admin' and r.account_id <> account) then
