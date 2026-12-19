@@ -10,27 +10,27 @@ What to do when something stops. One person runs the app today: Logan owns every
 select * from api.health_checks();
 ```
 
-Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`observed`: seconds for an age, else a count), how many items are past the warning age (`items`), a code (`detail`), the level, the owner and the runbook page. Ids and counts only; no member text.
+Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`observed`: seconds for an age, else a count), how many items it counts (`items`), a code (`detail`), the level, the owner and the runbook page. Ids and counts only; no member text. A check grades each of its parts (for a job: time since its last run, failed runs in a row, stuck runs) and reports the worst one, with that part's level: a stuck run or an event in retry backoff is a ticket even on a page-level check.
 
 | Check | Watches | Warn | Fail | Level | Page |
 | --- | --- | --- | --- | --- | --- |
-| `outbox_lag` | Oldest undelivered event in `kernel.domain_events` | 5 min | 10 min | page | [outbox-lag.md](outbox-lag.md) |
+| `outbox_lag` | How long the oldest claimable event in `kernel.domain_events` has waited (`lag_seconds`); events waiting out a retry backoff, by age, are a ticket (`retry_lag_seconds`) | 5 min | 10 min | page | [outbox-lag.md](outbox-lag.md) |
 | `job_dispatch_events` | `dispatch-events` runs (each minute) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_*` (daily jobs) | `kernel.job_runs` per job | 25 h without a run | 28 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_moderation_end_suspensions` | Each 5 minutes | 15 min | 30 min, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
-| `job_events_reminders` | Records a run only when it reminds someone | 1 failed run | | ticket | [job-failure.md](job-failure.md) |
 | `job_send_push`, `job_screening_sweep` | Not checked yet: these jobs record no runs (`skip`) | | | ticket | [job-failure.md](job-failure.md) |
-| `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 90 min | no good run in 3 h after a failure (feeds: no good run in 3 h) | ticket | [sync-failure.md](sync-failure.md) |
+| `job_events_reminders` | Not checked yet (`skip`): it records a run only when it reminds someone, always `ok`, and when it raises it leaves no row, so no row can show it failing | | | ticket | [job-failure.md](job-failure.md) |
+| `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 3 intervals (90 min) | no good run in 6 intervals (3 h) after a failure (feeds: no good run in 6 intervals) | ticket | [sync-failure.md](sync-failure.md) |
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
 | `moderation_cases` | Open moderation cases | 12 h old | 24 h old | ticket | [moderation-queue.md](moderation-queue.md) |
 
-Any running job left `running` for more than `ops.stuck_run_minutes` (10) fails its check.
+A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the never-synced feed as `warn`.
 
-The thresholds are the monitoring plan's starting values (monitoring plan v2, sections 3.6, 3.7, 3.11 to 3.13). Change one with a new migration that updates its `ops.expectations` row. The sync thresholds assume the 30-minute placeholder in `sources.sync_interval_minutes`: change both together.
+The thresholds are the monitoring plan's starting values (monitoring plan v2, sections 3.6, 3.7, 3.11 to 3.13). Change one with a new migration that updates its `ops.expectations` row. The sync row leaves its thresholds empty, so they follow `sources.sync_interval_minutes` in `kernel.config` (3 times to warn, 6 times to fail; 90 min and 3 h with the 30-minute placeholder).
 
-**Levels.** A `fail` on a page-level check should reach the phone at any hour. A `warn` or `fail` on a ticket-level check goes to the daily mail.
+**Levels.** A `fail` at page level should reach the phone at any hour. Any other `warn` or `fail` goes to the daily mail.
 
-**Adding a job, queue or sync.** Its PR adds the `ops.expectations` row and makes the job write `kernel.job_runs`. pgTAP 099 and `tools/__tests__/runbook.test.js` fail on a `kv-` cron job with no row.
+**Adding a job, queue or sync.** A job or sync writes `kernel.job_runs` and its PR adds its `ops.expectations` row; a queue adds a backlog row (kind `queue`). pgTAP 100 and `tools/__tests__/runbook.test.js` fail on a `kv-` cron job with no row.
 
 ## How alerts reach Logan (his choice; nothing is sent yet)
 

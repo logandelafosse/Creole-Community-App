@@ -1,6 +1,6 @@
 # Sync or import failure
 
-Check `sync_sources`. Owner: Logan. Level: ticket. Warn on any failed run, a feed never synced, or no good feed run in 90 minutes; fail when a source has had no good run for 3 hours (feeds) or its last run failed and no good run is that recent.
+Check `sync_sources`. Owner: Logan. Level: ticket. Thresholds follow `sources.sync_interval_minutes` (30 for now). Warn on any failed run, a feed never synced, or no good feed run in 3 intervals (90 minutes); fail when a source has had no good run for 6 intervals (3 hours; feeds) or its last run failed and no good run is that recent.
 
 ## What it means
 

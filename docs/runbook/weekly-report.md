@@ -7,7 +7,7 @@ select * from api.weekly_report();            -- last full week (Monday to Sunda
 select * from api.weekly_report('2027-03-01'); -- the week that starts on that Monday
 ```
 
-Weeks follow `identity.day_time_zone` (America/Chicago). The report counts ids, states, tags and timestamps only; it never reads post, comment or message text (pgTAP 099 checks the columns it depends on).
+Weeks follow `identity.day_time_zone` (America/Chicago). The report counts ids, states, tags and timestamps only; it never reads post, comment or message text (pgTAP 100 checks the columns it depends on).
 
 | Measure | `value` | `total` |
 | --- | --- | --- |

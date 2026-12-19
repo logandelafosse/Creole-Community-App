@@ -4,7 +4,7 @@ Checks `job_*`. Owner: Logan. Level: page for `job_dispatch_events`, ticket for 
 
 ## What it means
 
-Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed`). A check fails when a job has not run within its threshold, when its newest runs failed (3 in a row for the dispatcher, 1 for the others), or when a run has stayed `running` for more than `ops.stuck_run_minutes` (10). A SQL job that raises an error leaves no row at all, so for those a failure shows up as a missed run.
+Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed`). A check fails when a job has not run within its threshold, when its newest runs failed (3 in a row for the dispatcher, 1 for the others), or when a run has stayed `running` for more than `ops.stuck_run_minutes` (10) with no finished run after it (a ticket, even for the dispatcher). It reports the worst of the three. A job that has never run warns until its `fail_after` has passed since its expectation row was made, then fails. A SQL job that raises an error leaves no row at all, so for those a failure shows up as a missed run.
 
 | Check | Cron job | `job_runs` name | Schedule | What stops |
 | --- | --- | --- | --- | --- |
@@ -12,14 +12,14 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_identity_cleanup_pending` | `kv-identity-cleanup-pending` | `identity_cleanup_pending` | 09:15 UTC | Unfinished sign-ups are not removed |
 | `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused uploads are not deleted |
 | `job_moderation_prune_rate_counters` | `kv-moderation-prune-rate-counters` | `moderation_prune_rate_counters` | 09:30 UTC | Old rate-limit counters pile up |
-| `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders` | each minute (records only when it reminds) | Event reminders |
+| `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
 | `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | none yet (`skip`) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | none yet (`skip`) | every 15 minutes | The screening backlog |
 
-`send-push` and the screening sweep record no runs yet (monitoring plan M3), so their checks report `skip`. Until then, read their cron ticks (step 2 below).
+`send-push` and the screening sweep record no runs yet (monitoring plan M3), so their checks report `skip`. Event reminders also report `skip`: `events.scan_reminders()` writes an `ok` row only when it reminds someone, and when it raises its transaction rolls back and leaves no row, so no row can show it failing. Until each records every run, read its cron ticks (step 2 below).
 
 ## First checks
 
@@ -32,5 +32,5 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 
 - A SQL job that errors: read `return_message`, fix the cause in a new migration, then run the job once by hand from the SQL editor (for example `select moderation.end_suspensions();`).
 - A function job: redeploy the function (`supabase functions deploy <name> --no-verify-jwt`), check the Vault secrets and the cron secret ([rotating secrets](rotate-secrets.md)).
-- A stuck run (the process died mid-run): close it so it stops failing the check: `select kernel.finish_job(<id>, 'failed', '{}', 'closed by hand');`
+- A stuck run (the process died mid-run): the next finished run clears it; to clear it now, close it: `select kernel.finish_job(<id>, 'failed', '{}', 'closed by hand');`
 - A paused or missing cron job: `select cron.alter_job((select jobid from cron.job where jobname = '<cron job>'), active := true);`. A missing job is restored by re-running the `cron.schedule` line from its migration.

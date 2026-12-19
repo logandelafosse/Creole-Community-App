@@ -6,7 +6,7 @@
 - Thresholds: `kernel.config('module.key')`. Events: `kernel.emit('module.event', '{"id": ...}')` in the same transaction; ids only, no text.
 - `supabase/tests/000_invariants.test.sql` fails on: a module table without RLS; a security definer function without a pinned `search_path` or executable by `anon`/`public`; an `api` view that isn't `security_invoker`; a write RPC (name starts `create_`, `add_`, `send_`, `update_`, `edit_`, `set_`, or listed in `kernel.write_rpcs`) that doesn't call `kernel.emit` and, once it exists, `moderation.admit`; an `api` view over `content.posts` that skips `posts_visible`. A thin `api` wrapper passes when it calls the module function of the same name. Reviewed exceptions go in `supabase/invariant_exemptions.sql` (owner review).
 - Search: index `kernel.normalize(col)` with `extensions.gin_trgm_ops`; full text uses `kernel.search`.
-- Health: a cron job, queue or outside sync adds its `ops.expectations` row in the same migration (kind, thresholds, level, owner, runbook page); pgTAP 099 and `tools/__tests__/runbook.test.js` fail on a `kv-` cron job without one.
+- Health: every cron job and outside sync writes `kernel.job_runs` and gets an `ops.expectations` row; every queue gets a backlog row (kind `queue`); all in the same migration (kind, thresholds, level, owner, runbook page). Health-check thresholds live in `ops.expectations`, not `kernel.config`. pgTAP 100 and `tools/__tests__/runbook.test.js` fail on a `kv-` cron job without one.
 
 Write RPC template:
 

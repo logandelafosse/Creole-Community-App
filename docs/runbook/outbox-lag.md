@@ -1,10 +1,10 @@
 # Outbox lag
 
-Check `outbox_lag`. Owner: Logan. Level: page. Warn after 5 minutes, fail after 10.
+Check `outbox_lag`. Owner: Logan. Level: page (ticket for events in retry backoff). Warn after 5 minutes, fail after 10.
 
 ## What it means
 
-`kernel.emit()` writes every state change to `kernel.domain_events`. The `dispatch-events` function, started each minute by the `kv-dispatch-events` cron job, delivers them (notifications, screening, push). The check reports the age of the oldest event that is neither delivered nor parked. A growing lag means the dispatcher has stopped or keeps failing: members get no notifications or pushes, and new posts are not screened.
+`kernel.emit()` writes every state change to `kernel.domain_events`. The `dispatch-events` function, started each minute by the `kv-dispatch-events` cron job, delivers them (notifications, screening, push). The check reports how long the oldest claimable event (neither delivered nor parked, its `next_attempt_at` passed) has waited since it could be claimed (`lag_seconds`, page). A growing lag means the dispatcher has stopped: members get no notifications or pushes, and new posts are not screened. Events waiting out a retry backoff after a failed delivery are graded by age since they were emitted, at ticket level (`retry_lag_seconds`): a route keeps failing, but the dispatcher runs.
 
 ## First checks
 
