@@ -96,6 +96,9 @@ export type Database = {
 "add_to_group_chat":
 { Args: { "actor": string,"conversation": string }; Returns: undefined
                            },
+"apple_refresh_token":
+{ Args: { "account": string }; Returns: string
+                           },
 "approve_account":
 { Args: { "account": string,"approve": boolean }; Returns: string
                            },
@@ -539,6 +542,9 @@ export type Database = {
                            },
 "set_suggestions":
 { Args: { "refs": Json }; Returns: number
+                           },
+"store_apple_token":
+{ Args: { "account": string,"refresh_token": string }; Returns: undefined
                            },
 "submit_age_check":
 { Args: { "birth_month": number,"birth_year": number,"store_signal"?: string }; Returns: string

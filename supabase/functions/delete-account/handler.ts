@@ -1,8 +1,9 @@
 // delete-account: the daily purge (K98). Cron calls it once a day. For each
 // account api.due_purges lists, in this order: revoke its Sign in with Apple
-// token while the auth user exists; delete everything under `<account_id>/`
-// in the media and claims buckets; call api.purge_account (every module's
-// rows and the auth user, in one transaction). The SQL purge is last because
+// refresh token (stored by apple-token) while it is still stored; delete
+// everything under `<account_id>/` in the media and claims buckets; call
+// api.purge_account (every module's rows, the stored Apple token and the auth
+// user, in one transaction). The SQL purge is last because
 // it takes the account off the due list: a failed step stops that account,
 // which the next run retries whole (every step is idempotent). One account's
 // failure never stops the others.
@@ -13,8 +14,12 @@ import type { FunctionSpec } from '../_shared/serve.ts';
 export const BUCKETS = ['media', 'claims'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
-/** revoked: Apple revoked the token; skipped: an Apple sign-in we could not revoke; none: no Apple sign-in. */
-export type AppleOutcome = 'revoked' | 'skipped' | 'none';
+/**
+ * revoked: Apple revoked the stored token; failed: Apple refused to (the
+ * purge goes on); skipped: an Apple sign-in with no stored token, or no Apple
+ * secrets; none: no Apple sign-in.
+ */
+export type AppleOutcome = 'revoked' | 'failed' | 'skipped' | 'none';
 
 export type Step = 'apple' | 'storage' | 'purge';
 
@@ -33,6 +38,7 @@ export interface PurgeStats {
   left: number;
   files: number;
   apple_revoked: number;
+  apple_failed: number;
   apple_skipped: number;
 }
 
@@ -93,6 +99,7 @@ async function purgeOne(
   stats.purged += 1;
   stats.files += files;
   if (apple.value === 'revoked') stats.apple_revoked += 1;
+  if (apple.value === 'failed') stats.apple_failed += 1;
   if (apple.value === 'skipped') stats.apple_skipped += 1;
   return null;
 }
@@ -112,6 +119,7 @@ export async function handle(
     left: 0,
     files: 0,
     apple_revoked: 0,
+    apple_failed: 0,
     apple_skipped: 0,
   };
   const due = await adapter.due();

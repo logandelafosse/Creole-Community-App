@@ -1,8 +1,10 @@
+import { appleConfig } from '../_shared/apple.ts';
 import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { serve } from '../_shared/serve.ts';
 import { callerDeps, denoEnv, serviceClient } from '../_shared/service.ts';
 import {
+  appleTokens,
   type GetUser,
   type ListFiles,
   makeAdapter,
@@ -24,7 +26,13 @@ serve(spec, () => {
   const getUser: GetUser = (id) => client.auth.admin.getUserById(id);
   return {
     callers: callerDeps(denoEnv, client),
-    adapter: makeAdapter(call, list, remove, makeAppleRevoker(getUser, log), log),
+    adapter: makeAdapter(
+      call,
+      list,
+      remove,
+      makeAppleRevoker(getUser, log, appleTokens(call, appleConfig(denoEnv), fetch)),
+      log,
+    ),
     log,
   };
 });
