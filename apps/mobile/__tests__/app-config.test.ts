@@ -45,7 +45,8 @@ describe('app variants', () => {
       'writeOnlyCalendarPermission',
       'remindersPermission',
     ]) {
-      expect(plugin?.[1][key]).toEqual(expect.stringMatching(/^[\x20-\x7E]+$/));
+      // English only; the app's name, Nouzòt (Logan, 2026-12-19), is a proper name.
+      expect(String(plugin?.[1][key]).replaceAll('Nouzòt', '')).toMatch(/^[\x20-\x7E]+$/);
     }
     // The new-event screen opens with an intent, which needs no calendar permission.
     expect(config.android?.blockedPermissions).toEqual(

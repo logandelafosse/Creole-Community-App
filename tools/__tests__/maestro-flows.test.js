@@ -120,7 +120,7 @@ describe('.maestro device flows', () => {
 
   test.each([...topLevel, ...common])('%s parses and uses only known commands', (file) => {
     const { header, commands } = load(file);
-    expect(header).toEqual({ appId: 'org.creolecommunity.app.dev' });
+    expect(header).toEqual({ appId: 'app.nouzot.community.dev' });
     for (const [kind] of entries(commands)) expect(KNOWN).toContain(kind);
   });
 

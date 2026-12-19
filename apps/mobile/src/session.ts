@@ -31,7 +31,7 @@ export function redirectUrl(): string {
   if (inExpoGo()) return expoGoLink('auth/callback');
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;
-  return `${name ?? 'creolecommunity'}://auth/callback`;
+  return `${name ?? 'nouzot'}://auth/callback`;
 }
 
 function make() {

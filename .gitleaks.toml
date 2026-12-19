@@ -1,5 +1,5 @@
 # gitleaks config: the default rules plus Supabase server keys.
-title = "Creole Community App"
+title = "Nouzòt App"
 
 [extend]
 useDefault = true

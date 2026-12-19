@@ -1,5 +1,5 @@
 # Journey (K101): open the sample event from Events and say I'm going.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

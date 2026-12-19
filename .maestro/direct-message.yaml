@@ -2,7 +2,7 @@
 # Sample Member, signs out; the second seeded account (member@example.com,
 # Sample Member) reads it and answers; the tester signs in again and reads
 # the answer. The fake keeps both accounts in memory while the app runs.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

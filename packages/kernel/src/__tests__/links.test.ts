@@ -59,14 +59,14 @@ describe('share links', () => {
 
   test("the app's own scheme takes the same forms", () => {
     const route = { kind: 'event', id: ID, path: `/event/${ID}` };
-    expect(parseLink(`creolecommunity://e/${ID}`, 'creolecommunity')).toEqual(route);
-    expect(parseLink(`creolecommunity:///e/${ID}`, 'creolecommunity')).toEqual(route);
-    expect(parseLink(`creolecommunity-dev://e/${ID}`, 'creolecommunity-dev')).toEqual(route);
+    expect(parseLink(`nouzot://e/${ID}`, 'nouzot')).toEqual(route);
+    expect(parseLink(`nouzot:///e/${ID}`, 'nouzot')).toEqual(route);
+    expect(parseLink(`nouzot-dev://e/${ID}`, 'nouzot-dev')).toEqual(route);
     // Another app's scheme, or none known.
-    expect(parseLink(`creolecommunity://e/${ID}`, 'creolecommunity-dev')).toBeNull();
-    expect(parseLink(`creolecommunity://e/${ID}`)).toBeNull();
+    expect(parseLink(`nouzot://e/${ID}`, 'nouzot-dev')).toBeNull();
+    expect(parseLink(`nouzot://e/${ID}`)).toBeNull();
     // Sign-in's return address is not a share link.
-    expect(parseLink('creolecommunity://auth/callback', 'creolecommunity')).toBeNull();
+    expect(parseLink('nouzot://auth/callback', 'nouzot')).toBeNull();
   });
 
   test('a trailing slash, query or fragment still opens the route', () => {
@@ -95,10 +95,10 @@ describe('share links', () => {
     ['a prototype key, __proto__', `https://links.example.com/__proto__/${ID}`],
     ['a prototype key, toString', `https://links.example.com/toString/${ID}`],
     ['a prototype key, hasOwnProperty', `https://links.example.com/hasOwnProperty/${ID}`],
-    ['an app-scheme constructor', `creolecommunity://constructor/${ID}`],
-    ['an app-scheme __proto__', `creolecommunity://__proto__/${ID}`],
-    ['an app-scheme toString', `creolecommunity:///toString/${ID}`],
-    ['an app-scheme hasOwnProperty', `creolecommunity://hasOwnProperty/${ID}`],
+    ['an app-scheme constructor', `nouzot://constructor/${ID}`],
+    ['an app-scheme __proto__', `nouzot://__proto__/${ID}`],
+    ['an app-scheme toString', `nouzot:///toString/${ID}`],
+    ['an app-scheme hasOwnProperty', `nouzot://hasOwnProperty/${ID}`],
     ['a doubled first slash', `https://links.example.com//p/${ID}`],
     ['an empty segment before the id', `https://links.example.com/p//${ID}`],
     ['a dot segment', `https://links.example.com/./p/${ID}`],
@@ -107,10 +107,10 @@ describe('share links', () => {
     ['a host with a trailing dot', `https://links.example.com./p/${ID}`],
     ['an explicit :443', `https://links.example.com:443/p/${ID}`],
     ['an upper-case letter', `https://links.example.com/P/${ID}`],
-    ['app-scheme credentials', `creolecommunity://u@p/${ID}`],
-    ['an app-scheme port', `creolecommunity://p:80/${ID}`],
+    ['app-scheme credentials', `nouzot://u@p/${ID}`],
+    ['an app-scheme port', `nouzot://p:80/${ID}`],
   ])('%s is not a share link', (_, url) => {
-    expect(parseLink(url, 'creolecommunity')).toBeNull();
+    expect(parseLink(url, 'nouzot')).toBeNull();
   });
 });
 

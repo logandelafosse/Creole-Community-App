@@ -29,7 +29,7 @@ prod). Nothing here is applied by CI.
    (`EMAIL_CODE_TTL_SECONDS` in `packages/identity/src/emailCode.ts`).
 3. Authentication > Email Templates: put `supabase/templates/email-code.html`
    in both "Magic Link" and "Confirm signup", with the subject
-   "Your Creole Community sign-in code".
+   "Your Nouzòt sign-in code".
 4. Production: set up custom SMTP (Supabase's built-in sender is limited to a
    few emails an hour and is not for real users).
 
@@ -47,8 +47,8 @@ prod). Nothing here is applied by CI.
 
 Authentication > URL Configuration > Redirect URLs:
 
-- `creolecommunity://auth/callback`
-- `creolecommunity-dev://auth/callback`
+- `nouzot://auth/callback`
+- `nouzot-dev://auth/callback`
 - the web app's origin
 - dev project only: `exp://**`, so Google and Apple sign-in can return to
   Expo Go (`docs/setup/local.md`, "Run it in Expo Go"). In Expo Go, Apple uses

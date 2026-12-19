@@ -1,5 +1,5 @@
 # Journey (K101): write a post, open it and comment on it.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - runFlow:
     file: common/sign-up.yaml

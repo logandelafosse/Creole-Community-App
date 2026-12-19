@@ -42,13 +42,13 @@ Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, re
 
 | EAS profile | Variant | EAS environment | Distribution | App name | Bundle ID / package |
 | --- | --- | --- | --- | --- | --- |
-| `development` | development | development | internal, dev client | Creole Community (Dev) | `org.creolecommunity.app.dev` |
-| `preview` | development | preview | internal | Creole Community (Dev) | `org.creolecommunity.app.dev` |
-| `production` | production | production | store | Creole Community | `org.creolecommunity.app` |
+| `development` | development | development | internal, dev client | Nouzòt (Dev) | `app.nouzot.community.dev` |
+| `preview` | development | preview | internal | Nouzòt (Dev) | `app.nouzot.community.dev` |
+| `production` | production | production | store | Nouzòt | `app.nouzot.community` |
 
 Expo Go also runs the development variant's JavaScript (`npx expo start --go`), with Expo Go's own bundle ID and `exp://` links; push, the calendar module, the Apple sheet and app links step aside there (`docs/setup/local.md`, "Run it in Expo Go"). Every native module must stay in Expo Go at its version (`tools/expo-go/check.js`).
 
-The dev and prod apps have different bundle IDs, schemes (`creolecommunity-dev`, `creolecommunity`) and icons (the dev icon has a red band), so they install side by side. Bundle IDs and the app name are placeholders until Logan confirms them; they can't change after the first store upload.
+The dev and prod apps have different bundle IDs, schemes (`nouzot-dev`, `nouzot`) and icons (the dev icon has a red band), so they install side by side. Logan chose the app name Nouzòt and the bundle ID `app.nouzot.community` (iOS bundle ID and Android package) on 2026-12-19; a bundle ID can't change after the first store upload.
 
 EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas init`, which writes `extra.eas.projectId`).
 
@@ -81,7 +81,7 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 ## Turning on push (needs Logan; not done yet)
 
 1. Make the EAS project and set `EAS_PROJECT_ID` in the build environment (the app asks Expo for a push token with it).
-2. Android: a Firebase project for each app variant (`org.creolecommunity.app.dev`, `org.creolecommunity.app`), and its FCM v1 service account key uploaded with `eas credentials` (Android, Push Notifications). [verify] in the Expo docs for SDK 58.
+2. Android: a Firebase project for each app variant (`app.nouzot.community.dev`, `app.nouzot.community`), and its FCM v1 service account key uploaded with `eas credentials` (Android, Push Notifications). [verify] in the Expo docs for SDK 58.
 3. iOS: an APNs key from the Apple Developer account, added with `eas credentials` (iOS, Push Notifications) for both bundle identifiers.
 4. Deploy `send-push` with gateway JWT checks off, like the other functions: `supabase functions deploy send-push --no-verify-jwt`, then redeploy `dispatch-events` (it has the new routes). [verify] that the deploy bundles the files `send-push` imports from `packages/catalogs` and `packages/localization/src/render.ts`.
 5. Optional: if the Expo project requires an access token for sending, set the function secret `EXPO_ACCESS_TOKEN`.
@@ -107,8 +107,8 @@ The web app is the web export of `apps/mobile`, for signed-in members only (ADR 
 
 App Store guideline 5.1.1(v): deleting an account revokes its Sign in with Apple token. The code is in place; it does nothing until these steps are done.
 
-1. Apple Developer account, Certificates, Identifiers & Profiles > Keys: create a key with Sign in with Apple enabled, configured for the primary App ID `org.creolecommunity.app`. Download the `.p8` file (only once) and note its Key ID and the Team ID. The dev bundle `org.creolecommunity.app.dev` needs Sign in with Apple on too (and, if it is its own primary App ID, a key for it) [verify].
-2. Set the function secrets on dev: `supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_CLIENT_ID=org.creolecommunity.app.dev --project-ref <dev>` and `APPLE_PRIVATE_KEY` from the file (`supabase secrets set APPLE_PRIVATE_KEY="$(cat AuthKey_XXXX.p8)"`). Same on prod with `APPLE_CLIENT_ID=org.creolecommunity.app`. Keep the `.p8` file out of the repo; rotate it as `docs/runbook/rotate-secrets.md` says.
+1. Apple Developer account, Certificates, Identifiers & Profiles > Keys: create a key with Sign in with Apple enabled, configured for the primary App ID `app.nouzot.community`. Download the `.p8` file (only once) and note its Key ID and the Team ID. The dev bundle `app.nouzot.community.dev` needs Sign in with Apple on too (and, if it is its own primary App ID, a key for it) [verify].
+2. Set the function secrets on dev: `supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_CLIENT_ID=app.nouzot.community.dev --project-ref <dev>` and `APPLE_PRIVATE_KEY` from the file (`supabase secrets set APPLE_PRIVATE_KEY="$(cat AuthKey_XXXX.p8)"`). Same on prod with `APPLE_CLIENT_ID=app.nouzot.community`. Keep the `.p8` file out of the repo; rotate it as `docs/runbook/rotate-secrets.md` says.
 3. Apply `0064_apple_tokens.sql` and `0065_apple_token_limit.sql`, then deploy: `supabase functions deploy apple-token --no-verify-jwt` and `supabase functions deploy delete-account --no-verify-jwt` (the updated one).
 4. Check on a dev build on an iPhone: sign in with Apple, then `select count(*) from identity.apple_tokens;` grows by one and the function logs show no `apple_exchange_failed`. Delete that test account, wait for its purge (or set its `purge_at` in the past and call the function), and check the run's `stats.apple_revoked` is 1 and the app is gone from the iPhone's Settings > Apple ID > Sign in with Apple list.
 5. Accounts that signed in with Apple on web or Android have no stored token and are counted as `apple_skipped` when deleted. iOS members who signed in before step 3 get a token only at their next Sign in with Apple: the app sends Apple's code only at a sign-in, and a restored session sends none. Until then they too are counted as `apple_skipped` when deleted.
@@ -119,5 +119,5 @@ App Store guideline 5.1.1(v): deleting an account revokes its Sign in with Apple
 - Service role key (`SUPABASE_SERVICE_ROLE_KEY`; Supabase sets it, with `SUPABASE_URL` and `SUPABASE_ANON_KEY`, in every function)
 - Screening provider key (`KV_SCREENING_API_KEY`; unset means screening is off)
 - Expo access token (`EXPO_ACCESS_TOKEN`; optional, only if the Expo project turns on enhanced push security; read by `send-push`)
-- Sign in with Apple token revocation (`apple-token`, `delete-account`): `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the `.p8` key as PEM), `APPLE_CLIENT_ID` (the bundle id: `org.creolecommunity.app` on prod, `org.creolecommunity.app.dev` on dev). Unset, nothing is sent to Apple: an account with a stored token waits `identity.apple_revoke_retry_days` (placeholder 3) past its `purge_at`, then is purged and counted as `apple_failed`. See "Turning on Apple token revocation" below.
+- Sign in with Apple token revocation (`apple-token`, `delete-account`): `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the `.p8` key as PEM), `APPLE_CLIENT_ID` (the bundle id: `app.nouzot.community` on prod, `app.nouzot.community.dev` on dev). Unset, nothing is sent to Apple: an account with a stored token waits `identity.apple_revoke_retry_days` (placeholder 3) past its `purge_at`, then is purged and counted as `apple_failed`. See "Turning on Apple token revocation" below.
 - Cron caller secret (`KV_CRON_SECRET`; the cron job sends it in the `x-kv-cron-secret` header)

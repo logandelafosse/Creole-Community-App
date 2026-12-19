@@ -1,6 +1,6 @@
 # Sub-flow: sign out from Settings, starting on any tab, and wait for the
 # sign-in screen.
-appId: org.creolecommunity.app.dev
+appId: app.nouzot.community.dev
 ---
 - tapOn:
     id: 'header-settings'

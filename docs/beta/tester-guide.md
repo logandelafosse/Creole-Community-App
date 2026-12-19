@@ -1,4 +1,4 @@
-# Joining the Creole Community beta
+# Joining the Nouzòt beta
 
 Thank you for helping test the app before it opens to everyone. This is an early version: some things will be rough, and your feedback is what makes it better.
 
