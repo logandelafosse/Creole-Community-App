@@ -10,9 +10,10 @@ import {
 } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Text } from '@kv/ui/native';
+import { Avatar, Text, toggleA11y } from '@kv/ui/native';
 import {
   Image,
+  Platform,
   Pressable,
   useColorScheme,
   View,
@@ -179,14 +180,17 @@ export function FeedItem({
     else if (action === 'share') onShare?.();
   };
 
-  // Only the body is a screen-reader element; the author row and the heart
-  // stay touchable for sight but are hidden from assistive tech, and the
-  // body's actions do what they do.
+  // On iOS and Android only the body is a screen-reader element; the author
+  // row and the heart stay touchable for sight but are hidden from assistive
+  // tech, and the body's actions do what they do. The web has no such actions
+  // (react-native-web drops them), so there the buttons stay reachable and
+  // only the parts the body already reads (pills, counts, names) are hidden.
   const silent = {
     'aria-hidden': true,
     accessibilityElementsHidden: true,
     importantForAccessibility: 'no-hide-descendants',
   } as const;
+  const touchOnly = Platform.OS === 'web' ? {} : silent;
 
   const who = (
     <>
@@ -199,10 +203,10 @@ export function FeedItem({
         <Avatar name={nameText} uri={avatarUri ?? undefined} />
       )}
       <View className="min-w-0 flex-1">
-        <Text variant="label" numberOfLines={1}>
+        <Text variant="label">
           <ShownText value={name} />
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
+        <Text variant="caption" tone="muted">
           <ShownText value={time} />
           {post.editedAt ? (
             <>
@@ -268,9 +272,10 @@ export function FeedItem({
 
   return (
     <View className="rounded-card bg-card dark:bg-card-dark mx-3 gap-3 p-4" style={softShadow}>
-      <View className="gap-3" {...silent}>
+      <View className="gap-3" {...touchOnly}>
         {subject ? (
           <View
+            {...silent}
             testID="feed-item-subject"
             className={`self-start rounded-full px-3 py-0.5 ${subject.tint}`}
           >
@@ -291,14 +296,19 @@ export function FeedItem({
               }
               onPress={onOpenAuthor}
               className="min-h-11 min-w-11 flex-1 flex-row items-center gap-2.5"
-              {...silent}
+              {...touchOnly}
             >
               {who}
             </Pressable>
           ) : (
-            <View className="min-h-11 flex-1 flex-row items-center gap-2.5">{who}</View>
+            <View className="min-h-11 flex-1 flex-row items-center gap-2.5" {...silent}>
+              {who}
+            </View>
           )}
-          <View className="bg-info-soft dark:bg-info-soft-dark rounded-full px-2.5 py-0.5">
+          <View
+            className="bg-info-soft dark:bg-info-soft-dark rounded-full px-2.5 py-0.5"
+            {...silent}
+          >
             <Text
               variant="caption"
               tone="inherit"
@@ -318,7 +328,7 @@ export function FeedItem({
               }
               onPress={onMore}
               className="active:bg-muted dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full"
-              {...silent}
+              {...touchOnly}
             >
               <Ionicons name="ellipsis-horizontal" size={24} color={color('foreground', scheme)} />
             </Pressable>
@@ -340,19 +350,18 @@ export function FeedItem({
           {content}
         </View>
       )}
-      <View className="-mx-1.5 flex-row items-center gap-1" {...silent}>
+      <View className="-mx-1.5 flex-row items-center gap-1" {...touchOnly}>
         <Pressable
           testID="feed-item-like"
-          accessibilityRole="togglebutton"
+          {...toggleA11y(liked)}
           accessibilityLabel={t(liked ? 'content.feedItem.unlikeOf' : 'content.feedItem.likeOf', {
             name: nameText,
           })}
-          accessibilityState={{ checked: liked }}
           onPress={onToggleLike}
           className={`min-h-11 min-w-11 flex-row items-center gap-1.5 rounded-full px-3 ${
             liked ? 'bg-destructive-soft dark:bg-destructive-soft-dark' : ''
           }`}
-          {...silent}
+          {...touchOnly}
         >
           <Ionicons
             name={liked ? 'heart' : 'heart-outline'}
@@ -363,7 +372,7 @@ export function FeedItem({
             {likes}
           </Text>
         </Pressable>
-        <View className="min-h-11 flex-row items-center gap-1.5 px-3">
+        <View className="min-h-11 flex-row items-center gap-1.5 px-3" {...silent}>
           <Ionicons name="chatbubble-outline" size={22} color={color('foreground', scheme)} />
           <Text variant="label" testID="feed-item-comments">
             {post.commentCount}
@@ -380,7 +389,7 @@ export function FeedItem({
             }
             onPress={onShare}
             className="active:bg-muted dark:active:bg-muted-dark ml-auto min-h-11 min-w-11 items-center justify-center rounded-full"
-            {...silent}
+            {...touchOnly}
           >
             <Ionicons name="share-outline" size={22} color={color('foreground', scheme)} />
           </Pressable>

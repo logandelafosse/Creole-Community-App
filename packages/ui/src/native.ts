@@ -1,6 +1,7 @@
 // Ui: React Native entry. Components take already-translated strings as props;
 // the kit holds no user-facing text of its own.
 export { PortalHost } from '@rn-primitives/portal';
+export { ariaState, toggleA11y } from './a11y';
 export { Avatar, initials, type AvatarProps } from './components/Avatar';
 export { Badge, type BadgeProps } from './components/Badge';
 export { Button, type ButtonProps } from './components/Button';

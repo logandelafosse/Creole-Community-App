@@ -9,6 +9,7 @@ import { groupsChanged } from '@/groups/changed';
 import { clearAvatarCache, useAvatarUrls } from '@/media/avatars';
 import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 import { setMyProfile } from '@/profile/store';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -189,6 +190,7 @@ describe('profile', () => {
     expect(screen.getByTestId('profile-message').props.accessibilityState).toMatchObject({
       disabled: true,
     });
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('Message opens the direct conversation when I may write to them', async () => {
@@ -382,6 +384,7 @@ describe('profile', () => {
     expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'actor', id: 'b1', cursor: 'c1' });
     expect(await screen.findByText('Post p3')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show more posts' })).toBeNull();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a post deleted on this device drops out of the list at once', async () => {
@@ -572,6 +575,7 @@ describe('follow lists', () => {
     expect(screen.queryByTestId('follow-list-more')).toBeNull();
     await fireEvent.press(screen.getByText('Name p0'));
     expect(onOpen).toHaveBeenCalledWith('p0');
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a failed Show more is explained and keeps the list', async () => {

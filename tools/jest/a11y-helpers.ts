@@ -64,7 +64,19 @@ function isDecorative(el: JsonElement): boolean {
   const p = el.props as Props;
   return (
     String(p.importantForAccessibility ?? '').startsWith('no') ||
-    p.accessibilityElementsHidden === true
+    p.accessibilityElementsHidden === true ||
+    isIcon(el)
+  );
+}
+
+// An icon is a glyph in an icon font (@expo/vector-icons draws a Text with
+// scaling off). It sits in a fixed shape on purpose; the control around it
+// carries the name.
+function isIcon(el: JsonElement): boolean {
+  if (el.type !== 'Text') return false;
+  const styles = [(el.props as Props).style].flat(Infinity) as ({ fontFamily?: string } | null)[];
+  return styles.some((st) =>
+    /^(ionicons|material|feather|fontawesome|entypo|antdesign)/i.test(st?.fontFamily ?? ''),
   );
 }
 
@@ -76,14 +88,39 @@ export function clippingRisks(tree: JsonElement | JsonElement[] | null): string[
     const cls = String(p.className ?? '');
     const isText = el.type === 'Text';
     const holdsText = hostElements(el).some((c) => c.type === 'Text' && !isDecorative(c));
-    if (isText && p.allowFontScaling === false) risks.push('font scaling turned off');
+    if (isText && p.allowFontScaling === false && !isIcon(el))
+      risks.push('font scaling turned off');
     if (isText && p.maxFontSizeMultiplier !== undefined) risks.push('font scaling capped');
     if (isText && p.numberOfLines !== undefined) risks.push('text cut to a line count');
     if (holdsText && /(^|\s)(h|max-h)-(\d|\[)/.test(cls)) risks.push(`fixed height "${cls}"`);
     const style = p.style as { height?: unknown; maxHeight?: unknown } | undefined;
-    if (holdsText && style && (style.height !== undefined || style.maxHeight !== undefined)) {
+    // A recycling list (FlashList) sizes its own container from what it
+    // measured and places rows absolutely inside it; that height follows the
+    // rows, so it is not a fixed box.
+    const placesRows = (el.children ?? []).some(
+      (c: JsonNode) =>
+        typeof c !== 'string' &&
+        (c.props as { style?: { position?: string } }).style?.position === 'absolute',
+    );
+    if (
+      holdsText &&
+      !placesRows &&
+      style &&
+      (style.height !== undefined || style.maxHeight !== undefined)
+    ) {
       risks.push('fixed height style');
     }
   }
   return risks;
+}
+
+/**
+ * The screen checks in one call (K100): every control named and at least 44
+ * points, and no text that can't grow. Line counts are left to the source
+ * audit (tools/a11y/audit.js), which allows listed previews.
+ */
+export function expectAccessible(tree: JsonElement | JsonElement[] | null): void {
+  expect(unlabeledControls(tree).map((el) => el.props)).toEqual([]);
+  expect(smallTouchTargets(tree).map((el) => el.props.accessibilityLabel ?? el.type)).toEqual([]);
+  expect(clippingRisks(tree).filter((risk) => risk !== 'text cut to a line count')).toEqual([]);
 }

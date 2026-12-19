@@ -3,10 +3,19 @@ import { shownLabel, t, useUiLanguage } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color, fonts } from '@kv/ui';
 import { Tabs } from 'expo-router';
-import { useColorScheme, View } from 'react-native';
+import { useColorScheme, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from './AppHeader';
 import { SECTIONS, type Section, type TabItem } from './tabs';
+
+// React Navigation's tab bar is 49 points plus the safe area, whatever the
+// text size. The names under the icons follow the text size (13 points, about
+// 17 a line), so at a larger size the bar grows by up to two lines' worth of
+// the growth, enough for a name that wraps. Device checks confirm it
+// (docs/testing.md, Accessibility checklist).
+const BAR = 49;
+const LABEL_LINE = 17;
 
 type Props = {
   tabs: TabItem[];
@@ -23,6 +32,9 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
   // Re-render the tab bar's names when the UI language changes.
   useUiLanguage();
   const scheme = useColorScheme();
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const grow = fontScale > 1 ? Math.ceil(2 * LABEL_LINE * (fontScale - 1)) : 0;
   const shown = new Set(tabs.map((tab) => tab.name));
   return (
     <Tabs
@@ -37,6 +49,7 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
           borderTopRightRadius: 28,
           paddingTop: 8,
           boxShadow: '0px -4px 18px rgba(74, 54, 20, 0.10)',
+          ...(grow > 0 ? { height: BAR + insets.bottom + grow } : {}),
         },
         header: () => <AppHeader />,
       }}

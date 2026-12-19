@@ -210,11 +210,7 @@ export function Suggestions({ client, onDone }: Props) {
                     </Text>
                   </View>
                 </View>
-                {item.description ? (
-                  <Text tone="muted" numberOfLines={2}>
-                    {item.description}
-                  </Text>
-                ) : null}
+                {item.description ? <Text tone="muted">{item.description}</Text> : null}
                 {action}
               </Card>
             );

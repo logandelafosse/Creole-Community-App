@@ -4,6 +4,7 @@ import { setUiLanguage } from '@kv/localization';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { Rules } from '@/gate/Rules';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 function clientReturning(...values: unknown[]) {
   const rpc = jest.fn();
@@ -33,6 +34,7 @@ describe('rules screen', () => {
     const { client } = clientReturning(ok([v2]));
     await render(<Rules client={client} again onDone={jest.fn()} />);
     expect(await screen.findByText(/The rules have changed since you last agreed/)).toBeTruthy();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a newer version published meanwhile is read again before accepting', async () => {

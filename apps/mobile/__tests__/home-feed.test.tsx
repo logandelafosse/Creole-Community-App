@@ -7,6 +7,7 @@ import { setPostedNotice } from '@/compose/posted';
 import { HomeFeed } from '@/feed/HomeFeed';
 import { clearAvatarCache } from '@/media/avatars';
 import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 // Feed items' parts are hidden from screen readers (each item speaks as one).
 configure({ defaultIncludeHiddenElements: true });
@@ -99,6 +100,7 @@ describe('home feed', () => {
     expect(n.onOpenAuthor).toHaveBeenCalledWith('a1');
     await fireEvent.press(screen.getByRole('button', { name: 'Events' }));
     expect(n.onEvents).toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('Following with no follows points to the Community tab; Everyone empty offers a post', async () => {

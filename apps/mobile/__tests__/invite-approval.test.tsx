@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { Approval } from '@/gate/Approval';
 import { Invite } from '@/gate/Invite';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 function clientReturning(...values: unknown[]) {
   const rpc = jest.fn();
@@ -43,6 +44,7 @@ describe('invite screen', () => {
       ),
     ).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 });
 
@@ -56,6 +58,7 @@ describe('approval screen', () => {
     await fireEvent.press(screen.getByLabelText('Check again'));
     expect(await screen.findByText("It's not approved yet. Please check back later.")).toBeTruthy();
     expect(onMoved).not.toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('once approved it moves on', async () => {

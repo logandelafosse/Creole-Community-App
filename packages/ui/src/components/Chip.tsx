@@ -2,6 +2,7 @@ import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Pressable } from 'react-native';
 
+import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { softShadow } from '../tokens';
 import { Text } from './Text';
@@ -33,7 +34,7 @@ export function Chip({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={shownLabel(label)}
-      accessibilityState={{ checked: selected, disabled }}
+      {...ariaState({ checked: selected, disabled })}
       disabled={disabled}
       onPress={onPress}
       testID={testID}

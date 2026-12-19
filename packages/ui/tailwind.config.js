@@ -84,6 +84,26 @@ const contrastPairs = [
   ['destructive', 'destructive-soft'],
   ['selected-foreground', 'selected'],
   ['input-foreground', 'input'],
+  ['foreground', 'card'],
+  ['foreground', 'destructive-soft'],
+];
+
+// Non-text pairs that must meet 3:1 (WCAG 1.4.11), in both themes: a text
+// field's edge, an error edge, the switch track off and on, a selected chip,
+// and icons on their buttons. Selected states that fall short are listed in
+// contrast.test.ts as known gaps.
+const nonTextPairs = [
+  ['border', 'input'],
+  ['border', 'card'],
+  ['border', 'background'],
+  ['destructive', 'input'],
+  ['muted-foreground', 'card'],
+  ['primary', 'card'],
+  ['selected', 'card'],
+  ['selected', 'background'],
+  ['foreground', 'card'],
+  ['accent-foreground', 'accent'],
+  ['destructive', 'destructive-soft'],
 ];
 
 // Each weight is its own font file, so a family name picks the weight.
@@ -118,5 +138,6 @@ module.exports = {
   },
   colors,
   contrastPairs,
+  nonTextPairs,
   fontFamily,
 };

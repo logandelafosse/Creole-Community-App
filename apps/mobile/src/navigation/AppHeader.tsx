@@ -23,7 +23,7 @@ export function AppHeader() {
     >
       <View className="min-w-0 flex-1 flex-row items-center gap-2 pl-1.5">
         <FlagDots />
-        <Text variant="heading" accessibilityRole="header" numberOfLines={1} className="shrink">
+        <Text variant="heading" accessibilityRole="header" className="shrink">
           <Term k="app.name" />
         </Text>
       </View>

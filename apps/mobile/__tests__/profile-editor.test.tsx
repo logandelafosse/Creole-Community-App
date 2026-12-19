@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { ProfileEditor } from '@/profile/ProfileEditor';
 import { myProfile, setMyProfile } from '@/profile/store';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 const mockPick = jest.fn();
 const mockUpload = jest.fn();
@@ -67,6 +68,7 @@ describe('profile editor', () => {
     await fireEvent.press(screen.getByTestId('profile-save'));
     expect(await screen.findByText('Enter your name.')).toBeTruthy();
     expect(rpc).not.toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('skip finishes the step without changing the profile', async () => {

@@ -1,5 +1,6 @@
 import { setUiLanguage } from '@kv/localization';
 import { act, configure, fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import type { JsonElement } from 'test-renderer';
 
 import {
@@ -301,6 +302,34 @@ describe('FeedItem', () => {
       expect(el.props.accessibilityElementsHidden).toBe(true);
       expect(el.props.importantForAccessibility).toBe('no-hide-descendants');
     }
+  });
+
+  // The web has no screen-reader actions (react-native-web drops them), so
+  // there the buttons stay reachable instead of hidden.
+  test('on the web the author, More, heart and Share buttons stay reachable', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      await show({ onMore: jest.fn(), onShare: jest.fn() });
+      for (const id of [
+        'feed-item-author',
+        'feed-item-more',
+        'feed-item-like',
+        'feed-item-share',
+      ]) {
+        const el = screen.getByTestId(id);
+        expect(el.props['aria-hidden']).toBeUndefined();
+        expect(el.props.accessibilityElementsHidden).toBeUndefined();
+      }
+      const heart = screen.getByTestId('feed-item-like');
+      expect(heart.props).toMatchObject({ accessibilityRole: 'button', 'aria-pressed': false });
+    } finally {
+      os.restore();
+    }
+  });
+
+  test('the name and time are never cut to one line', async () => {
+    const { view } = await show();
+    expect(JSON.stringify(view.toJSON())).not.toMatch(/numberOfLines/);
   });
 
   test('the link preview sits inside the card without a shadow, on sand', async () => {

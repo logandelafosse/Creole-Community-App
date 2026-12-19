@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownText, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Text } from '@kv/ui/native';
+import { Avatar, Text, toggleA11y } from '@kv/ui/native';
 import { Pressable, useColorScheme, View } from 'react-native';
 
 import { contentStatusKey, type Comment } from '../index';
@@ -116,13 +116,12 @@ export function CommentItem({
       ) : null}
       <Pressable
         testID="comment-item-like"
-        accessibilityRole="togglebutton"
+        {...toggleA11y(liked)}
         accessibilityLabel={`${
           named
             ? t(liked ? 'content.comment.unlikeOf' : 'content.comment.likeOf', { name: nameText })
             : t(liked ? 'content.comment.unlikeUnnamed' : 'content.comment.likeUnnamed')
         }. ${t('content.comment.likes', { count: likes })}`}
-        accessibilityState={{ checked: liked }}
         onPress={onToggleLike}
         className={`-mx-1.5 min-h-11 min-w-11 flex-row items-center gap-1.5 self-start rounded-full px-3 ${
           liked ? 'bg-destructive-soft dark:bg-destructive-soft-dark' : ''

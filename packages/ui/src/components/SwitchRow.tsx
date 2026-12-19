@@ -2,6 +2,7 @@ import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Platform, Pressable, Switch, useColorScheme, View } from 'react-native';
 
+import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { color } from '../tokens';
 import { Text } from './Text';
@@ -38,7 +39,7 @@ export function SwitchRow({
       testID={testID}
       accessibilityRole="switch"
       accessibilityLabel={shownLabel(label)}
-      accessibilityState={{ checked: value, disabled }}
+      {...ariaState({ checked: value, disabled })}
       disabled={disabled}
       onPress={() => onValueChange(!value)}
       className={cn('min-h-11 w-full flex-row items-center gap-3', className)}

@@ -89,6 +89,112 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 7. Repeat with the largest text size (Settings, Accessibility, Larger Text) and with VoiceOver on, and check that every control is reachable and named.
 8. On a build with real keys, check Continue with Apple once; the fake client can't stand in for Apple's sheet.
 
+## Accessibility checklist
+
+The elder-friendly commitments (K100) for every screen: text follows the phone's text size, touch targets are at least 44 points, contrast meets WCAG 2.1 AA, and every control has a role and a name. `tools/__tests__/a11y-audit.test.js` fails if a route under `apps/mobile/app/` has no row here, or a row names a route that is gone.
+
+How each check is made:
+
+- **lint**: `eslint-plugin-react-native-a11y` (iOS and Android rule sets) on every screen and component (`npm run lint`). It printed no findings at the start of the pass.
+- **audit**: `tools/a11y/audit.js`, run by `tools/__tests__/a11y-audit.test.js`, reads every screen and component file. It fails on a pressable with no role, no name or under 44 points (no `min-h-11`/`min-w-11` or wider, and no `hitSlop`); on `allowFontScaling`, `maxFontSizeMultiplier` or `adjustsFontSizeToFit`; on `numberOfLines` outside the listed previews (rows whose full text is one tap away); and on text inside a box with a fixed height. The kit's `Text` and `Input` don't accept the scaling props at all.
+- **render**: a Jest test renders the screen (or the module component that is the screen) and runs `unlabeledControls`, `smallTouchTargets` and `clippingRisks` from `tools/jest/a11y-helpers.ts` (`expectAccessible` runs all three). The last column names the test file. The kit's own controls are checked the same way in `packages/ui/src/__tests__/kit.test.tsx`.
+- **tokens**: screens use only token classes (lint fails on a raw colour), and `packages/ui/src/__tests__/contrast.test.ts` checks every text pair at 4.5:1 and every non-text pair (field edges, switch tracks, selected chips, icons on their buttons) at 3:1, light and dark. Text pairs pass large-text 3:1 too, as they all pass 4.5:1.
+- **device**: by hand on a phone, as in [Screen reader pass](#screen-reader-pass). Jest can't lay out text, so the largest text size is checked on a device: nothing clipped, overlapping or cut off.
+
+| Screen | What it shows | Text size | Touch targets | Contrast | Labels | Render test |
+| --- | --- | --- | --- | --- | --- | --- |
+| `app/index.tsx` | Start: wait or error | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
+| `app/(gate)/language.tsx` | Pick a language | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
+| `app/(gate)/sign-in.tsx` | Sign in (provider, email code) | audit, render, device | audit, render | tokens | lint, audit, render, device |  sign-in, email-code |
+| `app/(gate)/age.tsx` | Age step | audit, render, device | audit, render | tokens | lint, audit, render, device |  age |
+| `app/(gate)/closed.tsx` | Closed by the age step | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
+| `app/(gate)/invite.tsx` | Invite code | audit, render, device | audit, render | tokens | lint, audit, render, device |  invite-approval |
+| `app/(gate)/approval.tsx` | Waiting for approval | audit, render, device | audit, render | tokens | lint, audit, render, device |  invite-approval |
+| `app/(gate)/rules.tsx` | Community rules (gate) | audit, render, device | audit, render | tokens | lint, audit, render, device |  rules |
+| `app/(gate)/profile.tsx` | Profile step | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-editor |
+| `app/(gate)/suggestions.tsx` | Suggested pages and groups | audit, render, device | audit, render | tokens | lint, audit, render, device |  suggestions |
+| `app/(gate)/deletion.tsx` | Deletion pending | audit, render, device | audit, render | tokens | lint, audit, render, device |  DeletionPending |
+| `app/(app)/(tabs)/home.tsx` | Home feed | audit, render, device | audit, render | tokens | lint, audit, render, device |  home-feed |
+| `app/(app)/(tabs)/news.tsx` | News | audit, render, device | audit, render | tokens | lint, audit, render, device |  NewsList |
+| `app/(app)/(tabs)/community.tsx` | Community (groups) | audit, render, device | audit, render | tokens | lint, audit, render, device |  community |
+| `app/(app)/(tabs)/library.tsx` | Library | audit, render, device | audit, render | tokens | lint, audit, render, device |  LibraryList |
+| `app/(app)/(tabs)/messages.tsx` | Messages | audit, render, device | audit, render | tokens | lint, audit, render, device |  ConversationList |
+| `app/(app)/(tabs)/events.tsx` | Events | audit, render, device | audit, render | tokens | lint, audit, render, device |  EventList |
+| `app/(app)/compose.tsx` | Write a post | audit, render, device | audit, render | tokens | lint, audit, render, device |  composer |
+| `app/(app)/post/[id].tsx` | A post and its comments | audit, render, device | audit, render | tokens | lint, audit, render, device |  post-detail |
+| `app/(app)/actor/[id].tsx` | A profile or page | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-view, pages |
+| `app/(app)/actor/edit/[id].tsx` | Edit a page | audit, render, device | audit, render | tokens | lint, audit, render, device |  pages |
+| `app/(app)/actor/claim/[id].tsx` | Claim a page | audit, render, device | audit, render | tokens | lint, audit, render, device |  claims |
+| `app/(app)/actor/followers/[id].tsx` | Followers | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-view |
+| `app/(app)/actor/following/[id].tsx` | Following | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-view |
+| `app/(app)/directory.tsx` | Page directory | audit, render, device | audit, render | tokens | lint, audit, render, device |  pages |
+| `app/(app)/edit-profile.tsx` | Edit my profile | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-editor |
+| `app/(app)/conversation/[id].tsx` | A conversation | audit, render, device | audit, render | tokens | lint, audit, render, device |  chat-screen, ChatThread |
+| `app/(app)/group-chat/new.tsx` | New group chat | audit, render, device | audit, render | tokens | lint, audit, render, device |  new-group-chat |
+| `app/(app)/group/[id].tsx` | A group | audit, render, device | audit, render | tokens | lint, audit, render, device |  group-page |
+| `app/(app)/group/new.tsx` | New group | audit, render, device | audit, render | tokens | lint, audit, render, device |  new-group |
+| `app/(app)/group/manage/[id].tsx` | Manage a group | audit, render, device | audit, render | tokens | lint, audit, render, device |  manage-group |
+| `app/(app)/group/queue/[id].tsx` | Group review queue | audit, render, device | audit, render | tokens | lint, audit, render, device |  ReviewQueue |
+| `app/(app)/group/case/[id].tsx` | Group report case | audit, render, device | audit, render | tokens | lint, audit, render, device |  CaseView |
+| `app/(app)/event/[id].tsx` | An event | audit, render, device | audit, render | tokens | lint, audit, render, device |  event-post, EventDetail |
+| `app/(app)/event/new.tsx` | New event | audit, render, device | audit, render | tokens | lint, audit, render, device |  new-event |
+| `app/(app)/event/edit/[id].tsx` | Edit an event | audit, render, device | audit, render | tokens | lint, audit, render, device |  EventEdit |
+| `app/(app)/learning.tsx` | Learning resources | audit, render, device | audit, render | tokens | lint, audit, render, device |  LibraryList |
+| `app/(app)/resource/[id].tsx` | A resource | audit, render, device | audit, render | tokens | lint, audit, render, device |  ResourceDetail |
+| `app/(app)/notifications.tsx` | Notifications | audit, render, device | audit, render | tokens | lint, audit, render, device |  NotificationList |
+| `app/(app)/settings.tsx` | Settings | audit, render, device | audit, render | tokens | lint, audit, render, device |  settings, shell |
+| `app/(app)/community-rules.tsx` | Community rules | audit, render, device | audit, render | tokens | lint, audit, render, device |  rules |
+| `app/(app)/delete-account.tsx` | Delete my account | audit, render, device | audit, render | tokens | lint, audit, render, device |  DeleteAccount |
+| `app/(app)/moderation/queue.tsx` | Review queue | audit, render, device | audit, render | tokens | lint, audit, render, device |  ReviewQueue |
+| `app/(app)/moderation/case/[id].tsx` | Report case | audit, render, device | audit, render | tokens | lint, audit, render, device |  CaseView |
+| `app/(app)/moderation/claims.tsx` | Page claims | audit, render, device | audit, render | tokens | lint, audit, render, device |  claims |
+| `app/(app)/admin/index.tsx` | Admin: invites, moderators, sign-up mode | audit, render, device | audit, render | tokens | lint, audit, render, device |  Admin |
+| `app/(app)/admin/log.tsx` | Admin: action log | audit, render, device | audit, render | tokens | lint, audit, render, device |  ActionLog |
+| `app/(app)/admin/rules.tsx` | Admin: publish rules | audit, render, device | audit, render | tokens | lint, audit, render, device |  RulesPublisher |
+| `app/(app)/admin/word-filter.tsx` | Admin: word filter | audit, render, device | audit, render | tokens | lint, audit, render, device |  WordFilterEditor |
+
+### Screen reader pass
+
+Do this before a beta build, on one Android phone, one iPhone and one desktop browser, for every row above (the fake account client from [Device tests](#device-tests) reaches every member screen; the admin and moderation screens need a staff account).
+
+**Largest text size, all phones.** Android: Settings, Display, Font size at the largest, and Display size at the largest. iOS: Settings, Accessibility, Display & Text Size, Larger Text, on, at the largest. On each screen check that:
+- no text is cut off, clipped at the edge or drawn over other text; the tab bar names fit inside the bar (it grows with the text size, see `TabsFromConfig`);
+- the header's app name wraps instead of pushing the language and Settings buttons off the screen;
+- the language switch's four buttons still read in full;
+- every screen still scrolls to its last control.
+
+**TalkBack (Android).** Settings, Accessibility, TalkBack, on. On each screen, swipe right through everything:
+- every control says what it is and what it does (button, switch, checkbox, radio, tab), and its state (on, off, checked, selected);
+- a post in a feed reads as one item (author, time, language, text, counts), and its actions menu (three-finger tap or the TalkBack menu, Actions) offers Like, Open author, More and Share;
+- a message's actions offer Report for other people's messages;
+- an error says so as soon as it shows (alert), and a sheet keeps focus inside it until it closes.
+
+**VoiceOver (iOS).** Settings, Accessibility, VoiceOver, on. The same checks as TalkBack; actions are in the rotor (Actions). Also check that the header language button reads "App language" with the current language as its value.
+
+**Web (desktop browser).** Use a screen reader (NVDA or Narrator on Windows, VoiceOver on macOS) and the keyboard alone:
+- Tab reaches every control in reading order, and each has a visible focus ring;
+- each control's name and state is read (on the web the kit gives states as `aria-*`, which react-native-web passes on);
+- a feed card's author, More, Like and Share buttons are reachable (the web has no screen-reader actions, so they are not hidden there), and Like is read as a pressed or not pressed button;
+- known gaps, filed: reporting a message, and the header button's current language ([#166](https://github.com/logandelafosse/creole-community-app/issues/166)).
+
+Record each device run (phone, system version, date, what failed) in the PR or issue that fixes what it found.
+
+### Accessibility findings
+
+Fixed in K100:
+- On the web, checked, selected, expanded and disabled states never reached a screen reader: react-native-web drops `accessibilityState` (only its disabled is read). The kit (`Button`, `Chip`, `SwitchRow`) and the language switch now give states as `aria-*` props (`ariaState` in `@kv/ui/native`), which React Native also turns into the state on iOS and Android. Tested in `packages/ui/src/__tests__/web-states.test.tsx`.
+- On the web, a feed card's author, More, Like and Share buttons were hidden from screen readers while the actions that replace them on phones don't exist there. They are now reachable on the web; phones keep the one-item card with actions.
+- The Like buttons used the `togglebutton` role, which isn't a web role. `toggleA11y` in the kit keeps it on phones and gives a button with `aria-pressed` on the web.
+- Text cut to one or two lines with no way to read the rest: the app's name in the header, the write-a-post prompt, a post's author name and time, the language names in the language switch, and a page's description on the suggestions step. They now wrap.
+- The tab bar kept its fixed 49-point height at any text size, so larger tab names had no room. It now grows with the text size (`TabsFromConfig`); a device check confirms it.
+- The token contrast test covered text only. It now covers the text pairs the screens actually use (ink on white, ink on the red tint) and non-text pairs at 3:1.
+
+Filed:
+- [#165](https://github.com/logandelafosse/creole-community-app/issues/165): selected states shown only by a fill under 3:1 (the tab bar's gold pill and the chosen language in light mode, the kit's `Tabs` segment in both). The colours are the approved design's, so the owner decides. Screen readers hear the state. Not blocking.
+- [#166](https://github.com/logandelafosse/creole-community-app/issues/166): on the web, reporting a message can't be reached by keyboard or screen reader, the header language button doesn't say the current language, and hints are dropped. Not blocking on phones; the web report path needs a design choice.
+
+Needs a device: every row's large-text and screen-reader checks above. No device run has been recorded yet.
+
 ## UI screenshots
 
 After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). It also prints each screen's visible text as a check annotation. A page error, a screen with no text, or a screen wider than the phone fails the job. Add a route there when a PR adds a screen.

@@ -3,6 +3,7 @@ import { ShownText } from '@kv/localization/native';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Pressable, type PressableProps } from 'react-native';
 
+import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { softShadow } from '../tokens';
 import { Text } from './Text';
@@ -51,17 +52,22 @@ export function Button({
   variant,
   disabled = false,
   className,
+  accessibilityState,
   ...props
 }: ButtonProps) {
+  // A state the caller gives (a switch's checked, a menu's expanded) joins
+  // disabled and goes out as aria-* props, which the web reads and React
+  // Native turns into the accessibility state.
+  const state = { ...accessibilityState, disabled };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? shownLabel(text)}
-      accessibilityState={{ disabled }}
       disabled={disabled}
       className={cn(button({ variant, disabled }), className)}
       style={variant === 'secondary' ? softShadow : undefined}
       {...props}
+      {...ariaState(state)}
     >
       <Text tone="inherit" className={label({ variant })}>
         <ShownText value={text} />

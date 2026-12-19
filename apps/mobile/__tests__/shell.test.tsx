@@ -3,9 +3,9 @@ import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Dimensions, StyleSheet, Text } from 'react-native';
 
-import { smallTouchTargets } from '../../../tools/jest/a11y-helpers';
+import { hostElements, smallTouchTargets } from '../../../tools/jest/a11y-helpers';
 
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { ErrorBoundary } from '../app/_layout';
@@ -62,6 +62,33 @@ describe('tab bar', () => {
     await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
     expect(tabLabels()).toEqual(['Home', 'Messages, 3 unread']);
     expect(screen.getByText('3')).toBeTruthy();
+  });
+});
+
+// The bar's own height is fixed (49 points and the safe area); at a larger
+// text size it grows so the tab names, which follow the text size, keep room.
+describe('tab bar at large text sizes', () => {
+  const window = Dimensions.get('window');
+  afterEach(() => act(() => Dimensions.set({ window, screen: window })));
+
+  const barHeight = () => {
+    const bar = hostElements(screen.toJSON() as never)
+      .map((el) => StyleSheet.flatten(el.props.style as never) ?? {})
+      .find((style: { borderTopLeftRadius?: number }) => style.borderTopLeftRadius === 28);
+    return bar?.height;
+  };
+
+  // React Native's Jest setup starts at fontScale 2, so each test sets its own.
+  test('keeps the default height at the normal text size', async () => {
+    await act(() => Dimensions.set({ window: { ...window, fontScale: 1 }, screen: window }));
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    expect(barHeight()).toBe(49);
+  });
+
+  test('grows with the text size', async () => {
+    await act(() => Dimensions.set({ window: { ...window, fontScale: 2 }, screen: window }));
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    expect(barHeight()).toBeGreaterThanOrEqual(49 + 34);
   });
 });
 

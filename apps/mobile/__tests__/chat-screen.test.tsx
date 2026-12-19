@@ -3,6 +3,7 @@ import { PortalHost } from '@kv/ui/native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ChatScreen } from '@/messages/ChatScreen';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 function fakeClient(conversations: unknown[] = []) {
   const rpc = jest.fn(async (name: string) => {
@@ -60,6 +61,7 @@ test('the back control leaves the conversation', async () => {
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalledTimes(1);
+  expectAccessible(screen.toJSON() as never);
 });
 
 test('a group chat can be left from its header; a direct one cannot', async () => {
