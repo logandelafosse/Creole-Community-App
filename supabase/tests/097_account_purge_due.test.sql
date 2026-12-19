@@ -6,7 +6,7 @@
 -- can no longer be cancelled once its purge time has passed (the function
 -- deletes Storage files before the SQL purge). Only service_role runs any of it.
 begin;
-select plan(16);
+select plan(19);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -89,6 +89,23 @@ select is(pg_temp.as_account(:'d_id', 'select api.cancel_deletion()'), 'kv:inval
   'a deletion past its purge time can no longer be cancelled');
 select is(pg_temp.as_account(:'g_id', 'select api.cancel_deletion()'), 'active',
   'a deletion in its grace period can still be cancelled');
+
+-- The last admin ----------------------------------------------------------------------------
+
+-- l: the only admin; k: an admin who asks while l remains, then l steps down.
+select tests.make_member() as id \gset l_
+select tests.make_member() as id \gset k_
+insert into identity.roles (account_id, role) values (:'l_id', 'admin');
+select is(pg_temp.as_account(:'l_id', 'select api.request_deletion()'), 'kv:last_admin',
+  'the last admin cannot ask for a deletion');
+insert into identity.roles (account_id, role) values (:'k_id', 'admin');
+select identity.request_deletion(:'k_id');
+delete from identity.roles where account_id = :'l_id';
+update identity.accounts set purge_at = now() - interval '1 day' where account_id = :'k_id';
+select ok(not (:'k_id' = any (pg_temp.due())),
+  'a deletion past purge_at that is now the last admin is not listed, so no file is deleted');
+select is(pg_temp.as_account(:'k_id', 'select api.cancel_deletion()'), 'active',
+  'and that admin can still cancel');
 
 -- Age-ineligible accounts ----------------------------------------------------------------------
 

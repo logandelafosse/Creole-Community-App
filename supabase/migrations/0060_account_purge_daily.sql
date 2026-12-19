@@ -4,23 +4,27 @@
 -- the delete-account Edge Function with the cron secret (same Vault secrets
 -- as the dispatcher; it does nothing until they exist). The function reads
 -- api.due_purges() and, for each account, revokes Sign in with Apple, deletes
--- the account's Storage folder, and then calls api.purge_account (0059),
--- which erases every module's rows and the sign-in user in one transaction.
+-- the account's Storage folder, and then calls api.purge_account (0059).
 -- The SQL purge goes last: until it succeeds the account is still listed,
 -- so a failed step is retried by the next run.
---
---   * age_ineligible accounts past their retention are purged the same way:
---     identity.require_purge_due accepts them, and identity.cleanup_pending
---     (0007) no longer deletes them (it keeps the invite-step and turned-down
---     accounts, which never reach Storage).
---   * A deletion can no longer be cancelled once purge_at has passed, because
---     the function may already have deleted the member's files before the
---     SQL purge runs (kv:invalid_transition, the code a refused step gives).
 
 insert into kernel.config (key, value) values
   -- Accounts one run takes; the rest wait for the next run.
   ('identity.purge_batch', '100')
 on conflict (key) do nothing;
+
+-- The account holds the only admin role. Callers take 0055's lock first.
+create function identity.is_last_admin(account uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select identity.has_role(is_last_admin.account, 'admin') and not exists (
+    select from identity.roles r where r.role = 'admin' and r.account_id <> is_last_admin.account)
+$$;
+
+revoke execute on function identity.is_last_admin(uuid) from public, anon, authenticated;
 
 -- Due: deletion_pending past purge_at, or age_ineligible past its retention
 -- (purge_at, 0004). Same locks and checks as 0059 otherwise.
@@ -42,14 +46,44 @@ begin
      or a.purge_at is null or a.purge_at > now() then
     raise exception 'kv:not_due';
   end if;
-  if identity.has_role(a.account_id, 'admin') and not exists (
-    select from identity.roles r where r.role = 'admin' and r.account_id <> a.account_id) then
+  if identity.is_last_admin(a.account_id) then
     raise exception 'kv:last_admin';
   end if;
 end
 $$;
 
--- As in 0058, refused once the purge time has passed.
+-- As in 0058, refused for the last admin (kv:last_admin), whose purge would fail.
+create or replace function identity.request_deletion(account uuid)
+returns timestamptz
+language plpgsql
+set search_path = ''
+as $$
+declare
+  changed_at timestamptz;
+  turned_down boolean;
+  purge timestamptz;
+begin
+  perform from identity.roles r where r.role = 'admin' order by r.account_id for update;
+  if identity.is_last_admin(request_deletion.account) then
+    raise exception 'kv:last_admin';
+  end if;
+  select a.state_changed_at, a.access_state = 'pending_approval' and a.purge_at is not null
+  into changed_at, turned_down
+  from identity.accounts a where a.account_id = request_deletion.account for update;
+  if turned_down then
+    raise exception 'kv:invalid_transition';
+  end if;
+  perform identity.advance(request_deletion.account, 'request_deletion');
+  update identity.accounts a set resume_changed_at = changed_at
+  where a.account_id = request_deletion.account
+  returning a.purge_at into purge;
+  perform identity.end_sessions(request_deletion.account);
+  return purge;
+end
+$$;
+
+-- As in 0058, refused once purge_at has passed, unless the account became the
+-- last admin since (never listed as due, so its files are untouched).
 create or replace function identity.cancel_deletion(account uuid)
 returns text
 language plpgsql
@@ -58,9 +92,10 @@ as $$
 declare
   back_to text;
 begin
+  perform from identity.roles r where r.role = 'admin' order by r.account_id for update;
   perform from identity.accounts a
   where a.account_id = cancel_deletion.account and a.access_state = 'deletion_pending'
-    and a.purge_at <= now()
+    and a.purge_at <= now() and not identity.is_last_admin(a.account_id)
   for update;
   if found then
     raise exception 'kv:invalid_transition';
@@ -155,7 +190,8 @@ grant execute on function identity.purge_tick() to service_role;
 
 -- api: for the delete-account Edge Function, service role only -------------------------
 
--- Accounts whose purge is due, longest due first, at most identity.purge_batch.
+-- Accounts whose purge is due (never the last admin, whom the purge refuses),
+-- longest due first, at most identity.purge_batch.
 create function api.due_purges()
 returns table (account_id uuid)
 language sql
@@ -166,6 +202,7 @@ as $$
   from identity.accounts a
   where a.access_state in ('deletion_pending', 'age_ineligible')
     and a.purge_at is not null and a.purge_at <= now()
+    and not identity.is_last_admin(a.account_id)
   order by a.purge_at, a.account_id
   limit kernel.config_int('identity.purge_batch', 100)
 $$;

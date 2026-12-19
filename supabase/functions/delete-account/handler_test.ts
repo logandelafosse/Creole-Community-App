@@ -7,6 +7,7 @@ import {
   type ListFiles,
   makeAdapter,
   makeAppleRevoker,
+  MAX_DEPTH,
   type RemoveFiles,
 } from './adapter.ts';
 import {
@@ -35,6 +36,7 @@ function fake(opts: {
   purge?: (account: string) => Result<null>;
   /** Milliseconds each purge takes on the fake clock. */
   purgeTakes?: number;
+  finish?: Result<null>;
 }): Fake {
   const f: Fake = {
     steps: [],
@@ -62,7 +64,7 @@ function fake(opts: {
     },
     finishRun: (_runId, status, stats, error) => {
       f.finished.push([status, { ...stats }, error]);
-      return Promise.resolve(ok(null));
+      return Promise.resolve(opts.finish ?? ok(null));
     },
   };
   return f;
@@ -88,25 +90,13 @@ Deno.test('the spec runs from cron or the server only', () => {
 });
 
 Deno.test('each due account: Apple, then both Storage folders, then the SQL purge', async () => {
-  const f = fake({
-    due: ok(['a1', 'a2']),
-    apple: (a) => ok(a === 'a1' ? 'skipped' : 'none'),
-  });
+  const f = fake({ due: ok(['a1', 'a2']), apple: (a) => ok(a === 'a1' ? 'skipped' : 'none') });
   const done = await handle({}, f);
+  assertEquals(done, ok(stats({ due: 2, purged: 2, files: 8, apple_skipped: 1 })));
   assertEquals(
-    done,
-    ok({ ...stats({ due: 2, purged: 2, files: 8, apple_skipped: 1 }), failures: [] }),
+    f.steps.join(' '),
+    'apple:a1 media:a1 claims:a1 purge:a1 apple:a2 media:a2 claims:a2 purge:a2',
   );
-  assertEquals(f.steps, [
-    'apple:a1',
-    'media:a1',
-    'claims:a1',
-    'purge:a1',
-    'apple:a2',
-    'media:a2',
-    'claims:a2',
-    'purge:a2',
-  ]);
   assertEquals(f.finished, [
     ['ok', stats({ due: 2, purged: 2, files: 8, apple_skipped: 1 }), undefined],
   ]);
@@ -114,7 +104,7 @@ Deno.test('each due account: Apple, then both Storage folders, then the SQL purg
 
 Deno.test('nothing due is a quiet run', async () => {
   const f = fake({});
-  assertEquals(await handle({}, f), ok({ ...stats({}), failures: [] }));
+  assertEquals(await handle({}, f), ok(stats({})));
   assertEquals(f.steps, []);
   assertEquals(f.finished[0]?.[0], 'ok');
 });
@@ -125,20 +115,9 @@ Deno.test('a failed Apple revocation stops that account before anything is delet
     apple: (a) => (a === 'a1' ? err('provider_unavailable') : ok('revoked')),
   });
   const done = await handle({}, f);
-  const failure = { account_id: 'a1', step: 'apple', code: 'provider_unavailable' } as const;
-  assertEquals(
-    done,
-    ok({
-      ...stats({ due: 2, purged: 1, failed: 1, files: 4, apple_revoked: 1 }),
-      failures: [failure],
-    }),
-  );
-  assertEquals(
-    f.steps.filter((s) => s.endsWith(':a1')),
-    ['apple:a1'],
-  );
-  assertEquals(f.steps.filter((s) => s.endsWith(':a2')).length, 4);
-  assertEquals(f.reported, [failure]);
+  assertEquals(done, ok(stats({ due: 2, purged: 1, failed: 1, files: 4, apple_revoked: 1 })));
+  assertEquals(f.steps.join(' '), 'apple:a1 apple:a2 media:a2 claims:a2 purge:a2');
+  assertEquals(f.reported, [{ account_id: 'a1', step: 'apple', code: 'provider_unavailable' }]);
   assertEquals(f.finished[0]?.[0], 'failed');
   assertEquals(f.finished[0]?.[2], '1 account(s) failed');
 });
@@ -149,12 +128,30 @@ Deno.test('a failed Storage delete stops that account before the SQL purge', asy
     storage: (bucket, a) => (a === 'a1' && bucket === 'claims' ? err('storage') : ok(1)),
   });
   const done = await handle({}, f);
-  assertEquals(done.ok && done.value.failures, [
-    { account_id: 'a1', step: 'storage', code: 'storage' },
-  ]);
+  assertEquals(f.reported, [{ account_id: 'a1', step: 'storage', code: 'storage' }]);
   assertEquals(done.ok && done.value.purged, 1);
   assertEquals(f.steps.includes('purge:a1'), false);
   assertEquals(f.steps.includes('purge:a2'), true);
+});
+
+Deno.test('the next run retries an account whose Storage failed, and completes it', async () => {
+  let storageUp = false;
+  const f = fake({
+    due: ok(['a1']),
+    storage: (b) => (storageUp || b === 'media' ? ok(1) : err('storage')),
+  });
+  assertEquals(await handle({}, f), ok(stats({ due: 1, failed: 1 })));
+  storageUp = true;
+  f.steps = [];
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 2 })));
+  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 purge:a1');
+  assertEquals(f.finished.map(([status]) => status).join(), 'failed,ok');
+});
+
+Deno.test('a run that cannot be recorded still returns its counts', async () => {
+  const f = fake({ due: ok(['a1']), finish: err('timeout') });
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 4 })));
+  assertEquals(f.finished.length, 1);
 });
 
 Deno.test('a failed SQL purge is reported and the next account still runs', async () => {
@@ -163,14 +160,9 @@ Deno.test('a failed SQL purge is reported and the next account still runs', asyn
     purge: (a) => (a === 'a2' ? err('last_admin') : ok(null)),
   });
   const done = await handle({}, f);
-  assertEquals(done.ok && done.value.failures, [
-    { account_id: 'a2', step: 'purge', code: 'last_admin' },
-  ]);
+  assertEquals(f.reported, [{ account_id: 'a2', step: 'purge', code: 'last_admin' }]);
   assertEquals(done.ok && [done.value.purged, done.value.failed], [2, 1]);
-  assertEquals(
-    f.steps.filter((s) => s.startsWith('purge:')),
-    ['purge:a1', 'purge:a2', 'purge:a3'],
-  );
+  assertEquals(f.steps.filter((s) => s.startsWith('purge:')).join(), 'purge:a1,purge:a2,purge:a3');
 });
 
 Deno.test('a step that throws fails only its account', async () => {
@@ -179,9 +171,7 @@ Deno.test('a step that throws fails only its account', async () => {
   f.removeFolder = (bucket, account) =>
     account === 'a1' ? Promise.reject(new Error('boom')) : removeFolder(bucket, account);
   const done = await handle({}, f);
-  assertEquals(done.ok && done.value.failures, [
-    { account_id: 'a1', step: 'storage', code: 'unknown' },
-  ]);
+  assertEquals(f.reported, [{ account_id: 'a1', step: 'storage', code: 'unknown' }]);
   assertEquals(done.ok && done.value.purged, 1);
 });
 
@@ -195,10 +185,7 @@ Deno.test('no account starts once the time budget is spent; the rest wait', asyn
   const f = fake({ due: ok(['a1', 'a2', 'a3']), purgeTakes: RUN_BUDGET_MS });
   const done = await handle({}, f);
   assertEquals(done.ok && [done.value.purged, done.value.left], [1, 2]);
-  assertEquals(
-    f.steps.some((s) => s.endsWith(':a2')),
-    false,
-  );
+  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 purge:a1');
   assertEquals(f.finished[0]?.[0], 'ok');
 });
 
@@ -226,15 +213,18 @@ Deno.test('the adapter calls due_purges, purge_account and the job RPCs', async 
   assertEquals(await a.due(), ok(['a1', 'a2']));
   assertEquals(await a.purge('a1'), err('not_due'));
   assertEquals(await a.finishRun(7, 'ok', stats({})), ok(null));
+  replies.job_finish = { data: null, error: { message: 'timeout' } };
+  assertEquals((await a.finishRun(7, 'ok', stats({}))).ok, false);
   assertEquals(
     calls.map(([fn]) => fn),
-    ['job_start', 'due_purges', 'purge_account', 'job_finish'],
+    ['job_start', 'due_purges', 'purge_account', 'job_finish', 'job_finish'],
   );
   assertEquals(calls[0]?.[1], { job: 'delete-account' });
   assertEquals(calls[2]?.[1], { account: 'a1' });
 
+  assertEquals(JSON.parse(lines[0] ?? '{}').event, 'run_not_recorded');
   a.failed({ account_id: 'a1', step: 'purge', code: 'not_due' });
-  const line = JSON.parse(lines[0] ?? '{}');
+  const line = JSON.parse(lines[1] ?? '{}');
   assertEquals(
     [line.level, line.event, line.account_id, line.step, line.code],
     ['warn', 'account_failed', 'a1', 'purge', 'not_due'],
@@ -242,16 +232,18 @@ Deno.test('the adapter calls due_purges, purge_account and the job RPCs', async 
 });
 
 Deno.test('the adapter removes every file under the account folder, page by page', async () => {
-  // a1/m1 holds 1001 files (two pages), a1/m2 one file, and a1 one loose file.
+  // a1/m1 holds 1001 files (two pages), a1/m2 one file five folders down, and
+  // a1 one loose file. a2 nests folders past MAX_DEPTH.
+  const dir = (name: string) => [{ name, id: null }];
   const tree: Record<string, Array<{ name: string; id: string | null }>> = {
-    a1: [
-      { name: 'm1', id: null },
-      { name: 'm2', id: null },
-      { name: 'loose.jpg', id: 'f' },
-    ],
+    a1: [...dir('m1'), ...dir('m2'), { name: 'loose.jpg', id: 'f' }],
     'a1/m1': Array.from({ length: 1001 }, (_, i) => ({ name: `f${i}.jpg`, id: `i${i}` })),
-    'a1/m2': [{ name: 'full.jpg', id: 'x' }],
+    'a1/m2': dir('b'),
+    'a1/m2/b': dir('c'),
+    'a1/m2/b/c': dir('d'),
+    'a1/m2/b/c/d': [{ name: 'deep.jpg', id: 'x' }],
   };
+  for (let i = 0, p = 'a2'; i <= MAX_DEPTH; i += 1, p += '/n') tree[p] = dir('n');
   const listed: Array<[string, string, number]> = [];
   const list: ListFiles = (bucket, prefix, offset) => {
     listed.push([bucket, prefix, offset]);
@@ -266,28 +258,29 @@ Deno.test('the adapter removes every file under the account folder, page by page
     return Promise.resolve({ error: null });
   };
   const call: RpcCall = () => Promise.resolve({ data: null, error: null });
-  const a = makeAdapter(
-    call,
-    list,
-    remove,
-    () => Promise.resolve(ok('none')),
-    makeLogger('t', () => {}),
-  );
+  const noLog = makeLogger('t', () => {});
+  const a = makeAdapter(call, list, remove, () => Promise.resolve(ok('none')), noLog);
 
   assertEquals(await a.removeFolder('media', 'a1'), ok(1003));
+  assertEquals(removed.map((r) => r.length).join(), '1000,3');
+  const gone = removed.flat();
+  for (const f of ['a1/m1/f1000.jpg', 'a1/loose.jpg', 'a1/m2/b/c/d/deep.jpg']) {
+    assertEquals(gone.includes(f), true);
+  }
   assertEquals(
-    removed.map((r) => r.length),
-    [1000, 3],
-  );
-  assertEquals(removed.flat().includes('a1/m1/f1000.jpg'), true);
-  assertEquals(removed.flat().includes('a1/loose.jpg'), true);
-  assertEquals(
-    listed.filter(([, p]) => p === 'a1/m1').map(([, , o]) => o),
-    [0, 1000],
+    listed
+      .filter(([, p]) => p === 'a1/m1')
+      .map(([, , o]) => o)
+      .join(),
+    '0,1000',
   );
 
   // An empty folder deletes nothing; a second run is harmless.
   assertEquals(await a.removeFolder('claims', 'a9'), ok(0));
+  // Too deep: the account fails (reported, retried) and nothing is removed.
+  removed.length = 0;
+  assertEquals(await a.removeFolder('media', 'a2'), err('storage'));
+  assertEquals(removed, []);
 });
 
 Deno.test('the adapter turns a Storage failure into a step failure', async () => {
@@ -300,19 +293,12 @@ Deno.test('the adapter turns a Storage failure into a step failure', async () =>
   const removeFails: RemoveFiles = () => Promise.resolve({ error: { message: 'denied' } });
   const throws: RemoveFiles = () => Promise.reject(new TypeError('fetch failed'));
   const apple = () => Promise.resolve(ok<AppleOutcome>('none'));
+  const rm = (l: ListFiles, r: RemoveFiles) =>
+    makeAdapter(call, l, r, apple, log).removeFolder('media', 'a1');
 
-  assertEquals(
-    await makeAdapter(call, listFails, removeOk, apple, log).removeFolder('media', 'a1'),
-    err('storage'),
-  );
-  assertEquals(
-    await makeAdapter(call, one, removeFails, apple, log).removeFolder('media', 'a1'),
-    err('storage'),
-  );
-  assertEquals(
-    await makeAdapter(call, one, throws, apple, log).removeFolder('media', 'a1'),
-    err('network'),
-  );
+  assertEquals(await rm(listFails, removeOk), err('storage'));
+  assertEquals(await rm(one, removeFails), err('storage'));
+  assertEquals(await rm(one, throws), err('network'));
 });
 
 Deno.test('Apple: no Apple sign-in is none; one is skipped until tokens are stored', async () => {

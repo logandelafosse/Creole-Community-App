@@ -32,12 +32,14 @@ export type RevokeApple = (account: string) => Promise<Result<AppleOutcome>>;
 
 /** Page size of `list`, and the most files one `remove` takes. */
 export const PAGE = 1000;
-/** `<account>/<media id>/<file>`: two folder levels below the account. */
-const MAX_DEPTH = 3;
+/** The upload policy checks only the first folder, so every level is searched;
+ * deeper than this, the account fails with `storage` rather than being skipped. */
+export const MAX_DEPTH = 32;
 
 class StorageFailed extends Error {}
 
 async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth: number) {
+  if (depth > MAX_DEPTH) throw new StorageFailed();
   const files: string[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await list(bucket, prefix, offset);
@@ -45,7 +47,7 @@ async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth
     for (const item of data) {
       const path = `${prefix}/${item.name}`;
       if (item.id !== null) files.push(path);
-      else if (depth < MAX_DEPTH) files.push(...(await filesUnder(list, bucket, path, depth + 1)));
+      else files.push(...(await filesUnder(list, bucket, path, depth + 1)));
     }
     if (data.length < PAGE) return files;
   }
@@ -56,8 +58,8 @@ async function filesUnder(list: ListFiles, bucket: string, prefix: string, depth
  * refresh or access token and a client secret signed with the team's key.
  * Supabase keeps neither token (native sign-in sends only an ID token), so
  * there is nothing to revoke yet: an account with an Apple sign-in is
- * reported as skipped. Storing the token at sign-in and the Apple key
- * secrets are follow-up work [verify].
+ * reported as skipped. Follow-up before the beta (guideline 5.1.1(v)): store
+ * Apple's token at sign-in, and the Apple key as function secrets.
  */
 export function makeAppleRevoker(getUser: GetUser, log: Logger): RevokeApple {
   return async (account) => {
@@ -91,7 +93,7 @@ export function makeAdapter(
     revokeApple,
     removeFolder: async (bucket, account) => {
       try {
-        const files = await filesUnder(list, bucket, account, 1);
+        const files = await filesUnder(list, bucket, account, 0);
         for (let i = 0; i < files.length; i += PAGE) {
           const { error } = await remove(bucket, files.slice(i, i + PAGE));
           if (error) throw new StorageFailed();
@@ -115,6 +117,7 @@ export function makeAdapter(
         stats,
         error: error ?? null,
       });
+      if (!done.ok) log('error', 'run_not_recorded', { run_id: runId, code: done.code });
       return done.ok ? ok(null) : done;
     },
   };

@@ -1,15 +1,11 @@
-// delete-account: the daily purge (K98). Cron calls it once a day.
-// One run: record the run, read the accounts whose purge is due
-// (api.due_purges: deletions past purge_at, age_ineligible accounts past their
-// retention), and for each one, in this order:
-//   1. revoke its Sign in with Apple token, while the auth user still exists;
-//   2. delete everything under `<account_id>/` in the media and claims buckets;
-//   3. call api.purge_account, which erases every module's rows and the auth
-//      user in one transaction.
-// The SQL purge is last because it is what takes the account off the due
-// list: a step that fails stops that account, is reported, and the whole
-// account is tried again by the next run (every step is idempotent). One
-// account's failure never stops the others.
+// delete-account: the daily purge (K98). Cron calls it once a day. For each
+// account api.due_purges lists, in this order: revoke its Sign in with Apple
+// token while the auth user exists; delete everything under `<account_id>/`
+// in the media and claims buckets; call api.purge_account (every module's
+// rows and the auth user, in one transaction). The SQL purge is last because
+// it takes the account off the due list: a failed step stops that account,
+// which the next run retries whole (every step is idempotent). One account's
+// failure never stops the others.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -28,7 +24,7 @@ export interface PurgeFailure {
   code: string;
 }
 
-/** Counts only: job_runs keeps them after the accounts are gone. */
+/** Counts only, in job_runs and the response; account ids go to the logs alone. */
 export interface PurgeStats {
   due: number;
   purged: number;
@@ -38,11 +34,6 @@ export interface PurgeStats {
   files: number;
   apple_revoked: number;
   apple_skipped: number;
-}
-
-export interface PurgeSummary extends PurgeStats {
-  /** Accounts that failed are still due, so their ids may be returned. */
-  failures: PurgeFailure[];
 }
 
 export interface DeleteAdapter {
@@ -109,7 +100,7 @@ async function purgeOne(
 export async function handle(
   _input: Record<string, never>,
   adapter: DeleteAdapter,
-): Promise<Result<PurgeSummary>> {
+): Promise<Result<PurgeStats>> {
   const started = adapter.now();
   const run = await adapter.startRun();
   if (!run.ok) return run;
@@ -130,7 +121,6 @@ export async function handle(
   }
   stats.due = due.value.length;
 
-  const failures: PurgeFailure[] = [];
   for (const [i, account] of due.value.entries()) {
     if (adapter.now() - started >= RUN_BUDGET_MS) {
       stats.left = due.value.length - i;
@@ -138,22 +128,22 @@ export async function handle(
     }
     const failure = await purgeOne(account, adapter, stats);
     if (failure) {
-      failures.push(failure);
       stats.failed += 1;
       adapter.failed(failure);
     }
   }
 
+  // The purges stand even if the run cannot be recorded (the adapter logs it).
   await adapter.finishRun(
     run.value,
-    failures.length > 0 ? 'failed' : 'ok',
+    stats.failed > 0 ? 'failed' : 'ok',
     stats,
-    failures.length > 0 ? `${failures.length} account(s) failed` : undefined,
+    stats.failed > 0 ? `${stats.failed} account(s) failed` : undefined,
   );
-  return ok({ ...stats, failures });
+  return ok(stats);
 }
 
-export const spec: FunctionSpec<Record<string, never>, PurgeSummary, DeleteAdapter> = {
+export const spec: FunctionSpec<Record<string, never>, PurgeStats, DeleteAdapter> = {
   name: 'delete-account',
   callers: ['cron', 'service'],
   parse,
