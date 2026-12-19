@@ -419,6 +419,9 @@ export type Database = {
 "publish_rules":
 { Args: { "body_en": string,"body_fr"?: string,"body_lou"?: string }; Returns: number
                            },
+"purge_account":
+{ Args: { "account": string }; Returns: undefined
+                           },
 "push_claim":
 { Args: Record<PropertyKey, never>; Returns: {
               "data": Json,"lang": string,"lease": string,"notification_id": string,"params": Json,"queued_at": string,"tokens": (string)[],"type": string
