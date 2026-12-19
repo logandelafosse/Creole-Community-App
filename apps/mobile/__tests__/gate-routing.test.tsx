@@ -1,7 +1,10 @@
 import { buildShareLink } from '@kv/kernel';
 import { act, waitFor } from '@testing-library/react-native';
+import Constants from 'expo-constants';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Text } from 'react-native';
 
 import { createGateController, type GateController } from '@/gate/controller';
@@ -25,7 +28,9 @@ jest.mock('@/gate/appGate', () => {
 jest.mock('@/push', () => ({ PushSetup: () => null }));
 
 /* eslint-disable import/first -- the layouts load after the mocks above */
+import { makeConfig } from '../app.config';
 import { redirectSystemPath } from '../app/+native-intent';
+import NotFound from '../app/+not-found';
 import AppLayout from '../app/(app)/_layout';
 import GateLayout from '../app/(gate)/_layout';
 import Index from '../app/index';
@@ -161,5 +166,98 @@ describe('gate routing', () => {
     await act(async () => mockGate.finishSuggestions());
     await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
     expect(screen).toHavePathname(`/post/${id}`);
+  });
+});
+
+// K104: the web app is for members only (ADR 0012). Every route in app/ is
+// opened as a signed-out visitor; only the language and sign-in screens show
+// (and the closing notice, which holds no member content, when asked for by
+// name). A new route outside the gate's layouts fails here. Expo Router's own
+// screens are covered too: /_sitemap is turned off in app.config.ts, and an
+// address that matches nothing goes to app/+not-found.tsx, which sends it to
+// the start.
+describe('a signed-out visitor', () => {
+  const appDir = path.join(__dirname, '..', 'app');
+  const files = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name);
+      return e.isDirectory() ? files(full) : [path.relative(appDir, full)];
+    });
+  const keys = files(appDir)
+    .filter((f) => /\.tsx$/.test(f) && !path.basename(f).startsWith('+'))
+    .map((f) =>
+      f
+        .replace(/\.tsx$/, '')
+        .split(path.sep)
+        .join('/'),
+    );
+
+  // Each route renders its key; the root, app and gate layouts are the real ones.
+  const realRoutes = Object.fromEntries(
+    keys.map((key) => {
+      if (key === '_layout') return [key, () => <Slot />];
+      if (key === 'index') return [key, Index];
+      if (key === '(app)/_layout') return [key, AppLayout];
+      if (key === '(gate)/_layout') return [key, GateLayout];
+      if (key.endsWith('_layout')) return [key, () => <Slot />];
+      return [key, screenText(key)];
+    }),
+  );
+  realRoutes['+not-found'] = NotFound;
+
+  // Jest's expo-constants has no app config; give Expo Router the options the
+  // app's config passes it, as the config plugin does in a build.
+  const routerOptions = makeConfig('production').plugins?.find(
+    (p) => Array.isArray(p) && p[0] === 'expo-router',
+  )?.[1] as Record<string, unknown> | undefined;
+  const expoConfig = Constants.expoConfig as { extra?: Record<string, unknown> };
+  const extraBefore = expoConfig.extra;
+  beforeAll(() => {
+    expoConfig.extra = { ...extraBefore, router: routerOptions };
+  });
+  afterAll(() => {
+    expoConfig.extra = extraBefore;
+  });
+  // The URL of each screen: groups dropped, [id] filled in, index as the folder.
+  const urls = keys
+    .filter((key) => !key.endsWith('_layout'))
+    .map(
+      (key) =>
+        '/' +
+        key
+          .split('/')
+          .filter((s) => !/^\(.*\)$/.test(s) && s !== 'index')
+          .map((s) => (/^\[.*\]$/.test(s) ? '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21' : s))
+          .join('/'),
+    )
+    .concat(['/_sitemap', '/no-such-page', '/post/3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21/extra']);
+
+  test('the app has every route this test expects to find', () => {
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        '/',
+        '/home',
+        '/post/3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21',
+        '/sign-in',
+        '/language',
+        '/admin',
+      ]),
+    );
+    expect(keys.every((k) => k === '_layout' || k === 'index' || /^\((app|gate)\)\//.test(k))).toBe(
+      true,
+    );
+  });
+
+  test.each(urls.map((u) => [u]))('opening %s shows only language or sign-in', async (url) => {
+    mockGate = createGateController({
+      client: fakeAccountClient({ signedIn: false }).client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    mockGate.start();
+    await renderRouter(realRoutes, { initialUrl: url });
+    const shown = url === '/language' || url === '/closed' ? url : '/sign-in';
+    expect(await screen.findByText(`(gate)${shown} screen`)).toBeTruthy();
+    expect(screen).toHavePathname(shown);
+    expect(screen.queryByText(/^\(app\)/)).toBeNull();
   });
 });

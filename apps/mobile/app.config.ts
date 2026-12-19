@@ -35,7 +35,20 @@ export function variantOf(value: string | undefined): Variant {
   throw new Error(`Unknown APP_VARIANT "${v}". Use one of: ${Object.keys(VARIANTS).join(', ')}.`);
 }
 
-export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig {
+/**
+ * The path the web app is served below, such as /Creole-Community-App on a
+ * GitHub Pages project site (K104); nothing when it is served at the root.
+ */
+export function webBaseUrl(value: string | undefined): string | undefined {
+  const v = (value ?? '').trim();
+  if (!v) return undefined;
+  if (!/^(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/.test(v) || /\/\.\.?(\/|$)/.test(v)) {
+    throw new Error(`WEB_BASE_URL "${v}" must be a path like /name, with no trailing slash.`);
+  }
+  return v;
+}
+
+export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: string): ExpoConfig {
   const v = VARIANTS[variant];
   return {
     name: v.name,
@@ -66,12 +79,16 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
       // calendar permission; the expo-calendar plugin below would add both.
       blockedPermissions: ['android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR'],
     },
+    // One page for every path (ADR 0012): the host answers any path with
+    // index.html (tools/release/prepare-web.js). Members only, so nothing
+    // needs to be rendered for search engines.
     web: {
       favicon: './assets/favicon.png',
       output: 'single',
     },
     plugins: [
-      'expo-router',
+      // No /_sitemap screen: it would list every route outside the gate.
+      ['expo-router', { sitemap: false }],
       'expo-apple-authentication',
       'expo-secure-store',
       'expo-web-browser',
@@ -104,6 +121,7 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
     ],
     experiments: {
       typedRoutes: true,
+      ...(baseUrl ? { baseUrl } : {}),
     },
     // Public values only. Client settings (EXPO_PUBLIC_*) come from EAS
     // environments at build time, never from this file.
@@ -114,4 +132,8 @@ export function makeConfig(variant: Variant, easProjectId?: string): ExpoConfig 
   };
 }
 
-export default makeConfig(variantOf(process.env.APP_VARIANT), process.env.EAS_PROJECT_ID);
+export default makeConfig(
+  variantOf(process.env.APP_VARIANT),
+  process.env.EAS_PROJECT_ID,
+  webBaseUrl(process.env.WEB_BASE_URL),
+);

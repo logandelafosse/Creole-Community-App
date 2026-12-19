@@ -17,7 +17,7 @@ import {
 
 /**
  * The real provider step. Apple on iOS uses the system sheet (an ID token
- * with a nonce); everything else opens the provider in a browser window and
+ * with a nonce, and Apple's authorization code); everything else opens the provider in a browser window and
  * comes back to `redirectTo` with a one-time code. On web the page itself
  * goes to the provider and the kernel client finishes the sign-in on return.
  * In Expo Go Apple uses the browser too: the sheet's token would name Expo
@@ -50,7 +50,14 @@ async function appleSheet(): Promise<ProviderResult> {
       nonce: hashed,
     });
     if (!credential.identityToken) return { kind: 'failed' };
-    return { kind: 'id_token', provider: 'apple', token: credential.identityToken, nonce };
+    return {
+      kind: 'id_token',
+      provider: 'apple',
+      token: credential.identityToken,
+      nonce,
+      // One-time, valid five minutes: exchanged by apple-token right after sign-in.
+      ...(credential.authorizationCode ? { authorizationCode: credential.authorizationCode } : {}),
+    };
   } catch (thrown) {
     const code = (thrown as { code?: unknown } | null)?.code;
     return code === 'ERR_REQUEST_CANCELED' ? { kind: 'cancelled' } : { kind: 'failed' };

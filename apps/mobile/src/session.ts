@@ -16,12 +16,18 @@ let client: Client | null = null;
 let adapter: ProviderAdapter | null = null;
 
 /**
- * Where a browser sign-in returns: the app's own scheme, this page on web, or
- * in Expo Go this dev server's exp:// address (Expo Go can't open the app's
- * scheme; the dev project allows exp:// returns, docs/setup/auth.md).
+ * Where a browser sign-in returns: the app's own scheme, on web the site the
+ * app is served from (its base path included, K104), or in Expo Go this dev
+ * server's exp:// address (Expo Go can't open the app's scheme; the dev
+ * project allows exp:// returns, docs/setup/auth.md).
  */
 export function redirectUrl(): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    // Below a base path, the trailing slash is the address the host serves
+    // index.html at; the Supabase allow-list holds this exact URL.
+    const base = Constants.expoConfig?.experiments?.baseUrl;
+    return window.location.origin + (base ? `${base}/` : '');
+  }
   if (inExpoGo()) return expoGoLink('auth/callback');
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;

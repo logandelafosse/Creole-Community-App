@@ -11,8 +11,18 @@ export const PROVIDERS: readonly Provider[] = ['google', 'apple'];
 
 /** What a provider step returned. */
 export type ProviderResult =
-  /** A native sheet returned an ID token (Apple on iOS). `nonce` is the raw nonce. */
-  | { kind: 'id_token'; provider: Provider; token: string; nonce?: string }
+  /**
+   * A native sheet returned an ID token (Apple on iOS). `nonce` is the raw
+   * nonce; `authorizationCode` is Apple's one-time code, sent to apple-token
+   * after sign-in so the account's deletion can revoke the Apple sign-in.
+   */
+  | {
+      kind: 'id_token';
+      provider: Provider;
+      token: string;
+      nonce?: string;
+      authorizationCode?: string;
+    }
   /** A browser window came back with a one-time code. */
   | { kind: 'code'; code: string }
   /** Web: the page is leaving for the provider and comes back signed in. */
@@ -59,16 +69,35 @@ export async function signIn(
       return ok('redirected');
     case 'failed':
       return err(step.code ?? 'sign_in_failed');
-    case 'id_token':
-      return settle(() =>
+    case 'id_token': {
+      const done = await settle(() =>
         client.auth.signInWithIdToken({
           provider: step.provider,
           token: step.token,
           ...(step.nonce ? { nonce: step.nonce } : {}),
         }),
       );
+      if (done.ok && step.provider === 'apple' && step.authorizationCode) {
+        keepAppleToken(client, step.authorizationCode);
+      }
+      return done;
+    }
     case 'code':
       return settle(() => client.auth.exchangeCodeForSession(step.code));
+  }
+}
+
+/**
+ * Sends Apple's code to apple-token, which keeps Apple's refresh token for
+ * revocation when the account is deleted (App Store guideline 5.1.1(v)).
+ * Not awaited, and every failure is ignored: it never holds up or fails a
+ * sign-in. The code is never logged or reported.
+ */
+function keepAppleToken(client: Client, code: string): void {
+  try {
+    void client.invoke('apple-token', { code }).catch(() => undefined);
+  } catch {
+    // An invoke that throws at once is ignored too.
   }
 }
 
