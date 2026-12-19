@@ -35,6 +35,26 @@ function serverEnvNames(root = ROOT) {
   return [...names];
 }
 
+// JWT roles that must never ship; `anon` (the legacy public key) may.
+const SECRET_ROLES = new Set(['service_role', 'supabase_admin', 'postgres']);
+
+// The `role` claim of every JWT-shaped string in `s`. Each part is capped so a
+// long run of base64-like text in a bundle stays cheap to scan.
+function jwtRoles(s) {
+  const roles = [];
+  for (const m of s.matchAll(
+    /eyJ[A-Za-z0-9_-]{8,4096}\.(eyJ[A-Za-z0-9_-]{8,4096})\.[A-Za-z0-9_-]{16,4096}/g,
+  )) {
+    try {
+      const role = JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')).role;
+      if (typeof role === 'string') roles.push(role);
+    } catch {
+      // Not a JWT after all.
+    }
+  }
+  return roles;
+}
+
 function rules(root = ROOT) {
   return [
     { name: 'service_role', test: (s) => s.includes('service_role') },
@@ -48,6 +68,9 @@ function rules(root = ROOT) {
       test: (s) =>
         [...s.matchAll(/sb_secret_([A-Za-z0-9-][A-Za-z0-9_-]{15,})/g)].some((m) => /\d/.test(m[1])),
     },
+    { name: 'private key', test: (s) => /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(s) },
+    // A legacy Supabase key is a JWT: `service_role` is only in its base64 payload.
+    { name: 'secret-role JWT', test: (s) => jwtRoles(s).some((r) => SECRET_ROLES.has(r)) },
     { name: 'fake account client', test: (s) => s.includes(FAKE_ACCOUNT_CLIENT_MARKER) },
     ...serverEnvNames(root).map((name) => ({
       name: `server variable ${name}`,

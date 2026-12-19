@@ -6,6 +6,10 @@ const { scan, checkBudget, FAKE_ACCOUNT_CLIENT_MARKER } = require('../release/ch
 // Secret-looking strings are built at run time so the repo never holds one.
 const fakeSk = 's' + 'k-' + 'a'.repeat(24);
 const fakeSbSecret = 'sb_' + 'secret_' + 'a1'.repeat(12);
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const fakeJwt = (claims) =>
+  `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url(claims)}.${'s'.repeat(43)}`;
+const fakePem = '-----BEGIN ' + 'PRIVATE KEY-----\nMIIE\n-----END ' + 'PRIVATE KEY-----';
 
 function makeDist(contents) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'kv-dist-'));
@@ -31,6 +35,9 @@ describe('export scan', () => {
     ['Supabase secret key', `key="${fakeSbSecret}"`],
     ['fake account client', FAKE_ACCOUNT_CLIENT_MARKER],
     ['server variable SUPABASE_SERVICE_ROLE_KEY', 'process.env.SUPABASE_SERVICE_' + 'ROLE_KEY'],
+    ['private key', `k="${fakePem}"`],
+    ['secret-role JWT', `key="${fakeJwt({ iss: 'supabase', role: 'service' + '_role' })}"`],
+    ['secret-role JWT', `key="${fakeJwt({ role: 'supabase_admin' })}"`],
   ])('fails on %s', (rule, text) => {
     const { findings } = scan(makeDist({ ios: text }));
     expect(findings.join('\n')).toContain(`ios: ${rule}`);
@@ -40,6 +47,13 @@ describe('export scan', () => {
     const prefix = 'sb_' + 'secret_';
     const lib = `key.startsWith("${prefix}")\u0000${prefix}_internal_expo_router_no_animation`;
     const { findings } = scan(makeDist({ android: lib, web: lib }));
+    expect(findings).toEqual([]);
+  });
+
+  test('an anon JWT (the legacy public key) is allowed', () => {
+    const { findings } = scan(
+      makeDist({ web: `key="${fakeJwt({ iss: 'supabase', role: 'anon' })}"` }),
+    );
     expect(findings).toEqual([]);
   });
 
