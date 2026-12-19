@@ -23,6 +23,8 @@ export type Gate = {
   rulesVersionDue: number | null;
   /** The UI language saved to the account, or null when none is saved yet. */
   uiLanguage: UiLanguage | null;
+  /** While a deletion is pending: when the account will be purged (ISO time). */
+  purgeAt?: string;
 };
 
 export function isAccessState(value: unknown): value is AccessState {
@@ -44,6 +46,7 @@ export async function getGate(client: Client): Promise<Result<Gate>> {
     state: row.state,
     rulesVersionDue: row.rules_version_due ?? null,
     uiLanguage: isUiLanguage(row.ui_language) ? row.ui_language : null,
+    ...(row.purge_at ? { purgeAt: row.purge_at } : {}),
   });
 }
 

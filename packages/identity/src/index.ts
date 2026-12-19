@@ -52,6 +52,7 @@ export {
   watchSession,
 } from './gate';
 export type { AccessState, Gate, GateInput, GateStep } from './gate';
+export { cancelDeletion, requestDeletion } from './deletion';
 export { acceptRules, getRules, publishRules } from './rules';
 export type { Rules } from './rules';
 export {

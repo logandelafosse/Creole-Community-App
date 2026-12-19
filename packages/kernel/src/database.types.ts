@@ -110,6 +110,9 @@ export type Database = {
 "can_message":
 { Args: { "actor": string }; Returns: boolean
                            },
+"cancel_deletion":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "cancel_event":
 { Args: { "event": string }; Returns: undefined
                            },
@@ -186,7 +189,7 @@ export type Database = {
                            },
 "get_gate":
 { Args: Record<PropertyKey, never>; Returns: {
-              "rules_version_due": number,"state": string,"ui_language": string
+              "purge_at": string,"rules_version_due": number,"state": string,"ui_language": string
             }[]
                            },
 "get_group":
@@ -460,6 +463,9 @@ export type Database = {
                            },
 "report":
 { Args: { "note"?: string,"reason": string,"subject_id": string,"subject_type": string }; Returns: undefined
+                           },
+"request_deletion":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "request_link_preview":
 { Args: { "url": string }; Returns: {
