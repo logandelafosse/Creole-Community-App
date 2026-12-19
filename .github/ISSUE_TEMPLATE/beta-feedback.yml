@@ -1,0 +1,53 @@
+name: Beta feedback or bug
+description: Tell us what went wrong, or what could be better, in the beta app.
+title: '[Beta] '
+labels: ['beta', 'bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing the app. Issues here are public: anyone can read them.
+        Please leave out your email address, invite code, sign-in code, and anything
+        about another member. If you would rather keep it private, reply to the email
+        that brought you your invite code instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see.
+      placeholder: I pressed Send on a post and nothing happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      description: If you can, list what you pressed, in order.
+      placeholder: |
+        1. Open Home.
+        2. Press the write bar.
+        3. Type a short post and press Send.
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and its system version
+      placeholder: For example, iPhone 13 with iOS 26, or Pixel 7 with Android 16
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: On iPhone, the TestFlight app shows it under the app's name. On Android, it is under the app's details in Google Play. Leave it blank if you can't find it.
+      placeholder: 0.1.0 (12)
+    validations:
+      required: false
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag a screenshot here if you have one. Cover any names, messages or emails that are not yours.
+    validations:
+      required: false
