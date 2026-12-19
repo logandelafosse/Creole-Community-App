@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Signs up a new account on a running local stack, the way the app does:
-// email code from the local mail catcher, age check, LOCAL-INVITE, rules.
+// email code from the local mail catcher, age check, LOCAL-INVITE, rules,
+// profile name, then the seeded suggestions.
 // CI job `local-stack` runs it after `supabase start`; it also works on your
 // machine after `npm run local:start`.
 import { createClient } from '@supabase/supabase-js';
@@ -85,4 +86,18 @@ check(
 
 gate = (await call('get_gate'))[0];
 check(gate.state === 'active', 'the gate opens');
+
+// The app's own steps after the gate, as .maestro/gate.yaml walks them: a
+// profile with only a name (K36), then the suggestions seeded by 0061 (K99),
+// skipped.
+await call('update_my_profile', { patch: { display_name: 'Local Tester' } });
+check((await call('suggestions_due')) === true, 'the suggestions step is due');
+const suggested = (await call('get_suggestions')).map((s) => `${s.kind}:${s.name}`);
+check(
+  JSON.stringify(suggested) ===
+    JSON.stringify(['actor:Jou Jòrdi', 'actor:Chinbo', 'group:Music', 'group:Louisiana History']),
+  'the seeded suggestions show in order',
+);
+await call('finish_suggestions');
+check((await call('suggestions_due')) === false, 'Skip finishes the suggestions step');
 await db.auth.signOut();

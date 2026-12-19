@@ -21,6 +21,19 @@ Names, not values. Secret values never go in the repo.
 
 The owner runs these against hosted projects. Agents don't, and they don't use write tools of any Supabase connector.
 
+## First run on a hosted project (K99, owner steps)
+
+Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrdi, Nouzòt and Chinbo, groups Music and Louisiana History, the suggestion list, a starter word filter, every config key) comes with the migrations, last `0061_seed_beta.sql`, whose header lists every placeholder value under "Placeholders for Logan". Do dev first, then prod with `--env prod` (the prod ref is typed back, as for `migrate.mjs`).
+
+1. `node scripts/db/migrate.mjs apply --env dev`, then `verify --env dev`.
+2. Invite codes: `node scripts/db/bootstrap.mjs invites --env dev --count 25` (add `--max-uses <n>` for a code several people share). The codes are printed once and only their hashes are stored, so keep them somewhere safe right away.
+3. Sign up in the dev app with one of the codes, through the rules step.
+4. `node scripts/db/bootstrap.mjs admin --env dev --email <the email you signed in with>`: your account becomes the admin and the owner of Music and Louisiana History. It is refused once another account is admin; name later admins on the admin screen.
+5. On the admin screen, publish the community's rules (version 1 is placeholder text) and check the word filter, before anyone else joins.
+6. The first Nouzòt import, with announcing off: set Nouzòt's `export_url` in `sources.sources.config` and run `select sources.start_import('nouzot');` (needs the functions and Vault secrets, step 5 of the outbox dispatcher below). Check that `select config -> 'announce' from sources.sources where source_key = 'nouzot';` is `false` before the run, then check the backfill as that step says. Turn `announce` on only after the check. Then check whether the import made a second Chinbo page (`select actor_id, source, external_id from actors.pages where name = 'Chinbo';`): 0061 seeds Chinbo under source `seed`, an import entry would be under `nouzot`. If there are two, see which one the suggestion list points to (`select ref_id from feed.feed_suggestions where kind = 'actor';`) and keep one. On prod, run the import only after dev looks right.
+
+Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuse a URL for another project, and print no secret but the new codes. Agents never run them against a hosted project.
+
 ## App variants and builds
 
 `apps/mobile/app.config.ts` reads `APP_VARIANT`; local runs default to `development`. Build profiles live in `apps/mobile/eas.json`.
