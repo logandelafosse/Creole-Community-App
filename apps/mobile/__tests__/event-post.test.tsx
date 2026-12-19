@@ -2,6 +2,7 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { EventPost } from '@/post/EventPost';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
 
@@ -36,6 +37,7 @@ test("an event's link opens its announcing post's screen", async () => {
   await screen.findByRole('header', { name: 'Post' });
   expect(calls[0]).toBe('get_event');
   expect(rpc).toHaveBeenCalledWith('get_post', expect.objectContaining({ post: 'p9' }));
+  expectAccessible(screen.toJSON() as never);
 });
 
 test("an event the caller can't see says so, with Back", async () => {

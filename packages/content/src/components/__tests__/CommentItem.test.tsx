@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import {
   clippingRisks,
@@ -73,6 +74,28 @@ describe('CommentItem', () => {
       }).props.accessibilityState,
     ).toEqual({ checked: true });
     expect(screen.getByText(/Only you can see this for now/)).toBeTruthy();
+  });
+
+  // `togglebutton` isn't a web role, so on the web Like is a button with
+  // aria-pressed (toggleA11y in the kit), liked or not.
+  test('on the web the heart is a button with aria-pressed', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const { props } = await show();
+      const heart = screen.getByTestId('comment-item-like');
+      expect(heart.props).toMatchObject({ accessibilityRole: 'button', 'aria-pressed': false });
+      // No checked state from a togglebutton (the web reads aria-pressed only).
+      expect(heart.props.accessibilityState?.checked).toBeUndefined();
+      await fireEvent.press(heart);
+      expect(props.onToggleLike).toHaveBeenCalled();
+      await show({ comment: { ...comment, myReaction: 'like' } });
+      expect(screen.getByTestId('comment-item-like').props).toMatchObject({
+        accessibilityRole: 'button',
+        'aria-pressed': true,
+      });
+    } finally {
+      os.restore();
+    }
   });
 
   test('a hidden profile shows a neutral name and no author button; no menu, no More', async () => {

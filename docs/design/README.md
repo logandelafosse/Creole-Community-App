@@ -22,7 +22,8 @@ All colours, fonts, radii and shadows live in `packages/ui/tailwind.config.js`
 and nowhere else. Never write a hex colour, a font name or a pixel radius in a
 component or screen: use the class names below. Every text and background pair
 is tested for 4.5:1 contrast in light and dark (`contrast.test.ts`); add any new
-pair you use to `contrastPairs`.
+pair you use to `contrastPairs`. Non-text pairs (a field's edge, a switch track,
+a selected chip, an icon on its button) are tested for 3:1 in `nonTextPairs`.
 
 | Role | Class | Light | Used for |
 | --- | --- | --- | --- |

@@ -54,7 +54,7 @@ function Header({ onCompose, onEvents }: Pick<Nav, 'onCompose' | 'onEvents'>) {
         className="min-h-16 w-full flex-row items-center gap-3 rounded-full bg-card py-2 pl-5 pr-2 active:scale-[0.97] dark:bg-card-dark"
         style={softShadow}
       >
-        <Text tone="muted" className="flex-1" numberOfLines={1}>
+        <Text tone="muted" className="flex-1">
           <ShownText value={term('screens.home.writePrompt')} />
         </Text>
         <View className="h-12 w-12 items-center justify-center rounded-full bg-accent dark:bg-accent-dark">

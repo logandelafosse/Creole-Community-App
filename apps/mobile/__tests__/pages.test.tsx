@@ -7,6 +7,7 @@ import { EditPage } from '@/actor/EditPage';
 import { ProfileView } from '@/actor/ProfileView';
 import { Directory } from '@/directory/Directory';
 import { setMyProfile } from '@/profile/store';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 type Rpc = (name: string, args: Record<string, unknown>) => unknown;
 
@@ -112,6 +113,7 @@ describe('Directory', () => {
     expect(rpc).toHaveBeenLastCalledWith('list_organizations', { type: 'music', search: 'temps' });
     await fireEvent.press(screen.getByText('Bon Temps'));
     expect(onOpenPage).toHaveBeenCalledWith('p2');
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('reads the list again after a page is edited', async () => {
@@ -171,6 +173,7 @@ describe('page view', () => {
     expect(screen.queryByTestId('page-edit')).toBeNull();
     await fireEvent.press(screen.getByTestId('page-claim'));
     expect(onClaim).toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test.each([
@@ -229,6 +232,7 @@ describe('EditPage', () => {
       patch: { name: 'Café Lafayette' },
     });
     expect(await page.view.findByText('Café Lafayette')).toBeTruthy();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('shows a refusal in plain words and keeps the draft', async () => {

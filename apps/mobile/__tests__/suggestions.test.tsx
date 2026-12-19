@@ -2,6 +2,7 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Suggestions } from '@/gate/Suggestions';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 const base = {
   description: null,
@@ -97,6 +98,7 @@ describe('Suggestions step', () => {
     expect(screen.getByRole('button', { name: 'Join Open Room' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ask to join Ask Room' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Requested' })).toBeDisabled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a fresh list offers Skip for now', async () => {

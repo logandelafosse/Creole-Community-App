@@ -1,9 +1,12 @@
-// WCAG AA: every text/background token pair is at least 4.5:1, in light and dark.
+// WCAG AA: every text/background token pair is at least 4.5:1, and every
+// non-text pair (a control's edge, an icon, a switch track) at least 3:1, in
+// light and dark (WCAG 1.4.3 and 1.4.11).
 // The tokens are a CommonJS Tailwind config, so require() is the way in.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { colors, contrastPairs } = require('../../tailwind.config.js') as {
+const { colors, contrastPairs, nonTextPairs } = require('../../tailwind.config.js') as {
   colors: Record<string, string>;
   contrastPairs: [string, string][];
+  nonTextPairs: [string, string][];
 };
 
 function luminance(hex: string): number {
@@ -19,14 +22,44 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const cases = contrastPairs.flatMap(([text, bg]) =>
-  ['', '-dark'].map((suffix) => [`${text}${suffix}`, `${bg}${suffix}`] as const),
-);
+const themed = (pairs: [string, string][]) =>
+  pairs.flatMap(([fg, bg]) =>
+    ['', '-dark'].map((suffix) => [`${fg}${suffix}`, `${bg}${suffix}`] as const),
+  );
 
-test.each(cases)('%s on %s meets 4.5:1', (text, bg) => {
+test.each(themed(contrastPairs))('%s on %s meets 4.5:1', (text, bg) => {
   expect(colors[text]).toMatch(/^#[0-9A-F]{6}$/i);
   expect(colors[bg]).toMatch(/^#[0-9A-F]{6}$/i);
   expect(contrast(colors[text]!, colors[bg]!)).toBeGreaterThanOrEqual(4.5);
+});
+
+test.each(themed(nonTextPairs))('%s against %s meets 3:1', (fg, bg) => {
+  expect(colors[fg]).toMatch(/^#[0-9A-F]{6}$/i);
+  expect(colors[bg]).toMatch(/^#[0-9A-F]{6}$/i);
+  expect(contrast(colors[fg]!, colors[bg]!)).toBeGreaterThanOrEqual(3);
+});
+
+// The text pairs the kit and screens draw, beyond the base list: unselected
+// chips and the header's language pill (ink on white), and the reported
+// message in a case (ink on the red tint).
+test.each([
+  ['foreground', 'card'],
+  ['foreground', 'destructive-soft'],
+])('%s on %s is in the tested text pairs', (fg, bg) => {
+  expect(contrastPairs).toContainEqual([fg, bg]);
+});
+
+// Selected states drawn only by a fill under 3:1 against what is around them.
+// They are a design decision, so they stay as drawn and are filed for the
+// owner (issue #165; docs/testing.md, Accessibility findings). Screen readers still hear
+// the state. If the design changes one, this test fails: move the pair to
+// nonTextPairs and close the finding.
+test.each([
+  ['accent', 'card', 'the current tab pill and the chosen language, light'],
+  ['accent', 'background', 'the chosen language on the sand ground, light'],
+  ['card', 'muted', 'the selected segment in Tabs, both themes'],
+])('known gap: %s against %s is under 3:1 (%s)', (fg, bg) => {
+  expect(contrast(colors[fg]!, colors[bg]!)).toBeLessThan(3);
 });
 
 test('the check fails a low-contrast pair', () => {

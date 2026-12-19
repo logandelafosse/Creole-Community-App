@@ -4,6 +4,7 @@ import type { StoreAgeSignal } from '@kv/identity';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { Age } from '@/gate/Age';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 function fakeClient(result: ReturnType<typeof ok<string>> | ReturnType<typeof err>) {
   const rpc = jest.fn(async () => result);
@@ -30,6 +31,7 @@ describe('age screen', () => {
     );
     expect(screen.getByText('When were you born?')).toBeTruthy();
     expect(screen.queryByText(/18/)).toBeNull();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('an adult result moves on with the store signal sent', async () => {

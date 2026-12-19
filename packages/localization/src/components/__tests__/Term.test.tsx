@@ -89,6 +89,13 @@ describe('LanguageSwitch', () => {
     expect(rows.map((row) => within(row).getAllByRole('radio').length)).toEqual([2, 2]);
   });
 
+  test('a long name wraps at large text sizes instead of being cut', async () => {
+    const { toJSON } = await render(<LanguageSwitch />);
+    expect(JSON.stringify(toJSON())).not.toMatch(/numberOfLines/);
+  });
+
+  // The switch gives its state only as aria-checked, which the web reads and
+  // React Native turns into the checked state, so toBeChecked covers both.
   test('offers English, French, Kouri-Vini and Spanish, with the current one checked', async () => {
     await render(<LanguageSwitch />);
     const radios = screen.getAllByRole('radio');

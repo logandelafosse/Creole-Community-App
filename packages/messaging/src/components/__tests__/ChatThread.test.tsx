@@ -172,6 +172,7 @@ describe('ChatThread', () => {
     await fireEvent(screen.getByTestId('message-m1'), 'longPress');
     expect(onReport).toHaveBeenCalledWith('m1');
     const theirs = screen.getByTestId('message-m1');
+    expect(theirs.props.accessibilityRole).toBe('text');
     expect(theirs.props.accessibilityActions).toEqual([
       { name: 'report', label: 'Report message' },
     ]);

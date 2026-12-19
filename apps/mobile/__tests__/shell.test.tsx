@@ -3,9 +3,10 @@ import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Dimensions, StyleSheet, Text } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { smallTouchTargets } from '../../../tools/jest/a11y-helpers';
+import { hostElements, smallTouchTargets } from '../../../tools/jest/a11y-helpers';
 
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { ErrorBoundary } from '../app/_layout';
@@ -62,6 +63,55 @@ describe('tab bar', () => {
     await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
     expect(tabLabels()).toEqual(['Home', 'Messages, 3 unread']);
     expect(screen.getByText('3')).toBeTruthy();
+  });
+});
+
+// The bar's own height is fixed (49 points and the safe area); at a larger
+// text size it grows so the tab names, which follow the text size, keep room:
+// a 13-point name (about 17 a line) that wraps to two lines at scale s needs
+// 17 * (2s - 1) more.
+describe('tab bar at large text sizes', () => {
+  const window = Dimensions.get('window');
+  afterEach(() => act(() => Dimensions.set({ window, screen: window })));
+
+  const barHeight = () => {
+    const bar = hostElements(screen.toJSON() as never)
+      .map((el) => StyleSheet.flatten(el.props.style as never) ?? {})
+      .find((style: { borderTopLeftRadius?: number }) => style.borderTopLeftRadius === 28);
+    return bar?.height;
+  };
+
+  const renderAt = async (fontScale: number, bottom = 0) => {
+    await act(() => Dimensions.set({ window: { ...window, fontScale }, screen: window }));
+    // A phone with a home indicator: the bar sits above a bottom safe area.
+    const Layout = () => (
+      <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom, left: 0 }}>
+        <TabsLayout />
+      </SafeAreaInsetsContext.Provider>
+    );
+    await renderRouter({ '(tabs)/_layout': Layout, ...routes }, { initialUrl: '/home' });
+  };
+
+  // React Native's Jest setup starts at fontScale 2, so each test sets its own.
+  test('keeps the default height at the normal text size', async () => {
+    await renderAt(1);
+    expect(barHeight()).toBe(49);
+  });
+
+  test('keeps the default height, safe area included, at the normal size', async () => {
+    await renderAt(1, 34);
+    expect(barHeight()).toBe(49 + 34);
+  });
+
+  test('grows enough for a name on two lines at twice the text size', async () => {
+    await renderAt(2);
+    expect(barHeight()).toBeGreaterThanOrEqual(49 + 51);
+  });
+
+  test('grows with the text size in between, above the safe area', async () => {
+    // 17 * (2 * 1.3 - 1) = 27.2, rounded up.
+    await renderAt(1.3, 34);
+    expect(barHeight()).toBe(49 + 34 + 28);
   });
 });
 

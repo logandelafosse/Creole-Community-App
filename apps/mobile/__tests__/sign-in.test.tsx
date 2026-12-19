@@ -4,6 +4,7 @@ import type { ProviderAdapter, ProviderResult } from '@kv/identity';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { SignIn } from '@/gate/SignIn';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 function fakeClient(methods = [{ id: 'google' }, { id: 'apple' }, { id: 'email' }]) {
   const auth = {
@@ -29,6 +30,7 @@ describe('sign-in screen', () => {
     expect(screen.getByLabelText('Continue with Apple')).toBeTruthy();
     expect(screen.getByLabelText('Continue with email')).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(3);
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a method turned off in the database has no button', async () => {

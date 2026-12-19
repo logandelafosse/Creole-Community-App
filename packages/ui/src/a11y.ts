@@ -1,0 +1,41 @@
+import { Platform, type AccessibilityState } from 'react-native';
+
+type AriaState = {
+  'aria-busy'?: boolean;
+  'aria-checked'?: boolean | 'mixed';
+  'aria-disabled'?: boolean;
+  'aria-expanded'?: boolean;
+  'aria-selected'?: boolean;
+};
+
+/**
+ * A control's state as aria-* props, the one way the kit gives a state.
+ * react-native-web reads these but not accessibilityState (only its disabled),
+ * so a web screen reader would not hear checked, selected or expanded. React
+ * Native's Pressable turns the same props into the accessibility state on iOS
+ * and Android.
+ */
+export function ariaState(state: AccessibilityState | undefined): AriaState {
+  if (!state) return {};
+  const aria: AriaState = {
+    'aria-busy': state.busy,
+    'aria-checked': state.checked,
+    'aria-disabled': state.disabled,
+    'aria-expanded': state.expanded,
+    'aria-selected': state.selected,
+  };
+  return Object.fromEntries(
+    Object.entries(aria).filter(([, value]) => value !== undefined),
+  ) as AriaState;
+}
+
+/**
+ * A press that turns something on or off, such as Like: a toggle button on
+ * iOS and Android, and on the web (which has no toggle button role) a button
+ * with aria-pressed.
+ */
+export function toggleA11y(on: boolean) {
+  return Platform.OS === 'web'
+    ? ({ accessibilityRole: 'button', 'aria-pressed': on } as const)
+    : ({ accessibilityRole: 'togglebutton', accessibilityState: { checked: on } } as const);
+}

@@ -25,6 +25,9 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
   return (
     <Pressable
       testID={`message-${m.id}`}
+      // A message is read as text, not a button; reporting is its long press
+      // or the screen reader's action. The web gives text no role.
+      accessibilityRole="text"
       accessible
       accessibilityLabel={held ? `${label}. ${held}` : label}
       accessibilityActions={

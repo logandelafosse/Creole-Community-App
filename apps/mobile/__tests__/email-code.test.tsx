@@ -3,6 +3,7 @@ import { ok } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { SignIn } from '@/gate/SignIn';
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
 type AuthError = { code?: string; status?: number } | null;
 
@@ -41,6 +42,7 @@ describe('email code sign-in', () => {
       await screen.findByText('Enter a full email address, like name@example.com.'),
     ).toBeTruthy();
     expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expectAccessible(screen.toJSON() as never);
   });
 
   test('a correct code signs in', async () => {

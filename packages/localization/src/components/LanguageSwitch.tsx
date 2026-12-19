@@ -54,7 +54,8 @@ export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
                 key={lang}
                 accessibilityRole="radio"
                 accessibilityLabel={shownLabel({ k: `language.${lang}` })}
-                accessibilityState={{ checked: selected }}
+                // aria-checked: the web reads it; React Native turns it into the state.
+                aria-checked={selected}
                 onPress={() => pick(lang)}
                 className={
                   'min-h-button flex-1 items-center justify-center rounded-full px-1 py-2 active:scale-[0.97] ' +
@@ -64,7 +65,6 @@ export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
               >
                 <Term
                   k={`language.${lang}`}
-                  numberOfLines={2}
                   className={
                     'font-body-bold text-label text-center ' +
                     (selected

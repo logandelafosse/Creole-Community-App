@@ -53,11 +53,19 @@ function Story({ article, lead, onOpen }: { article: Article; lead: boolean; onO
       <ArticleImage article={article} wide={lead} />
       <View className={lead ? 'gap-2' : 'min-w-0 flex-1 gap-1'}>
         {lead ? <Badge label={LEAD} className="self-start" /> : null}
-        <Text variant={lead ? 'heading' : 'title'} numberOfLines={lead ? undefined : 3}>
+        <Text
+          variant={lead ? 'heading' : 'title'}
+          // a11y-allow-line-cut: news row headline (the lead is never cut); the row opens the article preview, which shows it in full
+          numberOfLines={lead ? undefined : 3}
+        >
           {article.headline}
         </Text>
         {article.teaser ? (
-          <Text tone={lead ? 'default' : 'muted'} numberOfLines={lead ? undefined : 2}>
+          <Text
+            tone={lead ? 'default' : 'muted'}
+            // a11y-allow-line-cut: news row teaser (the lead is never cut); the row opens the article preview, which shows it in full
+            numberOfLines={lead ? undefined : 2}
+          >
             {article.teaser}
           </Text>
         ) : null}
