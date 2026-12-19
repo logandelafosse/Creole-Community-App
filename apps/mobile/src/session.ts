@@ -14,9 +14,17 @@ let made = false;
 let client: Client | null = null;
 let adapter: ProviderAdapter | null = null;
 
-/** Where a browser sign-in returns: the app's own scheme, or this page on web. */
+/**
+ * Where a browser sign-in returns: the app's own scheme, or on web the site
+ * the app is served from (its base path included, K104).
+ */
 export function redirectUrl(): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    // Below a base path, the trailing slash is the address the host serves
+    // index.html at; the Supabase allow-list holds this exact URL.
+    const base = Constants.expoConfig?.experiments?.baseUrl;
+    return window.location.origin + (base ? `${base}/` : '');
+  }
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;
   return `${name ?? 'creolecommunity'}://auth/callback`;

@@ -166,6 +166,7 @@ How each check is made:
 | Screen | What it shows | Text size | Touch targets | Contrast | Labels | Render test |
 | --- | --- | --- | --- | --- | --- | --- |
 | `app/index.tsx` | Start: wait or error | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
+| `app/+not-found.tsx` | No screen: an unknown address goes to the start | n/a | n/a | n/a | n/a |  gate-routing |
 | `app/(gate)/language.tsx` | Pick a language | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
 | `app/(gate)/sign-in.tsx` | Sign in (provider, email code) | audit, render, device | audit, render | tokens | lint, audit, render, device |  sign-in, email-code |
 | `app/(gate)/age.tsx` | Age step | audit, render, device | audit, render | tokens | lint, audit, render, device |  age |
@@ -262,6 +263,30 @@ Needs a device: every row's large-text and screen-reader checks above. No device
 After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). It also prints each screen's visible text as a check annotation. A page error, a screen with no text, or a screen wider than the phone fails the job. Add a route there when a PR adds a screen.
 
 Agent PRs that change UI review the screenshots, or the per-screen annotations when the artifact can't be downloaded, and write a line `UI screenshots: <what they show and how it was checked>` under `## Verification`. To capture locally: `npx playwright install chromium`, `npm run build`, then `node tools/ui-evidence/capture.js`.
+
+## Web app (K104)
+
+The web app is the web export of `apps/mobile`, one page for every path (`web.output: "single"`), for signed-in members only (ADR 0012). The `build` job exports it and checks its bundle budget like the phone bundles. These tests cover what differs on the web:
+
+- `apps/mobile/__tests__/gate-routing.test.tsx` opens every route in `apps/mobile/app/` as a signed-out visitor: only the language and sign-in screens show (and the fixed `/closed` notice when opened by its address). A new route outside the `(app)` and `(gate)` layouts fails it.
+- `packages/notifications/src/components/__tests__/push.web.test.ts`: web asks for no push and stores no token.
+- `packages/events/src/components/__tests__/addToCalendar.test.ts` and `packages/events/src/__tests__/calendar.test.ts`: Add to calendar downloads an RFC 5545 `.ics` file with UTC times, escaped text and folded lines.
+- `packages/kernel/src/__tests__/links.test.ts`: Share uses the browser's share sheet, or copies the link.
+- `apps/mobile/__tests__/web-redirect.test.ts`: Google and Apple sign-in come back to the site's origin plus `WEB_BASE_URL`.
+- `tools/__tests__/prepare-web.test.js`: before a deploy, `node tools/release/prepare-web.js --host <github-pages|cloudflare-pages|netlify>` refuses an export made without the Supabase settings (it would have no gate) or with the fake account client, checks the base path, and writes the host's fallback file.
+
+To try a deploy build locally: set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and, for a site served below a path, `WEB_BASE_URL`; run `npm run build`, then `node tools/release/prepare-web.js --host <host>`. The files to upload are in `apps/mobile/dist/web`.
+
+### Share links on a desktop
+
+A share link is `https://<link domain>/<letter>/<id>` (K61, K62). On a desktop browser:
+
+1. The browser opens the link site (K63). Its fallback page shows a generic card with no post content, and links to the app stores. While K103 is open it offers no link to the web app; if Logan says yes, it also offers "Open on the web", which goes to `https://<web app host><WEB_BASE_URL>/<post|event|group|actor>/<id>`.
+2. On the web app, a signed-out visitor goes to the language screen (first visit) or sign-in. The path they opened is kept through sign-in and every gate step, and the item opens once they are through, if `content.visible_to` lets them see it.
+3. A signed-in member opens the item at once.
+4. Nothing about the item (title, text, author, picture) is shown to a signed-out visitor on either site.
+
+To check by hand once the hosts exist: open a share link for a members-only post in a private window on a desktop, check the fallback page shows no post content, follow the web link if there is one, sign in with an email code, and check the post opens.
 
 ## Dependencies
 

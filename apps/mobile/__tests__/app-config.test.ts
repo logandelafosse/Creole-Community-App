@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { makeConfig, variantOf, VARIANTS } from '../app.config';
+import { makeConfig, variantOf, VARIANTS, webBaseUrl } from '../app.config';
 
 const appDir = path.resolve(__dirname, '..');
 const eas = JSON.parse(fs.readFileSync(path.join(appDir, 'eas.json'), 'utf8'));
@@ -59,7 +59,39 @@ describe('app variants', () => {
   test('the config reads no environment value but the variant and EAS project id', () => {
     const source = fs.readFileSync(path.join(appDir, 'app.config.ts'), 'utf8');
     const names = [...source.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]);
-    expect(new Set(names)).toEqual(new Set(['APP_VARIANT', 'EAS_PROJECT_ID']));
+    expect(new Set(names)).toEqual(new Set(['APP_VARIANT', 'EAS_PROJECT_ID', 'WEB_BASE_URL']));
+  });
+});
+
+describe('web (K104)', () => {
+  test('the web app is one page that any path can load', () => {
+    expect(makeConfig('production').web?.output).toBe('single');
+  });
+
+  test("Expo Router's /_sitemap screen is off, so no route list shows outside the gate", () => {
+    const plugin = makeConfig('production').plugins?.find(
+      (p) => p === 'expo-router' || (Array.isArray(p) && p[0] === 'expo-router'),
+    );
+    expect(plugin).toEqual(['expo-router', { sitemap: false }]);
+    expect(fs.existsSync(path.join(appDir, 'app', '+not-found.tsx'))).toBe(true);
+  });
+
+  test('a base path is set only when the host serves the app below one', () => {
+    expect(makeConfig('production').experiments).toEqual({ typedRoutes: true });
+    expect(makeConfig('production', undefined, '/Creole-Community-App').experiments).toEqual({
+      typedRoutes: true,
+      baseUrl: '/Creole-Community-App',
+    });
+  });
+
+  test('WEB_BASE_URL is a path like /name, or nothing', () => {
+    expect(webBaseUrl(undefined)).toBeUndefined();
+    expect(webBaseUrl(' ')).toBeUndefined();
+    expect(webBaseUrl('/Creole-Community-App')).toBe('/Creole-Community-App');
+    expect(webBaseUrl('/a/b')).toBe('/a/b');
+    for (const bad of ['app', '/app/', 'https://x.github.io/app', '/a b', '/..']) {
+      expect(() => webBaseUrl(bad)).toThrow('WEB_BASE_URL');
+    }
   });
 });
 
