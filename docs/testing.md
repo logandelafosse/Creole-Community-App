@@ -8,6 +8,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Prettier formatting | `npm run format:check` | `lint` |
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
+| Native modules all in Expo Go at Expo Go's versions | `node tools/expo-go/check.js` (also a Jest test) | `test` |
 | UI string catalogs: key parity, `{{variables}}`, unused keys | `npm run i18n:check` | `i18n` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
 | Migrations from zero, seed applies, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
@@ -67,6 +68,14 @@ The production line limit is 1,000 changed lines in `apps/`, `packages/` and `su
 After the export, `tools/release/check-export.js` fails the build when a bundle contains `service_role`, an `sk-` or `sb_secret_` key, a server-only variable name (any name in `.env.example` without `EXPO_PUBLIC_`, plus a fixed list), or the fake account client marker `__kv_fake_account_client__`.
 
 It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR.
+
+## Expo Go
+
+The app must run in Expo Go (how to: [Run it in Expo Go](setup/local.md#run-it-in-expo-go)). `tools/expo-go/check.js`, run by `tools/__tests__/expo-go.test.js` in the `test` job, reads `package-lock.json` and fails when a runtime package with native code is not in Expo Go's list for the installed SDK (`node_modules/expo/bundledNativeModules.json`), is installed at a version outside that list's range (what `npx expo install --check` reports, including a second copy that npm installed for a peer), or is one Expo Go leaves out (`expo-dev-client`, `expo-calendar`). Native code that comes with `expo` itself or with an allowed package is skipped.
+
+- `tools/expo-go/allow-list.json` lists the exceptions, each with a reason; an entry without a reason, or for a package no longer installed, fails. Allow a module only when the app still starts and degrades in Expo Go without it.
+- The root `package.json` `overrides` pin `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` to Expo Go's versions, because npm otherwise installs newer copies for other packages' peer ranges. Move them with the SDK on an upgrade (`npx expo install --fix`, then the overrides).
+- In Jest, `isRunningInExpoGo()` from `expo` returns false (`tools/jest/setup.js`); a test of Expo Go behaviour sets it to true. App code asks `inExpoGo()` from `@kv/kernel/native`.
 
 ## Device tests
 

@@ -1,5 +1,6 @@
 import { ok, type Client } from '@kv/kernel';
 import { act, renderHook } from '@testing-library/react-native';
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
@@ -65,6 +66,23 @@ beforeEach(async () => {
 });
 
 describe('registerDevice', () => {
+  it('in Expo Go does nothing: no prompt, no token (Expo Go has no push on Android)', async () => {
+    const { client, rpc } = fakeClient();
+    jest.mocked(isRunningInExpoGo).mockReturnValue(true);
+    try {
+      for (const os of ['ios', 'android']) {
+        setOS(os);
+        expect(await registerDevice(client, PROJECT, memory())).toEqual(ok('unsupported'));
+      }
+      expect(N.getPermissionsAsync).not.toHaveBeenCalled();
+      expect(N.requestPermissionsAsync).not.toHaveBeenCalled();
+      expect(N.getExpoPushTokenAsync).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
+    } finally {
+      jest.mocked(isRunningInExpoGo).mockReturnValue(false);
+    }
+  });
+
   it('does nothing on web, without a client, or without an EAS project', async () => {
     const { client } = fakeClient();
     expect(await registerDevice(null, PROJECT)).toEqual(ok('unsupported'));
@@ -161,6 +179,20 @@ describe('unregisterDevice', () => {
     expect(await unregisterDevice(client, PROJECT)).toEqual(ok(null));
     expect(N.getExpoPushTokenAsync).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('in Expo Go never asks Expo for a token at sign-out', async () => {
+    const { client, rpc } = fakeClient();
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    jest.mocked(isRunningInExpoGo).mockReturnValue(true);
+    try {
+      setOS('android');
+      expect(await unregisterDevice(client, PROJECT)).toEqual(ok(null));
+      expect(N.getExpoPushTokenAsync).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
+    } finally {
+      jest.mocked(isRunningInExpoGo).mockReturnValue(false);
+    }
   });
 
   it('asks Expo for the token when this run never registered but push is allowed', async () => {

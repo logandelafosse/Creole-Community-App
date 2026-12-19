@@ -1,12 +1,12 @@
 import { ok } from '@kv/kernel';
-import { openExternal } from '@kv/kernel/native';
+import { inExpoGo, openExternal } from '@kv/kernel/native';
 import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import { addToPhoneCalendar, icsFileName } from '../addToCalendar';
 import type { CalendarEvent } from '../../index';
 
-jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
+jest.mock('@kv/kernel/native', () => ({ inExpoGo: jest.fn(() => false), openExternal: jest.fn() }));
 // A build made before expo-calendar was added: loading the module throws.
 jest.mock('expo-calendar/legacy', () => {
   if ((globalThis as { noCalendarModule?: boolean }).noCalendarModule) {
@@ -144,6 +144,18 @@ test("a build without the calendar screen falls back to Google Calendar's page",
   expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
   expect(openLink.mock.calls[0]?.[0]).toMatch(
     /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Bal%20de%20maison&dates=20270306T000000Z%2F20270306T020000Z/,
+  );
+});
+
+test("Expo Go, which has no calendar module, opens Google Calendar's page without asking", async () => {
+  jest.mocked(inExpoGo).mockReturnValue(true);
+  setOs('ios', '16.4');
+  openLink.mockResolvedValue(ok(undefined));
+  expect(await addToPhoneCalendar(event)).toEqual(ok('opened'));
+  expect(cal.requestCalendarPermissionsAsync).not.toHaveBeenCalled();
+  expect(cal.createEventInCalendarAsync).not.toHaveBeenCalled();
+  expect(openLink.mock.calls[0]?.[0]).toMatch(
+    /^https:\/\/calendar\.google\.com\/calendar\/render\?/,
   );
 });
 

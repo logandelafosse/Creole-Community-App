@@ -6,7 +6,7 @@ import * as Calendar from 'expo-calendar/legacy';
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { EventDetail } from '../../native';
 
-jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
+jest.mock('@kv/kernel/native', () => ({ inExpoGo: () => false, openExternal: jest.fn() }));
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
 jest.mock('expo-calendar/legacy', () => ({
   createEventInCalendarAsync: jest.fn(),

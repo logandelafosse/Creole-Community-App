@@ -40,3 +40,13 @@ function guardClass(api) {
 global.fetch = guardFunction('fetch');
 global.XMLHttpRequest = guardClass('XMLHttpRequest');
 global.WebSocket = guardClass('WebSocket');
+
+// jest-expo's native module mocks make expo's isRunningInExpoGo() say yes.
+// Tests run as a development build unless a test says otherwise
+// (jest.mocked(isRunningInExpoGo).mockReturnValue(true)).
+if (typeof jest !== 'undefined') {
+  jest.mock('expo', () => ({
+    ...jest.requireActual('expo'),
+    isRunningInExpoGo: jest.fn(() => false),
+  }));
+}

@@ -1,4 +1,6 @@
 // Kernel: React Native entry (module-owned components).
+import { isRunningInExpoGo } from 'expo';
+import * as ExpoLinking from 'expo-linking';
 import { Linking, Platform, Share } from 'react-native';
 
 import { shareOnWeb, type ShareOutcome } from './links';
@@ -18,6 +20,25 @@ export async function shareUrl(url: string): Promise<Result<ShareOutcome>> {
   } catch {
     return err('share_failed');
   }
+}
+
+/**
+ * Whether the app runs inside the Expo Go app (not a development or store
+ * build). Expo Go has no push on Android, its own bundle ID and URL scheme,
+ * and no calendar module, so those features step aside there
+ * (docs/setup/local.md, "Run it in Expo Go").
+ */
+export function inExpoGo(): boolean {
+  return Platform.OS !== 'web' && isRunningInExpoGo();
+}
+
+/**
+ * A link back into the app for `path` while it runs in Expo Go: the dev
+ * server's exp:// address (exp://192.168.1.5:8081/--/auth/callback), since
+ * Expo Go can't open the app's own scheme.
+ */
+export function expoGoLink(path: string): string {
+  return ExpoLinking.createURL(path);
 }
 
 type WebWindow = { open?: (url: string, target: string, features: string) => unknown };

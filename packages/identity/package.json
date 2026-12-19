@@ -18,6 +18,6 @@
     "expo-age-range": "~58.0.3",
     "expo-apple-authentication": "~58.0.3",
     "expo-crypto": "~58.0.9",
-    "expo-web-browser": "~58.0.8"
+    "expo-web-browser": "~58.1.0"
   }
 }

@@ -50,6 +50,9 @@ Authentication > URL Configuration > Redirect URLs:
 - `creolecommunity://auth/callback`
 - `creolecommunity-dev://auth/callback`
 - the web app's origin
+- dev project only: `exp://**`, so Google and Apple sign-in can return to
+  Expo Go (`docs/setup/local.md`, "Run it in Expo Go"). In Expo Go, Apple uses
+  the web flow (the Services ID above), never the iPhone sheet.
 
 ## App keys
 
