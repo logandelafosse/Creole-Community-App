@@ -87,7 +87,8 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
       output: 'single',
     },
     plugins: [
-      'expo-router',
+      // No /_sitemap screen: it would list every route outside the gate.
+      ['expo-router', { sitemap: false }],
       'expo-apple-authentication',
       'expo-secure-store',
       'expo-web-browser',

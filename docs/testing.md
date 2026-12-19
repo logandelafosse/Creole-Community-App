@@ -104,6 +104,7 @@ How each check is made:
 | Screen | What it shows | Text size | Touch targets | Contrast | Labels | Render test |
 | --- | --- | --- | --- | --- | --- | --- |
 | `app/index.tsx` | Start: wait or error | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
+| `app/+not-found.tsx` | No screen: an unknown address goes to the start | n/a | n/a | n/a | n/a |  gate-routing |
 | `app/(gate)/language.tsx` | Pick a language | audit, render, device | audit, render | tokens | lint, audit, render, device |  a11y-screens |
 | `app/(gate)/sign-in.tsx` | Sign in (provider, email code) | audit, render, device | audit, render | tokens | lint, audit, render, device |  sign-in, email-code |
 | `app/(gate)/age.tsx` | Age step | audit, render, device | audit, render | tokens | lint, audit, render, device |  age |

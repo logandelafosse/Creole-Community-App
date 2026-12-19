@@ -68,6 +68,14 @@ describe('web (K104)', () => {
     expect(makeConfig('production').web?.output).toBe('single');
   });
 
+  test("Expo Router's /_sitemap screen is off, so no route list shows outside the gate", () => {
+    const plugin = makeConfig('production').plugins?.find(
+      (p) => p === 'expo-router' || (Array.isArray(p) && p[0] === 'expo-router'),
+    );
+    expect(plugin).toEqual(['expo-router', { sitemap: false }]);
+    expect(fs.existsSync(path.join(appDir, 'app', '+not-found.tsx'))).toBe(true);
+  });
+
   test('a base path is set only when the host serves the app below one', () => {
     expect(makeConfig('production').experiments).toEqual({ typedRoutes: true });
     expect(makeConfig('production', undefined, '/Creole-Community-App').experiments).toEqual({

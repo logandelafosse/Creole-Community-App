@@ -20,7 +20,10 @@ let adapter: ProviderAdapter | null = null;
  */
 export function redirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return window.location.origin + (Constants.expoConfig?.experiments?.baseUrl ?? '');
+    // Below a base path, the trailing slash is the address the host serves
+    // index.html at; the Supabase allow-list holds this exact URL.
+    const base = Constants.expoConfig?.experiments?.baseUrl;
+    return window.location.origin + (base ? `${base}/` : '');
   }
   const scheme = Constants.expoConfig?.scheme;
   const name = Array.isArray(scheme) ? scheme[0] : scheme;

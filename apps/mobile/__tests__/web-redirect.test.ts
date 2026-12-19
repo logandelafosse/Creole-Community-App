@@ -37,7 +37,7 @@ test('on web: the origin, then the base path', () => {
   setOs('web');
   expect(redirectUrl()).toBe('https://example.github.io');
   mockConfig.experiments = { baseUrl: '/Creole-Community-App' };
-  expect(redirectUrl()).toBe('https://example.github.io/Creole-Community-App');
+  expect(redirectUrl()).toBe('https://example.github.io/Creole-Community-App/');
 });
 
 test("on a phone: the app's own scheme", () => {
