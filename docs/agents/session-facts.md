@@ -14,7 +14,7 @@ The Supabase project `LAFrenchLearner` runs the nouzot.app website; it is not th
 
 ## Applying migrations to hosted projects
 
-`node scripts/db/migrate.mjs status|plan|apply|verify --env dev|prod` (needs `psql`). It reads `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuses a URL whose project ref differs, never prints the password, and stops a prod apply unless the prod ref is typed back (or given with `--confirm`). History is kept in `supabase_migrations.schema_migrations`; a changed or missing applied file stops the run. `verify` runs `scripts/db/verify.sql` and, with `SUPABASE_<ENV>_URL` and `SUPABASE_<ENV>_PUBLISHABLE_KEY`, checks that only `api` is exposed. It also fails when `realtime.messages` exists without the private-channel join policy `kv_messaging_join` or without `realtime.send` (K66); `select messaging.ensure_realtime_policy()` re-applies the policy.
+`node scripts/db/migrate.mjs status|plan|apply|verify --env dev|prod`. No psql install is needed: the scripts in `scripts/db` that touch a hosted project talk to Postgres through the `pg` npm package, which `npm ci` installs (Logan, 2026-12-20). It reads `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, from the shell or from a gitignored `.env.dev` or `.env.prod` in the repo root (one `NAME=value` per line; a value set in the shell wins), refuses a URL whose project ref differs, never prints the password, and stops a prod apply unless the prod ref is typed back (or given with `--confirm`). History is kept in `supabase_migrations.schema_migrations`; a changed or missing applied file stops the run. `verify` runs `scripts/db/verify.sql` and, with `SUPABASE_<ENV>_URL` and `SUPABASE_<ENV>_PUBLISHABLE_KEY`, checks that only `api` is exposed. It also fails when `realtime.messages` exists without the private-channel join policy `kv_messaging_join` or without `realtime.send` (K66); `select messaging.ensure_realtime_policy()` re-applies the policy.
 
 | Project | Ref variable | Status |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrd
 5. On the admin screen, publish the community's rules (version 1 is placeholder text) and check the word filter, before anyone else joins.
 6. The first Nouzòt import, with announcing off: set Nouzòt's `export_url` in `sources.sources.config` and run `select sources.start_import('nouzot');` (needs the functions and Vault secrets, step 5 of the outbox dispatcher below). Check that `select config -> 'announce' from sources.sources where source_key = 'nouzot';` is `false` before the run, then check the backfill as that step says. Turn `announce` on only after the check. Then check whether the import made a second Chinbo page (`select actor_id, source, external_id from actors.pages where name = 'Chinbo';`): 0061 seeds Chinbo under source `seed`, an import entry would be under `nouzot`. If there are two, see which one the suggestion list points to (`select ref_id from feed.feed_suggestions where kind = 'actor';`) and keep one. On prod, run the import only after dev looks right.
 
-Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL`, refuse a URL for another project, and print no secret but the new codes. Agents never run them against a hosted project.
+Both bootstrap commands use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL` (also read from `.env.<env>`), refuse a URL for another project, and print no secret but the new codes. Agents never run them against a hosted project.
 
 ## App variants and builds
 
