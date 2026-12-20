@@ -10,29 +10,43 @@
 //
 // Same environment and checks as migrate.mjs: SUPABASE_<ENV>_REF and
 // SUPABASE_<ENV>_DB_URL, a URL for another project is refused, and prod needs
-// the prod ref typed back (or --confirm). Needs psql. Never prints passwords;
-// prints no secret but the new codes.
-import { spawnSync } from 'node:child_process';
+// the prod ref typed back (or --confirm). Uses the `pg` npm package, not psql,
+// and reads a gitignored .env.<env> file like migrate.mjs. Never prints
+// passwords; prints no secret but the new codes.
+import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import { errorMessage, parseBootstrapArgs } from '../../tools/db/bootstrap-lib.mjs';
 import { checkTarget, envNames, redact } from '../../tools/db/migrate-lib.mjs';
+import { loadEnvFile, pgConfig, pgErrorText } from '../../tools/db/pg-lib.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function fail(message) {
   console.error(redact(message));
   process.exit(1);
 }
 
-function psql(url, sql, vars) {
-  const args = [url, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'];
-  for (const [name, value] of Object.entries(vars)) args.push('-v', `${name}=${value}`);
-  const res = spawnSync('psql', args, {
-    input: sql,
-    encoding: 'utf8',
-    env: { ...process.env, PGCONNECT_TIMEOUT: '15' },
-  });
-  if (res.error) fail(`Could not run psql: ${res.error.message}`);
-  if (res.status !== 0) fail(errorMessage(res.stderr));
-  return res.stdout.trim();
+let client;
+
+async function connect(url) {
+  client = new pg.Client(pgConfig(url));
+  client.on('error', () => {});
+  try {
+    await client.connect();
+  } catch (err) {
+    fail(`Could not connect to the database: ${err.message}`);
+  }
+}
+
+async function query(text, values) {
+  try {
+    return await client.query(text, values);
+  } catch (err) {
+    await client.query('rollback').catch(() => {});
+    fail(errorMessage(pgErrorText(err)));
+  }
 }
 
 async function confirmProd(ref, given) {
@@ -47,6 +61,8 @@ async function confirmProd(ref, given) {
 async function main() {
   const opts = parseBootstrapArgs(process.argv.slice(2));
   if (opts.error) fail(opts.error);
+  const envFile = loadEnvFile(root, opts.env);
+  if (envFile) console.log(`Read ${envFile}.`);
   const names = envNames(opts.env);
   const ref = process.env[names.ref];
   const url = process.env[names.dbUrl];
@@ -56,14 +72,14 @@ async function main() {
     fail('Stopped: prod needs the prod project ref, typed at the prompt or given with --confirm.');
   }
   console.log(`Target: ${opts.env}${ref ? ` (${ref})` : ''} ${redact(url)}`);
+  await connect(url);
 
   if (opts.command === 'invites') {
-    const out = psql(
-      url,
-      "select array_to_string(identity.bootstrap_invite_codes(:count, :max_uses), E'\\n');",
-      { count: opts.count, max_uses: opts.maxUses },
-    );
-    const codes = out.split('\n').filter(Boolean);
+    const res = await query('select identity.bootstrap_invite_codes($1, $2) as codes', [
+      opts.count,
+      opts.maxUses,
+    ]);
+    const codes = (res.rows[0]?.codes ?? []).filter(Boolean);
     console.log(
       `Made ${codes.length} invite codes, each good for ${opts.maxUses} sign-up(s). ` +
         'Only their hashes are stored; this is the only time they are shown:',
@@ -72,18 +88,15 @@ async function main() {
     return;
   }
 
-  const out = psql(
-    url,
-    [
-      'begin;',
-      "select moderation.bootstrap_admin(:'email') as account \\gset",
-      "select :'account' || '|' || groups.bootstrap_owner(:'account');",
-      'commit;',
-    ].join('\n'),
-    { email: opts.email },
-  );
-  const [account, groups] = out.split('|');
+  await query('begin');
+  const admin = await query('select moderation.bootstrap_admin($1) as account', [opts.email]);
+  const account = admin.rows[0]?.account;
+  const owner = await query('select groups.bootstrap_owner($1) as groups', [account]);
+  await query('commit');
+  const groups = owner.rows[0]?.groups;
   console.log(`Admin: account ${account}. Owner of ${groups} seeded group(s) newly set.`);
 }
 
-main().catch((err) => fail(err?.stack ?? String(err)));
+main()
+  .then(() => client?.end())
+  .catch((err) => fail(err?.stack ?? String(err)));

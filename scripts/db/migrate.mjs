@@ -9,8 +9,10 @@
 // Reads SUPABASE_<ENV>_REF and SUPABASE_<ENV>_DB_URL (and, for the exposed
 // schema check, SUPABASE_<ENV>_URL and SUPABASE_<ENV>_PUBLISHABLE_KEY).
 // Refuses a URL for another project. Prod apply needs the prod ref typed back.
-// Needs psql. Never prints passwords.
-import { spawnSync } from 'node:child_process';
+// Talks to Postgres through the `pg` npm package (a devDependency, installed
+// by npm ci), so no psql install is needed. A gitignored .env.<env> file in
+// the repo root (for example .env.dev) is read first; variables already set
+// in the shell win. Never prints passwords.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -24,6 +26,8 @@ import {
   redact,
   withStandins,
 } from '../../tools/db/migrate-lib.mjs';
+import { loadEnvFile, pgConfig, pgErrorText, rowsText } from '../../tools/db/pg-lib.mjs';
+import pg from 'pg';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MIGRATIONS = path.join(root, 'supabase/migrations');
@@ -45,15 +49,27 @@ function parseArgs(argv) {
   return { command, ...opts };
 }
 
-function psql(url, sql) {
-  const res = spawnSync('psql', [url, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {
-    input: sql,
-    encoding: 'utf8',
-    env: { ...process.env, PGCONNECT_TIMEOUT: '15' },
-  });
-  if (res.error) fail(`Could not run psql: ${res.error.message}`);
-  if (res.status !== 0) fail(`psql failed:\n${res.stderr}`);
-  return res.stdout.trim();
+let client;
+
+async function connect(url) {
+  client = new pg.Client(pgConfig(url));
+  client.on('error', () => {});
+  try {
+    await client.connect();
+  } catch (err) {
+    fail(`Could not connect to the database: ${err.message}`);
+  }
+}
+
+// Runs one SQL text (one or many statements, as psql read them from stdin)
+// and returns psql -t -A style text: one line per row, columns joined by "|".
+async function run(sql) {
+  try {
+    return rowsText(await client.query({ text: sql, rowMode: 'array' })).trim();
+  } catch (err) {
+    await client.query('rollback').catch(() => {});
+    fail(`Database error:\n${pgErrorText(err)}`);
+  }
 }
 
 function localFiles() {
@@ -67,10 +83,9 @@ function localFiles() {
     });
 }
 
-function appliedMigrations(url) {
-  if (psql(url, `select to_regclass('${TRACKING}') is not null;`) !== 't') return [];
-  const out = psql(
-    url,
+async function appliedMigrations() {
+  if ((await run(`select to_regclass('${TRACKING}') is not null;`)) !== 't') return [];
+  const out = await run(
     `select coalesce(json_agg(json_build_object('version', version,
        'sql', coalesce(array_to_string(statements, E'\\n'), '')) order by version), '[]'::json)
      from ${TRACKING};`,
@@ -84,11 +99,10 @@ function dollarTag(sql) {
   return `$${tag}$`;
 }
 
-function applyOne(url, f, standins) {
+async function applyOne(f, standins) {
   const body = standins ? withStandins(f.sql) : f.sql;
   const q = dollarTag(f.sql);
-  psql(
-    url,
+  await run(
     [
       'begin;',
       'create schema if not exists supabase_migrations;',
@@ -121,9 +135,9 @@ async function exposedSchemas(env) {
   return { schemas: exposedFromError(body) };
 }
 
-async function verify(env, url) {
+async function verify(env) {
   if (env === 'local') console.log('Exposed schema check skipped: local database.');
-  const rows = psql(url, readFileSync(path.join(root, 'scripts/db/verify.sql'), 'utf8'));
+  const rows = await run(readFileSync(path.join(root, 'scripts/db/verify.sql'), 'utf8'));
   const issues = rows ? rows.split('\n') : [];
   const exposed = env === 'local' ? { local: true } : await exposedSchemas(env);
   if (exposed.local) {
@@ -142,6 +156,8 @@ async function main() {
   if (!['status', 'plan', 'apply', 'verify'].includes(command ?? '')) {
     fail('Usage: migrate.mjs status|plan|apply|verify --env dev|prod [--confirm <prod-ref>]');
   }
+  const envFile = loadEnvFile(root, env);
+  if (envFile) console.log(`Read ${envFile}.`);
   const names = envNames(env ?? '');
   const ref = process.env[names.ref];
   const url = process.env[names.dbUrl];
@@ -156,10 +172,11 @@ async function main() {
   }
   console.log(`Target: ${env}${ref ? ` (${ref})` : ''} ${redact(url)}`);
 
-  if (command === 'verify') return verify(env, url);
+  await connect(url);
+  if (command === 'verify') return verify(env);
 
   const files = localFiles();
-  const plan = planMigrations(files, appliedMigrations(url));
+  const plan = planMigrations(files, await appliedMigrations());
   if (command === 'status') {
     const pending = new Set(plan.pending.map((f) => f.version));
     for (const f of files) {
@@ -178,10 +195,12 @@ async function main() {
   }
   const standins = env === 'local' && process.env.KV_DB_STANDINS === '1';
   for (const f of plan.pending) {
-    applyOne(url, f, standins);
+    await applyOne(f, standins);
     console.log(`applied  ${f.file}`);
   }
   console.log('Done. Run verify next.');
 }
 
-main().catch((err) => fail(err?.stack ?? String(err)));
+main()
+  .then(() => client?.end())
+  .catch((err) => fail(err?.stack ?? String(err)));

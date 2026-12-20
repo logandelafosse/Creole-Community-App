@@ -56,8 +56,8 @@ const REFUSALS = {
   'kv:forbidden': 'Only an admin can own the seeded groups.',
 };
 
-/** A plain message for psql's error output; passwords hidden. */
+/** A plain message for a database error (psql-style text); passwords hidden. */
 export function errorMessage(stderr) {
   const code = /kv:[a-z_]+/.exec(String(stderr))?.[0];
-  return REFUSALS[code] ?? `psql failed:\n${redact(stderr)}`;
+  return REFUSALS[code] ?? `Database error:\n${redact(stderr)}`;
 }
