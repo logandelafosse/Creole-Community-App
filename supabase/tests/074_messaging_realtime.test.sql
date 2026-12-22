@@ -5,9 +5,8 @@
 -- conversation channel.
 --
 -- The bare database image CI uses has an empty realtime schema (Realtime's own
--- migrations create realtime.messages and realtime.send), so the tests that
--- read realtime.messages are skipped there and run against the stand-ins in
--- scripts/db/local-shim.sql. Delivery itself is the two-session app test (K102).
+-- migrations create realtime.messages and realtime.send), so test-local.sh adds
+-- the stand-ins in scripts/db/storage-realtime-shim.sql before these run. Delivery itself is the two-session app test (K102).
 begin;
 select plan(35);
 
