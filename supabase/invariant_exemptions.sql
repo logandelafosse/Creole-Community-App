@@ -52,3 +52,44 @@ insert into kernel.invariant_exemptions (object, rule, reason) values
    'Only a deletion_pending account can cancel, and admit refuses every account that is not active; it restores the account, not content.'),
   ('api.cancel_deletion()', 'emit',
    'identity.advance emits account.deletion_cancelled in the same transaction; a second emit here would duplicate it.');
+
+-- write_listed: api functions members can call that change state but are not
+-- write RPCs (no admit gate, no event required), with the reason. A new
+-- volatile api function fails 000_invariants until it is a write RPC (named
+-- create_/add_/send_/update_/edit_/set_ or in kernel.write_rpcs) or listed here.
+-- List approved by Logan, Dec 22, 2026.
+insert into kernel.invariant_exemptions (object, rule, reason) values
+  ('api.accept_rules(integer)', 'write_listed',
+   'A gate step: the caller accepts the current rules. admit refuses accounts still at the gate.'),
+  ('api.submit_age_check(integer,integer,text)', 'write_listed',
+   'A gate step: the caller''s own age check, before admit applies.'),
+  ('api.redeem_invite(text)', 'write_listed',
+   'A gate step: the caller redeems an invite code, before admit applies.'),
+  ('api.approve_account(uuid,boolean)', 'write_listed',
+   'Admin-only (identity.require_admin); moves an account through the gate, not member content.'),
+  ('api.save_ui_language(text)', 'write_listed',
+   'The caller''s own interface language setting, not content.'),
+  ('api.touch_active_day()', 'write_listed',
+   'Counts the caller''s active days for the group-creation rule; not content.'),
+  ('api.mark_read(uuid,uuid)', 'write_listed',
+   'The caller''s own read marker in a conversation; not content.'),
+  ('api.mark_seen(uuid)', 'write_listed',
+   'The caller''s own seen marker on notifications; not content.'),
+  ('api.request_link_preview(text)', 'write_listed',
+   'Caches a link preview for the composer; content.request_link_preview calls admit (unfurl). The post that uses it is the write.'),
+  ('api.delete_post(uuid)', 'write_listed',
+   'Removes the caller''s own post and emits; removing your own content must work while suspended, so no admit.'),
+  ('api.delete_comment(uuid)', 'write_listed',
+   'Removes the caller''s own comment and emits; removing your own content must work while suspended, so no admit.'),
+  ('api.leave_conversation(uuid)', 'write_listed',
+   'The caller leaves a conversation and it emits; leaving must work while suspended, so no admit.'),
+  ('api.leave(uuid)', 'write_listed',
+   'The caller leaves a group; leaving must work while suspended. Group pages read memberships directly, so no event.'),
+  ('api.unfollow(uuid)', 'write_listed',
+   'Undoes the caller''s follow; must work while suspended. Feeds read graph.follows directly, so no event.'),
+  ('api.unblock(uuid)', 'write_listed',
+   'Undoes the caller''s block (block is exempt from admit too). Readers ask graph.hidden_between, so no event.'),
+  ('api.mute(uuid)', 'write_listed',
+   'A private mute: safety, so no admit. Readers ask graph.hidden_between, so no event.'),
+  ('api.unmute(uuid)', 'write_listed',
+   'Undoes the caller''s mute. Readers ask graph.hidden_between, so no event.');

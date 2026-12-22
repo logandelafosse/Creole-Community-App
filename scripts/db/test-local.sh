@@ -6,6 +6,8 @@
 #   DATABASE_URL=... npm run db:test   # no Docker: use a server you already run
 #                                      # (a fresh database is created on it)
 #   DB_TYPES_CHECK=1 npm run db:test   # also regenerate api types and fail on drift
+#   DB_TYPES_OUT=path                  # with DB_TYPES_CHECK, also write the generated file
+#                                      # there (CI uploads it; `npm run types:pull` fetches it)
 #
 # CI runs it with DB_TYPES_CHECK=1 (job `db`).
 set -euo pipefail
@@ -73,8 +75,12 @@ if [ "${DB_TYPES_CHECK:-0}" = "1" ]; then
   echo "Checking $TYPES_FILE ..."
   GENERATED=$(mktemp)
   supabase gen types typescript --db-url "$URL" --schema api > "$GENERATED"
+  if [ -n "${DB_TYPES_OUT:-}" ]; then
+    mkdir -p "$(dirname "$DB_TYPES_OUT")"
+    cp "$GENERATED" "$DB_TYPES_OUT"
+  fi
   if ! diff -u "$TYPES_FILE" "$GENERATED"; then
-    echo "::error file=$TYPES_FILE::Generated types differ from the committed file. Commit the generated file printed below."
+    echo "::error file=$TYPES_FILE::Generated types differ from the committed file. Run npm run types:pull to fetch the generated file from this CI run, or copy it from below."
     echo "----- generated $TYPES_FILE -----"
     cat "$GENERATED"
     exit 1

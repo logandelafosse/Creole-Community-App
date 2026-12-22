@@ -1,8 +1,16 @@
 // PR shape rules. Change limits here only.
-import { isProductionPath, isUiPath } from './repo.mjs';
+import {
+  PRODUCTION_DIRS,
+  isGeneratedPath,
+  isProductionPath,
+  isTestPath,
+  isUiPath,
+} from './repo.mjs';
 
 export const PRODUCTION_LINE_LIMIT = 1000;
 export const PRODUCTION_LINE_WARN = 250;
+// Test lines under apps/, packages/ and supabase/ have their own limit.
+export const TEST_LINE_LIMIT = 2000;
 
 export const REQUIRED_HEADINGS = [
   'Why',
@@ -18,6 +26,28 @@ export function countProductionLines(files) {
   return files
     .filter((f) => isProductionPath(f.path))
     .reduce((sum, f) => sum + (f.added || 0) + (f.deleted || 0), 0);
+}
+
+export function countTestLines(files) {
+  return files
+    .filter(
+      (f) =>
+        PRODUCTION_DIRS.some((dir) => f.path.startsWith(dir)) &&
+        isTestPath(f.path) &&
+        !isGeneratedPath(f.path),
+    )
+    .reduce((sum, f) => sum + (f.added || 0) + (f.deleted || 0), 0);
+}
+
+export function checkTestLimit(files) {
+  const lines = countTestLines(files);
+  if (lines > TEST_LINE_LIMIT) {
+    return {
+      level: 'error',
+      message: `${lines} test lines changed; the limit is ${TEST_LINE_LIMIT}. Split the PR.`,
+    };
+  }
+  return { level: 'ok', message: `${lines} test lines changed.` };
 }
 
 export function checkLineLimit(files) {
@@ -77,6 +107,21 @@ const EVIDENCE = [
   /^ui screenshots:\s*\S/im,
 ];
 
+// A UI PR names the part of docs/design/README.md it follows (AGENTS.md, Design).
+export function checkDesignLine(body, files, { isAgent }) {
+  const ui = files.filter((f) => isUiPath(f.path));
+  if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No design line needed.' };
+  if (/^design:\s*\S/im.test(stripComments(body))) {
+    return { level: 'ok', message: 'Design line present.' };
+  }
+  return {
+    level: 'error',
+    message:
+      'UI files changed. Add a line "Design: <the part of docs/design/README.md this follows, ' +
+      'and any place it could not>" to the description.',
+  };
+}
+
 export function checkUiEvidence(body, files, { isAgent }) {
   const ui = files.filter((f) => isUiPath(f.path));
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No UI evidence needed.' };
@@ -97,13 +142,29 @@ export function isAgentPr({ branch = '', author = '' }) {
   return /^(claude|agent|codex|opencode)\//.test(branch) || /\[bot\]$|^claude/i.test(author);
 }
 
+export function isDependabot(author = '') {
+  return /^dependabot(\[bot\])?$/i.test(author);
+}
+
 export function runGates({ body, files, branch, author, checkBody = true }) {
-  const results = [['Line limit', checkLineLimit(files)]];
+  const results = [
+    ['Line limit', checkLineLimit(files)],
+    ['Test line limit', checkTestLimit(files)],
+  ];
+  // Dependabot writes its own description; the template is for people and agents.
+  if (isDependabot(author)) {
+    results.push(['Template', { level: 'ok', message: 'Skipped for Dependabot.' }]);
+    return results;
+  }
   if (checkBody) {
     results.push(['Template', checkTemplate(body)]);
     results.push([
       'UI evidence',
       checkUiEvidence(body, files, { isAgent: isAgentPr({ branch, author }) }),
+    ]);
+    results.push([
+      'Design line',
+      checkDesignLine(body, files, { isAgent: isAgentPr({ branch, author }) }),
     ]);
   }
   return results;

@@ -14,3 +14,5 @@ android/
 .turbo/
 expo-env.d.ts
 ui-screenshots/
+database-types/
+.local/

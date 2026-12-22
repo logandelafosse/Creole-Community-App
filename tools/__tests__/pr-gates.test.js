@@ -103,3 +103,103 @@ describe('UI evidence', () => {
     expect(call('isAgentPr', { branch: 'logan/fix', author: 'logandelafosse' })).toBe(false);
   });
 });
+
+describe('test line limit', () => {
+  test('tests count apart from production lines', () => {
+    const files = [
+      { path: 'packages/kernel/src/a.ts', added: 100, deleted: 0 },
+      { path: 'packages/kernel/src/__tests__/a.test.ts', added: 900, deleted: 0 },
+      { path: 'apps/mobile/__tests__/b.test.tsx', added: 50, deleted: 0 },
+      { path: 'supabase/tests/105_x.test.sql', added: 300, deleted: 0 },
+      { path: 'supabase/functions/x/handler_test.ts', added: 20, deleted: 0 },
+    ];
+    expect(call('countProductionLines', files)).toBe(100);
+    expect(call('countTestLines', files)).toBe(1270);
+  });
+
+  test('2,000 test lines pass and 2,001 fail', () => {
+    const t = (n) => [{ path: 'supabase/tests/1_a.test.sql', added: n, deleted: 0 }];
+    expect(call('checkTestLimit', t(2000)).level).toBe('ok');
+    expect(call('checkTestLimit', t(2001)).level).toBe('error');
+  });
+});
+
+describe('design line', () => {
+  const ui = [{ path: 'apps/mobile/app/index.tsx', added: 3, deleted: 1 }];
+
+  test('an agent UI PR names the design part it follows', () => {
+    expect(call('checkDesignLine', fullBody, ui, { isAgent: true }).level).toBe('error');
+    const named = fullBody + '\nDesign: profile card, rounded white card on the warm ground.';
+    expect(call('checkDesignLine', named, ui, { isAgent: true }).level).toBe('ok');
+    expect(
+      call('checkDesignLine', fullBody + '\n<!-- Design: x -->', ui, { isAgent: true }).level,
+    ).toBe('error');
+  });
+
+  test('human PRs and non-UI changes need none', () => {
+    expect(call('checkDesignLine', fullBody, ui, { isAgent: false }).level).toBe('ok');
+  });
+});
+
+describe('Dependabot', () => {
+  test('skips the template but keeps the line limits', () => {
+    const files = [{ path: 'packages/kernel/src/a.ts', added: 1200, deleted: 0 }];
+    const results = call('runGates', {
+      body: 'Bumps x from 1 to 2.',
+      files,
+      branch: 'dependabot/npm_and_yarn/x-2',
+      author: 'dependabot[bot]',
+    });
+    const byName = Object.fromEntries(results);
+    expect(byName['Line limit'].level).toBe('error');
+    expect(byName.Template.level).toBe('ok');
+    expect(byName['UI evidence']).toBeUndefined();
+  });
+});
+
+describe('stack base', () => {
+  const stack = path.join(root, '.agents/scripts/lib/stack.mjs');
+  // A fake git: refs and their ancestry as data.
+  function base(graph, current = 'feature') {
+    const code = `import { stackBase } from ${JSON.stringify(stack)};
+      const g = ${JSON.stringify(graph)};
+      const git = {
+        refs: () => Object.keys(g.distance),
+        isAncestor: (a, b) => b === 'HEAD' ? g.inHead.includes(a) : g.inMain.includes(a),
+        distance: (a) => g.distance[a],
+        sameCommit: (a) => a === g.same,
+      };
+      process.stdout.write(stackBase({ current: ${JSON.stringify(current)}, git }));`;
+    const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      encoding: 'utf8',
+    });
+    if (res.status !== 0) throw new Error(res.stderr);
+    return res.stdout;
+  }
+
+  test('picks the closest unmerged branch in HEAD history', () => {
+    expect(
+      base({
+        distance: {
+          'origin/main': 9,
+          'origin/claude/k1': 3,
+          'origin/claude/k2': 1,
+          'origin/old': 5,
+        },
+        inHead: ['origin/main', 'origin/claude/k1', 'origin/claude/k2', 'origin/old'],
+        inMain: ['origin/old'],
+      }),
+    ).toBe('origin/claude/k2');
+  });
+
+  test('falls back to origin/main, ignoring the branch itself', () => {
+    expect(
+      base({
+        distance: { 'origin/main': 2, 'origin/feature': 0 },
+        inHead: ['origin/main', 'origin/feature'],
+        inMain: [],
+        same: 'origin/feature',
+      }),
+    ).toBe('origin/main');
+  });
+});
