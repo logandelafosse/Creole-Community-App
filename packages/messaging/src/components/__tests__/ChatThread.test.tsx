@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  Platform,
 } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
@@ -29,6 +30,7 @@ void [
   Text,
   TextInput,
   View,
+  Platform,
 ];
 
 const at = (n: number) => `2026-01-05T15:0${n}:00.000Z`;
@@ -179,6 +181,32 @@ describe('ChatThread', () => {
     await fireEvent(theirs, 'accessibilityAction', { nativeEvent: { actionName: 'report' } });
     expect(onReport).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('message-m2').props.accessibilityActions).toBeUndefined();
+  });
+
+  // #166: the web has neither long press for a keyboard nor screen-reader actions.
+  test("on the web others' messages get a More button that reports; mine get none", async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const onReport = jest.fn();
+      const { client } = fakeClient();
+      const view = await open(client, onReport);
+      const more = screen.getByRole('button', { name: /^Report message from / });
+      expect(screen.getAllByRole('button', { name: /^Report message from / })).toHaveLength(1);
+      expect(screen.queryByTestId('message-m2-more')).toBeNull();
+      await fireEvent.press(more);
+      expect(onReport).toHaveBeenCalledWith('m1');
+      expect(unlabeledControls(view.toJSON())).toEqual([]);
+      expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    } finally {
+      os.restore();
+    }
+  });
+
+  test('on iOS and Android there is no More button; the long press and action stay', async () => {
+    const { client } = fakeClient();
+    await open(client);
+    expect(screen.queryByTestId('message-m1-more')).toBeNull();
+    expect(screen.getByTestId('message-m1').props.accessibilityActions).toHaveLength(1);
   });
 
   test('sends, clears the composer and shows the new message', async () => {

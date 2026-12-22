@@ -1,8 +1,9 @@
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import {
   setUiLanguage,
   shownLabel,
+  shownText,
   t,
   term,
   UI_LANGUAGES,
@@ -91,11 +92,14 @@ export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
  */
 export function LanguageButton({ onPress }: { onPress: () => void }) {
   const current = useUiLanguage();
+  const language = { k: `language.${current}` } as const;
+  const name = shownLabel(term('language.label'));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={shownLabel(term('language.label'))}
-      accessibilityValue={{ text: shownLabel({ k: `language.${current}` }) }}
+      // react-native-web drops accessibilityValue, so on the web the name says the language (#166).
+      accessibilityLabel={Platform.OS === 'web' ? `${name}, ${shownText(language)}` : name}
+      accessibilityValue={{ text: shownLabel(language) }}
       onPress={onPress}
       className="bg-card active:bg-muted dark:bg-card-dark dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full px-3"
       style={shadow}
