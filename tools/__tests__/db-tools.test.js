@@ -16,7 +16,8 @@ function call(file, fn, ...args) {
 }
 
 const tap = (output) => call('tap.mjs', 'checkTap', output);
-const migrations = (nameStatus) => call('check-migrations.mjs', 'migrationProblems', nameStatus);
+const migrations = (nameStatus, renames) =>
+  call('check-migrations.mjs', 'migrationProblems', nameStatus, renames);
 
 describe('checkTap', () => {
   it('passes a full plan', () => {
@@ -167,5 +168,15 @@ describe('migrate.mjs', () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toMatch(/points at project/);
     expect(res.stderr).not.toContain('s3cret');
+  });
+});
+
+describe('approved migration renames', () => {
+  const line = 'R097\tsupabase/migrations/0067_a.sql\tsupabase/migrations/0068_a.sql';
+  test('a listed rename passes; an unlisted one, or other changes to the file, fail', () => {
+    const renames = [{ from: '0067_a.sql', to: '0068_a.sql' }];
+    expect(migrations(line, renames)).toEqual([]);
+    expect(migrations(line, [])).toHaveLength(1);
+    expect(migrations('M\tsupabase/migrations/0067_a.sql', renames)).toHaveLength(1);
   });
 });
