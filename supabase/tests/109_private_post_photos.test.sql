@@ -2,7 +2,7 @@
 -- photo there only when they could see a post that holds it (content.visible_to),
 -- or when it is in their own folder.
 begin;
-select plan(26);
+select plan(33);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -52,6 +52,8 @@ select tests.make_member() as id \gset m_
 select tests.make_member() as id \gset x_
 select tests.make_member() as id \gset blk_
 select tests.make_member() as id \gset mod_
+select tests.make_member() as id \gset sus_
+select tests.make_member() as id \gset del_acct_
 insert into identity.roles (account_id, role) values (:'mod_id', 'moderator');
 insert into graph.blocks (blocker_actor_id, blocked_actor_id)
 values (actors.actor_of(:'a_id'), actors.actor_of(:'blk_id'));
@@ -71,6 +73,16 @@ select gen_random_uuid() as id \gset avatar_
 select pg_temp.upload(:'a_id', m, 'posts') from unnest(array[:'pub_id', :'grp_id', :'held_id',
   :'hid_id', :'del_id', :'free_id']::uuid[]) m;
 select pg_temp.upload(:'a_id', :'avatar_id', 'media');
+select gen_random_uuid() as id \gset susphoto_
+select gen_random_uuid() as id \gset delphoto_
+select pg_temp.upload(:'sus_id', :'susphoto_id', 'posts');
+select pg_temp.upload(:'del_acct_id', :'delphoto_id', 'posts');
+select identity.advance(:'sus_id', 'suspend');
+select identity.advance(:'del_acct_id', 'request_deletion');
+-- Names no upload would make: one path segment, and a second segment that is no UUID.
+insert into storage.objects (bucket_id, name) values
+  ('posts', :'a_id' || '/' || :'pub_id'),
+  ('posts', :'a_id' || '/not-a-uuid/feed.jpg');
 
 select pg_temp.post(:'a_id', null, :'pub_id');
 select pg_temp.post(:'a_id', :'priv_id', :'grp_id');
@@ -113,15 +125,33 @@ select is(pg_temp.reads(:'a_id', :'a_id', :'held_id'), '3', 'the uploader reads 
 -- Other buckets are unaffected.
 select is(pg_temp.reads(:'a_id', :'a_id', :'avatar_id', 'media'), '3', 'an avatar in media is still read from its own folder');
 
--- Cost: reading a photo looks at the few posts that hold it, never at all 3,000.
+-- Members who cannot take part read nothing in posts, not even their own folder.
+select is(pg_temp.reads(:'sus_id', :'sus_id', :'susphoto_id'), '0', 'a suspended member cannot read their own posts folder');
+select is(pg_temp.reads(:'sus_id', :'a_id', :'pub_id'), '0', 'nor a visible post''s photo');
+select is(pg_temp.reads(:'del_acct_id', :'del_acct_id', :'delphoto_id'), '0', 'a member pending deletion cannot read their own posts folder');
+select is(pg_temp.reads(:'del_acct_id', :'a_id', :'pub_id'), '0', 'nor a visible post''s photo');
+
+-- Crafted object names match no post.
+select is(pg_temp.as_account(:'x_id', format(
+  'select count(*)::text from storage.objects where bucket_id = ''posts'' and name = %L',
+  :'a_id' || '/' || :'pub_id')), '0', 'a name with one path segment is refused to another member');
+select is(pg_temp.as_account(:'x_id', format(
+  'select count(*)::text from storage.objects where bucket_id = ''posts'' and name = %L',
+  :'a_id' || '/not-a-uuid/feed.jpg')), '0', 'a name whose second segment is no UUID is refused too');
+
+-- Cost: reading a photo looks at the few posts that hold it, never at all 50,000.
 insert into content.posts (author_actor_id, account_id, photo_media_ids, content_language)
-select actors.actor_of(:'a_id'), :'a_id', array[gen_random_uuid()], 'en' from generate_series(1, 3000);
+select actors.actor_of(:'a_id'), :'a_id', array[gen_random_uuid()], 'en' from generate_series(1, 50000);
 analyze content.posts;
-select pg_stat_get_xact_tuples_fetched('content.posts'::regclass) as before \gset
+select pg_stat_get_xact_tuples_fetched('content.posts'::regclass) as before,
+       pg_stat_get_xact_numscans('content.posts'::regclass) as scans_before \gset
 select pg_temp.reads(:'x_id', :'a_id', :'pub_id') as seen \gset _
 select is(
   pg_stat_get_xact_tuples_fetched('content.posts'::regclass) - :before < 100, true,
-  'reading one photo looks up its posts through the index, not every post');
+  'reading one photo fetches a few posts, not every post');
+select is(
+  pg_stat_get_xact_numscans('content.posts'::regclass) - :scans_before, 0::bigint,
+  'and makes no sequential scan of posts');
 select ok(
   not has_function_privilege('anon', 'content.post_photo_visible(uuid)', 'execute'),
   'a visitor cannot call the post photo check');
@@ -141,10 +171,15 @@ select is(
   :'free_id', 'a post photo registers from the posts bucket');
 select is(
   (select bucket from media.media where media_id = :'free_id'), 'posts', 'and is stored in it');
+-- The path matches (<owner>/<media id>), so only the purpose-and-bucket check can refuse it.
+select gen_random_uuid() as id \gset bad_
 select throws_ok(
   format('insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-          values (gen_random_uuid(), %L, ''post'', ''media'', %L, 1, 1, 1)', :'a_id', :'a_id' || '/x'),
-  '23514', null, 'a post photo can no longer be recorded in the public bucket');
+          values (%L, %L, ''post'', ''media'', %L, 1, 1, 1)',
+         :'bad_id', :'a_id', :'a_id' || '/' || :'bad_id'),
+  '23514',
+  'new row for relation "media" violates check constraint "media_purpose_bucket_check"',
+  'a post photo can no longer be recorded in the public bucket');
 select is(
   (select count(*)::integer from pg_policies
    where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
