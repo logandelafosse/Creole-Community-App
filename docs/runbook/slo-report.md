@@ -22,4 +22,4 @@ Days follow `identity.day_time_zone` (America/Chicago). Each morning at 07:10 UT
 
 **Screening off.** On a day when a sweep found no provider key (screening off), posts wait for a moderator by design, so that day has no `screening_timely` row.
 
-**Not counted yet.** Push sent and Expo receipts (need `notifications.push_log`), sync runs (`sync-sources` does not record runs yet), and everything measured on devices or by the probe. Nothing prunes `ops.sli_daily` until the retention is decided (monitoring plan question 11 suggests 13 months).
+**Not counted yet.** Push sent and Expo receipts (need `notifications.push_log`), sync runs (`sync-sources` does not record runs yet), and everything measured on devices or by the probe. Daily figures are kept 13 months (`ops.sli_daily_keep_months`); the `kv-ops-prune` job deletes older days each morning.
