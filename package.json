@@ -22,6 +22,7 @@
     "pr-ready": "node .agents/scripts/pr-ready.mjs",
     "pr-gates": "node .agents/scripts/pr-gates.mjs",
     "restack": "node .agents/scripts/restack.mjs",
+    "pre-merge": "node .agents/scripts/pre-merge.mjs",
     "db:test": "bash scripts/db/test-local.sh",
     "db:up": "bash scripts/db/up.sh",
     "types:pull": "node tools/db/types-pull.mjs",

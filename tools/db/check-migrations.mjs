@@ -2,9 +2,13 @@
 // Fails when a PR changes, renames or deletes a migration that already
 // exists on the base branch. New migrations are fine. A rename the owner
 // approved is listed in tools/db/migration-renames.json (from, to, reason).
+// It also fails when two migrations share a number, or when a migration this
+// branch adds is not numbered above every migration on the base: two PRs that
+// each added 0067 once merged minutes apart and broke main. Run it against a
+// fresh main just before merging (`npm run pre-merge`).
 // Usage: node tools/db/check-migrations.mjs [base-ref]
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MIGRATIONS = 'supabase/migrations/';
@@ -34,6 +38,30 @@ export function migrationProblems(nameStatus, renames = []) {
   return problems;
 }
 
+const number = (name) => (/^(\d{4})_/.exec(name) ?? [])[1];
+
+/** Problems with migration numbers: `base` and `here` are file names. */
+export function numberProblems(base, here) {
+  const problems = [];
+  const seen = new Map();
+  for (const name of here.filter(number)) {
+    const n = number(name);
+    if (seen.has(n)) problems.push(`${seen.get(n)} and ${name} share the number ${n}.`);
+    else seen.set(n, name);
+  }
+  const top = base.map(number).filter(Boolean).sort().at(-1) ?? '0000';
+  const onBase = new Set(base);
+  for (const name of here.filter((f) => number(f) && !onBase.has(f))) {
+    if (number(name) <= top) {
+      problems.push(
+        `${name} is new here, but the base already has migrations up to ${top}. ` +
+          'Merge the base in and renumber it above them.',
+      );
+    }
+  }
+  return problems;
+}
+
 function main() {
   const base = process.argv[2] || 'origin/main';
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -41,12 +69,19 @@ function main() {
   const forkPoint = git('merge-base', base, 'HEAD');
   const out = git('diff', '--name-status', forkPoint, '--', MIGRATIONS);
   const { renames } = JSON.parse(readFileSync('tools/db/migration-renames.json', 'utf8'));
-  const problems = migrationProblems(out, renames);
+  const baseNames = git('ls-tree', '--name-only', base, MIGRATIONS)
+    .split('\n')
+    .filter(Boolean)
+    .map((p) => p.slice(MIGRATIONS.length));
+  const hereNames = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql'));
+  const problems = [...migrationProblems(out, renames), ...numberProblems(baseNames, hereNames)];
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);
   }
-  console.log('Migrations: no existing file changed.');
+  console.log(
+    `Migrations: no existing file changed; numbers are unique and new ones follow ${base}.`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
