@@ -213,22 +213,28 @@ export function mediaUrl(client: Client, media: MediaRef, size: MediaSize): stri
 export const POST_PHOTO_LINK_SECONDS = 15 * 60;
 
 /**
- * Short-lived links to one size of many post photos, in one request, answered
- * in the order asked. Only post photos are signed: anything else (claim proof,
- * avatars) and a photo that could not be signed is null.
+ * Short-lived links to one size of many post photos: one request per bucket
+ * (each photo is signed from its own), answered in the order asked. Only post
+ * photos are signed: any other purpose (claim proof, avatars) is null with no
+ * request, and so is a photo that could not be signed.
  */
 export async function signedPhotoUrls(
   client: Client,
   photos: readonly Pick<MediaRef, 'bucket' | 'path' | 'purpose'>[],
   size: MediaSize,
 ): Promise<Result<(string | null)[]>> {
+  const byBucket = new Map<string, number[]>();
+  photos.forEach((photo, i) => {
+    if (photo.purpose === 'post')
+      byBucket.set(photo.bucket, [...(byBucket.get(photo.bucket) ?? []), i]);
+  });
   const links: (string | null)[] = photos.map(() => null);
-  const indexes = photos.flatMap((p, i) => (p.purpose === 'post' && p.bucket === 'media' ? i : []));
-  if (indexes.length === 0) return ok(links);
-  const paths = indexes.map((i) => `${photos[i]?.path}/${size}.jpg`);
-  const signed = await client.storage.signedUrls('media', paths, POST_PHOTO_LINK_SECONDS);
-  if (!signed.ok) return signed;
-  indexes.forEach((photoIndex, n) => (links[photoIndex] = signed.value[n] ?? null));
+  for (const [bucket, indexes] of byBucket) {
+    const paths = indexes.map((i) => `${photos[i]?.path}/${size}.jpg`);
+    const signed = await client.storage.signedUrls(bucket, paths, POST_PHOTO_LINK_SECONDS);
+    if (!signed.ok) return signed;
+    indexes.forEach((photoIndex, n) => (links[photoIndex] = signed.value[n] ?? null));
+  }
   return ok(links);
 }
 

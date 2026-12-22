@@ -286,30 +286,42 @@ describe('signedPhotoUrls', () => {
     expect(publicUrl).not.toHaveBeenCalled();
   });
 
-  it('refuses claim proof and other non-post photos without a request', async () => {
-    const signedUrls = jest.fn(async (_b: string, paths: string[]) =>
-      ok(paths.map((p) => `https://signed/${p}`)),
+  it("signs from each photo's own bucket, keeping the order asked", async () => {
+    const signedUrls = jest.fn(async (b: string, paths: string[]) =>
+      ok(paths.map((p) => `https://signed/${b}/${p}`)),
     );
     const { client } = clientWith(signedUrls);
     const res = await signedPhotoUrls(
       client,
-      [
-        photo('a'),
-        { ...photo('b', 'claims'), purpose: 'claim' },
-        { ...photo('c'), purpose: 'avatar' },
-        photo('d', 'claims'),
-      ],
+      [photo('a'), photo('b', 'claims'), photo('c')],
       'thumb',
     );
-    expect(res).toEqual(ok(['https://signed/acct/a/thumb.jpg', null, null, null]));
-    expect(signedUrls).toHaveBeenCalledTimes(1);
-    expect(signedUrls.mock.calls[0]?.[0]).toBe('media');
-    const only = await signedPhotoUrls(
-      client,
-      [{ ...photo('b', 'claims'), purpose: 'claim' }],
-      'full',
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(res).toEqual(
+      ok([
+        'https://signed/media/acct/a/thumb.jpg',
+        'https://signed/claims/acct/b/thumb.jpg',
+        'https://signed/media/acct/c/thumb.jpg',
+      ]),
     );
-    expect(only).toEqual(ok([null]));
+  });
+
+  it('refuses claim proof and other non-post photos without a request, whatever the bucket', async () => {
+    const signedUrls = jest.fn(async (_b: string, paths: string[]) =>
+      ok(paths.map((p) => `https://signed/${p}`)),
+    );
+    const { client } = clientWith(signedUrls);
+    const refused: MediaRef[] = [
+      { ...photo('a', 'claims'), purpose: 'claim' },
+      { ...photo('b'), purpose: 'claim' },
+      { ...photo('c'), purpose: 'avatar' },
+      { ...photo('d'), purpose: 'group' },
+    ];
+    expect(await signedPhotoUrls(client, refused, 'full')).toEqual(ok([null, null, null, null]));
+    expect(signedUrls).not.toHaveBeenCalled();
+    expect(await signedPhotoUrls(client, [refused[0]!, photo('e')], 'full')).toEqual(
+      ok([null, 'https://signed/acct/e/full.jpg']),
+    );
     expect(signedUrls).toHaveBeenCalledTimes(1);
   });
 
