@@ -10,8 +10,10 @@
 -- the plan's thresholds:
 --   send-push        5 min without a run warns, 10 fails; 3 failed runs in a row fail
 --                    (page, like the dispatcher: pushes are the app's main way back in)
---   screening-sweep  30 min without a run warns (one missed sweep), 45 fails; 3 failed
---                    sweeps in a row fail (45 minutes of provider outage); ticket
+--   screening-sweep  35 min without a run warns (two missed sweeps), 50 fails (three);
+--                    3 failed sweeps in a row fail (about 30 minutes of provider
+--                    outage); ticket. The odd minutes keep a late start from flickering
+--                    at a 15-minute boundary.
 -- created_at is reset so a project that had 0062 for a while gets a fresh never-ran grace.
 
 update ops.expectations
@@ -20,6 +22,6 @@ set watched = true, warn_after = '5 minutes', fail_after = '10 minutes', fail_co
 where key = 'job_send_push';
 
 update ops.expectations
-set watched = true, warn_after = '30 minutes', fail_after = '45 minutes', fail_count = 3,
+set watched = true, warn_after = '35 minutes', fail_after = '50 minutes', fail_count = 3,
     level = 'ticket', created_at = now()
 where key = 'job_screening_sweep';

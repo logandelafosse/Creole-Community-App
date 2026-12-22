@@ -243,6 +243,22 @@ Deno.test('a sweep that cannot start its run screens nothing', async () => {
   assertEquals([f.subjects, f.runs], [[], []]);
 });
 
+Deno.test('a throw in a sweep still records the run as failed', async () => {
+  const f = fake({ backlog: ok(BACKLOG) });
+  f.backlog = () => Promise.reject(new Error('boom'));
+  let threw = false;
+  try {
+    await sweep(f);
+  } catch {
+    threw = true;
+  }
+  assertEquals(threw, true);
+  assertEquals(
+    f.runs.map((r) => [r.status, r.error]),
+    [['failed', 'unknown']],
+  );
+});
+
 Deno.test('a screened event records no run', async () => {
   const f = fake({});
   await run('post.published', { post_id: POST }, f);

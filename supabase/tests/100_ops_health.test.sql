@@ -5,7 +5,7 @@
 -- ops.weekly_report() counts from ids and timestamps only: its dependencies
 -- (pg_depend, recorded for a SQL-standard body) name no text column.
 begin;
-select plan(69);
+select plan(70);
 
 create function pg_temp.checks()
 returns table (check_key text, kind text, status text, level text, observed bigint, items bigint, detail text)
@@ -64,12 +64,11 @@ select is(
   array['job_events_reminders'],
   'event reminders are declared but not checked yet');
 select is(
-  array(select e.key || ':' || e.level || ':' || e.warn_after || ':' || e.fail_after || ':'
-               || e.fail_count
+  array(select e.key || ':' || e.level || ':' || (extract(epoch from e.warn_after) / 60)::int || ':'
+               || (extract(epoch from e.fail_after) / 60)::int || ':' || e.fail_count
         from ops.expectations e where e.key in ('job_send_push', 'job_screening_sweep')
         order by 1),
-  array['job_screening_sweep:ticket:00:30:00:00:45:00:3',
-        'job_send_push:page:00:05:00:00:10:00:3'],
+  array['job_screening_sweep:ticket:35:50:3', 'job_send_push:page:5:10:3'],
   'send-push pages like the dispatcher; the sweep opens a ticket (plan 3.6)');
 
 select is(
@@ -262,10 +261,15 @@ insert into kernel.job_runs (job, started_at, finished_at, status)
 values ('screening-sweep', now() - interval '40 minutes', now() - interval '40 minutes', 'ok');
 select is(pg_temp.result('job_screening_sweep'), 'warn:ticket:since_last_run',
   'a sweep 40 minutes ago warns (two missed sweeps)');
-update kernel.job_runs set started_at = now() - interval '50 minutes'
+update kernel.job_runs set started_at = now() - interval '55 minutes'
 where job = 'screening-sweep';
 select is(pg_temp.result('job_screening_sweep'), 'fail:ticket:since_last_run',
-  'no sweep in 50 minutes fails (ticket)');
+  'no sweep in 55 minutes fails (ticket)');
+insert into kernel.job_runs (job, started_at, finished_at, status)
+select 'screening-sweep', now() - make_interval(mins => g), now(), 'failed'
+from generate_series(1, 3) g;
+select is(pg_temp.result('job_screening_sweep'), 'fail:ticket:failed_runs',
+  'three failed sweeps in a row fail (ticket)');
 
 insert into kernel.job_runs (job, started_at, finished_at, status)
 values ('media-cleanup', now(), now(), 'failed');
