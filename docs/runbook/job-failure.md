@@ -15,6 +15,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
 | `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
+| `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | `screening-sweep` | every 15 minutes | The screening backlog |

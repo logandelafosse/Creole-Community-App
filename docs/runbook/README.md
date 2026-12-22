@@ -58,6 +58,7 @@ Tasks:
 - [Moderation duty](moderation-duty.md)
 - [Restoring hidden content](restore-hidden-content.md)
 - [Rotating secrets](rotate-secrets.md)
+- [SLO report](slo-report.md)
 - [Re-running a sync or an import](rerun-import.md)
 - [Pausing sign-ups](pause-sign-ups.md)
 - [Weekly report](weekly-report.md)
