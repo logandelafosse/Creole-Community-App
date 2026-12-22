@@ -87,7 +87,10 @@ look needs to change.
   white row in a list.
 - `Input`: white, fully rounded, a 1.5 point sand-brown border (the one border
   the design keeps, so fields read as fields).
-- `Tabs`: a sand pill track with the selected tab as a white pill.
+- `Tabs`: a sand pill track with the selected tab as a white pill. A selected
+  pill that is under 3:1 against its surroundings (this one, the current tab,
+  the chosen language) also has a `foreground` edge; others keep a transparent
+  edge of the same width, so nothing shifts.
 - `Sheet`: white, `rounded-sheet` top corners, a small grab handle.
 - `Avatar`: round. With no photo it shows initials on sand.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
