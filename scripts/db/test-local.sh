@@ -2,10 +2,12 @@
 # Tests the database from zero: start a throwaway Postgres, apply every
 # migration in order, then run every pgTAP file in supabase/tests/.
 #
-#   npm run db:test                 # Docker: supabase/postgres container
+#   npm run db:test                 # Docker (or Podman): supabase/postgres container
 #   DATABASE_URL=... npm run db:test   # no Docker: use a server you already run
 #                                      # (a fresh database is created on it)
 #   DB_TYPES_CHECK=1 npm run db:test   # also regenerate api types and fail on drift
+#   KV_ALLOW_STORAGE_SKIP=1            # Docker run: continue when the Storage and Realtime
+#                                      # stand-ins cannot be applied (their tests then skip)
 #   DB_TYPES_OUT=path                  # with DB_TYPES_CHECK, also write the generated file
 #                                      # there (CI uploads it; `npm run types:pull` fetches it)
 #
@@ -17,11 +19,14 @@ ROOT=$(pwd)
 IMAGE="${DB_IMAGE:-supabase/postgres:17.12.0.009@sha256:284152f16ba3f38a86092f53e7b9b7a42a32d01ef9f1f23d430413a1af3b22a5}"
 TYPES_FILE=packages/kernel/src/database.types.ts
 CONTAINER=""
+# Docker when its daemon answers, else Podman (same CLI).
+CE=docker
+if ! docker info >/dev/null 2>&1 && command -v podman >/dev/null 2>&1; then CE=podman; fi
 TEMP_DB=""
 ADMIN_URL=""
 
 cleanup() {
-  if [ -n "$CONTAINER" ]; then docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; fi
+  if [ -n "$CONTAINER" ]; then $CE rm -f "$CONTAINER" >/dev/null 2>&1 || true; fi
   if [ -n "$TEMP_DB" ]; then psql "$ADMIN_URL" -X -q -c "drop database if exists $TEMP_DB" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
@@ -37,14 +42,32 @@ if [ -n "${DATABASE_URL:-}" ]; then
 else
   CONTAINER="kv-pgtap-$$"
   echo "Starting $IMAGE ..."
-  docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$IMAGE" >/dev/null
-  PORT=$(docker port "$CONTAINER" 5432/tcp | head -1 | sed 's/.*://')
+  $CE run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$IMAGE" >/dev/null
+  PORT=$($CE port "$CONTAINER" 5432/tcp | head -1 | sed 's/.*://')
   URL="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres?sslmode=disable"
   for _ in $(seq 1 60); do
     if psql "$URL" -X -q -c 'select 1' >/dev/null 2>&1; then break; fi
     sleep 1
   done
   psql "$URL" -X -q -c 'select 1' >/dev/null
+  # The image's storage and realtime schemas are empty and owned by
+  # supabase_admin. As that role, let postgres (the migration runner) create
+  # there and the API roles use the schemas, then add the stand-ins that the
+  # Storage and Realtime policies need.
+  SUPER_URL=$(printf '%s' "$URL" | sed 's#//postgres:#//supabase_admin:#')
+  if [ "$(psql "$URL" -X -q -t -A -c "select to_regclass('storage.objects') is not null and to_regclass('realtime.messages') is not null")" != "t" ]; then
+    echo "Adding the Storage and Realtime stand-ins (the image has empty schemas) ..."
+    psql "$SUPER_URL" -X -q -v ON_ERROR_STOP=1 -c 'grant create on schema storage, realtime to postgres; grant usage on schema storage, realtime to anon, authenticated, service_role' >/dev/null
+    psql "$URL" -X -q -v ON_ERROR_STOP=1 -f scripts/db/storage-realtime-shim.sql >/dev/null
+  fi
+  if [ "$(psql "$URL" -X -q -t -A -c "select to_regclass('storage.objects') is not null and to_regclass('realtime.messages') is not null")" != "t" ]; then
+    if [ "${KV_ALLOW_STORAGE_SKIP:-0}" = "1" ]; then
+      echo "Warning: Storage/Realtime tables are missing; their pgTAP checks will skip."
+    else
+      echo "Storage/Realtime tables are missing, so the 031, 074 and 101 policy checks would skip. Set KV_ALLOW_STORAGE_SKIP=1 to allow that." >&2
+      exit 1
+    fi
+  fi
 fi
 
 BASE_REF="${DB_BASE_REF:-origin/main}"

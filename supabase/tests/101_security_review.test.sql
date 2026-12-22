@@ -11,8 +11,8 @@
 --   scripts/db/verify.sql finds nothing.
 --
 -- The bare database image CI uses has empty realtime and storage schemas, so
--- those parts are skipped there and run against the stand-ins in
--- scripts/db/local-shim.sql. The hosted run is an owner step
+-- test-local.sh adds the stand-ins in scripts/db/storage-realtime-shim.sql
+-- before these run (they skip only with KV_ALLOW_STORAGE_SKIP=1). The hosted run is an owner step
 -- (docs/security/review-2026-12.md).
 begin;
 select plan(44);
