@@ -42,14 +42,18 @@ describe('tab bar', () => {
     await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
     // The tab bar draws each icon twice, one copy faded out for the current state.
     const shown = (id: string) =>
-      screen.getAllByTestId(`tab-pill-${id}`).find((pill) => {
-        for (let node = pill.parent; node; node = node.parent) {
-          const opacity = StyleSheet.flatten(node.props.style)?.opacity;
-          if (opacity !== undefined) return opacity === 1;
-        }
-        return false;
-      })!.props.className;
-    expect(shown('home')).toContain('border-foreground');
+      screen
+        .getAllByTestId(`tab-pill-${id}`)
+        .find((pill) => {
+          for (let node = pill.parent; node; node = node.parent) {
+            const opacity = StyleSheet.flatten(node.props.style)?.opacity;
+            if (opacity !== undefined) return opacity === 1;
+          }
+          return false;
+        })!
+        .props.className.split(/\s+/);
+    expect(shown('home')).toEqual(expect.arrayContaining(['border', 'border-foreground']));
+    expect(shown('news')).toContain('border');
     expect(shown('news')).toContain('border-transparent');
     expect(shown('news')).not.toContain('border-foreground');
   });

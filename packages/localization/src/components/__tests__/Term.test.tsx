@@ -94,9 +94,10 @@ describe('LanguageSwitch', () => {
     await render(<LanguageSwitch />);
     const chosen = screen.getByRole('radio', { name: 'English' });
     const other = screen.getByRole('radio', { name: 'Spanish' });
-    expect(chosen.props.className).toContain('border-foreground');
-    expect(other.props.className).toContain('border-transparent');
-    expect(other.props.className).not.toContain('border-foreground');
+    const classes = (node: { props: { className: string } }) => node.props.className.split(/\s+/);
+    expect(classes(chosen)).toEqual(expect.arrayContaining(['border', 'border-foreground']));
+    expect(classes(other)).toEqual(expect.arrayContaining(['border', 'border-transparent']));
+    expect(classes(other)).not.toContain('border-foreground');
     expect(within(chosen).getByText('English').props.className).toContain('font-body-bold');
   });
 

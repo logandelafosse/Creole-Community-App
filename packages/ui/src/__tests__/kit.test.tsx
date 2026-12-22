@@ -134,9 +134,12 @@ describe('queries by role and label', () => {
     );
     const selected = screen.getByRole('tab', { name: 'Second' });
     const other = screen.getByRole('tab', { name: 'First' });
-    expect(selected.props.className).toContain('border-foreground');
-    expect(other.props.className).toContain('border-transparent');
-    expect(other.props.className).not.toContain('border-foreground');
+    const classes = (node: { props: { className: string } }) => node.props.className.split(/\s+/);
+    expect(classes(selected)).toEqual(
+      expect.arrayContaining(['border', 'border-foreground', 'dark:border-foreground-dark']),
+    );
+    expect(classes(other)).toEqual(expect.arrayContaining(['border', 'border-transparent']));
+    expect(classes(other)).not.toContain('border-foreground');
     expect(screen.getByText('Second').props.className).toContain('font-body-bold');
   });
 
