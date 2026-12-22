@@ -25,6 +25,7 @@ import {
   uiLanguage,
   type LanguageStore,
 } from '@kv/localization';
+import type { Href } from 'expo-router';
 
 import { clearAvatarCache } from '@/media/avatars';
 import { clearRemovedPosts } from '@/post/removed';
@@ -56,7 +57,7 @@ export type GateController = {
   subscribe(listener: () => void): () => void;
   /** A screen opened before the gate let the account in, to open after it. */
   rememberResume(path: string): void;
-  resume(): string | null;
+  resume(): Href | null;
   clearResume(): void;
 };
 
@@ -85,7 +86,7 @@ export function createGateController({
   let suggestionsLeft: boolean | null = null;
   let error: string | null = null;
   let reads = 0;
-  let resumePath: string | null = null;
+  let resumePath: Href | null = null;
   let current: Decision = client ? { kind: 'loading' } : { kind: 'open' };
 
   function compute(): Decision {
@@ -226,7 +227,8 @@ export function createGateController({
       return () => listeners.delete(listener);
     },
     rememberResume(path) {
-      resumePath = path;
+      // usePathname() types a live path as string, but it names a route that was just open.
+      resumePath = path as Href;
     },
     resume: () => resumePath,
     clearResume() {
