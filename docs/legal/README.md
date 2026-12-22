@@ -71,7 +71,7 @@ Paths are under the repository root.
 | Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |
 | Directory pages (organizations, shops) and library resources from the Nouzòt import | `0048_nouzot_import.sql`, `0047_directory.sql` |
 | Push token also dropped when Expo reports the device gone | `apps/mobile/src/signOut.ts` |
-| Photo path starts with the account id; deleted/hidden posts keep photos readable until the purge | `0011_media.sql` (header) |
+| Photo path is the account id plus a random media id (not guessable); deleted/hidden posts keep photos readable until the purge | `0011_media.sql` (header), `packages/media/src/native.ts` (`Crypto.randomUUID`) |
 | Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |
 
 Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth and the hosting provider keep in their own logs, whether Supabase stores Google profile data, the legal entity, the support email, the governing law and the screening provider's name.
