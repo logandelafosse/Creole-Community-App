@@ -49,18 +49,36 @@ test.each([
   expect(contrastPairs).toContainEqual([fg, bg]);
 });
 
-// Selected states drawn only by a fill under 3:1 against what is around them.
-// They are a design decision, so they stay as drawn and are filed for the
-// owner (issue #165; docs/testing.md, Accessibility findings). Screen readers still hear
-// the state. If the design changes one, this test fails: move the pair to
-// nonTextPairs and close the finding.
-test.each([
-  ['accent', 'card', 'the current tab pill and the chosen language, light'],
-  ['accent', 'background', 'the chosen language on the sand ground, light'],
-  ['card', 'muted', 'the selected segment in Tabs, both themes'],
-])('known gap: %s against %s is under 3:1 (%s)', (fg, bg) => {
-  expect(contrast(colors[fg]!, colors[bg]!)).toBeLessThan(3);
-});
+// Selected states (the current tab pill, the chosen language, the selected
+// segment in Tabs) are a fill the design chose, which is under 3:1 against what
+// is around it in places. Each also draws an edge (issue #165), so the state
+// does not rest on colour alone (WCAG 1.4.11). The edge is `foreground` where
+// the fill is weak. In dark mode the gold pill already stands out from the
+// dark surfaces, so its edge is the fill's own colour (`accent`).
+// [edge, pill fill, surroundings, theme, what]
+const selectedEdges: [string, string, string, '' | '-dark', string][] = [
+  ['foreground', 'accent', 'card', '', 'the current tab pill'],
+  ['foreground', 'accent', 'card', '', 'the chosen language on a card'],
+  ['foreground', 'accent', 'background', '', 'the chosen language on the sand ground'],
+  ['foreground', 'card', 'muted', '', 'the selected segment in Tabs'],
+  ['foreground', 'card', 'muted', '-dark', 'the selected segment in Tabs'],
+  ['accent', 'accent', 'card', '-dark', 'the current tab pill'],
+  ['accent', 'accent', 'background', '-dark', 'the chosen language'],
+];
+
+test.each(selectedEdges)(
+  'selected edge %s: %s on %s meets 3:1 %s (%s)',
+  (edge, fill, around, t) => {
+    const [e, f, a] = [edge, fill, around].map((n) => colors[`${n}${t}`]!) as [
+      string,
+      string,
+      string,
+    ];
+    expect(contrast(e, a)).toBeGreaterThanOrEqual(3);
+    // The edge need not stand out from its own fill when it is that fill.
+    if (edge !== fill) expect(contrast(e, f)).toBeGreaterThanOrEqual(3);
+  },
+);
 
 test('the check fails a low-contrast pair', () => {
   expect(contrast('#777777', '#888888')).toBeLessThan(4.5);

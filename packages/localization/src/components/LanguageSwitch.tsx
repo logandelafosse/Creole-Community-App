@@ -58,8 +58,12 @@ export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
                 aria-checked={selected}
                 onPress={() => pick(lang)}
                 className={
-                  'min-h-button flex-1 items-center justify-center rounded-full px-1 py-2 active:scale-[0.97] ' +
-                  (selected ? 'bg-accent dark:bg-accent-dark' : 'bg-card dark:bg-card-dark')
+                  'min-h-button flex-1 items-center justify-center rounded-full border px-1 py-2 active:scale-[0.97] ' +
+                  // The gold fill is under 3:1 on a card or the sand ground, so the chosen
+                  // language also gets an edge (#165). The others keep a clear one.
+                  (selected
+                    ? 'border-foreground bg-accent dark:border-accent-dark dark:bg-accent-dark'
+                    : 'bg-card dark:bg-card-dark border-transparent')
                 }
                 style={selected ? undefined : shadow}
               >

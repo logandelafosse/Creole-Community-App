@@ -285,7 +285,7 @@ Fixed in K100:
 - The token contrast test covered text only. It now covers the text pairs the screens actually use (ink on white, ink on the red tint) and non-text pairs at 3:1.
 
 Filed:
-- [#165](https://github.com/logandelafosse/creole-community-app/issues/165): selected states shown only by a fill under 3:1 (the tab bar's gold pill and the chosen language in light mode, the kit's `Tabs` segment in both). The colours are the approved design's, so the owner decides. Screen readers hear the state. Not blocking.
+- [#165](https://github.com/logandelafosse/creole-community-app/issues/165) (fixed): selected states shown only by a fill under 3:1. The current tab, the chosen language and the selected `Tabs` segment now also draw a `foreground` edge. The component tests in `apps/mobile/__tests__/shell.test.tsx`, `packages/localization/src/components/__tests__/Term.test.tsx` and `packages/ui/src/__tests__/kit.test.tsx` guard the classes; `contrast.test.ts` checks the token pairs.
 - [#166](https://github.com/logandelafosse/creole-community-app/issues/166): on the web, reporting a message can't be reached by keyboard or screen reader, the header language button doesn't say the current language, and hints are dropped. Not blocking on phones; the web report path needs a design choice.
 
 Needs a device: every row's large-text and screen-reader checks above. No device run has been recorded yet.

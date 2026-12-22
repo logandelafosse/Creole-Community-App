@@ -118,6 +118,32 @@ describe('queries by role and label', () => {
     expect(screen.getByRole('tab', { name: 'Second', selected: true })).toBeTruthy();
   });
 
+  // #165: the selected segment is a white pill on a sand track, under 3:1, so it also has an edge.
+  test('Tabs draw an edge and a bold label on the selected tab only', async () => {
+    await render(
+      <Tabs
+        value="b"
+        onValueChange={() => {}}
+        tabs={[
+          { value: 'a', label: 'First' },
+          { value: 'b', label: 'Second' },
+        ]}
+      >
+        <></>
+      </Tabs>,
+    );
+    const selected = screen.getByRole('tab', { name: 'Second' });
+    const other = screen.getByRole('tab', { name: 'First' });
+    const classes = (node: { props: Record<string, unknown> }) =>
+      String(node.props.className).split(/\s+/);
+    expect(classes(selected)).toEqual(
+      expect.arrayContaining(['border', 'border-foreground', 'dark:border-foreground-dark']),
+    );
+    expect(classes(other)).toEqual(expect.arrayContaining(['border', 'border-transparent']));
+    expect(classes(other)).not.toContain('border-foreground');
+    expect(screen.getByText('Second').props.className).toContain('font-body-bold');
+  });
+
   test('Chip is a checkbox that says whether it is on', async () => {
     const onPress = jest.fn();
     await render(<Chip label="Gardening" selected onPress={onPress} />);

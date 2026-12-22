@@ -37,6 +37,27 @@ describe('tab bar', () => {
     expect(screen.getByTestId('tab-community').props.accessibilityLabel).toBe('Community');
   });
 
+  // #165: the gold pill is under 3:1 on the white bar, so the current tab also has an edge.
+  test('only the current tab pill has an edge', async () => {
+    await renderRouter({ '(tabs)/_layout': TabsLayout, ...routes }, { initialUrl: '/home' });
+    // The tab bar draws each icon twice, one copy faded out for the current state.
+    const shown = (id: string) =>
+      screen
+        .getAllByTestId(`tab-pill-${id}`)
+        .find((pill) => {
+          for (let node = pill.parent; node; node = node.parent) {
+            const opacity = StyleSheet.flatten(node.props.style)?.opacity;
+            if (opacity !== undefined) return opacity === 1;
+          }
+          return false;
+        })!
+        .props.className.split(/\s+/);
+    expect(shown('home')).toEqual(expect.arrayContaining(['border', 'border-foreground']));
+    expect(shown('news')).toContain('border');
+    expect(shown('news')).toContain('border-transparent');
+    expect(shown('news')).not.toContain('border-foreground');
+  });
+
   test('a different config gives a different tab bar, with no screen touched', async () => {
     const Layout = () => (
       <TabsFromConfig

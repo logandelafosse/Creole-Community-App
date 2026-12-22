@@ -89,6 +89,19 @@ describe('LanguageSwitch', () => {
     expect(rows.map((row) => within(row).getAllByRole('radio').length)).toEqual([2, 2]);
   });
 
+  // #165: the gold pill is under 3:1 on a card or the sand ground, so it also has an edge.
+  test('the chosen language has an edge and a bold name; the others have a clear edge', async () => {
+    await render(<LanguageSwitch />);
+    const chosen = screen.getByRole('radio', { name: 'English' });
+    const other = screen.getByRole('radio', { name: 'Spanish' });
+    const classes = (node: { props: Record<string, unknown> }) =>
+      String(node.props.className).split(/\s+/);
+    expect(classes(chosen)).toEqual(expect.arrayContaining(['border', 'border-foreground']));
+    expect(classes(other)).toEqual(expect.arrayContaining(['border', 'border-transparent']));
+    expect(classes(other)).not.toContain('border-foreground');
+    expect(within(chosen).getByText('English').props.className).toContain('font-body-bold');
+  });
+
   test('a long name wraps at large text sizes instead of being cut', async () => {
     const { toJSON } = await render(<LanguageSwitch />);
     expect(JSON.stringify(toJSON())).not.toMatch(/numberOfLines/);

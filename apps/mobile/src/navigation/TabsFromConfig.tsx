@@ -89,9 +89,14 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
               tabBarButtonTestID: `tab-${tab.name}`,
               tabBarIcon: ({ color: tint, focused }) => (
                 <View
+                  testID={`tab-pill-${tab.name}`}
+                  // The gold fill is under 3:1 on the white bar, so the current tab also gets
+                  // an edge (#165). Other tabs keep a clear one, so nothing shifts.
                   className={
-                    'h-8 w-[54px] items-center justify-center rounded-full ' +
-                    (focused ? 'bg-accent dark:bg-accent-dark' : '')
+                    'h-8 w-[54px] items-center justify-center rounded-full border ' +
+                    (focused
+                      ? 'border-foreground bg-accent dark:border-accent-dark dark:bg-accent-dark'
+                      : 'border-transparent')
                   }
                 >
                   <Ionicons

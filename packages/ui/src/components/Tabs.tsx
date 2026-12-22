@@ -34,8 +34,11 @@ export function Tabs({ value, onValueChange, tabs, children, className }: TabsPr
               accessibilityLabel={shownLabel(tab.label)}
               accessibilityState={{ selected }}
               className={cn(
-                'min-h-11 min-w-11 flex-1 items-center justify-center rounded-full px-3 py-2',
-                selected && 'bg-card dark:bg-card-dark',
+                'min-h-11 min-w-11 flex-1 items-center justify-center rounded-full border px-3 py-2',
+                // The white pill is under 3:1 on the track, so it also has an edge (#165).
+                selected
+                  ? 'border-foreground bg-card dark:border-foreground-dark dark:bg-card-dark'
+                  : 'border-transparent',
               )}
             >
               <Text variant="label" tone={selected ? 'default' : 'muted'}>
