@@ -1,0 +1,62 @@
+# Legal pages (draft)
+
+Draft text for Nouzòt's privacy policy, terms of use, contact page and delete-account page (K107). English only.
+
+- **Status:** drafts for the Louisiana lawyer review (K108). They are **not legal advice** and **not published**.
+- **Open items** are written as `[TODO(owner): ...]`. Find them all with `grep -rn "TODO(owner)" docs/legal`.
+- **Hosting:** not decided. Likely the link site (`links.nouzot.app`, K62/K63). Store forms (K109) need the final public addresses of the privacy policy and the delete-account page.
+- **Not done yet (follow-up):** links to these pages in the app (Settings, sign-in screen), and the store listings.
+
+| File | Purpose |
+| --- | --- |
+| `privacy-policy.md` | What is collected, why, who sees it, retention, deletion |
+| `terms.md` | Rules of use |
+| `contact.md` | How to reach us |
+| `delete-account.md` | Public page: delete in the app, or by email without it |
+
+## Keeping the drafts true
+
+Every data statement was checked against this repository. When the code changes, re-check the row below that names it.
+
+## Sources
+
+Paths are under the repository root.
+
+| Claim in the policy | Proof |
+| --- | --- |
+| Sign-in with Google, Apple, email code | `supabase/migrations/0004_identity.sql` (`identity.sign_in_methods`), `packages/identity/src/emailCode.ts`, `docs/setup/auth.md` |
+| Email and provider id come from Supabase Auth | `supabase/migrations/0004_identity.sql` (`accounts.account_id = auth.users.id`) |
+| Birth month and year are not stored; result, method and time are | `supabase/migrations/0006_identity_age.sql` (`api.submit_age_check`), `0004_identity.sql` (`accounts.age_checked_at`, `age_method`) |
+| Store age signal (Apple, Google) read by the app | `apps/mobile/src/session.ts`, `packages/identity/src/native.ts`, `docs/setup/auth.md` |
+| Not-an-adult account closed, erased after 30 days | `0004_identity.sql` (`identity.age_ineligible_retention_days` = 30), `0060_account_purge_daily.sql` (`api.due_purges`) |
+| Waiting for an invite: erased after 7 days | `0007_identity_invites.sql` (`identity.pending_invite_days`), `0060` (`identity.cleanup_pending`) |
+| Profile fields: name, bio, place, languages, Kouri-Vini level, photo | `0010_actors.sql` (`member_profiles`), `0012_profiles.sql` |
+| Days the app was opened | `0004_identity.sql` (`identity.active_days`, `api.touch_active_day`) |
+| Posts, edits kept as revisions, comments, reactions | `0019_content_posts.sql`, `0020_content_comments.sql`, `0021_content_post_edits.sql` |
+| A deleted post or comment is only marked deleted (text stays until the purge) | `0019_content_posts.sql` (`content.delete_post`), `0020_content_comments.sql` |
+| Events and groups (places, visibility) | `0046_events.sql`, `0018_groups.sql` |
+| Messages stored as plain text, 2000 characters | `0036_messaging.sql` (`messaging.messages.text`); no encryption layer in `packages/messaging` |
+| Message report keeps the message and up to five before it | `0036_messaging.sql` (`messaging.message_snapshot`) |
+| Messages never screened | `0024_moderation_screening.sql` header, `supabase/functions/screen-content/handler.ts` (`SCREENED`) |
+| Posts, comments (and event text through its post) are screened by an outside provider; off without a key | `supabase/functions/screen-content/adapter.ts`, `handler.ts`, `0046_events.sql` (`content.post_screening_text`) |
+| Photos: resized, metadata removed before upload | `packages/media/src/index.ts` (`stripJpegMetadata`) |
+| `media` bucket public by URL; `claims` bucket private | `0011_media.sql` (storage buckets and policies), `0063_security_review_fixes.sql`; issue #169 |
+| Photos unused for 24 hours are removed | `0011_media.sql` (`media.orphan_grace_hours`, `media.cleanup_tick`) |
+| Push token and platform stored; message push names sender only | `0038_notifications.sql` (`push_tokens`), `0040_push.sql`, `supabase/functions/send-push/handler.ts` (header) |
+| Push token removed at sign-out and at deletion request | `apps/mobile/src/signOut.ts`, `0058_identity_deletion.sql` |
+| Link previews fetch the outside page | `supabase/functions/unfurl-link/handler.ts`, `adapter.ts`, `0022_content_link_previews.sql` |
+| Outside sources: headlines, teasers, links (no article body); Nouzòt directory import | `0042_sources.sql`, `0048_nouzot_import.sql`, `supabase/functions/sync-sources/handler.ts` |
+| Reports (reason, note), evidence copies, moderation log | `0014_moderation.sql`, `0016_moderation_reports.sql`, `0049_claims.sql` (`moderation.actions`), `0052_moderation_actions.sql`, `0055_moderators_log.sql` |
+| Claim proof is private to the claimant and moderators | `0011_media.sql`, `0049_claims.sql` |
+| Admins see the email of people waiting for approval | `0053_identity_admin.sql` |
+| Deletion: hidden at once, 14 days, cancel, sessions ended | `0004_identity.sql` (`identity.deletion_grace_days` = 14), `0058_identity_deletion.sql`, `packages/identity/src/components/DeleteAccount.tsx` |
+| Purge runs daily at 09:00 UTC | `0060_account_purge_daily.sql` (`kv-delete-account`) |
+| What the purge erases, step by step | `0059_account_purge.sql` (`kernel.purge_steps`) |
+| Storage folders erased, Apple token revoked first (retries up to 3 days) | `supabase/functions/delete-account/handler.ts`, `0064_apple_tokens.sql`, `docs/agents/functions.md` |
+| Evidence about an erased member kept 365 days (config), account id replaced by a tombstone | `0059_account_purge.sql` (`moderation.evidence_retention_days`, `moderation.expire_evidence`, `moderation.purge_account`) |
+| Moderation log kept with account columns cleared, no expiry | `0059_account_purge.sql` (`moderation.purge_account`); no job deletes `moderation.actions` |
+| Job run records 90 days, daily health figures 13 months | `0070_ops_retention.sql` |
+| No analytics; no error reporting connected | `apps/mobile/src/reporting.ts` (provider is `null`), `docs/agents/session-facts.md`; no analytics package in the dependencies |
+| Hosted at Supabase, us-east-1 | `docs/agents/session-facts.md` |
+
+Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth keeps in its own logs, the legal entity, the support email, the governing law and the screening provider's name.
