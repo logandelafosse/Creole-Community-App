@@ -548,6 +548,11 @@ export type Database = {
 "set_suggestions":
 { Args: { "refs": Json }; Returns: number
                            },
+"sli_report":
+{ Args: { "as_of"?: string,"days"?: number }; Returns: {
+              "days_rolled_up": number,"good": number,"meets": boolean,"pct": number,"sli": string,"target": number,"total": number,"window_end": string,"window_start": string
+            }[]
+                           },
 "store_apple_token":
 { Args: { "account": string,"refresh_token": string }; Returns: undefined
                            },
