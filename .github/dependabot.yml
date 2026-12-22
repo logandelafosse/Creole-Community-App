@@ -1,5 +1,7 @@
-# Weekly, grouped dependency PRs. Expo SDK packages move together and only
-# within the SDK; SDK upgrades are their own issue, so major bumps are ignored.
+# Weekly, grouped dependency PRs. Groups take only minor and patch updates, so a
+# group PR can merge on green; any other major bump arrives as its own PR for a
+# deliberate decision. Expo SDK packages move together and only within the SDK;
+# SDK upgrades are their own issue, so their major bumps are ignored.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -24,12 +26,21 @@ updates:
             'react-dom',
             'jest-expo',
           ]
+        update-types: ['minor', 'patch']
       dev-tooling:
         dependency-type: development
+        update-types: ['minor', 'patch']
       production:
         dependency-type: production
+        update-types: ['minor', 'patch']
     ignore:
       - dependency-name: 'expo'
+        update-types: ['version-update:semver-major']
+      # jest-expo's major follows the Expo SDK.
+      - dependency-name: 'jest-expo'
+        update-types: ['version-update:semver-major']
+      # NativeWind 4 needs Tailwind CSS 3.
+      - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: 'react-native'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
