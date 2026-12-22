@@ -169,6 +169,41 @@ describe('post photo links', () => {
     await act(async () => undefined);
     expect(signedUrls).toHaveBeenCalledTimes(1);
     expect(signedUrls.mock.calls[0]?.[1]).toEqual(['p/m1/feed.jpg']);
+    expect(screen.getAllByText('https://signed/1/p/m1/feed.jpg')).toHaveLength(2);
+  });
+
+  test('a link still shows while its re-sign is pending', async () => {
+    jest.useFakeTimers();
+    const pending = deferred<Result<(string | null)[]>>();
+    let calls = 0;
+    const { client } = fakeClient(async (paths) =>
+      ++calls === 1 ? ok(paths.map((p) => `https://signed/first/${p}`)) : pending.promise,
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    await act(async () => void jest.advanceTimersByTime(13.5 * MIN));
+    expect(calls).toBe(2);
+    await hook.rerender({});
+    expect(hook.result.current('m1')).toBe('https://signed/first/p/m1/feed.jpg');
+    await act(async () => void pending.resolve(ok(['https://signed/second/p/m1/feed.jpg'])));
+    expect(hook.result.current('m1')).toBe('https://signed/second/p/m1/feed.jpg');
+  });
+
+  test('a failed re-sign keeps the old link and waits 30 seconds before asking again', async () => {
+    jest.useFakeTimers();
+    let calls = 0;
+    const { client } = fakeClient(async (paths) =>
+      ++calls === 1 ? ok(paths.map((p) => `https://signed/first/${p}`)) : err('network'),
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    await act(async () => void jest.advanceTimersByTime(13.5 * MIN));
+    expect(calls).toBe(2);
+    expect(hook.result.current('m1')).toBe('https://signed/first/p/m1/feed.jpg');
+    await act(async () => void jest.advanceTimersByTime(29_000));
+    expect(calls).toBe(2);
+    await act(async () => void jest.advanceTimersByTime(1_000));
+    expect(calls).toBe(3);
   });
 
   test('a pull to refresh asks at once for photos that failed', async () => {

@@ -59,8 +59,10 @@ async function flush(client: Client): Promise<void> {
       for (const [i, [key, want]] of group.entries()) {
         const url = urls[i];
         if (gen === generation) {
-          if (url) signed.set(key, { url, expiresAt: Date.now() + POST_PHOTO_LINK_SECONDS * 1000 });
-          else failedUntil.set(key, Date.now() + RETRY_AFTER_MS);
+          if (url) {
+            signed.set(key, { url, expiresAt: Date.now() + POST_PHOTO_LINK_SECONDS * 1000 });
+            failedUntil.delete(key);
+          } else failedUntil.set(key, Date.now() + RETRY_AFTER_MS);
           signing.delete(key);
         }
         want.done();
@@ -110,12 +112,12 @@ export function usePostPhotoUrls(
     for (const photo of JSON.parse(key) as Photo[]) {
       const k = keyOf(photo, size);
       const link = signed.get(k);
-      const due = link ? link.expiresAt - RESIGN_BEFORE_MS : (failedUntil.get(k) ?? now);
+      // A link in its re-sign window still works, so it stays shown until it expires;
+      // a failed re-sign waits out the retry pause like any other failure.
+      if (link && link.expiresAt <= now) signed.delete(k);
+      const due = Math.max(link ? link.expiresAt - RESIGN_BEFORE_MS : now, failedUntil.get(k) ?? 0);
       if (due > now) dues.push(due);
-      else {
-        signed.delete(k);
-        asked.push(photo);
-      }
+      else asked.push(photo);
     }
     const timer = dues.length > 0 ? setTimeout(wake, Math.min(...dues) - now) : null;
     const unsubscribe = onRetryFailedMedia(wake);
