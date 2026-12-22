@@ -1,0 +1,12 @@
+{
+  "$comment": "Words scripts/check-kv-text.mjs accepts in tests, seeds and fixtures: people's names, the app's name, and content names that Nouzòt or Jou Jòrdi supply. Never Kouri-Vini or French sentences. Each value is the reason.",
+  "nouzòt": "The app's name and a content source.",
+  "jòrdi": "Jou Jòrdi, a content source whose names are shown as supplied.",
+  "rémi": "A person's name in test data.",
+  "amélie": "A person's name in test data.",
+  "zoë": "A person's name in test data.",
+  "café": "An English loanword.",
+  "é": "A single letter used to test accent folding.",
+  "chloë": "A person's name in test data.",
+  "résumé": "An English loanword."
+}

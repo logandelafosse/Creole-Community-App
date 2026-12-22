@@ -1,0 +1,10 @@
+{
+  "$comment": "Renames of migrations already on main, approved by the owner. Only for a migration no hosted project has applied. Each row: from, to, reason.",
+  "renames": [
+    {
+      "from": "0067_hidden_follow_lists.sql",
+      "to": "0069_hidden_follow_lists.sql",
+      "reason": "PR 193 and PR 194 merged minutes apart, each with a 0067 migration, and the runner keys on the number. No hosted project had applied it. Approved by Logan, Dec 22, 2026."
+    }
+  ]
+}

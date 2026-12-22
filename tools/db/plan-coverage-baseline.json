@@ -1,0 +1,15 @@
+[
+  "followers",
+  "following",
+  "group_members",
+  "list_actions",
+  "list_articles",
+  "list_claims",
+  "list_events",
+  "list_learning_resources",
+  "list_notifications",
+  "list_organizations",
+  "list_queue",
+  "search_groups",
+  "search_resources"
+]

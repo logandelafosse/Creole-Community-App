@@ -9,13 +9,14 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | TypeScript in every workspace | `npm run typecheck` | `typecheck` |
 | Jest (app, packages, tools) | `npm test` | `test` |
 | Native modules all in Expo Go at Expo Go's versions | `node tools/expo-go/check.js` (also a Jest test) | `test` |
-| UI string catalogs: key parity, `{{variables}}`, unused keys | `npm run i18n:check` | `i18n` |
+| UI string catalogs: key parity, `{{variables}}`, unused keys; no French or Kouri-Vini words in tests, seeds or fixtures | `npm run i18n:check` | `i18n` |
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
 | Migrations from zero, seed applies, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
 | Local Supabase stack starts and signs up end to end (when config, seed, migrations or `tools/local/` change) | `npm run local:start`, then `LOCAL_PUBLISHABLE_KEY=<key> node tools/local/e2e.mjs` | `local-stack` (own workflow), not required |
-| PR shape: template headings, UI evidence, production line limit | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| PR shape: template headings, UI evidence, design line, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
 
 All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are required to merge.
@@ -27,8 +28,11 @@ All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, 
 
 - Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles, `auth`, Realtime's `realtime.messages`, `realtime.topic()` and `realtime.send()`, and Storage's `storage.buckets`, `storage.objects` and `storage.foldername()` (`scripts/db/local-shim.sql`) and drops it afterwards. CI always uses the real image.
 - Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change).
-- With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The job log prints the generated file; commit it as is.
+- With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The `db` job uploads the generated file as the `database-types` artifact; `npm run types:pull` writes it into place (it needs `gh` signed in). Never edit the file by hand.
+- `npm run db:up` makes a local `kv_dev` database with every migration, the exemptions, pgTAP (when installed) and the helpers, on `DATABASE_URL`, Docker, or a cluster it creates in `.local/pg` from the system's Postgres. Run one file with `node tools/db/run-tap.mjs "$KV_DEV_URL" supabase/tests/<file>`.
 - After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
+- `105_hidden_profiles.test.sql` reads every api view and every api function that returns a person's name or picture as another member, with a hidden profile in each, and fails if the name or picture shows. A new such function fails it until it is called there or listed as allowed with a reason.
+- `npm run lint:db` fails when an api function can raise a `kv:` code that no pgTAP file naming the function tests (`tools/db/refusal-baseline.json` lists the gaps from Dec 22, 2026), and when a paged api list (rows plus a cursor or page size) is not called in a `*query_plan*.test.sql` file (`tools/db/plan-coverage-baseline.json`). Delete a baseline row when you cover it; the check tells you to.
 - Each test file wraps its work in `begin; ... rollback;`. Helpers: `tests.make_account()` (a new account in `pending_age`), `tests.make_member()` (an `active` account that accepted the current rules), `tests.set_member(id)`, `tests.set_anon()`, `tests.set_service()`, `tests.reset_role()`.
 - Realtime delivery and real Storage downloads are outside pgTAP; the hosted check is an owner step in `docs/security/review-2026-12.md`. The bare image has empty `realtime` and `storage` schemas (their own migrations add the rest), so tests that read `realtime.messages` or `storage.objects`, such as the private-channel join policy and the claim proof policy, skip there and run against the stand-ins without Docker (#173).
 - Query plans at launch size: `DATABASE_URL=... bash scripts/db/perf-baseline.sh` seeds 50,000 posts, 100,000 comments and 500 conversations (`scripts/db/perf-seed.sql`, rolled back) and prints time and buffers per feed, comments and conversation call. Test 102 runs the same seed small in CI and fails on a sequential scan.
@@ -41,6 +45,19 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 - `_shared/functions_test.ts` fails if any function lacks a caller check, an `adapter.ts`, or the `serve(spec, ...)` entry, or if its `handler.ts` makes outside calls.
 - Handler tests pass a fake adapter. Nothing in a Deno test touches the network or a hosted project.
 
+## Requests that finish late
+
+Most second review rounds were about requests: a sheet updated after it closed, a draft written back after sign-out, a like overwritten by an earlier send, the same picture fetched forty times. Make requests through `useRequestGate(accountId)` from `@kv/kernel` (`latest`, `shared`, `serial`), and test each request's late cases with `deferred()` from `tools/jest/deferred.ts`:
+
+1. It finishes after the screen or sheet closed: nothing changes, and no error is shown or thrown.
+2. It finishes after another account signed in (or after sign-out): nothing from the old account shows or is saved.
+3. Two of them finish out of order: the newest one wins.
+4. It is asked for twice at once: one request goes out.
+5. It fails, then the person tries again: the retry goes out and the screen recovers.
+6. An optimistic change is confirmed, refused, or replaced by a refresh: the shown value ends up as the server's.
+
+`packages/kernel/src/__tests__/requests.test.ts` shows each pattern.
+
 ## UI strings
 
 Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or `t()` from `@kv/localization`; see the `i18n-strings` skill. With French, Kouri-Vini or Spanish selected and a key not in `checked.json`, text shows in English with a marker (ADR 0007).
@@ -48,6 +65,7 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 - ESLint (`i18next/no-literal-string`) fails on literal text in JSX in apps and module components: text children and props such as `title`, `label`, `body`, `placeholder` and `*Label`. Tests are exempt.
 - `t()` only takes keys that exist in `en.json`, so a wrong key fails `tsc`.
 - `scripts/check-i18n.mjs` fails when `fr.json`, `lou.json` or `es.json` has a key English lacks or different `{{variables}}`, when `checked.json` lists a key with no text, or when an English key is never used outside tests. A key built from a prefix (`` `errors.${code}` ``) counts as used.
+- `scripts/check-kv-text.mjs` (run by the i18n check) fails on words with French or Kouri-Vini accents, or common greetings, in tests, seeds, fixtures and smoke flows. People's names and supplied content names go in `scripts/kv-text-allow.json` with a reason; `scripts/kv-text-baseline.json` lists what was there on Dec 22, 2026.
 - Agents add English keys only. `fr.json`, `lou.json`, `es.json` and `checked.json` stay empty until a qualified speaker adds checked strings. Spanish strings wait on the owner's decision whether Spanish follows the same rule.
 
 ## Test rules
@@ -60,8 +78,12 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 
 ## PR gates
 
-`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`.
-The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files excluded), with a warning over 250. Change it in `.agents/scripts/lib/pr-rules.mjs`.
+`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`. While iterating, `npm run pr-ready -- --changed` lints, formats and runs Jest on the files changed since the base only.
+The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files and tests excluded), with a warning over 250; test lines there have a limit of 2,000. Change them in `.agents/scripts/lib/pr-rules.mjs`.
+- Locally the base is the branch this one is stacked on, if any (the closest unmerged remote branch in its history), else `origin/main`; `--base` overrides it. In CI it is the PR's base.
+- An agent PR that changes UI needs a `Design:` line naming the part of `docs/design/README.md` it follows.
+- Dependabot PRs skip the template, UI evidence and design checks; the line limits still apply.
+- `npm run restack -- <parent-branch>` moves a stacked branch onto `main` after its parent merged. It refuses a dirty tree rather than stash.
 
 ## Export checks
 

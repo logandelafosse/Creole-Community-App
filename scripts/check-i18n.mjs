@@ -5,6 +5,7 @@
 // - A translated string has the same {{variables}} as the English one.
 // - checked.json lists, per language, keys whose text a qualified speaker has checked;
 //   each must exist in en.json and in that language's catalog.
+// - No French or Kouri-Vini words in tests, seeds or fixtures (check-kv-text.mjs).
 // - Every English key is used somewhere in app or module code (tests do not count).
 //   A key is used when its full text appears as a string, or when code builds it
 //   from a prefix, as in `errors.${code}`.
@@ -13,6 +14,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkKvText } from './check-kv-text.mjs';
 
 export const LANGUAGES = ['fr', 'lou', 'es'];
 
@@ -144,6 +146,7 @@ export function check(root) {
   const problems = catalogProblems(catalogs);
   const sources = sourceFiles(root).map((f) => readFileSync(f, 'utf8'));
   for (const key of unusedKeys(catalogs.en, sources)) problems.push(`en: ${key} is never used`);
+  problems.push(...checkKvText(root));
   return problems;
 }
 
@@ -155,5 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     for (const p of problems) console.error(`  ${p}`);
     process.exit(1);
   }
-  console.log('i18n check: catalogs are consistent and every English key is used.');
+  console.log(
+    'i18n check: catalogs are consistent, every English key is used, and tests hold no French or Kouri-Vini text.',
+  );
 }

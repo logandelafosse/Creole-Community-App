@@ -9,8 +9,23 @@ export function isGeneratedPath(file) {
   return GENERATED.some((re) => re.test(file));
 }
 
+// Tests count toward their own, higher limit, so a well-tested change is not
+// the one that has to split.
+export function isTestPath(file) {
+  return (
+    /(^|\/)__tests__\//.test(file) ||
+    /\.test\.(ts|tsx|js|jsx|mjs|sql)$/.test(file) ||
+    /_test\.ts$/.test(file) ||
+    file.startsWith('supabase/tests/')
+  );
+}
+
 export function isProductionPath(file) {
-  return PRODUCTION_DIRS.some((dir) => file.startsWith(dir)) && !isGeneratedPath(file);
+  return (
+    PRODUCTION_DIRS.some((dir) => file.startsWith(dir)) &&
+    !isGeneratedPath(file) &&
+    !isTestPath(file)
+  );
 }
 
 // Files whose changes can alter what a person sees on screen.

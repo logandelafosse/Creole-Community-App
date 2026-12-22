@@ -1,0 +1,18 @@
+[
+  {
+    "fn": "api.approve_account",
+    "code": "not_found"
+  },
+  {
+    "fn": "api.request_link_preview",
+    "code": "forbidden"
+  },
+  {
+    "fn": "api.save_ui_language",
+    "code": "not_found"
+  },
+  {
+    "fn": "api.store_apple_token",
+    "code": "not_found"
+  }
+]

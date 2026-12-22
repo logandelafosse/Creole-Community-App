@@ -2,7 +2,7 @@
 -- Rules and exemptions: tests.invariant_violations() in _helpers.sql and
 -- supabase/invariant_exemptions.sql (owner-reviewed).
 begin;
-select plan(7);
+select plan(8);
 
 select is(
   array(select object from tests.invariant_violations() where rule = 'rls' order by 1),
@@ -38,6 +38,11 @@ select case
     array(select object from tests.invariant_violations() where rule = 'posts_visible' order by 1),
     '{}'::text[], 'every api view over posts reads content.posts_visible')
 end;
+
+select is(
+  array(select object from tests.invariant_violations() where rule = 'write_listed' order by 1),
+  '{}'::text[], 'every api function members can call that changes state is a write RPC or listed'
+);
 
 select * from finish();
 rollback;

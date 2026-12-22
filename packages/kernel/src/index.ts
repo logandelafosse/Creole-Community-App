@@ -17,6 +17,7 @@ export type {
 export { buildShareLink, LINK_DOMAIN, parseLink, shareOnWeb } from './links';
 export type { LinkKind, LinkRoute, ShareOutcome } from './links';
 export { err, errorCode, ok, thrownCode } from './result';
+export { RequestGate, useRequestGate } from './requests';
 export type { DbError, Result } from './result';
 export type { Page, SubjectRef } from './types';
 export { createClient, storageErrorCode } from './supabase';

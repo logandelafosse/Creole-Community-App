@@ -1,0 +1,14 @@
+{
+  "apps/mobile/__tests__/claims.test.tsx": ["kréyòl"],
+  "apps/mobile/__tests__/pages.test.tsx": ["kréyòl"],
+  "packages/actors/src/__tests__/claims.test.ts": ["kréyòl"],
+  "packages/actors/src/__tests__/pages.test.ts": ["kréyòl"],
+  "packages/actors/src/components/__tests__/PageDetails.test.tsx": ["kréyòl"],
+  "packages/actors/src/components/__tests__/PageForm.test.tsx": ["kréyòl"],
+  "packages/events/src/components/__tests__/addToCalendar.test.ts": ["créole"],
+  "supabase/tests/010_kernel.test.sql": ["kréyòl"],
+  "supabase/tests/050_moderation.test.sql": ["bonjou"],
+  "supabase/tests/084_directory.test.sql": ["kréyòl"],
+  "supabase/tests/086_claims.test.sql": ["kréyòl"],
+  "supabase/tests/092_moderators_log.test.sql": ["zydéco"]
+}
