@@ -24,6 +24,7 @@ interface Fake extends ScreenAdapter {
   subjects: Array<[SubjectType, string]>;
   screened: string[];
   recorded: Array<[SubjectType, string, string, ScreeningResult]>;
+  runs: Array<{ id: number; status: string; stats: unknown; error?: string }>;
 }
 
 /** A fake provider and database: nothing here touches the network. */
@@ -35,12 +36,14 @@ function fake(opts: {
   backlog?: Result<Array<{ type: SubjectType; id: string }>>;
   /** Milliseconds the fake clock moves on each provider call. */
   screenMs?: number;
+  startRun?: Result<number>;
 }): Fake {
   const f: Fake = {
     clock: 0,
     subjects: [],
     screened: [],
     recorded: [],
+    runs: [],
     provider: opts.provider === undefined ? 'fake' : opts.provider,
     subject: (type, id) => {
       f.subjects.push([type, id]);
@@ -59,6 +62,11 @@ function fake(opts: {
     },
     backlog: () => Promise.resolve(opts.backlog ?? ok([])),
     now: () => f.clock,
+    startRun: () => Promise.resolve(opts.startRun ?? ok(9)),
+    finishRun: (id, status, stats, error) => {
+      f.runs.push(error === undefined ? { id, status, stats } : { id, status, stats, error });
+      return Promise.resolve(ok(null));
+    },
   };
   return f;
 }
@@ -196,23 +204,65 @@ Deno.test('a sweep screens the backlog through the same path as an event', async
     BACKLOG.map((s) => [s.type, s.id]),
   );
   assertEquals(f.recorded.length, 3);
+  assertEquals(f.runs, [
+    { id: 9, status: 'ok', stats: { off: false, listed: 3, screened: 3, failed: 0 } },
+  ]);
 });
 
-Deno.test('with no provider set up, a sweep does nothing', async () => {
+Deno.test('with no provider set up, a sweep does nothing but is still recorded', async () => {
   const f = fake({ provider: null, backlog: ok(BACKLOG) });
   assertEquals(await sweep(f), ok({ state: 'off', listed: 0, screened: 0, failed: 0 }));
   assertEquals([f.subjects, f.screened, f.recorded], [[], [], []]);
+  assertEquals(f.runs, [
+    { id: 9, status: 'ok', stats: { off: true, listed: 0, screened: 0, failed: 0 } },
+  ]);
 });
 
 Deno.test('a sweep stops at the first outage and leaves the rest for the next one', async () => {
   const f = fake({ backlog: ok(BACKLOG), verdict: err('timeout') });
   assertEquals(await sweep(f), ok({ state: 'swept', listed: 3, screened: 0, failed: 1 }));
   assertEquals(f.screened.length, 1);
+  assertEquals(
+    f.runs.map((r) => [r.status, r.error]),
+    [['failed', 'timeout']],
+  );
 });
 
 Deno.test('a sweep goes on past a failure that is not an outage', async () => {
   const f = fake({ backlog: ok(BACKLOG), record: err('kv:invalid') });
   assertEquals(await sweep(f), ok({ state: 'swept', listed: 3, screened: 0, failed: 3 }));
+  assertEquals(
+    f.runs.map((r) => r.status),
+    ['ok'],
+  );
+});
+
+Deno.test('a sweep that cannot start its run screens nothing', async () => {
+  const f = fake({ backlog: ok(BACKLOG), startRun: err('network') });
+  assertEquals(await sweep(f), err('network'));
+  assertEquals([f.subjects, f.runs], [[], []]);
+});
+
+Deno.test('a throw in a sweep still records the run as failed', async () => {
+  const f = fake({ backlog: ok(BACKLOG) });
+  f.backlog = () => Promise.reject(new Error('boom'));
+  let threw = false;
+  try {
+    await sweep(f);
+  } catch {
+    threw = true;
+  }
+  assertEquals(threw, true);
+  assertEquals(
+    f.runs.map((r) => [r.status, r.error]),
+    [['failed', 'unknown']],
+  );
+});
+
+Deno.test('a screened event records no run', async () => {
+  const f = fake({});
+  await run('post.published', { post_id: POST }, f);
+  assertEquals(f.runs, []);
 });
 
 Deno.test('a sweep takes no new subject once its time is spent', async () => {
@@ -223,6 +273,10 @@ Deno.test('a sweep takes no new subject once its time is spent', async () => {
 Deno.test('a failed backlog read fails the sweep', async () => {
   const f = fake({ backlog: err('network') });
   assertEquals(await sweep(f), err('network'));
+  assertEquals(
+    f.runs.map((r) => [r.status, r.error]),
+    [['failed', 'backlog:network']],
+  );
 });
 
 Deno.test('an event without a subject id is refused', async () => {
@@ -311,6 +365,16 @@ Deno.test('the adapter reads the subject and records through the server RPCs', a
   assertEquals(await a.subject('post', POST), ok(null));
   assertEquals(await a.backlog(), ok([{ type: 'post', id: POST }]));
   assertEquals(calls.at(-1), ['screening_backlog', {}]);
+
+  replies.job_start = 9;
+  replies.job_finish = null;
+  assertEquals(await a.startRun(), ok(9));
+  const stats = { off: false, listed: 1, screened: 1, failed: 0 };
+  assertEquals(await a.finishRun(9, 'ok', stats), ok(null));
+  assertEquals(calls.slice(-2), [
+    ['job_start', { job: 'screening-sweep' }],
+    ['job_finish', { run_id: 9, status: 'ok', stats, error: null }],
+  ]);
 });
 
 Deno.test('a refused key is logged loudly; refused text is told apart', async () => {

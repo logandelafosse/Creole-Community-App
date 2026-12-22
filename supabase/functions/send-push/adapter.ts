@@ -78,6 +78,17 @@ export function makeAdapter(deps: PushDeps): PushAdapter {
   const call = deps.service;
   return {
     now: () => Date.now(),
+    startRun: () => callRpc<number>(call, 'job_start', { job: 'send-push' }),
+    finishRun: async (runId, status, stats, error) => {
+      const done = await callRpc<null>(call, 'job_finish', {
+        run_id: runId,
+        status,
+        stats,
+        error: error ?? null,
+      });
+      if (!done.ok) deps.log('error', 'run_not_recorded', { run_id: runId, code: done.code });
+      return done.ok ? ok(null) : done;
+    },
     receiptsDue: async () => {
       const ids = await callRpc<string[] | null>(call, 'push_receipts_due', {});
       return ids.ok ? ok(ids.value ?? []) : ids;

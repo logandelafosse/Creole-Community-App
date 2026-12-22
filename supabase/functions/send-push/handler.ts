@@ -24,6 +24,10 @@
 // pg_cron calls this function each minute (notifications.push_tick), so
 // handed-back pushes and due receipts never wait for new events.
 //
+// Every run is recorded in kernel.job_runs as `send-push` (counts only): ok,
+// or failed with the code that ended it. ops.expectations watches those rows
+// (no run for 5 minutes warns, 10 fails; 3 failed runs in a row fail).
+//
 // Delivery is at least once: a push can go twice (see docs/agents/functions.md).
 //
 // Push text is made here and goes only to Expo: never into a log, the
@@ -92,6 +96,15 @@ export interface PushStats {
 export interface PushAdapter {
   /** Milliseconds, for the run's time budget. */
   now(): number;
+  /** Starts this run's kernel.job_runs row; returns its id. */
+  startRun(): Promise<Result<number>>;
+  /** Ends the run's row; a failure here is logged, never retried. */
+  finishRun(
+    runId: number,
+    status: 'ok' | 'failed',
+    stats: PushStats,
+    error?: string,
+  ): Promise<Result<null>>;
   receiptsDue(): Promise<Result<string[]>>;
   getReceipts(ids: string[]): Promise<Result<Receipt[]>>;
   /** Returns how many tokens were removed. */
@@ -141,7 +154,8 @@ export async function handle(
   _input: Record<string, never>,
   adapter: PushAdapter,
 ): Promise<Result<PushStats>> {
-  const started = adapter.now();
+  const run = await adapter.startRun();
+  if (!run.ok) return run;
   const stats: PushStats = {
     claimed: 0,
     sent: 0,
@@ -151,6 +165,22 @@ export async function handle(
     released: 0,
     receipts: 0,
   };
+  let result: Result<PushStats>;
+  try {
+    result = await push(adapter, stats);
+  } catch (e) {
+    // serve() answers with the throw; the row still shows the run failed.
+    await adapter.finishRun(run.value, 'failed', stats, 'unknown');
+    throw e;
+  }
+  if (result.ok) await adapter.finishRun(run.value, 'ok', stats);
+  else await adapter.finishRun(run.value, 'failed', stats, result.code);
+  return result;
+}
+
+/** One run's work; fills stats as it goes, so a failed run still records them. */
+async function push(adapter: PushAdapter, stats: PushStats): Promise<Result<PushStats>> {
+  const started = adapter.now();
   await readReceipts(adapter, stats);
 
   const claimed = await adapter.claim();

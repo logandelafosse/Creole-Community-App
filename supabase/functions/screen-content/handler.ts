@@ -21,6 +21,9 @@
 // still pending or in error past a wait, after a long outage or while the
 // provider was off) through the same path. A sweep stops taking subjects
 // after SWEEP_BUDGET_MS and at the first outage; the rest waits for the next.
+// Every sweep is recorded in kernel.job_runs as `screening-sweep` (counts
+// only): ok, also with screening off; failed when it stops at an outage or
+// cannot read the backlog. ops.expectations watches those rows.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -92,6 +95,24 @@ export interface ScreenAdapter {
   backlog(): Promise<Result<BacklogItem[]>>;
   /** Milliseconds, for the sweep's time budget. */
   now(): number;
+  /** Starts the sweep's kernel.job_runs row; returns its id. */
+  startRun(): Promise<Result<number>>;
+  /** Ends the sweep's row; a failure here is logged, never retried. */
+  finishRun(
+    runId: number,
+    status: 'ok' | 'failed',
+    stats: SweepStats,
+    error?: string,
+  ): Promise<Result<null>>;
+}
+
+/** A sweep's counts, as job_runs keeps them. */
+export interface SweepStats {
+  /** Screening was off: nothing was listed or sent. */
+  off: boolean;
+  listed: number;
+  screened: number;
+  failed: number;
 }
 
 export type Input =
@@ -163,25 +184,55 @@ async function screenOne(
 }
 
 async function sweep(adapter: ScreenAdapter): Promise<Result<Output>> {
-  const counts = { listed: 0, screened: 0, failed: 0 };
+  const run = await adapter.startRun();
+  if (!run.ok) return run;
+  const stats: SweepStats = { off: false, listed: 0, screened: 0, failed: 0 };
+  let result: Result<Output>;
+  let stopped: string | null = null;
+  try {
+    [result, stopped] = await sweepBacklog(adapter, stats);
+  } catch (e) {
+    // serve() answers with the throw; the row still shows the sweep failed.
+    await adapter.finishRun(run.value, 'failed', stats, 'unknown');
+    throw e;
+  }
+  if (!result.ok) await adapter.finishRun(run.value, 'failed', stats, `backlog:${result.code}`);
+  else if (stopped !== null) await adapter.finishRun(run.value, 'failed', stats, stopped);
+  else await adapter.finishRun(run.value, 'ok', stats);
+  return result;
+}
+
+/** The sweep's work; returns its answer and the outage it stopped at, if any. */
+async function sweepBacklog(
+  adapter: ScreenAdapter,
+  stats: SweepStats,
+): Promise<[Result<Output>, string | null]> {
   const provider = adapter.provider;
-  if (provider === null) return ok({ state: 'off', ...counts });
+  if (provider === null) {
+    stats.off = true;
+    return [ok({ state: 'off', listed: 0, screened: 0, failed: 0 }), null];
+  }
   const start = adapter.now();
   const backlog = await adapter.backlog();
-  if (!backlog.ok) return backlog;
-  counts.listed = backlog.value.length;
+  if (!backlog.ok) return [backlog, null];
+  stats.listed = backlog.value.length;
+  let stopped: string | null = null;
   for (const item of backlog.value) {
     if (adapter.now() - start >= SWEEP_BUDGET_MS) break;
     const res = await screenOne(item.type, item.id, adapter, provider);
     if (res.ok) {
-      counts.screened++;
+      stats.screened++;
       continue;
     }
-    counts.failed++;
+    stats.failed++;
     // The provider is down: stop here; the next sweep tries again.
-    if (OUTAGES.has(res.code)) break;
+    if (OUTAGES.has(res.code)) {
+      stopped = res.code;
+      break;
+    }
   }
-  return ok({ state: 'swept', ...counts });
+  const { listed, screened, failed } = stats;
+  return [ok({ state: 'swept', listed, screened, failed }), stopped];
 }
 
 export function handle(input: Input, adapter: ScreenAdapter): Promise<Result<Output>> {

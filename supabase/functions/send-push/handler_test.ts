@@ -33,6 +33,7 @@ type Fake = PushAdapter & {
   reports: PushReport[];
   recorded: Receipt[][];
   asked: string[][];
+  runs: Array<{ id: number; status: string; stats: unknown; error?: string }>;
 };
 
 function fake(opts: {
@@ -44,6 +45,9 @@ function fake(opts: {
   receipts?: Result<Receipt[]>;
   /** Milliseconds each send moves the clock on (0 unless set). */
   sendMs?: number;
+  startRun?: Result<number>;
+  /** Throws from claim, as a bug would. */
+  claimThrows?: boolean;
 }): Fake {
   let clock = 0;
   let batch = 0;
@@ -52,7 +56,13 @@ function fake(opts: {
     reports: [],
     recorded: [],
     asked: [],
+    runs: [],
     now: () => clock,
+    startRun: () => Promise.resolve(opts.startRun ?? ok(7)),
+    finishRun: (id, status, stats, error) => {
+      f.runs.push(error === undefined ? { id, status, stats } : { id, status, stats, error });
+      return Promise.resolve(ok(null));
+    },
     receiptsDue: () => Promise.resolve(opts.due ?? ok([])),
     getReceipts: (ids) => {
       f.asked.push(ids);
@@ -62,7 +72,10 @@ function fake(opts: {
       f.recorded.push(r);
       return Promise.resolve(ok(r.filter((x) => x.error === 'DeviceNotRegistered').length));
     },
-    claim: () => Promise.resolve(opts.claim ?? ok(opts.jobs ?? [])),
+    claim: () => {
+      if (opts.claimThrows) return Promise.reject(new Error('boom'));
+      return Promise.resolve(opts.claim ?? ok(opts.jobs ?? []));
+    },
     send: (messages) => {
       clock += opts.sendMs ?? 0;
       const failure = opts.send?.(batch++, messages);
@@ -335,6 +348,54 @@ Deno.test('a failed claim fails the run', async () => {
   const f = fake({ claim: err('network') });
   assertEquals(await handle({}, f), err('network'));
   assertEquals(f.reports, []);
+  assertEquals(
+    f.runs.map((r) => [r.id, r.status, r.error]),
+    [[7, 'failed', 'network']],
+  );
+});
+
+Deno.test('every run is recorded in job_runs with its counts', async () => {
+  const f = fake({ jobs: [job('a'), job('bb')] });
+  const res = await handle({}, f);
+  assertEquals(res.ok, true);
+  assertEquals(f.runs, [
+    {
+      id: 7,
+      status: 'ok',
+      stats: { claimed: 2, sent: 2, failed: 0, dead: 0, skipped: 0, released: 0, receipts: 0 },
+    },
+  ]);
+});
+
+Deno.test('an outage records the run as failed, with the counts so far', async () => {
+  const f = fake({ jobs: [job('a')], send: () => err('provider_unavailable') });
+  assertEquals(await handle({}, f), err('provider_unavailable'));
+  assertEquals(f.runs.length, 1);
+  assertEquals(f.runs[0]?.status, 'failed');
+  assertEquals(f.runs[0]?.error, 'provider_unavailable');
+  assertEquals((f.runs[0]?.stats as { claimed: number }).claimed, 1);
+});
+
+Deno.test('a run that cannot start sends nothing', async () => {
+  const f = fake({ jobs: [job('a')], startRun: err('network') });
+  assertEquals(await handle({}, f), err('network'));
+  assertEquals(f.sent, []);
+  assertEquals(f.runs, []);
+});
+
+Deno.test('a throw still records the run as failed', async () => {
+  const f = fake({ claimThrows: true });
+  let threw = false;
+  try {
+    await handle({}, f);
+  } catch {
+    threw = true;
+  }
+  assertEquals(threw, true);
+  assertEquals(
+    f.runs.map((r) => [r.status, r.error]),
+    [['failed', 'unknown']],
+  );
 });
 
 Deno.test('nothing queued sends and reports nothing', async () => {
@@ -512,7 +573,14 @@ Deno.test('the adapter calls the push RPCs', async () => {
   const { d } = deps(() => json(200, {}), {
     service: (fn, args) => {
       calls.push([fn, args]);
-      const data = fn === 'push_receipts_due' ? ['t'] : fn === 'push_claim' ? null : 1;
+      const data =
+        fn === 'push_receipts_due'
+          ? ['t']
+          : fn === 'push_claim' || fn === 'job_finish'
+            ? null
+            : fn === 'job_start'
+              ? 7
+              : 1;
       return Promise.resolve({ data, error: null });
     },
   });
@@ -523,10 +591,15 @@ Deno.test('the adapter calls the push RPCs', async () => {
   const report = { sent: [], tickets: [], dead: ['x'], release: [], lease: 'l' };
   assertEquals(await a.done(report), ok(1));
   assertEquals(await a.recordReceipts([]), ok(1));
+  assertEquals(await a.startRun(), ok(7));
+  const stats = { claimed: 0, sent: 0, failed: 0, dead: 0, skipped: 0, released: 0, receipts: 0 };
+  assertEquals(await a.finishRun(7, 'failed', stats, 'network'), ok(null));
   assertEquals(calls, [
     ['push_receipts_due', {}],
     ['push_claim', {}],
     ['push_done', { report }],
     ['record_receipts', { receipts: [] }],
+    ['job_start', { job: 'send-push' }],
+    ['job_finish', { run_id: 7, status: 'failed', stats, error: 'network' }],
   ]);
 });

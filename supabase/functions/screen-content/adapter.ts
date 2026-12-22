@@ -154,5 +154,16 @@ export function makeAdapter(deps: ScreenDeps): ScreenAdapter {
       return ok(items);
     },
     now: deps.now ?? Date.now,
+    startRun: () => callRpc<number>(deps.service, 'job_start', { job: 'screening-sweep' }),
+    finishRun: async (runId, status, stats, error) => {
+      const done = await callRpc<null>(deps.service, 'job_finish', {
+        run_id: runId,
+        status,
+        stats,
+        error: error ?? null,
+      });
+      if (!done.ok) deps.log('error', 'run_not_recorded', { run_id: runId, code: done.code });
+      return done.ok ? ok(null) : done;
+    },
   };
 }
