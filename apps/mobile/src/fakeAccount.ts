@@ -1022,6 +1022,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       upload: async () => (session ? ok(null) : err('unauthenticated')),
       publicUrl: () => '',
       signedUrl: async () => err('not_found'),
+      signedUrls: async (_bucket: string, paths: string[]) => ok(paths.map(() => null)),
     },
     // No live channel on device tests: lists load and refresh on their own.
     realtime: { listen: () => () => undefined },

@@ -90,12 +90,11 @@ function lookup(client: Client, id: string): Promise<void> {
   return done;
 }
 
-/** A function from media id to its link at `size`, filled in as lookups finish. */
-export function useMediaUrls(
+/** A function from media id to its details, filled in as lookups finish. */
+export function useMediaRefs(
   client: Client | null,
   ids: readonly (string | null)[],
-  size: MediaSize,
-): (mediaId: string) => string | null {
+): (mediaId: string) => MediaRef | null {
   // Bumped when reads end, a pause ends or a retry is asked for: the row
   // renders again and asks for what is still missing.
   const [tick, setTick] = useState(0);
@@ -124,8 +123,18 @@ export function useMediaUrls(
     };
   }, [client, key, tick]);
 
+  return (mediaId) => known.get(mediaId) ?? null;
+}
+
+/** A function from media id to its public link at `size`, filled in as lookups finish. */
+export function useMediaUrls(
+  client: Client | null,
+  ids: readonly (string | null)[],
+  size: MediaSize,
+): (mediaId: string) => string | null {
+  const refOf = useMediaRefs(client, ids);
   return (mediaId) => {
-    const ref = known.get(mediaId);
+    const ref = refOf(mediaId);
     return ref && client ? mediaUrl(client, ref, size) : null;
   };
 }

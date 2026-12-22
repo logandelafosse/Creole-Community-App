@@ -1,0 +1,124 @@
+import { ok, type Client, type Result } from '@kv/kernel';
+import { act, render, renderHook, screen } from '@testing-library/react-native';
+
+import { Text } from 'react-native';
+
+import { clearAvatarCache } from '@/media/avatars';
+import { clearPostPhotoCache, usePostPhotoUrls } from '@/media/postPhotos';
+
+import { deferred } from '../../../tools/jest/deferred';
+
+const row = (id: string) => ({ media_id: id, purpose: 'post', bucket: 'media', path: `p/${id}` });
+
+// A client whose media view knows every id and whose storage records each signing request.
+function fakeClient(sign?: (paths: string[]) => Promise<Result<(string | null)[]>>) {
+  let serial = 0;
+  const signedUrls = jest.fn(async (_bucket: string, paths: string[], _seconds: number) => {
+    if (sign) return sign(paths);
+    serial += 1;
+    return ok(paths.map((p) => `https://signed/${serial}/${p}`));
+  });
+  const publicUrl = jest.fn(() => 'https://public');
+  const view = jest.fn(async (_n: string, build: (q: unknown) => unknown) => {
+    let ids: string[] = [];
+    const q = { in: (_c: string, v: string[]) => ((ids = v), q), limit: () => q };
+    build(q);
+    return ok(ids.map(row));
+  });
+  const client = { view, storage: { signedUrls, publicUrl } } as unknown as Client;
+  return { client, signedUrls, publicUrl };
+}
+
+const MIN = 60_000;
+
+beforeEach(() => {
+  clearAvatarCache();
+  clearPostPhotoCache();
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('post photo links', () => {
+  test('a page of rows signs all its photos in one request, never a public link', async () => {
+    const { client, signedUrls, publicUrl } = fakeClient();
+    function Row({ ids }: { ids: string[] }) {
+      const url = usePostPhotoUrls(client, ids, 'feed');
+      return <Text>{ids.map((id) => url(id) ?? '-').join(' ')}</Text>;
+    }
+    await render(
+      <>
+        <Row ids={['m1', 'm2']} />
+        <Row ids={['m3']} />
+      </>,
+    );
+    expect(await screen.findByText('https://signed/1/p/m3/feed.jpg')).toBeTruthy();
+    expect(
+      screen.getByText('https://signed/1/p/m1/feed.jpg https://signed/1/p/m2/feed.jpg'),
+    ).toBeTruthy();
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(signedUrls.mock.calls[0]?.[1]).toEqual([
+      'p/m1/feed.jpg',
+      'p/m2/feed.jpg',
+      'p/m3/feed.jpg',
+    ]);
+    expect(publicUrl).not.toHaveBeenCalled();
+  });
+
+  test('a link already signed is reused', async () => {
+    const { client, signedUrls } = fakeClient();
+    await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    const again = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    expect(again.result.current('m1')).toBe('https://signed/1/p/m1/feed.jpg');
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+  });
+
+  test('a link is signed again when it is within 2 minutes of expiring', async () => {
+    jest.useFakeTimers();
+    const { client, signedUrls } = fakeClient();
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    expect(hook.result.current('m1')).toBe('https://signed/1/p/m1/feed.jpg');
+
+    await act(async () => void jest.advanceTimersByTime(12 * MIN));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+
+    await act(async () => void jest.advanceTimersByTime(1.5 * MIN));
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(hook.result.current('m1')).toBe('https://signed/2/p/m1/feed.jpg');
+  });
+
+  test('a result that arrives after the screen closed changes nothing and logs nothing', async () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const late = deferred<Result<(string | null)[]>>();
+    const { client, signedUrls } = fakeClient(() => late.promise);
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    await hook.unmount();
+    await late.resolve(ok(['https://signed/late']));
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  test('a result for the account that left is dropped when another signs in', async () => {
+    const late = deferred<Result<(string | null)[]>>();
+    const old = fakeClient(() => late.promise);
+    const next = fakeClient();
+    const hook = await renderHook(
+      ({ client }: { client: Client }) => usePostPhotoUrls(client, ['m1'], 'feed'),
+      { initialProps: { client: old.client } },
+    );
+    await act(async () => undefined);
+    // Sign-out clears the caches, then the next account's client takes over.
+    clearAvatarCache();
+    clearPostPhotoCache();
+    await hook.rerender({ client: next.client });
+    await act(async () => undefined);
+    await late.resolve(ok(['https://signed/old-account']));
+    expect(hook.result.current('m1')).toBe('https://signed/1/p/m1/feed.jpg');
+    expect(next.signedUrls).toHaveBeenCalledTimes(1);
+  });
+});

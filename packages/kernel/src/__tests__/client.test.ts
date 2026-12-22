@@ -148,6 +148,49 @@ describe('kernel storage', () => {
     expect(res.ok && res.value).toContain('/storage/v1/object/sign/claims/a/b/full.jpg?token=t');
   });
 
+  describe('signedUrls', () => {
+    const signedBody = [
+      { error: null, path: 'a/1/feed.jpg', signedURL: '/object/sign/media/a/1/feed.jpg?token=1' },
+      { error: 'Object not found', path: 'a/2/feed.jpg', signedURL: null },
+    ];
+
+    it('signs a batch in one request and gives null for a path that failed', async () => {
+      const f = fakeFetch(200, signedBody);
+      const res = await client(f as unknown as typeof fetch).storage.signedUrls(
+        'media',
+        ['a/1/feed.jpg', 'a/2/feed.jpg'],
+        900,
+      );
+      expect(res.ok && res.value).toEqual([
+        'https://example.supabase.co/storage/v1/object/sign/media/a/1/feed.jpg?token=1',
+        null,
+      ]);
+      expect(f).toHaveBeenCalledTimes(1);
+      const init = f.mock.calls[0]?.[1] as RequestInit;
+      expect(JSON.parse(String(init.body))).toEqual({
+        expiresIn: 900,
+        paths: ['a/1/feed.jpg', 'a/2/feed.jpg'],
+      });
+    });
+
+    it('makes no request for no paths', async () => {
+      const f = fakeFetch(200, []);
+      const res = await client(f as unknown as typeof fetch).storage.signedUrls('media', [], 900);
+      expect(res).toEqual({ ok: true, value: [] });
+      expect(f).not.toHaveBeenCalled();
+    });
+
+    it('maps a refused batch to a code', async () => {
+      const f = fakeFetch(403, { statusCode: '403', error: 'Unauthorized', message: 'denied' });
+      const res = await client(f as unknown as typeof fetch).storage.signedUrls(
+        'media',
+        ['a/1/feed.jpg'],
+        900,
+      );
+      expect(res).toEqual({ ok: false, code: 'forbidden' });
+    });
+  });
+
   it.each([
     [{ statusCode: '403' }, 'forbidden'],
     [{ statusCode: 409 }, 'conflict'],

@@ -104,6 +104,8 @@ export type FileStorage = {
   publicUrl(bucket: string, path: string): string;
   /** Link to a file in a private bucket, good for `seconds`. */
   signedUrl(bucket: string, path: string, seconds: number): Promise<Result<string>>;
+  /** Links to many files in one request, in order; null for a file that could not be signed. */
+  signedUrls(bucket: string, paths: string[], seconds: number): Promise<Result<(string | null)[]>>;
 };
 
 type StorageError = { message?: string; statusCode?: string | number; status?: number } | null;
@@ -227,6 +229,18 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
             .from(bucket)
             .createSignedUrl(path, seconds);
           return error || !data ? err(storageErrorCode(error as StorageError)) : ok(data.signedUrl);
+        } catch (thrown) {
+          return err(thrownCode(thrown));
+        }
+      },
+      signedUrls: async (bucket, paths, seconds) => {
+        if (paths.length === 0) return ok([]);
+        try {
+          const { data, error } = await supabase.storage
+            .from(bucket)
+            .createSignedUrls(paths, seconds);
+          if (error || !data) return err(storageErrorCode(error as StorageError));
+          return ok(data.map((file) => (file.error ? null : file.signedUrl)));
         } catch (thrown) {
           return err(thrownCode(thrown));
         }

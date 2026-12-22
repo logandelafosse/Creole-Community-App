@@ -37,6 +37,7 @@ import { useOrganizer } from './useOrganizer';
 import { usePostDetail } from './usePostDetail';
 
 import { useMediaUrls } from '@/media/avatars';
+import { usePostPhotoUrls } from '@/media/postPhotos';
 
 type Nav = {
   onBack: () => void;
@@ -115,7 +116,7 @@ function Detail({
     ? [ready.post.author, ...ready.comments.map((c) => c.author)].map((a) => a.avatarMediaId)
     : [];
   const avatar = useMediaUrls(client, avatarIds, 'thumb');
-  const photo = useMediaUrls(client, ready?.post.photoMediaIds ?? [], 'feed');
+  const photo = usePostPhotoUrls(client, ready?.post.photoMediaIds ?? [], 'feed');
   const avatarOf = (media: string | null) => (media ? avatar(media) : null);
 
   if (d.state.kind === 'loading') {

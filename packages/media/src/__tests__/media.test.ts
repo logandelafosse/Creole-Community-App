@@ -6,6 +6,8 @@ import {
   getMedia,
   getMediaMany,
   mediaUrl,
+  POST_PHOTO_LINK_SECONDS,
+  signedPhotoUrls,
   stripJpegMetadata,
   uploadPhoto,
   type MediaRef,
@@ -251,5 +253,71 @@ describe('links and reads', () => {
   it('passes on a failed read of many photos', async () => {
     const client = { view: async () => err('network') } as unknown as Client;
     expect(await getMediaMany(client, ['m1'])).toEqual(err('network'));
+  });
+});
+
+describe('signedPhotoUrls', () => {
+  const photo = (id: string, bucket: 'media' | 'claims' = 'media'): MediaRef => ({
+    id,
+    purpose: 'post',
+    bucket,
+    path: `acct/${id}`,
+    width: 1,
+    height: 1,
+  });
+  const clientWith = (signedUrls: jest.Mock) => {
+    const publicUrl = jest.fn();
+    return { client: { storage: { signedUrls, publicUrl } } as unknown as Client, publicUrl };
+  };
+
+  it('signs many photos in one request and never makes a public link', async () => {
+    const signedUrls = jest.fn(async (_b: string, paths: string[]) =>
+      ok(paths.map((p) => `https://signed/${p}`)),
+    );
+    const { client, publicUrl } = clientWith(signedUrls);
+    const res = await signedPhotoUrls(client, [photo('a'), photo('b'), photo('c')], 'feed');
+    expect(res).toEqual(ok(['a', 'b', 'c'].map((id) => `https://signed/acct/${id}/feed.jpg`)));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(signedUrls).toHaveBeenCalledWith(
+      'media',
+      ['acct/a/feed.jpg', 'acct/b/feed.jpg', 'acct/c/feed.jpg'],
+      POST_PHOTO_LINK_SECONDS,
+    );
+    expect(publicUrl).not.toHaveBeenCalled();
+  });
+
+  it("signs from each photo's own bucket, keeping the order asked", async () => {
+    const signedUrls = jest.fn(async (b: string, paths: string[]) =>
+      ok(paths.map((p) => `https://signed/${b}/${p}`)),
+    );
+    const { client } = clientWith(signedUrls);
+    const res = await signedPhotoUrls(
+      client,
+      [photo('a'), photo('b', 'claims'), photo('c')],
+      'thumb',
+    );
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(res).toEqual(
+      ok([
+        'https://signed/media/acct/a/thumb.jpg',
+        'https://signed/claims/acct/b/thumb.jpg',
+        'https://signed/media/acct/c/thumb.jpg',
+      ]),
+    );
+  });
+
+  it('gives null for a photo that failed and the code when a request fails', async () => {
+    const { client } = clientWith(jest.fn(async () => ok(['https://signed/a', null])));
+    expect(await signedPhotoUrls(client, [photo('a'), photo('b')], 'feed')).toEqual(
+      ok(['https://signed/a', null]),
+    );
+    const refused = clientWith(jest.fn(async () => err('forbidden')));
+    expect(await signedPhotoUrls(refused.client, [photo('a')], 'feed')).toEqual(err('forbidden'));
+  });
+
+  it('makes no request for no photos', async () => {
+    const signedUrls = jest.fn();
+    expect(await signedPhotoUrls(clientWith(signedUrls).client, [], 'feed')).toEqual(ok([]));
+    expect(signedUrls).not.toHaveBeenCalled();
   });
 });

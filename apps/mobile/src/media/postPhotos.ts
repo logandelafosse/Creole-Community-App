@@ -1,0 +1,123 @@
+// Post photo links. Each photo is signed from its own bucket and kept until
+// shortly before it expires, then signed again. Rows asking in the same turn of
+// the event loop share one request. A failed photo waits a short while before
+// rows ask again.
+import { useRequestGate, type Client } from '@kv/kernel';
+import { POST_PHOTO_LINK_SECONDS, signedPhotoUrls, type MediaRef, type MediaSize } from '@kv/media';
+import { useEffect, useState } from 'react';
+
+import { useMediaRefs } from './avatars';
+
+/** A link is signed again this long before it expires. */
+const RESIGN_BEFORE_MS = 2 * 60_000;
+/** How long a photo that failed to sign waits before it is asked for again. */
+const RETRY_AFTER_MS = 30_000;
+
+type Photo = Pick<MediaRef, 'bucket' | 'path'>;
+type Wanted = { photo: Photo; size: MediaSize; done: () => void };
+
+const signed = new Map<string, { url: string; expiresAt: number }>();
+const failedUntil = new Map<string, number>();
+const signing = new Map<string, Promise<void>>();
+const waiting = new Map<Client, Map<string, Wanted>>();
+// Bumped on a clear, so a request that ends after it keeps nothing.
+let generation = 0;
+
+/** Forget every signed link: on sign-out and account switch, and between tests. */
+export function clearPostPhotoCache(): void {
+  generation += 1;
+  signed.clear();
+  failedUntil.clear();
+  signing.clear();
+  waiting.clear();
+}
+
+const keyOf = (photo: Photo, size: MediaSize) => `${photo.bucket}/${photo.path}/${size}`;
+
+async function flush(client: Client): Promise<void> {
+  const batch = waiting.get(client);
+  waiting.delete(client);
+  if (!batch) return;
+  const gen = generation;
+  const sizes = new Set([...batch.values()].map((w) => w.size));
+  for (const size of sizes) {
+    const group = [...batch].filter(([, w]) => w.size === size);
+    const res = await signedPhotoUrls(
+      client,
+      group.map(([, w]) => w.photo),
+      size,
+    );
+    for (const [i, [key, want]] of group.entries()) {
+      const url = res.ok ? res.value[i] : null;
+      if (gen === generation) {
+        if (url) signed.set(key, { url, expiresAt: Date.now() + POST_PHOTO_LINK_SECONDS * 1000 });
+        else failedUntil.set(key, Date.now() + RETRY_AFTER_MS);
+        signing.delete(key);
+      }
+      want.done();
+    }
+  }
+}
+
+function sign(client: Client, photo: Photo, size: MediaSize): Promise<void> {
+  const key = keyOf(photo, size);
+  const running = signing.get(key);
+  if (running) return running;
+  let batch = waiting.get(client);
+  if (!batch) {
+    batch = new Map();
+    waiting.set(client, batch);
+    void Promise.resolve().then(() => flush(client));
+  }
+  const queued = batch;
+  const done = new Promise<void>((resolve) => queued.set(key, { photo, size, done: resolve }));
+  signing.set(key, done);
+  return done;
+}
+
+/** A function from media id to a short-lived link to its photo at `size`. */
+export function usePostPhotoUrls(
+  client: Client | null,
+  ids: readonly (string | null)[],
+  size: MediaSize,
+): (mediaId: string) => string | null {
+  const refOf = useMediaRefs(client, ids);
+  const gate = useRequestGate(client);
+  // Bumped when signing ends or a link is due to be signed again.
+  const [tick, setTick] = useState(0);
+  const keys = [...new Set(ids)].flatMap((id) => {
+    const ref = id ? refOf(id) : null;
+    return ref ? keyOf(ref, size) : [];
+  });
+  const key = keys.join(',');
+
+  useEffect(() => {
+    if (!client || key === '') return;
+    const wake = () => setTick((n) => n + 1);
+    const now = Date.now();
+    const asked: Photo[] = [];
+    const dues: number[] = [];
+    for (const k of key.split(',')) {
+      const link = signed.get(k);
+      const due = link ? link.expiresAt - RESIGN_BEFORE_MS : (failedUntil.get(k) ?? now);
+      if (due > now) dues.push(due);
+      else {
+        const [bucket = '', ...rest] = k.split('/');
+        asked.push({ bucket: bucket as Photo['bucket'], path: rest.slice(0, -1).join('/') });
+      }
+    }
+    const timer = dues.length > 0 ? setTimeout(wake, Math.min(...dues) - now) : null;
+    if (asked.length > 0) {
+      void gate.latest('sign', () => Promise.all(asked.map((p) => sign(client, p, size))), wake);
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [client, key, size, tick, gate]);
+
+  return (mediaId) => {
+    const ref = refOf(mediaId);
+    const link = ref ? signed.get(keyOf(ref, size)) : null;
+    return link && link.expiresAt > Date.now() ? link.url : null;
+  };
+}
