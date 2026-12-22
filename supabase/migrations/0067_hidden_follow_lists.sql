@@ -1,4 +1,4 @@
--- 0066 Hidden profiles stay out of follower and following lists.
+-- 0067 Hidden profiles stay out of follower and following lists.
 --
 -- api.followers and api.following gave a hidden profile's name and picture to
 -- every member (found by supabase/tests/105_hidden_profiles.test.sql). graph

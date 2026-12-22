@@ -1,4 +1,4 @@
--- 0067 A new structural rule: write_listed.
+-- 0068 A new structural rule: write_listed.
 --
 -- 000_invariants only checked functions named as writes (create_, add_, send_,
 -- update_, edit_, set_) or listed in kernel.write_rpcs, so unfollow, leave,
