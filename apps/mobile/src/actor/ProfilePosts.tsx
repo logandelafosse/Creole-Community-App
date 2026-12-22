@@ -13,6 +13,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { useReactions } from '@/feed/useReactions';
 import { useMediaUrls } from '@/media/avatars';
+import { usePostPhotoUrls } from '@/media/postPhotos';
 import { useRemovedPosts } from '@/post/removed';
 
 type Props = {
@@ -39,7 +40,7 @@ function Row({
 }) {
   const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
   const avatar = useMediaUrls(client, [avatarId], 'thumb');
-  const photo = useMediaUrls(client, item.photoMediaIds, 'feed');
+  const photo = usePostPhotoUrls(client, item.photoMediaIds, 'feed');
   return (
     <FeedItem
       post={item}

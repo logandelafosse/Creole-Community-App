@@ -209,6 +209,35 @@ export function mediaUrl(client: Client, media: MediaRef, size: MediaSize): stri
   return client.storage.publicUrl('media', `${media.path}/${size}.jpg`);
 }
 
+/** Short-lived on purpose: it limits how long a link works after its post is hidden. */
+export const POST_PHOTO_LINK_SECONDS = 15 * 60;
+
+/**
+ * Short-lived links to one size of many post photos: one request per bucket
+ * (each photo is signed from its own), answered in the order asked. Only post
+ * photos are signed: any other purpose (claim proof, avatars) is null with no
+ * request, and so is a photo that could not be signed.
+ */
+export async function signedPhotoUrls(
+  client: Client,
+  photos: readonly Pick<MediaRef, 'bucket' | 'path' | 'purpose'>[],
+  size: MediaSize,
+): Promise<Result<(string | null)[]>> {
+  const byBucket = new Map<string, number[]>();
+  photos.forEach((photo, i) => {
+    if (photo.purpose === 'post')
+      byBucket.set(photo.bucket, [...(byBucket.get(photo.bucket) ?? []), i]);
+  });
+  const links: (string | null)[] = photos.map(() => null);
+  for (const [bucket, indexes] of byBucket) {
+    const paths = indexes.map((i) => `${photos[i]?.path}/${size}.jpg`);
+    const signed = await client.storage.signedUrls(bucket, paths, POST_PHOTO_LINK_SECONDS);
+    if (!signed.ok) return signed;
+    indexes.forEach((photoIndex, n) => (links[photoIndex] = signed.value[n] ?? null));
+  }
+  return ok(links);
+}
+
 /** Short-lived link to claim proof, for its owner and moderators. */
 export function claimProofUrl(client: Client, media: MediaRef, seconds = 300) {
   return client.storage.signedUrl('claims', `${media.path}/full.jpg`, seconds);

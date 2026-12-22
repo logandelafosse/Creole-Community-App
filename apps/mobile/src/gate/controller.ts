@@ -28,6 +28,7 @@ import {
 import type { Href } from 'expo-router';
 
 import { clearAvatarCache } from '@/media/avatars';
+import { clearPostPhotoCache } from '@/media/postPhotos';
 import { clearRemovedPosts } from '@/post/removed';
 
 /** A gate screen: identity's steps, then the app's own profile and suggestions steps. */
@@ -165,6 +166,7 @@ export function createGateController({
       // Photos were looked up, and posts deleted, as the account that left,
       // and drafts are its own.
       clearAvatarCache();
+      clearPostPhotoCache();
       forgetAccount();
       clearRemovedPosts();
       gate = null;
