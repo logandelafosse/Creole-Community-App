@@ -1,5 +1,7 @@
-# Weekly, grouped dependency PRs. Expo SDK packages move together and only
-# within the SDK; SDK upgrades are their own issue, so major bumps are ignored.
+# Weekly, grouped dependency PRs. Groups take only minor and patch updates, so a
+# group PR can merge on green; any other major bump arrives as its own PR for a
+# deliberate decision. Expo SDK packages move together and only within the SDK;
+# SDK upgrades are their own issue, so their major bumps are ignored.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -9,7 +11,7 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Chicago
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     groups:
       expo-sdk:
         patterns:
@@ -24,12 +26,33 @@ updates:
             'react-dom',
             'jest-expo',
           ]
+        update-types: ['minor', 'patch']
       dev-tooling:
         dependency-type: development
+        update-types: ['minor', 'patch']
       production:
         dependency-type: production
+        update-types: ['minor', 'patch']
     ignore:
       - dependency-name: 'expo'
+        update-types: ['version-update:semver-major']
+      # Expo package majors follow the Expo SDK, which is the owner's call.
+      - dependency-name: 'jest-expo'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'expo-*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@expo/*'
+        update-types: ['version-update:semver-major']
+      # Expo pins one version of each native module per SDK, and CI can't catch a
+      # native mismatch, so these move only with an SDK upgrade.
+      - dependency-name: 'react-native-*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@shopify/flash-list'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@react-native/*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # NativeWind 4 needs Tailwind CSS 3; revisit with NativeWind 5.
+      - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: 'react-native'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
