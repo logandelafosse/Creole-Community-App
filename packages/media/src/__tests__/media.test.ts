@@ -286,24 +286,31 @@ describe('signedPhotoUrls', () => {
     expect(publicUrl).not.toHaveBeenCalled();
   });
 
-  it("signs from each photo's own bucket, keeping the order asked", async () => {
-    const signedUrls = jest.fn(async (b: string, paths: string[]) =>
-      ok(paths.map((p) => `https://signed/${b}/${p}`)),
+  it('refuses claim proof and other non-post photos without a request', async () => {
+    const signedUrls = jest.fn(async (_b: string, paths: string[]) =>
+      ok(paths.map((p) => `https://signed/${p}`)),
     );
     const { client } = clientWith(signedUrls);
     const res = await signedPhotoUrls(
       client,
-      [photo('a'), photo('b', 'claims'), photo('c')],
+      [
+        photo('a'),
+        { ...photo('b', 'claims'), purpose: 'claim' },
+        { ...photo('c'), purpose: 'avatar' },
+        photo('d', 'claims'),
+      ],
       'thumb',
     );
-    expect(signedUrls).toHaveBeenCalledTimes(2);
-    expect(res).toEqual(
-      ok([
-        'https://signed/media/acct/a/thumb.jpg',
-        'https://signed/claims/acct/b/thumb.jpg',
-        'https://signed/media/acct/c/thumb.jpg',
-      ]),
+    expect(res).toEqual(ok(['https://signed/acct/a/thumb.jpg', null, null, null]));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(signedUrls.mock.calls[0]?.[0]).toBe('media');
+    const only = await signedPhotoUrls(
+      client,
+      [{ ...photo('b', 'claims'), purpose: 'claim' }],
+      'full',
     );
+    expect(only).toEqual(ok([null]));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
   });
 
   it('gives null for a photo that failed and the code when a request fails', async () => {

@@ -1,9 +1,10 @@
-import { ok, type Client, type Result } from '@kv/kernel';
+import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, render, renderHook, screen } from '@testing-library/react-native';
 
+import { useEffect } from 'react';
 import { Text } from 'react-native';
 
-import { clearAvatarCache } from '@/media/avatars';
+import { clearAvatarCache, retryFailedMedia, useMediaRefs } from '@/media/avatars';
 import { clearPostPhotoCache, usePostPhotoUrls } from '@/media/postPhotos';
 
 import { deferred } from '../../../tools/jest/deferred';
@@ -30,6 +31,11 @@ function fakeClient(sign?: (paths: string[]) => Promise<Result<(string | null)[]
 }
 
 const MIN = 60_000;
+
+function Probe({ client, ids }: { client: Client; ids: string[] }) {
+  const url = usePostPhotoUrls(client, ids, 'feed');
+  return <Text>{ids.map((id) => url(id) ?? '-').join(' ')}</Text>;
+}
 
 beforeEach(() => {
   clearAvatarCache();
@@ -120,5 +126,85 @@ describe('post photo links', () => {
     await late.resolve(ok(['https://signed/old-account']));
     expect(hook.result.current('m1')).toBe('https://signed/1/p/m1/feed.jpg');
     expect(next.signedUrls).toHaveBeenCalledTimes(1);
+  });
+
+  test('a photo that could not be signed stays empty while the others show', async () => {
+    const { client } = fakeClient(async (paths) => ok([`https://signed/${paths[0]}`, null]));
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1', 'm2'], 'feed'));
+    await act(async () => undefined);
+    expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
+    expect(hook.result.current('m2')).toBeNull();
+  });
+
+  test('a failed request leaves every photo empty and is tried again after 30 seconds', async () => {
+    jest.useFakeTimers();
+    let fail = true;
+    const { client, signedUrls } = fakeClient(async (paths) =>
+      fail ? err('network') : ok(paths.map((p) => `https://signed/${p}`)),
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1', 'm2'], 'feed'));
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(hook.result.current('m1')).toBeNull();
+    expect(hook.result.current('m2')).toBeNull();
+
+    await act(async () => void jest.advanceTimersByTime(29_000));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+
+    fail = false;
+    await act(async () => void jest.advanceTimersByTime(1_000));
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
+    expect(hook.result.current('m2')).toBe('https://signed/p/m2/feed.jpg');
+  });
+
+  test('two rows asking for the same photo in one commit send one request listing it once', async () => {
+    const { client, signedUrls } = fakeClient();
+    await render(
+      <>
+        <Probe client={client} ids={['m1']} />
+        <Probe client={client} ids={['m1']} />
+      </>,
+    );
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(signedUrls.mock.calls[0]?.[1]).toEqual(['p/m1/feed.jpg']);
+  });
+
+  test('a pull to refresh asks at once for photos that failed', async () => {
+    jest.useFakeTimers();
+    let fail = true;
+    const { client, signedUrls } = fakeClient(async (paths) =>
+      fail ? err('network') : ok(paths.map((p) => `https://signed/${p}`)),
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+
+    fail = false;
+    await act(async () => retryFailedMedia());
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
+  });
+
+  test('a clear while signing is queued wakes the row, which asks again', async () => {
+    const { client, signedUrls } = fakeClient();
+    let cleared = false;
+    const hook = await renderHook(() => {
+      const url = usePostPhotoUrls(client, ['m1'], 'feed');
+      const known = useMediaRefs(client, ['m1'])('m1') !== null;
+      // Runs after the hook's own effect has queued the photo, before the batch is sent.
+      useEffect(() => {
+        if (known && !cleared) {
+          cleared = true;
+          clearPostPhotoCache();
+        }
+      });
+      return url;
+    });
+    await act(async () => undefined);
+    expect(cleared).toBe(true);
+    expect(hook.result.current('m1')).toBe('https://signed/1/p/m1/feed.jpg');
+    expect(signedUrls).toHaveBeenCalledTimes(1);
   });
 });

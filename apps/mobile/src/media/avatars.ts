@@ -39,6 +39,12 @@ export function retryFailedMedia(): void {
   for (const wake of wakers) wake();
 }
 
+/** Run `retry` on every retryFailedMedia, so other photo kinds retry too. Returns the unsubscribe. */
+export function onRetryFailedMedia(retry: () => void): () => void {
+  wakers.add(retry);
+  return () => void wakers.delete(retry);
+}
+
 // Whether an id may be asked for now; an ended pause is forgotten.
 function ready(id: string, now: number): boolean {
   const until = failedUntil.get(id);
