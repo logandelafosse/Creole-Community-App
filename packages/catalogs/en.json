@@ -1036,6 +1036,7 @@
       "you": "You",
       "label": "{{author}}: {{text}}. {{time}}",
       "report": "Report message",
+      "more": "More options for this message",
       "earlier": "Show earlier messages",
       "held": "Only you can see this until it's checked.",
       "empty": "No messages yet."

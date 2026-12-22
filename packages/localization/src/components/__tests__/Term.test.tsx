@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 
 import {
   restoreUiLanguage,
@@ -81,6 +81,19 @@ describe('LanguageSwitch', () => {
     expect(button).toHaveTextContent('ES');
     await fireEvent.press(button);
     expect(onPress).toHaveBeenCalled();
+  });
+
+  // #166: react-native-web drops accessibilityValue, so the name carries the language.
+  test('on the web the button name includes the current language', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      await render(<LanguageButton onPress={jest.fn()} />);
+      expect(screen.getByRole('button', { name: 'App language, English' })).toBeTruthy();
+      await act(() => setUiLanguage('es'));
+      expect(screen.getByRole('button', { name: /^App language\..*, Spanish$/ })).toBeTruthy();
+    } finally {
+      os.restore();
+    }
   });
 
   test('the full form puts two languages a row, so names never break mid-word', async () => {

@@ -1,7 +1,8 @@
 import { t } from '@kv/localization';
-import { softShadow, cn } from '@kv/ui';
+import { softShadow, cn, color } from '@kv/ui';
 import { Text } from '@kv/ui/native';
-import { Pressable } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Platform, Pressable, useColorScheme, View } from 'react-native';
 
 import type { Message } from '../index';
 import { when } from './when';
@@ -21,8 +22,12 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
   const time = when(m.createdAt);
   const held = m.held ? t('messaging.thread.held') : null;
   const label = t('messaging.thread.label', { author, text: m.text, time });
+  const scheme = useColorScheme();
+  // The web has no long press for a keyboard and drops screen-reader actions, so
+  // there a visible More button is the way to report (#166).
+  const more = Platform.OS === 'web' && onReport && !m.mine;
   const ink = m.mine ? 'text-primary-foreground dark:text-primary-foreground-dark' : undefined;
-  return (
+  const bubble = (
     <Pressable
       testID={`message-${m.id}`}
       // A message is read as text, not a button; reporting is its long press
@@ -38,9 +43,8 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
       style={m.mine ? undefined : softShadow}
       className={cn(
         'rounded-card min-h-11 min-w-11 max-w-[85%] gap-1 px-4 py-2.5',
-        m.mine
-          ? 'bg-primary dark:bg-primary-dark self-end'
-          : 'bg-card dark:bg-card-dark self-start',
+        m.mine ? 'bg-primary dark:bg-primary-dark' : 'bg-card dark:bg-card-dark',
+        !more && (m.mine ? 'self-end' : 'self-start'),
       )}
     >
       {showAuthor ? (
@@ -55,5 +59,20 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
         {held ? `${time} · ${held}` : time}
       </Text>
     </Pressable>
+  );
+  if (!more) return bubble;
+  return (
+    <View className="max-w-full flex-row items-center gap-1 self-start">
+      {bubble}
+      <Pressable
+        testID={`message-${m.id}-more`}
+        accessibilityRole="button"
+        accessibilityLabel={t('messaging.thread.more')}
+        onPress={onReport}
+        className="active:bg-muted dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full"
+      >
+        <Ionicons name="ellipsis-horizontal" size={24} color={color('foreground', scheme)} />
+      </Pressable>
+    </View>
   );
 }
