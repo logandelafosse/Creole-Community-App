@@ -47,7 +47,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 5. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
 6. PR description follows `.github/pull_request_template.md`.
 7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
-8. Merge only when the reviewer passes the PR and every check is green.
+8. Merge only when the reviewer passes the PR and every check is green. Right before merging, run `npm run pre-merge` on the PR's branch: it fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
 
 ### Agents
 

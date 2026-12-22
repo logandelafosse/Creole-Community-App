@@ -180,3 +180,24 @@ describe('approved migration renames', () => {
     expect(migrations('M\tsupabase/migrations/0067_a.sql', renames)).toHaveLength(1);
   });
 });
+
+describe('migration numbers', () => {
+  const numbers = (base, here) => call('check-migrations.mjs', 'numberProblems', base, here);
+
+  test('two files with one number fail', () => {
+    const here = ['0066_a.sql', '0067_b.sql', '0067_c.sql'];
+    expect(numbers(['0066_a.sql', '0067_b.sql'], here)).toEqual([
+      '0067_b.sql and 0067_c.sql share the number 0067.',
+      expect.stringContaining('0067_c.sql is new here'),
+    ]);
+  });
+
+  test('a new file must be numbered above the base, as main moves on', () => {
+    expect(numbers(['0066_a.sql'], ['0066_a.sql', '0067_b.sql'])).toEqual([]);
+    // Another PR merged 0067 meanwhile: this branch's 0067 is now behind.
+    expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0067_b.sql'])).toHaveLength(1);
+    expect(
+      numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0067_x.sql', '0068_b.sql']),
+    ).toEqual([]);
+  });
+});
