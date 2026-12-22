@@ -9,16 +9,16 @@ const HOST =
   /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /**
- * The link domain: the one place it is set (Decision K62). The owner picks the
- * real domain; until then this is a reserved placeholder name. Set
- * EXPO_PUBLIC_LINK_DOMAIN in the EAS environments (docs/agents/session-facts.md)
- * and the link site (K63) to the same value.
+ * The link domain: the one place it is set (Decision K62: links.nouzot.app).
+ * EXPO_PUBLIC_LINK_DOMAIN can override it, for example with a test domain; set
+ * it in the EAS environments (docs/agents/session-facts.md) and the link site
+ * (K63) to the same value.
  */
 export const LINK_DOMAIN = readLinkDomain(process.env.EXPO_PUBLIC_LINK_DOMAIN);
 
 /**
  * The configured link domain, lower case, when it is a bare host name; else
- * the placeholder, with a warning in development (a scheme, a path or a port
+ * the default domain, with a warning in development (a scheme, a path or a port
  * there would make every link wrong).
  */
 export function readLinkDomain(
@@ -28,8 +28,8 @@ export function readLinkDomain(
   const domain = (raw ?? '').trim().toLowerCase();
   if (HOST.test(domain)) return domain;
   if (raw !== undefined && isDev)
-    console.warn('EXPO_PUBLIC_LINK_DOMAIN is not a bare host name; using the placeholder');
-  return 'links.example.com';
+    console.warn('EXPO_PUBLIC_LINK_DOMAIN is not a bare host name; using links.nouzot.app');
+  return 'links.nouzot.app';
 }
 
 export type LinkKind = 'post' | 'event' | 'group' | 'actor';

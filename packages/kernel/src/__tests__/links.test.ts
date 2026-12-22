@@ -10,16 +10,16 @@ const KINDS: [LinkKind, string][] = [
 ];
 
 describe('share links', () => {
-  test('the link domain is one config value, a placeholder until the owner picks one', () => {
+  test('the link domain is one config value, links.nouzot.app unless EXPO_PUBLIC_LINK_DOMAIN overrides it', () => {
     // EXPO_PUBLIC_LINK_DOMAIN is unset in tests.
-    expect(LINK_DOMAIN).toBe('links.example.com');
-    expect(buildShareLink('post', ID)).toBe(`https://links.example.com/p/${ID}`);
+    expect(LINK_DOMAIN).toBe('links.nouzot.app');
+    expect(buildShareLink('post', ID)).toBe(`https://links.nouzot.app/p/${ID}`);
   });
 
   test('a configured link domain is used only when it is a bare host name', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(readLinkDomain(' Links.Creole.Example ', true)).toBe('links.creole.example');
-    expect(readLinkDomain(undefined, true)).toBe('links.example.com');
+    expect(readLinkDomain(undefined, true)).toBe('links.nouzot.app');
     expect(warn).not.toHaveBeenCalled();
     for (const bad of [
       '',
@@ -31,11 +31,11 @@ describe('share links', () => {
       'me@links.creole.example',
       'links.creole.example.',
     ]) {
-      expect(readLinkDomain(bad, true)).toBe('links.example.com');
+      expect(readLinkDomain(bad, true)).toBe('links.nouzot.app');
     }
     expect(warn).toHaveBeenCalledTimes(8);
     // Outside development it falls back without a word.
-    expect(readLinkDomain('https://links.creole.example', false)).toBe('links.example.com');
+    expect(readLinkDomain('https://links.creole.example', false)).toBe('links.nouzot.app');
     expect(warn).toHaveBeenCalledTimes(8);
     warn.mockRestore();
   });
@@ -48,8 +48,8 @@ describe('share links', () => {
 
   test('ids are kept in lower case', () => {
     const upper = ID.toUpperCase();
-    expect(buildShareLink('group', upper)).toBe(`https://links.example.com/g/${ID}`);
-    expect(parseLink(`https://LINKS.example.com/g/${upper}`)?.id).toBe(ID);
+    expect(buildShareLink('group', upper)).toBe(`https://links.nouzot.app/g/${ID}`);
+    expect(parseLink(`https://LINKS.nouzot.app/g/${upper}`)?.id).toBe(ID);
   });
 
   test('a bad kind or id cannot be built', () => {
@@ -71,42 +71,42 @@ describe('share links', () => {
 
   test('a trailing slash, query or fragment still opens the route', () => {
     const route = { kind: 'post', id: ID, path: `/post/${ID}` };
-    expect(parseLink(`https://links.example.com/p/${ID}/`)).toEqual(route);
-    expect(parseLink(`https://links.example.com/p/${ID}?fbclid=abc`)).toEqual(route);
-    expect(parseLink(`https://links.example.com/p/${ID}#top`)).toEqual(route);
+    expect(parseLink(`https://links.nouzot.app/p/${ID}/`)).toEqual(route);
+    expect(parseLink(`https://links.nouzot.app/p/${ID}?fbclid=abc`)).toEqual(route);
+    expect(parseLink(`https://links.nouzot.app/p/${ID}#top`)).toEqual(route);
   });
 
   test.each([
     ['another host', `https://example.org/p/${ID}`],
-    ['a look-alike host', `https://links.example.com.evil.test/p/${ID}`],
-    ['a subdomain', `https://www.links.example.com/p/${ID}`],
-    ['http', `http://links.example.com/p/${ID}`],
-    ['a port', `https://links.example.com:8443/p/${ID}`],
-    ['credentials', `https://me@links.example.com/p/${ID}`],
-    ['a bad id', 'https://links.example.com/p/123'],
-    ['no id', 'https://links.example.com/p/'],
-    ['an unknown letter', `https://links.example.com/x/${ID}`],
-    ['an extra path', `https://links.example.com/p/${ID}/comments`],
-    ['a deeper path', `https://links.example.com/s/p/${ID}`],
-    ['the site root', 'https://links.example.com/'],
+    ['a look-alike host', `https://links.nouzot.app.evil.test/p/${ID}`],
+    ['a subdomain', `https://www.links.nouzot.app/p/${ID}`],
+    ['http', `http://links.nouzot.app/p/${ID}`],
+    ['a port', `https://links.nouzot.app:8443/p/${ID}`],
+    ['credentials', `https://me@links.nouzot.app/p/${ID}`],
+    ['a bad id', 'https://links.nouzot.app/p/123'],
+    ['no id', 'https://links.nouzot.app/p/'],
+    ['an unknown letter', `https://links.nouzot.app/x/${ID}`],
+    ['an extra path', `https://links.nouzot.app/p/${ID}/comments`],
+    ['a deeper path', `https://links.nouzot.app/s/p/${ID}`],
+    ['the site root', 'https://links.nouzot.app/'],
     ['not a link', 'post 123'],
     ['an empty string', ''],
-    ['a prototype key, constructor', `https://links.example.com/constructor/${ID}`],
-    ['a prototype key, __proto__', `https://links.example.com/__proto__/${ID}`],
-    ['a prototype key, toString', `https://links.example.com/toString/${ID}`],
-    ['a prototype key, hasOwnProperty', `https://links.example.com/hasOwnProperty/${ID}`],
+    ['a prototype key, constructor', `https://links.nouzot.app/constructor/${ID}`],
+    ['a prototype key, __proto__', `https://links.nouzot.app/__proto__/${ID}`],
+    ['a prototype key, toString', `https://links.nouzot.app/toString/${ID}`],
+    ['a prototype key, hasOwnProperty', `https://links.nouzot.app/hasOwnProperty/${ID}`],
     ['an app-scheme constructor', `nouzot://constructor/${ID}`],
     ['an app-scheme __proto__', `nouzot://__proto__/${ID}`],
     ['an app-scheme toString', `nouzot:///toString/${ID}`],
     ['an app-scheme hasOwnProperty', `nouzot://hasOwnProperty/${ID}`],
-    ['a doubled first slash', `https://links.example.com//p/${ID}`],
-    ['an empty segment before the id', `https://links.example.com/p//${ID}`],
-    ['a dot segment', `https://links.example.com/./p/${ID}`],
-    ['an encoded slash after the id', `https://links.example.com/p/${ID}%2F..`],
-    ['a backslash-at authority', `https://evil.test\\@links.example.com/p/${ID}`],
-    ['a host with a trailing dot', `https://links.example.com./p/${ID}`],
-    ['an explicit :443', `https://links.example.com:443/p/${ID}`],
-    ['an upper-case letter', `https://links.example.com/P/${ID}`],
+    ['a doubled first slash', `https://links.nouzot.app//p/${ID}`],
+    ['an empty segment before the id', `https://links.nouzot.app/p//${ID}`],
+    ['a dot segment', `https://links.nouzot.app/./p/${ID}`],
+    ['an encoded slash after the id', `https://links.nouzot.app/p/${ID}%2F..`],
+    ['a backslash-at authority', `https://evil.test\\@links.nouzot.app/p/${ID}`],
+    ['a host with a trailing dot', `https://links.nouzot.app./p/${ID}`],
+    ['an explicit :443', `https://links.nouzot.app:443/p/${ID}`],
+    ['an upper-case letter', `https://links.nouzot.app/P/${ID}`],
     ['app-scheme credentials', `nouzot://u@p/${ID}`],
     ['an app-scheme port', `nouzot://p:80/${ID}`],
   ])('%s is not a share link', (_, url) => {

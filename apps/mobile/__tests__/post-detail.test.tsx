@@ -930,7 +930,7 @@ describe('post detail', () => {
     await screen.findByText('Comment c1');
     await fireEvent.press(screen.getByRole('button', { name: "Share Rosa Fontenot's post" }));
     await waitFor(() =>
-      expect(shareSheet).toHaveBeenCalledWith(`https://links.example.com/p/${id}`),
+      expect(shareSheet).toHaveBeenCalledWith(`https://links.nouzot.app/p/${id}`),
     );
     expect(calls.filter(([name]) => name === 'get_post')).toHaveLength(2);
     expect(screen.queryByText('Link copied.')).toBeNull();
