@@ -61,7 +61,10 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - Once a PR has passed review and only its checks are left, the coordinator may start the next issue's coding agent on a fresh branch from `main`, if the next issue touches none of the same files. Merges still go in build order. If the open PR's checks fail, fix it before starting another issue.
 - When a check fails, read only the failing job's log lines, not the whole log.
 
-Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) are limited to 1,000 per PR; over 250 gets a warning.
+Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files and tests) are limited to 1,000 per PR; over 250 gets a warning. Test lines there have their own limit of 2,000.
+
+- Size the issue in the brief. If it would change more than about 600 production lines, the coordinator splits it into issues before coding starts, rather than after a gate fails.
+- A PR built on another open PR's branch is stacked. `npm run pr-gates` finds the parent itself. After the parent merges, `npm run restack -- <parent-branch>` moves the branch onto `main`; it refuses a dirty tree instead of stashing.
 
 ### A new coordinator per arc
 
@@ -76,6 +79,10 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files) 
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm test` | Jest in every project |
 | `npm run format:check` | Prettier |
+| `npm run pr-ready -- --changed` | While iterating: lint, format and Jest on changed files, typecheck, i18n and the database checks |
+| `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
+| `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
+| `npm run types:pull` | `database.types.ts` from the branch's CI `db` job; never edit that file by hand |
 
 `docs/testing.md` lists every check and its CI job.
 
@@ -86,7 +93,12 @@ Every screen and component follows the approved design in `docs/design/README.md
 - Build screens from the `@kv/ui` kit and the token classes (`bg-card`, `text-foreground`, `rounded-card`, `font-heading`). Where a class can't go, such as navigation options, use `color()`, `fonts` and `softShadow` from `@kv/ui`.
 - No hex colours, font names, font weights or one-off radii in screens. Lint fails on a raw colour.
 - If a screen needs something the kit doesn't have, add or change the kit component, not the screen.
-- A UI PR's description names the part of the design it follows and any place it couldn't.
+- A UI PR's description has a line `Design: <the part of the design it follows, and any place it couldn't>`. The PR gate checks for it.
+
+## Requests in hooks and screens
+
+- Make requests through `useRequestGate(accountId)` from `@kv/kernel`: `latest` for reads that can be superseded, `shared` for the same read asked by several rows, `serial` for taps that send in order. It drops results after the screen closes or another account signs in.
+- Don't call `setState` synchronously in an effect body (the `react-hooks` lint rule fails). Derive the value during render, set it in the request's callback, or key the component so it remounts with the new value.
 
 ## Kouri-Vini and French text
 

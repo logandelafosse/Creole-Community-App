@@ -1,6 +1,6 @@
 -- K18: the invariant check catches what it should, and exemptions work.
 begin;
-select plan(8);
+select plan(11);
 
 create schema demo;
 
@@ -45,6 +45,28 @@ alter view api.demo_things set (security_invoker = true);
 select ok(
   ('security_invoker', 'api.demo_things') not in (select rule, object from tests.invariant_violations()),
   'security_invoker clears it'
+);
+
+create function api.demo_forget(id int) returns void language sql security definer
+set search_path = '' as 'select 1';
+revoke execute on function api.demo_forget(int) from public, anon;
+grant execute on function api.demo_forget(int) to authenticated;
+select ok(
+  ('write_listed', 'api.demo_forget(integer)') in (select rule, object from tests.invariant_violations()),
+  'an api function members can call that may write, and is not a write RPC, is a violation'
+);
+insert into kernel.write_rpcs (object) values ('api.demo_forget(int)');
+select ok(
+  ('write_listed', 'api.demo_forget(integer)') not in (select rule, object from tests.invariant_violations())
+  and ('emit', 'api.demo_forget(integer)') in (select rule, object from tests.invariant_violations()),
+  'listing it in kernel.write_rpcs (any spelling of the types) makes it a write RPC, checked for emit'
+);
+delete from kernel.write_rpcs where object = 'api.demo_forget(int)';
+insert into kernel.invariant_exemptions (object, rule, reason)
+values ('api.demo_forget(int)', 'write_listed', 'demo function used only by this test');
+select ok(
+  ('write_listed', 'api.demo_forget(integer)') not in (select rule, object from tests.invariant_violations()),
+  'a write_listed exemption clears it, whatever spelling the exemption uses'
 );
 
 select * from finish();

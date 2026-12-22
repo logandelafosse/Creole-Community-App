@@ -100,7 +100,7 @@ language sql stable as $$
   writes as (
     select f.* from fns f
     where f.name ~ '^(create|add|send|update|edit|set)_'
-       or f.object in (select w.object from kernel.write_rpcs w)
+       or f.oid in (select to_regprocedure(w.object) from kernel.write_rpcs w)
   ),
   -- A thin api wrapper passes when it calls a module function of the same name.
   wrapper_ok as (
@@ -145,6 +145,14 @@ language sql stable as $$
     where coalesce((select x.def from wrapper_ok x where x.object = w.object), w.def)
           !~ 'kernel\.emit\s*\('
     union all
+    -- An api function members can call that may change state (volatile) is a
+    -- write RPC above, or listed here with the reason it is not one.
+    select 'write_listed', f.object from fns f
+    join pg_proc p on p.oid = f.oid
+    where f.schema = 'api' and p.provolatile = 'v'
+      and has_function_privilege('authenticated', f.oid, 'execute')
+      and f.oid not in (select w.oid from writes w)
+    union all
     select 'posts_visible', format('%I.%I', n.nspname, c.relname)
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'api' and c.relkind = 'v'
@@ -154,7 +162,10 @@ language sql stable as $$
   )
   select f.* from found f (rule, object)
   where not exists (
-    select from kernel.invariant_exemptions e where e.object = f.object and e.rule = f.rule
+    select from kernel.invariant_exemptions e
+    where e.rule = f.rule
+      and (e.object = f.object
+           or coalesce(to_regprocedure(e.object)::text, to_regclass(e.object)::text) = f.object)
   )
 $$;
 
