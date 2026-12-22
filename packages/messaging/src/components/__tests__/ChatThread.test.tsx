@@ -190,10 +190,8 @@ describe('ChatThread', () => {
       const onReport = jest.fn();
       const { client } = fakeClient();
       const view = await open(client, onReport);
-      const more = screen.getByRole('button', { name: 'More options for this message' });
-      expect(screen.getAllByRole('button', { name: 'More options for this message' })).toHaveLength(
-        1,
-      );
+      const more = screen.getByRole('button', { name: /^Report message from / });
+      expect(screen.getAllByRole('button', { name: /^Report message from / })).toHaveLength(1);
       expect(screen.queryByTestId('message-m2-more')).toBeNull();
       await fireEvent.press(more);
       expect(onReport).toHaveBeenCalledWith('m1');

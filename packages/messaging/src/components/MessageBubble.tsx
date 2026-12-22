@@ -42,7 +42,9 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
       onLongPress={onReport}
       style={m.mine ? undefined : softShadow}
       className={cn(
-        'rounded-card min-h-11 min-w-11 max-w-[85%] gap-1 px-4 py-2.5',
+        'rounded-card min-h-11 min-w-11 gap-1 px-4 py-2.5',
+        // With the More button the wrapper holds the 85%, so the bubble shrinks inside it.
+        more ? 'shrink' : 'max-w-[85%]',
         m.mine ? 'bg-primary dark:bg-primary-dark' : 'bg-card dark:bg-card-dark',
         !more && (m.mine ? 'self-end' : 'self-start'),
       )}
@@ -62,12 +64,12 @@ export function MessageBubble({ message: m, author, showAuthor, onReport }: Mess
   );
   if (!more) return bubble;
   return (
-    <View className="max-w-full flex-row items-center gap-1 self-start">
+    <View className="max-w-[85%] flex-row items-center gap-1 self-start">
       {bubble}
       <Pressable
         testID={`message-${m.id}-more`}
         accessibilityRole="button"
-        accessibilityLabel={t('messaging.thread.more')}
+        accessibilityLabel={t('messaging.thread.reportFrom', { name: author })}
         onPress={onReport}
         className="active:bg-muted dark:active:bg-muted-dark min-h-11 min-w-11 items-center justify-center rounded-full"
       >
