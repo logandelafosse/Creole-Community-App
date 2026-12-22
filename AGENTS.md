@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The rules for people and agents working in this repo. `CLAUDE.md` points here. Vocabulary is in `CONTEXT.md`; product intent is in `PRODUCT.md`; review standards are in `REVIEW.md`.
+The rules for people and agents working in this repo. `CLAUDE.md` points here. Vocabulary is in `CONTEXT.md`; product intent is in `PRODUCT.md`; review standards are in `REVIEW.md`. If you are new to the project, read `docs/HANDOFF.md` first: project status, open decisions and where everything lives.
 
 ## What this is
 
