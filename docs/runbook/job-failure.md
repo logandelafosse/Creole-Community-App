@@ -15,12 +15,15 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
 | `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
+| `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records and daily SLO figures pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | `screening-sweep` | every 15 minutes | The screening backlog |
 
 `send-push` and the screening sweep record every run since migration 0066. A run that ends on an outage is `failed`, with the code that stopped it in `error` (for the sweep, `backlog:<code>` when it could not read the backlog); the counts are in `stats`. A sweep with screening off (no provider key) is `ok` with `"off": true`. Event reminders report `skip`: `events.scan_reminders()` writes an `ok` row only when it reminds someone, and when it raises its transaction rolls back and leaves no row, so no row can show it failing. Until it records every run, read its cron ticks (step 2 below).
+
+Run records are kept 90 days (`ops.job_runs_keep_days`) and daily SLO figures 13 months (`ops.sli_daily_keep_months`); `kv-ops-prune` deletes older rows each morning and records how many in its own run. To change a length, update its `kernel.config` value (at least 7 days and 2 months are always kept).
 
 ## First checks
 
