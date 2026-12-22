@@ -5,7 +5,7 @@
 -- ops.weekly_report() counts from ids and timestamps only: its dependencies
 -- (pg_depend, recorded for a SQL-standard body) name no text column.
 begin;
-select plan(63);
+select plan(69);
 
 create function pg_temp.checks()
 returns table (check_key text, kind text, status text, level text, observed bigint, items bigint, detail text)
@@ -57,12 +57,20 @@ select is(
   array['moderation_cases', 'outbox_lag', 'purge_overdue', 'sync_sources'],
   'the outbox lag, sync, purge and queue alerts are declared');
 select is(
-  (select count(*) from ops.expectations e where e.kind = 'job' and e.watched), 7::bigint,
+  (select count(*) from ops.expectations e where e.kind = 'job' and e.watched), 9::bigint,
   'cron job failures are declared, one watched row per job whose runs can show a failure');
 select is(
   array(select e.key from ops.expectations e where not e.watched order by 1),
-  array['job_events_reminders', 'job_screening_sweep', 'job_send_push'],
-  'send-push, the screening sweep and event reminders are declared but not checked yet');
+  array['job_events_reminders'],
+  'event reminders are declared but not checked yet');
+select is(
+  array(select e.key || ':' || e.level || ':' || e.warn_after || ':' || e.fail_after || ':'
+               || e.fail_count
+        from ops.expectations e where e.key in ('job_send_push', 'job_screening_sweep')
+        order by 1),
+  array['job_screening_sweep:ticket:00:30:00:00:45:00:3',
+        'job_send_push:page:00:05:00:00:10:00:3'],
+  'send-push pages like the dispatcher; the sweep opens a ticket (plan 3.6)');
 
 select is(
   array(select e.key from ops.expectations e
@@ -123,7 +131,7 @@ select is(
         'job_media_cleanup:warn:never_ran', 'job_moderation_end_suspensions:warn:never_ran',
         'job_moderation_expire_evidence:warn:never_ran',
         'job_moderation_prune_rate_counters:warn:never_ran',
-        'job_screening_sweep:skip:not_recorded', 'job_send_push:skip:not_recorded',
+        'job_screening_sweep:warn:never_ran', 'job_send_push:warn:never_ran',
         'sync_sources:warn:failing_sources'],
   'a fresh database: jobs that never ran and the feed never synced warn');
 update ops.expectations set created_at = now() - interval '29 hours'
@@ -134,6 +142,10 @@ update ops.expectations set created_at = now() - interval '11 minutes'
 where key = 'job_dispatch_events';
 select is(pg_temp.result('job_dispatch_events'), 'fail:page:never_ran',
   'a dispatcher that has not run 11 minutes after its row was made pages');
+update ops.expectations set created_at = now() - interval '11 minutes'
+where key = 'job_send_push';
+select is(pg_temp.result('job_send_push'), 'fail:page:never_ran',
+  'send-push that has not run 11 minutes after its row was made pages');
 
 -- A quiet, healthy database ------------------------------------------------------------------------
 
@@ -234,6 +246,26 @@ insert into kernel.job_runs (job, started_at, status)
 values ('moderation_end_suspensions', now() - interval '20 minutes', 'running');
 select is(pg_temp.result('job_moderation_end_suspensions'), 'fail:ticket:stuck_run',
   'a run stuck for 20 minutes with no later run fails (ticket)');
+
+-- send-push and the sweep (0066): three failed runs in a row fail, at their own level.
+insert into kernel.job_runs (job, started_at, finished_at, status)
+values ('send-push', now() - interval '3 seconds', now(), 'failed'),
+       ('send-push', now() - interval '2 seconds', now(), 'failed');
+select is(pg_temp.result('job_send_push'), 'warn:page:failed_runs',
+  'two failed send-push runs warn');
+insert into kernel.job_runs (job, started_at, finished_at, status)
+values ('send-push', now() - interval '1 second', now(), 'failed');
+select is(pg_temp.result('job_send_push'), 'fail:page:failed_runs',
+  'three failed send-push runs in a row page');
+delete from kernel.job_runs where job = 'screening-sweep';
+insert into kernel.job_runs (job, started_at, finished_at, status)
+values ('screening-sweep', now() - interval '40 minutes', now() - interval '40 minutes', 'ok');
+select is(pg_temp.result('job_screening_sweep'), 'warn:ticket:since_last_run',
+  'a sweep 40 minutes ago warns (two missed sweeps)');
+update kernel.job_runs set started_at = now() - interval '50 minutes'
+where job = 'screening-sweep';
+select is(pg_temp.result('job_screening_sweep'), 'fail:ticket:since_last_run',
+  'no sweep in 50 minutes fails (ticket)');
 
 insert into kernel.job_runs (job, started_at, finished_at, status)
 values ('media-cleanup', now(), now(), 'failed');
