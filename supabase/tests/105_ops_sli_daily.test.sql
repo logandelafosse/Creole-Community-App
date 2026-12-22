@@ -3,7 +3,7 @@
 -- be run again; ops.sli_daily_tick() rolls up the last three days and records its run;
 -- ops.sli_report applies the small-numbers rule (plan rule 1); only the server reads it.
 begin;
-select plan(27);
+select plan(28);
 
 create function pg_temp.can_run(role text, sql text) returns boolean
 language plpgsql as $$
@@ -55,6 +55,8 @@ select ok(pg_temp.can_run('service', 'select * from api.sli_report()'),
   'the server reads the SLO report');
 select ok(not pg_temp.can_run('member', 'select ops.sli_daily_tick()'),
   'a member cannot run the roll-up');
+select ok(not pg_temp.can_run('service', 'select ops.roll_up_sli(current_date)'),
+  'no API role runs the roll-up');
 select ok(not pg_temp.can_run('anon', 'select * from ops.sli_daily'),
   'a visitor cannot read ops.sli_daily');
 
@@ -88,32 +90,43 @@ values
   (actors.actor_of(:'m_id'), :'m_id', 'e', 'en', pg_temp.at('08:40'), null, 'skipped', 'published', null),
   (actors.actor_of(:'m_id'), :'m_id', 'f', 'en', pg_temp.at('08:50'), null, 'pending', 'deleted', pg_temp.at('08:51')),
   (actors.actor_of(:'m_id'), :'m_id', 'g', 'en', pg_temp.at('00:00') - interval '1 day',
-   pg_temp.at('09:00'), 'passed', 'published', null);
+   pg_temp.at('09:00'), 'passed', 'published', null),
+  (actors.actor_of(:'m_id'), :'m_id', 'h', 'en', pg_temp.at('00:00') - interval '1 day',
+   pg_temp.at('09:10'), 'pending', 'published', null);
 insert into p select x.text, x.post_id from content.posts x
-where x.account_id = :'m_id' and x.text in ('a', 'b', 'c', 'd', 'e', 'f', 'g');
+where x.account_id = :'m_id' and x.text in ('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
 insert into moderation.screenings (subject_type, subject_id, state, text_hash, screened_at)
 select 'post', p.post_id, v.state, repeat('a', 64), v.at
 from p join (values
   ('a', 'passed', pg_temp.at('08:01')),     -- on time
   ('b', 'flagged', pg_temp.at('08:14')),    -- on time
   ('c', 'passed', pg_temp.at('08:30')),     -- 10 minutes: late
-  ('g', 'passed', pg_temp.at('09:02'))      -- edited today, screened 2 min after the edit
+  ('g', 'passed', pg_temp.at('09:02')),     -- edited today, screened 2 min after the edit
+  ('h', 'passed', pg_temp.at('00:00') - interval '1 day')  -- edited today, old pass kept
 ) v (k, state, at) on v.k = p.k;
--- d: never screened (late); e: nothing to screen (left out); f: deleted (left out).
+-- d: never screened (late); e: nothing to screen (left out); f: deleted (left out);
+-- h: its edit is still waiting, so the old pass does not count (late).
 
 -- Reminders ---------------------------------------------------------------------------------------
 
 insert into events.events (organizer_actor_id, account_id, title, starts_at, time_zone, mode,
-                           online_url)
+                           online_url, created_at, updated_at)
 select actors.actor_of(:'m_id'), :'m_id', 'r' || g, pg_temp.at('20:00') + make_interval(mins => g),
-       'America/Chicago', 'online', 'https://example.com/r'
+       'America/Chicago', 'online', 'https://example.com/r', pg_temp.at('00:00') - interval '5 days',
+       pg_temp.at('00:00') - interval '5 days'
 from generate_series(1, 3) g;
+-- r4 was made at 18:40, inside the hour before it starts: it could only be reminded then.
+insert into events.events (organizer_actor_id, account_id, title, starts_at, time_zone, mode,
+                           online_url, created_at, updated_at)
+values (actors.actor_of(:'m_id'), :'m_id', 'r4', pg_temp.at('19:00'), 'America/Chicago',
+        'online', 'https://example.com/r', pg_temp.at('18:40'), pg_temp.at('18:40'));
 insert into events.reminders (event_id, due_at, sent_at)
 select e.event_id, v.due, v.sent
 from events.events e join (values
   ('r1', pg_temp.at('18:00'), pg_temp.at('18:01')),
   ('r2', pg_temp.at('18:10'), pg_temp.at('18:25')),
-  ('r3', pg_temp.at('00:00') + interval '1 day', pg_temp.at('00:00') + interval '1 day')
+  ('r3', pg_temp.at('00:00') + interval '1 day', pg_temp.at('00:00') + interval '1 day'),
+  ('r4', pg_temp.at('18:00'), pg_temp.at('18:43'))
 ) v (t, due, sent) on v.t = e.title
 where e.account_id = :'m_id';
 
@@ -122,10 +135,10 @@ where e.account_id = :'m_id';
 select is(ops.roll_up_sli('2026-11-10'), 3, 'one day writes a row per SLI');
 select is(pg_temp.day('outbox_fresh'), '3/5',
   'outbox: delivered within 120 s is good; late and undelivered are not; the day is half open');
-select is(pg_temp.day('screening_timely'), '3/5',
-  'screening: passed or flagged within 5 minutes of the last write is good; skipped and deleted are left out');
-select is(pg_temp.day('reminders_on_time'), '1/2',
-  'reminders: sent within 10 minutes of due_at is good');
+select is(pg_temp.day('screening_timely'), '3/6',
+  'screening: passed or flagged within 5 minutes of the last write is good; an edit still waiting is not; skipped and deleted are left out');
+select is(pg_temp.day('reminders_on_time'), '2/3',
+  'reminders: sent within 10 minutes of when they could first be sent is good');
 
 update kernel.domain_events set delivered_at = created_at
 where event_type = 'test.sli' and delivered_at is null;
@@ -151,7 +164,7 @@ insert into ops.sli_daily (day, sli, good, total) values
   ('2026-10-10', 'outbox_fresh', 0, 1000),
   ('2026-11-10', 'reminders_on_time', 3, 4);
 select is(
-  array(select r.sli || ':' || r.days_with_data || ':' || r.good || '/' || r.total || ':'
+  array(select r.sli || ':' || r.days_rolled_up || ':' || r.good || '/' || r.total || ':'
                || coalesce(r.pct::text, '-') || ':' || coalesce(r.meets::text, '-')
         from ops.sli_report(28, '2026-11-10') r order by 1),
   array['outbox_fresh:2:198/200:99.00:true', 'reminders_on_time:1:3/4:-:-',

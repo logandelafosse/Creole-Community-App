@@ -16,14 +16,17 @@
 -- SLIs rolled up today (the ones our own tables can count now):
 --   outbox_fresh       events delivered within 120 s of creation / events created that day
 --                      (F5, F7). An event not delivered yet counts as late.
---   screening_timely   posts written that day (created or last edited) whose latest
---                      screening passed or flagged within 5 minutes of that write / such
---                      posts, leaving out deleted posts and posts with nothing to screen
+--   screening_timely   posts written that day (created or last edited) that are now
+--                      passed or flagged, with their screening stored within 5 minutes of
+--                      that write / such posts (an edit waiting for its screening keeps
+--                      the old screening row, so the post's own state is checked too), leaving out deleted posts and posts with nothing to screen
 --                      (screening_state skipped) (F4). A day on which a sweep found
 --                      screening off (no provider key) gets no row: posts wait by design.
---   reminders_on_time  event reminders sent within 10 minutes of due_at / reminders due
---                      that day (F12). A reminder never sent has no row in
---                      events.reminders; the health check's overdue row covers that.
+--   reminders_on_time  event reminders sent within 10 minutes of when they could first be
+--                      sent / reminders due that day (F12). That is due_at, or later when
+--                      the event was made, first answered or last changed inside the lead
+--                      time (events.scan_reminders can only remind from then). A reminder
+--                      never sent has no row in events.reminders.
 -- Not yet: push sent (needs notifications.push_log), sync runs ok (sync-sources writes no
 -- job_runs yet, M11). Retention of sli_daily (plan question 11, suggested 13 months) is
 -- not decided, so nothing is pruned.
@@ -56,8 +59,8 @@ alter table ops.sli_daily enable row level security;
 revoke all on ops.sli_daily from public, anon, authenticated;
 grant select on ops.sli_daily to service_role;
 
--- The outbox only ever appends: a BRIN index finds a day's events at almost no write cost.
-create index domain_events_created_brin on kernel.domain_events using brin (created_at);
+-- Finds a day's events without reading the whole outbox.
+create index domain_events_created on kernel.domain_events (created_at);
 
 insert into ops.expectations
   (key, kind, subject, cron_job, watched, warn_after, fail_after, fail_count, level, owner, runbook)
@@ -102,7 +105,8 @@ begin
   else
     insert into ops.sli_daily as s (day, sli, good, total)
     select roll_up_sli.day, 'screening_timely',
-           count(*) filter (where sc.state in ('passed', 'flagged')
+           count(*) filter (where p.screening_state in ('passed', 'flagged')
+             and sc.state in ('passed', 'flagged')
              and sc.screened_at <= coalesce(p.edited_at, p.created_at) + interval '5 minutes'),
            count(*)
     from content.posts p
@@ -119,9 +123,12 @@ begin
 
   insert into ops.sli_daily as s (day, sli, good, total)
   select roll_up_sli.day, 'reminders_on_time',
-         count(*) filter (where r.sent_at <= r.due_at + interval '10 minutes'),
+         count(*) filter (where r.sent_at <= greatest(r.due_at, e.created_at, e.updated_at,
+           (select min(v.created_at) from events.rsvps v where v.event_id = r.event_id))
+           + interval '10 minutes'),
          count(*)
   from events.reminders r
+  join events.events e on e.event_id = r.event_id
   where r.due_at >= lo and r.due_at < hi
   on conflict on constraint sli_daily_pkey do update
     set good = excluded.good, total = excluded.total, rolled_at = now();
@@ -155,9 +162,9 @@ begin
 end
 $$;
 
+-- Run by cron (as the owner) or by hand from the SQL editor; no API role writes sli_daily.
 revoke execute on function ops.roll_up_sli(date), ops.sli_daily_tick()
-  from public, anon, authenticated;
-grant execute on function ops.roll_up_sli(date), ops.sli_daily_tick() to service_role;
+  from public, anon, authenticated, service_role;
 
 do $$
 begin
@@ -179,7 +186,7 @@ $$;
 -- rule 1); below that, good and total are the answer. meets is null when pct is.
 create function ops.sli_report(days integer default 28, as_of date default null)
 returns table (
-  sli text, target numeric, window_start date, window_end date, days_with_data bigint,
+  sli text, target numeric, window_start date, window_end date, days_rolled_up bigint,
   good bigint, total bigint, pct numeric, meets boolean
 )
 language sql
@@ -211,7 +218,7 @@ $$;
 
 create function api.sli_report(days integer default 28, as_of date default null)
 returns table (
-  sli text, target numeric, window_start date, window_end date, days_with_data bigint,
+  sli text, target numeric, window_start date, window_end date, days_rolled_up bigint,
   good bigint, total bigint, pct numeric, meets boolean
 )
 language sql
