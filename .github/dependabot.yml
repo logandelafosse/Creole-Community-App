@@ -11,7 +11,7 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Chicago
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     groups:
       expo-sdk:
         patterns:
@@ -36,10 +36,20 @@ updates:
     ignore:
       - dependency-name: 'expo'
         update-types: ['version-update:semver-major']
-      # jest-expo's major follows the Expo SDK.
+      # Expo package majors follow the Expo SDK, which is the owner's call.
       - dependency-name: 'jest-expo'
         update-types: ['version-update:semver-major']
-      # NativeWind 4 needs Tailwind CSS 3.
+      - dependency-name: 'expo-*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@expo/*'
+        update-types: ['version-update:semver-major']
+      # Expo pins one version of each native module per SDK, and CI can't catch a
+      # native mismatch, so these move only with an SDK upgrade.
+      - dependency-name: 'react-native-*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@shopify/flash-list'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # NativeWind 4 needs Tailwind CSS 3; revisit with NativeWind 5.
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: 'react-native'
