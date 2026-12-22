@@ -6,7 +6,7 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 
 export type MediaPurpose = 'avatar' | 'post' | 'group' | 'claim';
 export type MediaSize = 'thumb' | 'feed' | 'full';
-export type MediaBucket = 'media' | 'claims';
+export type MediaBucket = 'media' | 'claims' | 'posts';
 
 /** Longest side in pixels for each size. A smaller photo is never enlarged. */
 export const MEDIA_SIZES: Readonly<Record<MediaSize, number>> = {
@@ -34,7 +34,7 @@ export type MediaRef = {
 };
 
 export function bucketFor(purpose: MediaPurpose): MediaBucket {
-  return purpose === 'claim' ? 'claims' : 'media';
+  return purpose === 'claim' ? 'claims' : purpose === 'post' ? 'posts' : 'media';
 }
 
 /** The sizes stored for a purpose. */
@@ -203,7 +203,7 @@ export async function uploadPhoto(
   return registered.ok ? ok(id) : registered;
 }
 
-/** Link to one size of a photo in the public bucket. Claim proof has no public link. */
+/** Link to one size of a photo in the public bucket. Post photos and claim proof have no public link. */
 export function mediaUrl(client: Client, media: MediaRef, size: MediaSize): string | null {
   if (media.bucket !== 'media') return null;
   return client.storage.publicUrl('media', `${media.path}/${size}.jpg`);
@@ -244,6 +244,7 @@ export function claimProofUrl(client: Client, media: MediaRef, seconds = 300) {
 }
 
 const PURPOSES: readonly string[] = ['avatar', 'post', 'group', 'claim'];
+const BUCKETS: readonly string[] = ['media', 'claims', 'posts'];
 
 type MediaRow = {
   media_id: string | null;
@@ -259,7 +260,7 @@ function refFromRow(row: Partial<MediaRow> | undefined): MediaRef | null {
   return {
     id: row.media_id,
     purpose: row.purpose as MediaPurpose,
-    bucket: row.bucket === 'claims' ? 'claims' : 'media',
+    bucket: BUCKETS.includes(row.bucket ?? '') ? (row.bucket as MediaBucket) : 'media',
     path: row.path,
     width: row.width ?? 0,
     height: row.height ?? 0,

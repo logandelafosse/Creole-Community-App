@@ -9,7 +9,7 @@ import { clearPostPhotoCache, usePostPhotoUrls } from '@/media/postPhotos';
 
 import { deferred } from '../../../tools/jest/deferred';
 
-const row = (id: string) => ({ media_id: id, purpose: 'post', bucket: 'media', path: `p/${id}` });
+const row = (id: string) => ({ media_id: id, purpose: 'post', bucket: 'posts', path: `p/${id}` });
 
 // A client whose media view knows every id and whose storage records each signing request.
 function fakeClient(sign?: (paths: string[]) => Promise<Result<(string | null)[]>>) {
@@ -156,6 +156,43 @@ describe('post photo links', () => {
     expect(signedUrls).toHaveBeenCalledTimes(2);
     expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
     expect(hook.result.current('m2')).toBe('https://signed/p/m2/feed.jpg');
+  });
+
+  test('a photo the server will not sign waits 10 minutes and the rest still show', async () => {
+    jest.useFakeTimers();
+    let allowed = false;
+    const { client, signedUrls } = fakeClient(async (paths) =>
+      ok(paths.map((p) => (p.includes('m1') && !allowed ? null : `https://signed/${p}`))),
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1', 'm2'], 'feed'));
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    expect(hook.result.current('m1')).toBeNull();
+    expect(hook.result.current('m2')).toBe('https://signed/p/m2/feed.jpg');
+
+    await act(async () => void jest.advanceTimersByTime(9 * MIN));
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+
+    allowed = true;
+    await act(async () => void jest.advanceTimersByTime(1 * MIN));
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(signedUrls.mock.calls[1]?.[1]).toEqual(['p/m1/feed.jpg']);
+    expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
+  });
+
+  test('a pull to refresh asks at once for a photo the server would not sign', async () => {
+    jest.useFakeTimers();
+    let allowed = false;
+    const { client, signedUrls } = fakeClient(async (paths) =>
+      ok(paths.map((p) => (allowed ? `https://signed/${p}` : null))),
+    );
+    const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
+    await act(async () => undefined);
+    expect(signedUrls).toHaveBeenCalledTimes(1);
+    allowed = true;
+    await act(async () => retryFailedMedia());
+    expect(signedUrls).toHaveBeenCalledTimes(2);
+    expect(hook.result.current('m1')).toBe('https://signed/p/m1/feed.jpg');
   });
 
   test('two rows asking for the same photo in one commit send one request listing it once', async () => {

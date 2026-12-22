@@ -80,8 +80,8 @@ select gen_random_uuid() as m1, gen_random_uuid() as m2, gen_random_uuid() as m3
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
 values (:'m1', :'d_id', 'avatar', 'media', :'d_id' || '/' || :'m1', 1, 1, 1),
        (:'m2', :'d_id', 'group', 'media', :'d_id' || '/' || :'m2', 1, 1, 1),
-       (:'m3', :'d_id', 'post', 'media', :'d_id' || '/' || :'m3', 1, 1, 1),
-       (:'mv', :'v_id', 'post', 'media', :'v_id' || '/' || :'mv', 1, 1, 1);
+       (:'m3', :'d_id', 'post', 'posts', :'d_id' || '/' || :'m3', 1, 1, 1),
+       (:'mv', :'v_id', 'post', 'posts', :'v_id' || '/' || :'mv', 1, 1, 1);
 update actors.member_profiles set display_name = 'Dee', avatar_media_id = :'m1'
 where actor_id = :'da';
 

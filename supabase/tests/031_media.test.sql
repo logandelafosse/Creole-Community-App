@@ -43,7 +43,7 @@ select gen_random_uuid() as id \gset claim_
 select gen_random_uuid() as id \gset missing_
 select gen_random_uuid() as id \gset nowidth_
 select pg_temp.upload(:'a_id', :'avatar_id', 'media');
-select pg_temp.upload(:'a_id', :'nowidth_id', 'media');
+select pg_temp.upload(:'a_id', :'nowidth_id', 'posts');
 select pg_temp.upload(:'a_id', :'claim_id', 'claims');
 
 -- Registering.
@@ -141,7 +141,7 @@ select case when to_regclass('storage.objects') is null
   else is(
     (select count(*)::integer from pg_policies
      where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
-    3, 'Storage has the upload and read policies')
+    4, 'Storage has the upload and read policies')
   end;
 
 select * from finish();

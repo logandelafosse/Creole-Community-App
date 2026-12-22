@@ -88,7 +88,7 @@ from (select gen_random_uuid() as id from generate_series(1, 5)) g;
 select array_agg(media_id order by media_id) as ids from media.media
 where owner_account_id = :'b_id' \gset bphotos_
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-select id, :'b_id', 'post', 'media', :'b_id' || '/' || id, 10, 10, 100
+select id, :'b_id', 'post', 'posts', :'b_id' || '/' || id, 10, 10, 100
 from (select gen_random_uuid() as id) g;
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
 select id, :'c_id', 'claim', 'claims', :'c_id' || '/' || id, 10, 10, 100
