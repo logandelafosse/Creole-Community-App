@@ -134,7 +134,8 @@ describe('queries by role and label', () => {
     );
     const selected = screen.getByRole('tab', { name: 'Second' });
     const other = screen.getByRole('tab', { name: 'First' });
-    const classes = (node: { props: { className: string } }) => node.props.className.split(/\s+/);
+    const classes = (node: { props: Record<string, unknown> }) =>
+      String(node.props.className).split(/\s+/);
     expect(classes(selected)).toEqual(
       expect.arrayContaining(['border', 'border-foreground', 'dark:border-foreground-dark']),
     );
