@@ -49,6 +49,8 @@ updates:
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: '@shopify/flash-list'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: '@react-native/*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       # NativeWind 4 needs Tailwind CSS 3; revisit with NativeWind 5.
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
