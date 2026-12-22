@@ -37,8 +37,8 @@ describe('incoming links', () => {
   });
 
   test('a link-domain link that names nothing opens the app at its start', () => {
-    expect(open('https://links.example.com/p/123')).toBe('/');
-    expect(open(`https://links.example.com/p/${ID}/comments`)).toBe('/');
+    expect(open('https://links.nouzot.app/p/123')).toBe('/');
+    expect(open(`https://links.nouzot.app/p/${ID}/comments`)).toBe('/');
     expect(open(`https://example.org/p/${ID}`)).toBe('/');
   });
 

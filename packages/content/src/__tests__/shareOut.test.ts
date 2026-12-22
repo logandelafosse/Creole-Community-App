@@ -22,7 +22,7 @@ describe('shareOut', () => {
   test("opens the share sheet with the post's link", async () => {
     share.mockResolvedValue(ok('shared'));
     await expect(shareOut(client({ ...post, shareable: true }), ID)).resolves.toEqual(ok('shared'));
-    expect(share).toHaveBeenCalledWith(`https://links.example.com/p/${ID}`);
+    expect(share).toHaveBeenCalledWith(`https://links.nouzot.app/p/${ID}`);
   });
 
   test('refuses a private-group post even when called directly', async () => {

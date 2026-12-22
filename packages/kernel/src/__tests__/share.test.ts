@@ -3,7 +3,7 @@ import { shareUrl } from '../native';
 // Only native.ts imports react-native; the test reaches it through Jest.
 const { Platform, Share } = jest.requireActual<typeof import('react-native')>('react-native');
 
-const URL = 'https://links.example.com/p/3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
+const URL = 'https://links.nouzot.app/p/3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
 
 afterEach(() => jest.restoreAllMocks());
 

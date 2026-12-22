@@ -256,7 +256,7 @@ describe('fake account client', () => {
     for (const id of ['00000000-0000-4000-8100-000000000001', ...FAKE_POST_IDS]) {
       expect(await shareLink(client, id)).toEqual({
         ok: true,
-        value: `https://links.example.com/p/${id}`,
+        value: `https://links.nouzot.app/p/${id}`,
       });
     }
   });

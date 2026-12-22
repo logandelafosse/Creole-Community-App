@@ -207,7 +207,7 @@ describe('shareLink', () => {
 
   it("gives the post's share link when the server says it may be shared", async () => {
     const { client, rpc } = fakeClient(ok([{ ...row, post_id: ID }]));
-    await expect(shareLink(client, ID)).resolves.toEqual(ok(`https://links.example.com/p/${ID}`));
+    await expect(shareLink(client, ID)).resolves.toEqual(ok(`https://links.nouzot.app/p/${ID}`));
     expect(rpc).toHaveBeenCalledWith('get_post', { post: ID });
   });
 
