@@ -25,17 +25,17 @@ We may ask one question to check it is you. [TODO(owner): how requests by email 
 
 | When | What happens |
 | --- | --- |
-| At once | Your profile, posts, comments and messages are hidden from other members. You are signed out. Notifications to your phone stop. |
+| At once | Your profile, posts, comments and messages are hidden from other members. You are signed out. Notifications to your phone stop. **Photos are not hidden:** anyone with a photo's web address can still open it until the erasure. |
 | Days 1 to 14 | You can sign in and cancel. Everything comes back, except other signed-in phones and phone notifications, which you turn on again. |
-| After 14 days | A daily job erases your account. It can take a day or two longer. |
+| After 14 days | A job runs every day at 09:00 UTC and erases your account. It handles at most 100 accounts a day. If you signed in with Apple and Apple does not answer, it can wait up to 3 more days. The last remaining admin is never erased. |
 
 ## What is erased
 
-Your profile and photos, posts, comments, reactions, messages you sent, events you created, group memberships, follows, blocks and mutes, notifications, notification tokens, and your sign-in record. If you signed in with Apple, we also ask Apple to cut the link to your Apple account.
+Your profile and photos, posts, comments, reactions, messages you sent, events you created, group memberships, follows, blocks and mutes, notifications, notification tokens, and your sign-in record and sign-in audit rows. Comments other people wrote on your posts go with your posts. If you signed in with Apple, we first ask Apple to cut the link to your Apple account.
 
 ## What is kept for a while
 
-- If you were reported, a copy of the reported item (evidence) is kept for **[365 days]** after your account is erased. Your account identifier is removed from it. [TODO(owner): K95. Confirm this period and wording.]
+- If you were reported, a copy of the reported item (evidence) is kept for **[365 days]** after your account is erased. Your account identifier is not removed from it. Your former member identifier stays, and no longer points to anyone. **The copy is not anonymous:** it still holds your display name, bio, place, languages and post text as they were. [TODO(owner): K95. Confirm this period and wording.]
 - The moderation log is kept without any account identifier. [TODO(owner): K95. Confirm.]
 - [TODO(owner): backups. Say how long copies may stay in backups.]
 

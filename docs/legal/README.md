@@ -29,7 +29,7 @@ Paths are under the repository root.
 | Birth month and year are not stored; result, method and time are | `supabase/migrations/0006_identity_age.sql` (`api.submit_age_check`), `0004_identity.sql` (`accounts.age_checked_at`, `age_method`) |
 | Store age signal (Apple, Google) read by the app | `apps/mobile/src/session.ts`, `packages/identity/src/native.ts`, `docs/setup/auth.md` |
 | Not-an-adult account closed, erased after 30 days | `0004_identity.sql` (`identity.age_ineligible_retention_days` = 30), `0060_account_purge_daily.sql` (`api.due_purges`) |
-| Waiting for an invite: erased after 7 days | `0007_identity_invites.sql` (`identity.pending_invite_days`), `0060` (`identity.cleanup_pending`) |
+| Waiting for an invite: erased after 7 days; waiting for approval: no end date; turned down: erased at the next cleanup (09:15 UTC) | `0007_identity_invites.sql` (`identity.pending_invite_days`, `api.approve_account`, cron `kv-identity-cleanup-pending` at 09:15 UTC), `0060_account_purge_daily.sql` (`identity.cleanup_pending`) |
 | Profile fields: name, bio, place, languages, Kouri-Vini level, photo | `0010_actors.sql` (`member_profiles`), `0012_profiles.sql` |
 | Days the app was opened | `0004_identity.sql` (`identity.active_days`, `api.touch_active_day`) |
 | Posts, edits kept as revisions, comments, reactions | `0019_content_posts.sql`, `0020_content_comments.sql`, `0021_content_post_edits.sql` |
@@ -50,13 +50,28 @@ Paths are under the repository root.
 | Claim proof is private to the claimant and moderators | `0011_media.sql`, `0049_claims.sql` |
 | Admins see the email of people waiting for approval | `0053_identity_admin.sql` |
 | Deletion: hidden at once, 14 days, cancel, sessions ended | `0004_identity.sql` (`identity.deletion_grace_days` = 14), `0058_identity_deletion.sql`, `packages/identity/src/components/DeleteAccount.tsx` |
-| Purge runs daily at 09:00 UTC | `0060_account_purge_daily.sql` (`kv-delete-account`) |
+| Purge runs daily at 09:00 UTC, at most 100 accounts, never the last admin | `0060_account_purge_daily.sql` (`kv-delete-account`, `identity.purge_batch`, `api.due_purges`, `identity.is_last_admin`), `0059_account_purge.sql` (step 0) |
 | What the purge erases, step by step | `0059_account_purge.sql` (`kernel.purge_steps`) |
-| Storage folders erased, Apple token revoked first (retries up to 3 days) | `supabase/functions/delete-account/handler.ts`, `0064_apple_tokens.sql`, `docs/agents/functions.md` |
-| Evidence about an erased member kept 365 days (config), account id replaced by a tombstone | `0059_account_purge.sql` (`moderation.evidence_retention_days`, `moderation.expire_evidence`, `moderation.purge_account`) |
+| Storage folders erased, Apple token revoked first (retries up to 3 days: `identity.apple_revoke_retry_days`) | `supabase/functions/delete-account/handler.ts`, `0064_apple_tokens.sql`, `docs/agents/functions.md` |
+| Evidence about an erased member kept 365 days (config); the former member's actor id stays and points to no one; the copy is not anonymous (profile and post text) | `0059_account_purge.sql` (header "tombstone", `moderation.evidence_retention_days`, `moderation.expire_evidence` at 09:45 UTC, `moderation.purge_account`), `0016_moderation_reports.sql` (`actors.profile_snapshot`), `0019_content_posts.sql` (`content.post_snapshot`) |
 | Moderation log kept with account columns cleared, no expiry | `0059_account_purge.sql` (`moderation.purge_account`); no job deletes `moderation.actions` |
 | Job run records 90 days, daily health figures 13 months | `0070_ops_retention.sql` |
 | No analytics; no error reporting connected | `apps/mobile/src/reporting.ts` (provider is `null`), `docs/agents/session-facts.md`; no analytics package in the dependencies |
 | Hosted at Supabase, us-east-1 | `docs/agents/session-facts.md` |
+| Link-preview page fetched by our server; images load straight from the outside site in the app | `supabase/functions/unfurl-link/adapter.ts`, `0022_content_link_previews.sql`, `packages/content/src/components/LinkPreviewCard.tsx`, `packages/sources/src/components/ArticleParts.tsx`, `packages/library/src/components/ResourceParts.tsx` |
+| Auth sessions and audit log; Edge Function logs hold account ids | `0059_account_purge.sql` (step 110), `supabase/functions/delete-account/handler.ts` |
+| Google sign-in through Supabase OAuth; Apple asks for full name and email; Apple refresh token stored encrypted | `packages/identity/src/native.ts`, `0064_apple_tokens.sql` |
+| UI language; rules acceptances | `0004_identity.sql` (`ui_language`, `identity.rules_acceptances`) |
+| Invite redemptions and attempts | `0007_identity_invites.sql` |
+| Rate counters erased at purge | `0015_moderation_limits.sql`, `0059_account_purge.sql` (step 80) |
+| Notification settings, inbox, message settings, join requests, event reminders | `0038_notifications.sql`, `0036_messaging.sql`, `0018_groups.sql` (`groups.join_requests`), `0051_event_changes.sql` (`events.reminders`), `0059_account_purge.sql` |
+| Internal event log: ids only, not pruned; purge rewrites the account id to the nil id | `0001_kernel.sql` (`kernel.domain_events`), `0059_account_purge.sql` (`kernel.forget`) |
+| Comments by others on your posts erased with the posts | `0059_account_purge.sql` (`content.purge_account`, step 40) |
+| Reports on group content also reach the group's queue | `0057_group_moderation.sql` (header) |
+| Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |
+| Directory pages (organizations, shops) and library resources from the Nouzòt import | `0048_nouzot_import.sql`, `0047_directory.sql` |
+| Push token also dropped when Expo reports the device gone | `apps/mobile/src/signOut.ts` |
+| Photo path starts with the account id; deleted/hidden posts keep photos readable until the purge | `0011_media.sql` (header) |
+| Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |
 
-Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth keeps in its own logs, the legal entity, the support email, the governing law and the screening provider's name.
+Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth and the hosting provider keep in their own logs, whether Supabase stores Google profile data, the legal entity, the support email, the governing law and the screening provider's name.

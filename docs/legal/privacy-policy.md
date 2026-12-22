@@ -11,25 +11,29 @@ Nouzòt is a community app for people connected to Louisiana Creole language and
 
 ## 1. What we collect
 
-**Sign-in.** You sign in with Google, Apple, or a code we send to your email. We receive your email address and an account identifier from the sign-in provider. We do not see your Google or Apple password.
+**Sign-in.** You sign in with Google, Apple, or a code we send to your email. We receive your email address and an account identifier from the sign-in provider. We do not see your Google or Apple password. With Google, our sign-in service (Supabase) may also store the profile data Google sends, normally your name and the web address of your picture. [TODO(owner): confirm with Supabase what Google profile data is stored.] With Apple, the app asks for your full name and email address. If you sign in with Apple, we also store an Apple refresh token, encrypted, only so we can cancel the Apple sign-in link when you delete your account (section 7). We also keep your chosen app language (English, French or Kouri-Vini) and the times you accepted the community rules.
 
 **Age check.** You enter your birth month and year. The app can also ask Apple or Google whether the store knows you are an adult. We keep only the result (adult or not), how it was decided (you told us, or the store told us), and the time. **We do not keep your birth month or year.** If the result is "not an adult", the account is closed. We erase it after 30 days.
 
 **Your profile.** Display name, short bio, place, the languages you use, how well you speak Kouri-Vini, and a profile photo. All are optional except the display name.
 
-**What you post.** Posts (text, photos, a link), comments, reactions, events you create and your replies to events, and groups you create or join. If you edit a post, we keep the earlier versions; only moderators can see them.
+**Sign-up records.** The invite code you used, the times you entered a code (to limit guessing), and counters that limit how fast you can post or report. These are kept with your account and erased with it.
+
+**What you post.** Posts (text, photos, a link), comments, reactions, events you create and your replies to events, and groups you create or join, including your requests to join a group. If you edit a post, we keep the earlier versions; only moderators can see them.
 
 **Messages.** Private messages (direct and group chats) are stored as plain text on our servers. They are not end-to-end encrypted. The people in the conversation can read them. A moderator can see a message only if someone reports it (see section 5).
 
 **Who you follow, block, or mute.** Stored so the app can hide or show content correctly.
 
+**Settings and inbox.** Your notification settings, your message settings (who may write to you), the notifications in your in-app inbox, and the reminders we send for events you answered.
+
 **Reports and moderation.** If you report something, we keep your report (the reason and your note). When content is reported, we keep a copy of it as evidence (see section 5).
 
 **Phone notifications.** If you allow notifications, we store your device's push token and whether the device is iOS or Android. Notification text is created on our server and sent through Expo's push service, then to Apple or Google. A message notification shows the sender's name, never the message text.
 
-**Page claims.** If you ask to claim a page (for example an organization's page), you may send proof text and photos. Proof photos are private. Only you and moderators can see them.
+**Page claims.** If you ask to claim a page (for example an organization's page), you may send proof text and photos. Proof photos are private. Only you, moderators and admins can see them.
 
-**Usage.** We record the days you opened the app (a list of dates). We keep records of our own server jobs for 90 days, and daily service-health figures for 13 months. These hold job names, status and counts, not your content.
+**Usage and logs.** We record the days you opened the app (a list of dates). We keep records of our own server jobs for 90 days, and daily service-health figures for 13 months. These hold job names, status and counts, not your content. Other logs also exist. Our sign-in service keeps your sessions and an audit log of sign-in events, which may include your IP address. Our server functions write logs that can contain account identifiers (for example when an account is erased). Our internal event log records what happens in the app (for example "a post was created") with identifiers only, not your text, and it is not pruned on a schedule. [TODO(owner): what our hosting provider keeps in its own logs (IP addresses, device details, request records) and for how long.]
 
 **Photos.** The app shrinks each photo and removes its metadata (such as location and camera details) before upload.
 
@@ -46,10 +50,10 @@ We do not sell your data.
 ## 3. Who can see what
 
 - **Other members** see your display name, bio, place, languages, photo, and posts, comments, and events, as the visibility rules allow (for example, posts in a private group are for that group's members). Blocked members are hidden both ways.
-- **Moderators and admins** see reported content, the evidence copy, and the moderation log. Admins can see the email address of a person waiting for approval.
+- **Moderators and admins** see reported content, the evidence copy, and the moderation log. A report about content in a group also goes to that group's queue, where the group's organizers can read it, as well as to the global queue. Admins can see the email address of a person waiting for approval.
 - **Only the people in a conversation** see its messages, apart from reports (section 5).
-- **Photos.** Profile photos, group photos and post photos are stored in a public bucket. Anyone who has a photo's web address can open it, without signing in. The addresses are long and random, but anyone you share one with can pass it on. [TODO(owner): #169. Post photos are planned to move to a private bucket served by short-lived links; avatars and group photos will stay public by address. Update this paragraph when #169 is decided and shipped.] Claim proof photos are private.
-- **Outside content.** Posts from Jou Jòrdi and Nouzòt pages are not written by members. We import their article headlines, short teasers, links and event details from their public feeds. We do not import full article text.
+- **Photos.** Profile photos, group photos and post photos are stored in a public bucket. Anyone who has a photo's web address can open it, without signing in. Each address starts with the account's identifier, so it is not secret. Anyone who has an address can pass it on. A deleted post, a hidden post, and an account waiting to be deleted keep their photos readable by address until the account's photo folder is erased (section 7). A fix is in progress. [TODO(owner): #169. Post photos are planned to move to a private bucket served by short-lived links; avatars and group photos will stay public by address. Update this paragraph when #169 is decided and shipped.] Claim proof photos are private.
+- **Outside content.** Posts from Jou Jòrdi and Nouzòt pages are not written by members. We import their article headlines, short teasers, links and event details from their public feeds. We do not import full article text. The Nouzòt import also creates directory pages for organizations and shops, with their contact details, and library resources.
 
 ## 4. Companies that help us
 
@@ -57,7 +61,7 @@ We do not sell your data.
 - **Expo** delivers push notifications, through Apple's and Google's notification services.
 - **Google and Apple** provide sign-in, and (on supported phones) the age signal.
 - **An outside screening provider** [TODO(owner): provider name] checks the text of new and edited **posts and comments** (including the text of an event you create, which is screened through its announcement post) for harmful content. The text is sent to this provider. **Private messages are never sent to screening.** Until a provider is switched on, no text is sent.
-- **Link previews.** When you add a link to a post, our server visits that web page to read its title, picture and site name. The page's owner may see a visit from our server, not from you.
+- **Link previews and outside images.** When you add a link to a post, our server visits that web page to read its title, picture and site name. The page's owner may see a visit from our server. The picture itself is not copied: your phone loads it straight from the other site when a preview, an outside article or a library resource is shown. That site can then see your IP address and your device. The same is true for readers of your post.
 
 [TODO(owner): list any other service added before launch, for example error reporting.]
 
@@ -69,7 +73,8 @@ When an account is erased:
 
 - Reports that account filed are deleted.
 - Moderation log entries are kept, but the account identifier is removed from them.
-- Evidence about that account is kept for **[365 days]** (a setting we can change), then deleted. During this time the account identifier is replaced with a marker that no longer points to anyone.
+- Evidence about that account is kept for **[365 days]** (a setting we can change), then deleted. During this time the account identifier is not removed. The former member's internal profile identifier stays in the evidence, but it no longer points to anyone. **The kept copy is not anonymous:** it still holds the display name, bio, place and languages, and the post text, as they were when the copy was made.
+- Comments other people wrote on your posts are erased with your posts.
 - [TODO(owner): K95. Final wording of the evidence retention period and of what happens to evidence about content from accounts that are not erased. Today evidence about a still-active member has no end date.]
 
 ## 6. How long we keep data
@@ -77,25 +82,28 @@ When an account is erased:
 | Data | How long |
 | --- | --- |
 | Your account, profile, posts, comments, messages, photos, follows, memberships | Until you delete your account, then erased (section 7) |
-| Posts and comments you delete yourself | Hidden at once; the text stays in our database until your account is erased |
+| Posts and comments you delete yourself | Hidden at once; the text stays in our database until your account is erased. Photos are not hidden: see section 3 |
 | Earlier versions of edited posts | Until your account is erased |
-| Push tokens | Removed when you sign out of the app (if the phone is online) or request deletion |
+| Push tokens | Removed when you sign out of the app (if the phone is online), when you request deletion, or when Expo reports the device gone |
 | Photos nothing uses any more | Removed by a daily job once they have been unused for 24 hours |
 | Moderation evidence about an erased account | [365 days], then deleted |
 | Moderation log (without account identifiers) | [TODO(owner): K95. Kept without an end date today] |
 | Server job records | 90 days |
 | Daily service-health figures | 13 months |
 | Account closed because of the age check | 30 days, then erased |
-| Sign-up waiting for an invite or approval | Erased after about 7 days if you never get in |
+| Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup) if you never get in |
+| Sign-up waiting for approval | No end date while it waits. If it is turned down, it is erased at the next daily cleanup |
+| Sign-in service sessions and audit log; server function logs | Audit log rows naming your account are erased with it. [TODO(owner): how long sessions and logs are kept, and the hosting provider's own logs] |
+| Internal event log | No end date. When your account is erased, your account identifier in it is replaced by an empty one |
 | Backups | [TODO(owner): backup period at our hosting plan; confirm with Supabase] |
 
 ## 7. Deleting your account
 
-In the app: Settings, then Delete account. Your profile, posts, comments and messages are **hidden at once** and you are signed out everywhere. You have **14 days** to change your mind: sign in again and choose "cancel". After 14 days the account is erased by a daily job, so it can take a day or two longer. If you signed in with Apple, we also ask Apple to revoke the link between Nouzòt and your Apple account.
+In the app: Settings, then Delete account. Your profile, posts, comments and messages are **hidden at once** and you are signed out everywhere. **Photos are not covered by this:** they stay readable by their web address until the erasure (section 3). You have **14 days** to change your mind: sign in again and choose "cancel". After 14 days the account is erased by a job that runs every day at 09:00 UTC. A run erases at most 100 accounts, so a busy day can push some to the next day. If you signed in with Apple, we first ask Apple to revoke the link between Nouzòt and your Apple account. If Apple does not answer, we retry each day and wait up to 3 more days, then erase the account anyway. The only account that is never erased is the last remaining admin.
 
 Without the app: see the [delete account page](delete-account.md).
 
-What erasing means: we delete your profile, posts, comments, reactions, messages, photos, follows, blocks, mutes, group memberships, events, notifications, push tokens, and your sign-in record. If you owned a group, it passes to its longest-serving organizer, or it is archived if there is none. A direct conversation ends if fewer than two people remain, and the other person's messages in it go with it. Exceptions are in section 5 and 6.
+What erasing means: we delete your profile, posts, comments, reactions, messages, photos, follows, blocks, mutes, group memberships, events, notifications, push tokens, and your sign-in record, and the sign-in audit rows that name you. If you owned a group, it passes to its longest-serving organizer, or it is archived if there is none. A direct conversation ends if fewer than two people remain, and the other person's messages in it go with it. Exceptions are in section 5 and 6.
 
 ## 8. Your choices and rights
 
