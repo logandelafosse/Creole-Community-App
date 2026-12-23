@@ -40,7 +40,7 @@ Paths are under the repository root.
 | Messages never screened | `0024_moderation_screening.sql` header, `supabase/functions/screen-content/handler.ts` (`SCREENED`) |
 | Posts, comments (and event text through its post) are screened by an outside provider; off without a key | `supabase/functions/screen-content/adapter.ts`, `handler.ts`, `0046_events.sql` (`content.post_screening_text`) |
 | Photos: resized, metadata removed before upload | `packages/media/src/index.ts` (`stripJpegMetadata`) |
-| `media` bucket (avatars, group photos) public by URL; `claims` private; `posts` private, readable only by people who can see the post, through 15-minute links | `0011_media.sql`, `0063_security_review_fixes.sql`, `0074_private_post_photos.sql` (`kv_posts_select`, `content.post_photo_visible`); `packages/media/src/index.ts` (`POST_PHOTO_LINK_SECONDS`) |
+| `media` bucket (avatars, group photos) public by URL; `claims` private; `posts` private, readable only by people who can see the post, through 15-minute links; `feedback` (screenshots sent with feedback) private, readable in the app only by their owner | `0011_media.sql`, `0063_security_review_fixes.sql`, `0074_private_post_photos.sql` (`kv_posts_select`, `content.post_photo_visible`), `0081_feedback_screenshots.sql` (`kv_feedback_select`); `packages/media/src/index.ts` (`POST_PHOTO_LINK_SECONDS`) |
 | Photos unused for 24 hours are removed | `0011_media.sql` (`media.orphan_grace_hours`, `media.cleanup_tick`) |
 | Push token and platform stored; message push names sender only | `0038_notifications.sql` (`push_tokens`), `0040_push.sql`, `supabase/functions/send-push/handler.ts` (header) |
 | Push token removed at sign-out and at deletion request | `apps/mobile/src/signOut.ts`, `0058_identity_deletion.sql` |

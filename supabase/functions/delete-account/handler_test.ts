@@ -92,16 +92,16 @@ Deno.test('the spec runs from cron or the server only', () => {
   assertEquals(parse('x'), err('invalid'));
 });
 
-Deno.test('each due account: Apple, then both Storage folders, then the SQL purge', async () => {
+Deno.test('each due account: Apple, then every Storage folder, then the SQL purge', async () => {
   const f = fake({ due: ok(['a1', 'a2']), apple: (a) => ok(a === 'a1' ? 'skipped' : 'none') });
   const done = await handle({}, f);
-  assertEquals(done, ok(stats({ due: 2, purged: 2, files: 12, apple_skipped: 1 })));
+  assertEquals(done, ok(stats({ due: 2, purged: 2, files: 16, apple_skipped: 1 })));
   assertEquals(
     f.steps.join(' '),
-    'apple:a1 media:a1 claims:a1 posts:a1 purge:a1 apple:a2 media:a2 claims:a2 posts:a2 purge:a2',
+    'apple:a1 media:a1 claims:a1 posts:a1 feedback:a1 purge:a1 apple:a2 media:a2 claims:a2 posts:a2 feedback:a2 purge:a2',
   );
   assertEquals(f.finished, [
-    ['ok', stats({ due: 2, purged: 2, files: 12, apple_skipped: 1 }), undefined],
+    ['ok', stats({ due: 2, purged: 2, files: 16, apple_skipped: 1 }), undefined],
   ]);
 });
 
@@ -118,8 +118,11 @@ Deno.test('a failed Apple revocation stops that account before anything is delet
     apple: (a) => (a === 'a1' ? err('provider_unavailable') : ok('revoked')),
   });
   const done = await handle({}, f);
-  assertEquals(done, ok(stats({ due: 2, purged: 1, failed: 1, files: 6, apple_revoked: 1 })));
-  assertEquals(f.steps.join(' '), 'apple:a1 apple:a2 media:a2 claims:a2 posts:a2 purge:a2');
+  assertEquals(done, ok(stats({ due: 2, purged: 1, failed: 1, files: 8, apple_revoked: 1 })));
+  assertEquals(
+    f.steps.join(' '),
+    'apple:a1 apple:a2 media:a2 claims:a2 posts:a2 feedback:a2 purge:a2',
+  );
   assertEquals(f.reported, [{ account_id: 'a1', step: 'apple', code: 'provider_unavailable' }]);
   assertEquals(f.finished[0]?.[0], 'failed');
   assertEquals(f.finished[0]?.[2], '1 account(s) failed');
@@ -146,14 +149,14 @@ Deno.test('the next run retries an account whose Storage failed, and completes i
   assertEquals(await handle({}, f), ok(stats({ due: 1, failed: 1 })));
   storageUp = true;
   f.steps = [];
-  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 3 })));
-  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 posts:a1 purge:a1');
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 4 })));
+  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 posts:a1 feedback:a1 purge:a1');
   assertEquals(f.finished.map(([status]) => status).join(), 'failed,ok');
 });
 
 Deno.test('a run that cannot be recorded still returns its counts', async () => {
   const f = fake({ due: ok(['a1']), finish: err('timeout') });
-  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 6 })));
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 8 })));
   assertEquals(f.finished.length, 1);
 });
 
@@ -188,7 +191,7 @@ Deno.test('no account starts once the time budget is spent; the rest wait', asyn
   const f = fake({ due: ok(['a1', 'a2', 'a3']), purgeTakes: RUN_BUDGET_MS });
   const done = await handle({}, f);
   assertEquals(done.ok && [done.value.purged, done.value.left], [1, 2]);
-  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 posts:a1 purge:a1');
+  assertEquals(f.steps.join(' '), 'apple:a1 media:a1 claims:a1 posts:a1 feedback:a1 purge:a1');
   assertEquals(f.finished[0]?.[0], 'ok');
 });
 
@@ -434,7 +437,7 @@ Deno.test('Apple: an account retried before the cap is purged once it passes', a
   assertEquals(f.reported, [{ account_id: 'a1', step: 'apple', code: 'provider_config' }]);
   assertEquals(f.steps.includes('purge:a1'), false);
   giveUp = true;
-  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 6, apple_failed: 1 })));
+  assertEquals(await handle({}, f), ok(stats({ due: 1, purged: 1, files: 8, apple_failed: 1 })));
   assertEquals(f.steps.includes('purge:a1'), true);
   assertEquals(f.finished.map(([status]) => status).join(), 'failed,ok');
 });

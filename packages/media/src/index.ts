@@ -4,9 +4,9 @@
 // ask here for its link.
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
-export type MediaPurpose = 'avatar' | 'post' | 'group' | 'claim';
+export type MediaPurpose = 'avatar' | 'post' | 'group' | 'claim' | 'feedback';
 export type MediaSize = 'thumb' | 'feed' | 'full';
-export type MediaBucket = 'media' | 'claims' | 'posts';
+export type MediaBucket = 'media' | 'claims' | 'posts' | 'feedback';
 
 /** Longest side in pixels for each size. A smaller photo is never enlarged. */
 export const MEDIA_SIZES: Readonly<Record<MediaSize, number>> = {
@@ -20,7 +20,7 @@ export const MAX_BYTES = 10 * 1024 * 1024;
 
 export type PreparedImage = { bytes: Uint8Array; width: number; height: number };
 
-/** A photo resized on the device. Claim proof needs only `full`. */
+/** A photo resized on the device. Claim proof and feedback screenshots need only `full`. */
 export type PreparedPhoto = { full: PreparedImage; feed?: PreparedImage; thumb?: PreparedImage };
 
 export type MediaRef = {
@@ -34,12 +34,15 @@ export type MediaRef = {
 };
 
 export function bucketFor(purpose: MediaPurpose): MediaBucket {
-  return purpose === 'claim' ? 'claims' : purpose === 'post' ? 'posts' : 'media';
+  if (purpose === 'claim') return 'claims';
+  if (purpose === 'post') return 'posts';
+  if (purpose === 'feedback') return 'feedback';
+  return 'media';
 }
 
 /** The sizes stored for a purpose. */
 export function sizesFor(purpose: MediaPurpose): MediaSize[] {
-  return purpose === 'claim' ? ['full'] : ['thumb', 'feed', 'full'];
+  return purpose === 'claim' || purpose === 'feedback' ? ['full'] : ['thumb', 'feed', 'full'];
 }
 
 /** Width and height that fit `longest` on the longer side, keeping the shape. */
@@ -203,7 +206,10 @@ export async function uploadPhoto(
   return registered.ok ? ok(id) : registered;
 }
 
-/** Link to one size of a photo in the public bucket. Post photos and claim proof have no public link. */
+/**
+ * Link to one size of a photo in the public bucket. Post photos, claim proof and
+ * feedback screenshots have no public link.
+ */
 export function mediaUrl(client: Client, media: MediaRef, size: MediaSize): string | null {
   if (media.bucket !== 'media') return null;
   return client.storage.publicUrl('media', `${media.path}/${size}.jpg`);
@@ -243,8 +249,8 @@ export function claimProofUrl(client: Client, media: MediaRef, seconds = 300) {
   return client.storage.signedUrl('claims', `${media.path}/full.jpg`, seconds);
 }
 
-const PURPOSES: readonly string[] = ['avatar', 'post', 'group', 'claim'];
-const BUCKETS: readonly string[] = ['media', 'claims', 'posts'];
+const PURPOSES: readonly string[] = ['avatar', 'post', 'group', 'claim', 'feedback'];
+const BUCKETS: readonly string[] = ['media', 'claims', 'posts', 'feedback'];
 
 type MediaRow = {
   media_id: string | null;

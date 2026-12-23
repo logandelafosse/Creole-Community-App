@@ -1,9 +1,9 @@
 // delete-account: the daily purge (K98). Cron calls it once a day. For each
 // account api.due_purges lists, in this order: revoke its Sign in with Apple
 // refresh token (stored by apple-token) while it is still stored; delete
-// everything under `<account_id>/` in the media, claims and posts buckets; call
-// api.purge_account (every module's rows, the stored Apple token and the auth
-// user, in one transaction). The SQL purge is last because
+// everything under `<account_id>/` in the media, claims, posts and feedback
+// buckets; call api.purge_account (every module's rows, the stored Apple token
+// and the auth user, in one transaction). The SQL purge is last because
 // it takes the account off the due list: a failed step stops that account,
 // which the next run retries whole (every step is idempotent). One account's
 // failure never stops the others.
@@ -11,7 +11,7 @@
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 
-export const BUCKETS = ['media', 'claims', 'posts'] as const;
+export const BUCKETS = ['media', 'claims', 'posts', 'feedback'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
 /**

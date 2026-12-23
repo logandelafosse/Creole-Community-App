@@ -183,7 +183,7 @@ select throws_ok(
 select is(
   (select count(*)::integer from pg_policies
    where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
-  4, 'Storage has the upload and read policies, one of them for post photos');
+  5, 'Storage has the upload and read policies, one for post photos and one for screenshots (0081)');
 
 select * from finish();
 rollback;

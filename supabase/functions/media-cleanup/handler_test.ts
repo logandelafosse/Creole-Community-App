@@ -87,23 +87,31 @@ Deno.test('a photo has three sizes; claim proof has one', () => {
     'acct/p1/feed.jpg',
     'acct/p1/full.jpg',
   ]);
+  assertEquals(filesOf(orphan('f1', 'feedback')), ['acct/f1/full.jpg']);
 });
 
 Deno.test('a run deletes the files of every orphan, then forgets them', async () => {
   const f = fake({
-    orphans: ok([orphan('m1'), orphan('c1', 'claims'), orphan('m2'), orphan('p1', 'posts')]),
+    orphans: ok([
+      orphan('m1'),
+      orphan('c1', 'claims'),
+      orphan('f1', 'feedback'),
+      orphan('m2'),
+      orphan('p1', 'posts'),
+    ]),
   });
-  assertEquals(await handle({}, f), ok({ found: 4, removed: 4, failed: 0, ...NONE }));
+  assertEquals(await handle({}, f), ok({ found: 5, removed: 5, failed: 0, ...NONE }));
   assertEquals(
     f.removed.map(([bucket, files]) => [bucket, files.length]),
     [
       ['media', 6],
       ['claims', 1],
       ['posts', 3],
+      ['feedback', 1],
     ],
   );
-  assertEquals(f.forgotten, [['m1', 'm2', 'c1', 'p1']]);
-  assertEquals(f.finished, [['ok', { found: 4, removed: 4, failed: 0, ...NONE }, undefined]]);
+  assertEquals(f.forgotten, [['m1', 'm2', 'c1', 'p1', 'f1']]);
+  assertEquals(f.finished, [['ok', { found: 5, removed: 5, failed: 0, ...NONE }, undefined]]);
 });
 
 Deno.test('nothing to do is a quiet run', async () => {
@@ -149,7 +157,12 @@ Deno.test('a failed forget ends the run as failed', async () => {
 
 Deno.test('uploads that were never registered are removed by name, per bucket', async () => {
   const f = fake({
-    unregistered: ok([upload('media', 1), upload('claims', 2), upload('posts', 3)]),
+    unregistered: ok([
+      upload('media', 1),
+      upload('feedback', 4),
+      upload('claims', 2),
+      upload('posts', 3),
+    ]),
     unrecognised: ok(2),
   });
   assertEquals(
@@ -158,8 +171,8 @@ Deno.test('uploads that were never registered are removed by name, per bucket', 
       found: 0,
       removed: 0,
       failed: 0,
-      unregistered_found: 3,
-      unregistered_removed: 3,
+      unregistered_found: 4,
+      unregistered_removed: 4,
       unrecognised: 2,
     }),
   );
@@ -167,6 +180,7 @@ Deno.test('uploads that were never registered are removed by name, per bucket', 
     ['media', ['acct/u1/full.jpg']],
     ['claims', ['acct/u2/full.jpg']],
     ['posts', ['acct/u3/full.jpg']],
+    ['feedback', ['acct/u4/full.jpg']],
   ]);
   assertEquals(f.forgotten, []);
   assertEquals(f.finished[0]?.[0], 'ok');
