@@ -91,14 +91,17 @@ export type MemberCodeRead =
 const LOADING: MemberCodeRead = { state: 'loading' };
 
 /**
- * The signed-in member's own feedback code, read once per account. A visitor
- * (no account) or no client reads nothing and stays `loading`. A read for an
- * account that has since signed out, or that ends after the screen closed,
- * is dropped.
+ * The signed-in member's own feedback code, read once per account and again
+ * each time `attempt` changes (the review screen changes it on a send while
+ * the last read failed). Until the new read lands the last one stays. A
+ * visitor (no account) or no client reads nothing and stays `loading`. A read
+ * for an account that has since signed out, or that ends after the screen
+ * closed, is dropped.
  */
 export function useFeedbackMemberCode(
   client: Client | null,
   account: string | null,
+  attempt: unknown = 0,
 ): MemberCodeRead {
   const gate = useRequestGate(account);
   const [read, setRead] = useState<{ account: string; code: MemberCodeRead } | null>(null);
@@ -115,6 +118,6 @@ export function useFeedbackMemberCode(
           }),
       )
       .catch(() => setRead({ account, code: { state: 'failed' } }));
-  }, [client, account, gate]);
+  }, [client, account, gate, attempt]);
   return account !== null && read?.account === account ? read.code : LOADING;
 }

@@ -101,7 +101,9 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   // read from it. Until read, or when the read fails, the row says it is added
   // when sent. With member codes off (the setting, or no code read) no row.
   const wantsCode = member && props.item.kind === 'problem';
-  const codeRead = useFeedbackMemberCode(wantsCode ? client : null, owner.account);
+  // A read that failed is read again on the next press of Send or Try again.
+  const [codeAttempt, setCodeAttempt] = useState(0);
+  const codeRead = useFeedbackMemberCode(wantsCode ? client : null, owner.account, codeAttempt);
   const settings = useFeedbackSettings(wantsCode ? client : null, owner.account);
   const codeOff =
     settings?.attachMemberCode === false || (codeRead.state === 'read' && codeRead.code === null);
@@ -129,6 +131,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       return;
     }
     busy.current = true;
+    if (codeRead.state === 'failed') setCodeAttempt((n) => n + 1);
     props.onSendStart?.();
     setSending(true);
     setGone(false);

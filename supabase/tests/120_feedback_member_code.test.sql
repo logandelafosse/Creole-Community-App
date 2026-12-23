@@ -7,7 +7,7 @@
 -- state (it may make the row), so it is listed under write_listed with a
 -- reason (supabase/invariant_exemptions.sql, owner-approved).
 begin;
-select plan(18);
+select plan(20);
 
 -- Runs sql as the given role ('anon', 'service', or a member's account id).
 create function pg_temp.as_role(who text, sql text) returns text
@@ -106,6 +106,11 @@ select is(pg_temp.no_account('select api.feedback_member_code()'), 'kv:unauthent
   'a token without an account is kv:unauthenticated');
 select matches(pg_temp.code(:'minor_id'), 'kv:forbidden',
   'an under-age account is kv:forbidden (it can use nothing but its gate)');
+select gen_random_uuid() as id \gset gone_
+select matches(pg_temp.code(:'gone_id'), 'kv:not_found',
+  'a token whose account row does not exist is kv:not_found');
+select is((select count(*)::integer from feedback.member_codes where account_id = :'gone_id'), 0,
+  'and no member_codes row is made for it');
 
 -- The structural rules ---------------------------------------------------------------------
 

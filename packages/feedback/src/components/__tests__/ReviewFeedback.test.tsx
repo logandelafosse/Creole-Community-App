@@ -21,7 +21,16 @@ import {
   type WaitingItem,
 } from '../../index';
 import { ReviewFeedback } from '../../native';
-import { fakeClient, idMaker, memberEnv, memoryStorage, visitorEnv } from '../../__tests__/fakes';
+import {
+  fakeClient,
+  idMaker,
+  memberEnv,
+  memoryStorage,
+  visitorEnv,
+  watchGate,
+} from '../../__tests__/fakes';
+
+afterEach(() => jest.restoreAllMocks());
 
 const problem = () =>
   newFeedback(
@@ -158,13 +167,51 @@ describe('ReviewFeedback, what is shown', () => {
     expect(screen.queryByText(CODE_NOTE)).toBeNull();
   });
 
+  test('a failed code read is read again on Send and on Try again', async () => {
+    const fake = fakeClient(err('timeout'));
+    const codes: Result<unknown>[] = [err('network'), err('network'), ok('M-9QRT2')];
+    fake.rpc.mockImplementation(async (name: string) =>
+      name === 'feedback_member_code' ? (codes.shift() ?? ok('M-9QRT2')) : ok([]),
+    );
+    const codeReads = () =>
+      fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code').length;
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    expect(screen.getByText('Added when you send')).toBeTruthy();
+    await fireEvent.press(sendButton());
+    const tryAgain = () => screen.getByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(tryAgain()).toBeTruthy());
+    expect(codeReads()).toBe(2);
+    await fireEvent.press(tryAgain());
+    await waitFor(() => expect(codeReads()).toBe(3));
+    // Read now: the next Try again reads nothing more.
+    await waitFor(() => expect(tryAgain()).toBeEnabled());
+    await fireEvent.press(tryAgain());
+    await waitFor(() => expect(fake.invoke).toHaveBeenCalledTimes(3));
+    expect(codeReads()).toBe(3);
+  });
+
+  test('a code that was read is not read again on Send', async () => {
+    const fake = fakeClient(err('timeout'));
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    await fireEvent.press(sendButton());
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code')).toHaveLength(1);
+  });
+
   test('a code read that finishes after the screen closed changes nothing', async () => {
     const late = deferred<Result<unknown>>();
     const fake = fakeClient(undefined, { feedback_member_code: late.promise });
+    const gate = watchGate('memberCode');
     const { view } = show({ client: fake.client });
     await (await view).unmount();
     await act(() => late.resolve(ok('M-9QRT2')));
-    expect(screen.queryByText('M-9QRT2')).toBeNull();
+    // The screen is gone and never renders again: the drop shows at the gate.
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
   });
 
   test('a visitor reads no code', async () => {

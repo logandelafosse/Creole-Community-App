@@ -13,7 +13,9 @@ import {
   type FeedbackItem,
   type FeedbackStore,
 } from '../index';
-import { fakeClient, idMaker, memoryStorage } from './fakes';
+import { fakeClient, idMaker, memoryStorage, watchGate } from './fakes';
+
+afterEach(() => jest.restoreAllMocks());
 
 const row = (max: number) => ({
   enabled: true,
@@ -39,10 +41,12 @@ test('a read that finishes after the screen closed changes nothing', async () =>
   const { client, rpc } = fakeClient();
   const late = deferred<Result<unknown>>();
   rpc.mockReturnValue(late.promise);
-  const { result, unmount } = await renderHook(() => useFeedbackSettings(client, 'a1'));
+  const gate = watchGate('settings');
+  const { unmount } = await renderHook(() => useFeedbackSettings(client, 'a1'));
   await unmount();
   await act(() => late.resolve(ok([row(1500)])));
-  expect(result.current).toBeNull();
+  expect(await Promise.all(gate.outcomes)).toEqual([false]);
+  expect(gate.applied).not.toHaveBeenCalled();
 });
 
 test("after another account signs in, the old account's read is dropped and read again", async () => {
@@ -108,10 +112,12 @@ describe('useFeedbackItems', () => {
   test('a read that finishes after the screen closed changes nothing', async () => {
     const late = deferred<FeedbackItem[]>();
     const store = { list: () => late.promise } as unknown as FeedbackStore;
-    const { result, unmount } = await renderHook(() => useFeedbackItems(store, 'a1', 0));
+    const gate = watchGate('items');
+    const { unmount } = await renderHook(() => useFeedbackItems(store, 'a1', 0));
     await unmount();
     await act(() => late.resolve([item('Late')]));
-    expect(result.current).toBeNull();
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
   });
 
   test('two reads out of order: the newest wins', async () => {
@@ -179,10 +185,12 @@ describe('useFeedbackQuota', () => {
     const { client, rpc } = fakeClient();
     const late = deferred<Result<unknown>>();
     rpc.mockReturnValue(late.promise);
-    const { result, unmount } = await renderHook(() => useFeedbackQuota(client, 'a1'));
+    const gate = watchGate('quota');
+    const { unmount } = await renderHook(() => useFeedbackQuota(client, 'a1'));
     await unmount();
     await act(() => late.resolve(quota(5)));
-    expect(result.current).toBeNull();
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
   });
 });
 
@@ -227,6 +235,27 @@ describe('useFeedbackMemberCode', () => {
     expect(thrown.result.current).toEqual({ state: 'failed' });
   });
 
+  test('a new attempt reads again; the last read stays until it lands', async () => {
+    const { client, rpc } = fakeClient();
+    const second = deferred<Result<unknown>>();
+    rpc
+      .mockResolvedValueOnce({ ok: false, code: 'network' } as Result<unknown>)
+      .mockReturnValueOnce(second.promise);
+    const { result, rerender } = await renderHook(
+      ({ attempt }: { attempt: number }) => useFeedbackMemberCode(client, 'a1', attempt),
+      { initialProps: { attempt: 0 } },
+    );
+    await act(async () => undefined);
+    expect(result.current).toEqual({ state: 'failed' });
+    await rerender({ attempt: 0 });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    await rerender({ attempt: 1 });
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(result.current).toEqual({ state: 'failed' });
+    await act(() => second.resolve(ok('M-7F3A9')));
+    expect(result.current).toEqual({ state: 'read', code: 'M-7F3A9' });
+  });
+
   test("after another account signs in, the old account's code never shows", async () => {
     const { client, rpc } = fakeClient();
     const first = deferred<Result<unknown>>();
@@ -250,19 +279,23 @@ describe('useFeedbackMemberCode', () => {
     const { client, rpc } = fakeClient();
     const late = deferred<Result<unknown>>();
     rpc.mockReturnValue(late.promise);
-    const { result, unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    const gate = watchGate('memberCode');
+    const { unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
     await unmount();
     await act(() => late.resolve(ok('M-7F3A9')));
-    expect(result.current).toEqual({ state: 'loading' });
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
   });
 
   test('a read that fails after the screen closed changes nothing either', async () => {
     const { client, rpc } = fakeClient();
     const late = deferred<Result<unknown>>();
     rpc.mockReturnValue(late.promise);
-    const { result, unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    const gate = watchGate('memberCode');
+    const { unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
     await unmount();
     await act(() => late.reject(new Error('boom')));
-    expect(result.current).toEqual({ state: 'loading' });
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
   });
 });
