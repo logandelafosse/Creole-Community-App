@@ -1,11 +1,13 @@
 import { assert, assertEquals } from '@std/assert';
 import {
+  appGitHub,
   appJwt,
   GITHUB_API,
   type GitHubAppConfig,
   githubClient,
   githubConfig,
   installationToken,
+  matchesReference,
 } from './github.ts';
 import { err, ok, type Result } from './result.ts';
 
@@ -357,5 +359,141 @@ Deno.test(
       await bad.findIssue(forRef('7KQ-4M2'), 'yesterday'),
       err('unknown', { step: 'find' }),
     );
+  },
+);
+
+// Erasing an issue (feedback-erase) --------------------------------------------------------
+
+const patch = {
+  title: 'Feedback 7KQ-4M2 · erased',
+  body: 'b',
+  labels: ['feedback'],
+  state: 'closed' as const,
+  state_reason: 'not_planned' as const,
+};
+
+Deno.test(
+  'getIssue reads the title, body, label names and lock; 404 and 410 are null',
+  async () => {
+    const f = fakeFetch([
+      reply(200, {
+        number: 41,
+        title: 't',
+        body: null,
+        labels: [{ name: 'feedback' }, 'kind:idea'],
+      }),
+      reply(200, { number: 41, title: 't', body: 'b', labels: [], locked: true }),
+    ]);
+    const gh = githubClient(f.fn, repo, tokenOk, () => 8000);
+    assertEquals(
+      await gh.getIssue(41),
+      ok({ title: 't', body: '', labels: ['feedback', 'kind:idea'], locked: false }),
+    );
+    assertEquals(await gh.getIssue(41), ok({ title: 't', body: 'b', labels: [], locked: true }));
+    assertEquals(f.sent[0]?.url, `${GITHUB_API}/repos/example-org/app-feedback/issues/41`);
+    assertEquals(f.sent[0]?.method, 'GET');
+    assertEquals(f.sent[0]?.headers.get('authorization'), `Bearer ${TOKEN}`);
+    for (const status of [404, 410]) {
+      const g = githubClient(fakeFetch([reply(status)]).fn, repo, tokenOk, () => 8000);
+      assertEquals(await g.getIssue(41), ok(null));
+    }
+    for (const [answer, want] of [
+      [reply(301), err('provider_config', { status: 301, step: 'read' })],
+      [reply(401), err('provider_config', { status: 401, step: 'read' })],
+      [reply(503), err('provider_unavailable', { status: 503, step: 'read' })],
+      [
+        reply(200, { number: 41, title: 't', labels: [], pull_request: {} }),
+        err('mismatch', { reason: 'pull_request', step: 'read' }),
+      ],
+      [
+        reply(200, { number: 41, labels: [] }),
+        err('provider_unavailable', { status: 200, step: 'read' }),
+      ],
+    ] as const) {
+      const g = githubClient(fakeFetch([answer]).fn, repo, tokenOk, () => 8000);
+      assertEquals(await g.getIssue(41), want);
+    }
+  },
+);
+
+Deno.test('updateIssue patches and lockIssue locks as resolved; 404 and 410 are gone', async () => {
+  const f = fakeFetch([reply(200, { number: 41 }), reply(204)]);
+  const gh = githubClient(f.fn, repo, tokenOk, () => 8000);
+  assertEquals(await gh.updateIssue(41, patch), ok('done'));
+  assertEquals(await gh.lockIssue(41), ok('done'));
+  assertEquals(
+    f.sent.map((s) => [s.method, s.url, s.body]),
+    [
+      ['PATCH', `${GITHUB_API}/repos/example-org/app-feedback/issues/41`, patch],
+      [
+        'PUT',
+        `${GITHUB_API}/repos/example-org/app-feedback/issues/41/lock`,
+        { lock_reason: 'resolved' },
+      ],
+    ],
+  );
+  for (const status of [404, 410]) {
+    const g = githubClient(fakeFetch([reply(status)]).fn, repo, tokenOk, () => 8000);
+    assertEquals(await g.updateIssue(41, patch), ok('gone'));
+    assertEquals(await g.lockIssue(41), ok('gone'));
+  }
+  const g = githubClient(fakeFetch([reply(422)]).fn, repo, tokenOk, () => 8000);
+  assertEquals(
+    await g.updateIssue(41, patch),
+    err('provider_config', { status: 422, step: 'update' }),
+  );
+  assertEquals(await g.lockIssue(41), err('provider_config', { status: 422, step: 'lock' }));
+});
+
+Deno.test('issuesOn reads has_issues from the repo; a refusal is an error', async () => {
+  const f = fakeFetch([reply(200, { has_issues: true }), reply(200, { has_issues: false })]);
+  const gh = githubClient(f.fn, repo, tokenOk, () => 8000);
+  assertEquals(await gh.issuesOn(), ok(true));
+  assertEquals(await gh.issuesOn(), ok(false));
+  assertEquals(f.sent[0]?.url, `${GITHUB_API}/repos/example-org/app-feedback`);
+  assertEquals(f.sent[0]?.method, 'GET');
+  for (const [answer, want] of [
+    [reply(404), err('provider_config', { status: 404, step: 'repo' })],
+    [reply(410), err('provider_config', { status: 410, step: 'repo' })],
+    [reply(503), err('provider_unavailable', { status: 503, step: 'repo' })],
+    [reply(200, { name: 'x' }), err('provider_unavailable', { status: 200, step: 'repo' })],
+  ] as const) {
+    const g = githubClient(fakeFetch([answer]).fn, repo, tokenOk, () => 8000);
+    assertEquals(await g.issuesOn(), want);
+  }
+});
+
+Deno.test(
+  'the user agent names the caller: send-feedback by default, or the one given',
+  async () => {
+    const f = fakeFetch([reply(200, { has_issues: true })]);
+    await githubClient(f.fn, repo, tokenOk, () => 8000).issuesOn();
+    assertEquals(f.sent[0]?.headers.get('user-agent'), 'kv-send-feedback');
+    const e = fakeFetch([reply(201, { token: TOKEN }), reply(200, { has_issues: true })]);
+    const gh = appGitHub(
+      e.fn,
+      await config(),
+      () => 8000,
+      () => NOW,
+      'kv-feedback-erase',
+    );
+    assertEquals(await gh.issuesOn(), ok(true));
+    assertEquals(
+      e.sent.map((s) => s.headers.get('user-agent')),
+      ['kv-feedback-erase', 'kv-feedback-erase'],
+      'the token request too',
+    );
+  },
+);
+
+Deno.test(
+  'matchesReference: CRLF bodies match; a body with no app section matches by title only',
+  () => {
+    const m = matchesReference('7KQ-4M2');
+    const crlf = 'What the member wrote\r\n\r\n### Added by the app\r\n- Reference: 7KQ-4M2\r\n';
+    assert(m({ title: 'Renamed', body: crlf }));
+    assert(!m({ title: 'Renamed', body: 'Some text\n- Reference: 7KQ-4M2\n' }));
+    assert(!m({ title: 'Renamed', body: '- Reference: 7KQ-4M2' }));
+    assert(m({ title: 'Feedback 7KQ-4M2 · idea', body: '' }));
   },
 );
