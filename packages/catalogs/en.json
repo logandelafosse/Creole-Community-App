@@ -1207,6 +1207,37 @@
       "settings": "Settings",
       "sign_in": "Signing in",
       "other": "Something else"
+    },
+    "review": {
+      "title": "Check before you send",
+      "yours": "Your feedback",
+      "edit": "Edit",
+      "added": "Added for you",
+      "appVersion": "App version",
+      "appVersionValue": "{{version}} (build {{build}}), {{variant}}",
+      "phone": "Phone",
+      "browser": "Browser",
+      "notGiven": "Not given",
+      "memberCode": "Member code",
+      "memberCodeLater": "Added when you send",
+      "codeNote": "The code lets the team look into the problem. Your name, posts and messages aren't included.",
+      "email": "Let the team email me",
+      "emailNote": "Your email isn't in the feedback. If on, the team can write to your account's email, only about this.",
+      "who": "Only the app team sees it. Automated tools help sort it.",
+      "send": "Send to the team",
+      "sending": "Sending…",
+      "keepOpen": "Keep the app open for a moment.",
+      "notSentTitle": "Not sent yet",
+      "notSentBody": "Your feedback is saved on this phone. Try again in a moment."
+    },
+    "sent": {
+      "heading": "Thanks. The team has it.",
+      "body": "The team reads feedback, with help from automated sorting, to find and fix problems. You'll hear back only if you let the team email you.",
+      "reference": "Reference",
+      "listed": "It's listed under Your feedback in Settings.",
+      "back": "Back to settings",
+      "backToSignIn": "Back to sign-in",
+      "history": "See your feedback"
     }
   }
 }

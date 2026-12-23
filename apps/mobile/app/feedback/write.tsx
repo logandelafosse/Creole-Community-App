@@ -31,8 +31,11 @@ export default function WriteFeedbackScreen() {
   // Edit from Review brings back the same item, with its id and key.
   const held = heldFeedback(account);
   const initial = held?.kind === kind ? held : null;
-  const item = (draft: FeedbackDraft) =>
-    initial ? editFeedback(initial, draft, makeId) : newFeedback(draft, makeId);
+  // Read again at the press: a send from Review may have changed the held item.
+  const item = (draft: FeedbackDraft) => {
+    const now = heldFeedback(account);
+    return now?.kind === kind ? editFeedback(now, draft, makeId) : newFeedback(draft, makeId);
+  };
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/feedback'));
 
   return (
@@ -52,6 +55,10 @@ export default function WriteFeedbackScreen() {
           leave();
         }}
         onDiscard={() => {
+          // A send from Review that did not go through kept the item on the
+          // phone as waiting; Discard removes that copy too.
+          const now = heldFeedback(account);
+          if (now?.kind === kind) void createFeedbackStore(deviceStorage()).remove(owner, now.id);
           dropHeldFeedback();
           leave();
         }}

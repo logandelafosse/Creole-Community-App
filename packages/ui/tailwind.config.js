@@ -104,6 +104,8 @@ const nonTextPairs = [
   ['foreground', 'card'],
   ['accent-foreground', 'accent'],
   ['destructive', 'destructive-soft'],
+  // The check on "Thanks. The team has it." (feedback).
+  ['success', 'success-soft'],
 ];
 
 // Each weight is its own font file, so a family name picks the weight.
