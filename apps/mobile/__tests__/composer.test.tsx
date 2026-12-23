@@ -218,6 +218,22 @@ describe('composer', () => {
     });
   });
 
+  test('a post can be sent in Spanish, which is kept for next time', async () => {
+    const { client, posts } = fakeClient();
+    const { onDone, data } = await open(client);
+    await write('Dance on Saturday.');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Spanish' }));
+    await send();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(posts()).toEqual([
+      ['create_post', { acting_as: 'me', content_language: 'es', text: 'Dance on Saturday.' }],
+    ]);
+    expect(JSON.parse(data.get('kv.compose.language')!)).toEqual({
+      account: ACCOUNT,
+      language: 'es',
+    });
+  });
+
   test('the language starts as the one used last', async () => {
     const { client } = fakeClient();
     await open(client, {

@@ -25,6 +25,7 @@ const SCREENS = {
   news: '/news',
   library: '/library',
   compose: '/compose',
+  newEvent: '/event/new',
   notifications: '/notifications',
   settings: '/settings',
   group: '/group/fake-club',

@@ -5,6 +5,7 @@
 // the background, and read back when the composer opens.
 import { listMyActors, type MyActor } from '@kv/actors';
 import {
+  CONTENT_LANGUAGE_KEYS,
   CONTENT_LANGUAGES,
   createPost,
   isContentLanguage,
@@ -52,7 +53,6 @@ type Props = {
 
 type Lists = { actors: MyActor[]; groups: PostableGroup[]; groupsError: string | null };
 
-const LANGUAGE_KEYS = { en: 'language.en', fr: 'language.fr', lou: 'language.lou' } as const;
 /** How long after the last change the draft is saved. */
 const SAVE_DELAY_MS = 1000;
 
@@ -493,7 +493,7 @@ export function Composer({
                   testID={`compose-language-${code}`}
                   role="radio"
                   disabled={busy}
-                  label={term(LANGUAGE_KEYS[code])}
+                  label={term(CONTENT_LANGUAGE_KEYS[code])}
                   selected={language === code}
                   onPress={() => setLanguage(code)}
                 />

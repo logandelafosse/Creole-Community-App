@@ -670,6 +670,26 @@ describe('post detail', () => {
     expect(screen.queryByTestId('post-edit-text')).toBeNull();
   });
 
+  test('my post can be changed to Spanish, and a Spanish post opens as Spanish', async () => {
+    const { client, calls } = fakeClient({
+      get_post: () => ok([postRow({ mine: true })]),
+      edit_post: () => ok([{ post_id: 'p1', state: 'published', reason: null }]),
+    });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit post' }));
+    await fireEvent.press(await screen.findByTestId('post-edit-language-es'));
+    await fireEvent.press(screen.getByTestId('post-edit-save'));
+    expect(calls).toContainEqual(['edit_post', { post: 'p1', content_language: 'es' }]);
+    expect(await screen.findByText('Spanish')).toBeTruthy();
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit post' }));
+    expect(
+      (await screen.findByTestId('post-edit-language-es')).props.accessibilityState,
+    ).toMatchObject({ checked: true });
+  });
+
   test('an edit sends only what changed, and Save waits for a change', async () => {
     const { client, calls } = fakeClient({
       get_post: () => ok([postRow({ mine: true })]),

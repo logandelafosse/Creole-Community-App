@@ -3,6 +3,7 @@ import {
   addComment,
   createPost,
   deleteComment,
+  editPost,
   getPost,
   listComments,
   shareLink,
@@ -265,6 +266,19 @@ describe('fake account client', () => {
     expect(opened.ok && opened.value.available && opened.value.post.text).toBe(
       'Hello from the device test.',
     );
+    // My post can be changed, its language too; a sample post is not mine to edit.
+    const mine = '00000000-0000-4000-8100-000000000001';
+    expect((await editPost(client, mine, { contentLanguage: 'es' })).ok).toBe(true);
+    const edited = await getTimeline(client, 'everyone');
+    expect(edited.ok && edited.value.items[0]).toMatchObject({
+      text: 'Hello from the device test.',
+      contentLanguage: 'es',
+      editedAt: NOW().toISOString(),
+    });
+    expect(await editPost(client, FAKE_POST_IDS[0], { contentLanguage: 'es' })).toEqual({
+      ok: false,
+      code: 'not_found',
+    });
     // Post ids are UUIDs, so Share builds a link for the sample posts and mine.
     for (const id of ['00000000-0000-4000-8100-000000000001', ...FAKE_POST_IDS]) {
       expect(await shareLink(client, id)).toEqual({

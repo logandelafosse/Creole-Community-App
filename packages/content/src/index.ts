@@ -4,10 +4,18 @@
 import { buildShareLink, err, ok, type Client, type Result, type SubjectRef } from '@kv/kernel';
 import type { TKey } from '@kv/localization';
 
-export type ContentLanguage = 'en' | 'fr' | 'lou';
+export type ContentLanguage = 'en' | 'fr' | 'lou' | 'es';
 
 /** The languages a post can be tagged with, as the server allows them. */
-export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ['en', 'fr', 'lou'];
+export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ['en', 'fr', 'lou', 'es'];
+
+/** Each content language's name, for every picker and label that shows one. */
+export const CONTENT_LANGUAGE_KEYS = {
+  en: 'language.en',
+  fr: 'language.fr',
+  lou: 'language.lou',
+  es: 'language.es',
+} as const satisfies Record<ContentLanguage, TKey>;
 
 export function isContentLanguage(value: unknown): value is ContentLanguage {
   return CONTENT_LANGUAGES.includes(value as ContentLanguage);

@@ -1,13 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  formatDate,
-  shownMarked,
-  shownText,
-  t,
-  term,
-  type Shown,
-  type TKey,
-} from '@kv/localization';
+import { formatDate, shownMarked, shownText, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
 import { Avatar, Text, toggleA11y } from '@kv/ui/native';
@@ -20,7 +12,7 @@ import {
   type AccessibilityActionEvent,
 } from 'react-native';
 
-import { contentStatusKey, type Post } from '../index';
+import { CONTENT_LANGUAGE_KEYS, contentStatusKey, isContentLanguage, type Post } from '../index';
 import { LinkPreviewCard } from './LinkPreviewCard';
 
 /**
@@ -48,12 +40,6 @@ export type FeedItemProps = {
   /** Adds a Share button. Left out where the post may not be shared (a private group's). */
   onShare?: () => void;
   hideTitle?: boolean; // The screen shows the subject's title already.
-};
-
-const LANGUAGES: Record<string, TKey> = {
-  en: 'language.en',
-  fr: 'language.fr',
-  lou: 'language.lou',
 };
 
 // Subject posts come from source pages: gold for news and events (Jou Jòrdi),
@@ -131,8 +117,9 @@ export function FeedItem({
   const named = !hidden && author.name !== null;
   const nameText = shownText(name);
   const time = age(post.createdAt, now ?? new Date());
-  const langKey = LANGUAGES[post.contentLanguage];
-  const language: Shown = langKey ? term(langKey) : post.contentLanguage;
+  const language: Shown = isContentLanguage(post.contentLanguage)
+    ? term(CONTENT_LANGUAGE_KEYS[post.contentLanguage])
+    : post.contentLanguage;
   const subject = post.subject ? SUBJECTS[post.subject.type] : null;
   const title = post.subject ? subjectTitle(post.subject.preview) : null;
   // The heart is the like: another kind of reaction leaves it empty and is

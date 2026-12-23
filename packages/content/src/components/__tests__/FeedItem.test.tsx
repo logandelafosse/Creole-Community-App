@@ -97,13 +97,21 @@ describe('FeedItem', () => {
     expect(screen.getByText('Boats on the bayou')).toBeTruthy();
   });
 
+  test('a post in Spanish says so', async () => {
+    await show({
+      author: { kind: 'member', name: 'Rosa', hidden: false },
+      post: { ...post, contentLanguage: 'es' },
+    });
+    expect(screen.getByText('Spanish')).toBeTruthy();
+  });
+
   test('a hidden profile shows a neutral name; an unknown language shows its code', async () => {
     await show({
       author: { kind: 'member', name: null, hidden: true },
-      post: { ...post, contentLanguage: 'es' },
+      post: { ...post, contentLanguage: 'xx' },
     });
     expect(screen.getByText('Unavailable')).toBeTruthy();
-    expect(screen.getByText('es')).toBeTruthy();
+    expect(screen.getByText('xx')).toBeTruthy();
     // No profile to open and no initials made from the neutral label.
     expect(screen.queryByTestId('feed-item-author')).toBeNull();
     expect(screen.queryByText('U')).toBeNull();

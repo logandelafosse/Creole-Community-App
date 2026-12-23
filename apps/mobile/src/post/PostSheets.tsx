@@ -1,8 +1,15 @@
 // The sheets on the post screen: the post's and a comment's menu (Edit and
 // Delete for the author, Report for others, and Hide for the group's
 // organizers), the question before a delete, and the post editor.
-import type { ContentLanguage, Post, PostEdit } from '@kv/content';
-import { errorText, t, term, type TKey } from '@kv/localization';
+import {
+  CONTENT_LANGUAGE_KEYS,
+  CONTENT_LANGUAGES,
+  isContentLanguage,
+  type ContentLanguage,
+  type Post,
+  type PostEdit,
+} from '@kv/content';
+import { errorText, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, Input, Sheet, Text } from '@kv/ui/native';
 import { useState } from 'react';
@@ -100,14 +107,6 @@ export function DeleteConfirm({ target, busy, onCancel, onConfirm }: ConfirmProp
   );
 }
 
-const LANGUAGES: { value: ContentLanguage; k: TKey }[] = [
-  { value: 'en', k: 'language.en' },
-  { value: 'fr', k: 'language.fr' },
-  { value: 'lou', k: 'language.lou' },
-];
-
-const isLanguage = (v: string): v is ContentLanguage => v === 'en' || v === 'fr' || v === 'lou';
-
 type EditProps = {
   open: boolean;
   post: Post;
@@ -120,7 +119,7 @@ type EditProps = {
 export function EditPostSheet({ open, post, onClose, onSave }: EditProps) {
   const was: { text: string; language: ContentLanguage } = {
     text: post.text ?? '',
-    language: isLanguage(post.contentLanguage) ? post.contentLanguage : 'en',
+    language: isContentLanguage(post.contentLanguage) ? post.contentLanguage : 'en',
   };
   const [text, setText] = useState(was.text);
   const [language, setLanguage] = useState<ContentLanguage>(was.language);
@@ -166,14 +165,14 @@ export function EditPostSheet({ open, post, onClose, onSave }: EditProps) {
           accessibilityRole="radiogroup"
           accessibilityLabel={t('screens.post.editLanguage')}
         >
-          {LANGUAGES.map((l) => (
+          {CONTENT_LANGUAGES.map((code) => (
             <Chip
-              key={l.value}
-              testID={`post-edit-language-${l.value}`}
+              key={code}
+              testID={`post-edit-language-${code}`}
               role="radio"
-              label={term(l.k)}
-              selected={language === l.value}
-              onPress={() => setLanguage(l.value)}
+              label={term(CONTENT_LANGUAGE_KEYS[code])}
+              selected={language === code}
+              onPress={() => setLanguage(code)}
             />
           ))}
         </View>

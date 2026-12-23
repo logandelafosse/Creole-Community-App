@@ -97,7 +97,7 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: A post. No nesting.
 - **Reaction**: One member's one-tap response to a post or a comment.
   - Not: A comment.
-- **Content language**: The language tag an author puts on a post: `en`, `fr`, or `lou` (US-11).
+- **Content language**: The language tag an author puts on a post: `en`, `fr`, `lou`, or `es` (US-11).
   - Not: UI language. Content is never machine-translated.
 - **Link preview**: The title, image, and site name fetched for a link in a post.
   - Not: A subject preview.
