@@ -243,6 +243,8 @@ select is(
 
 -- Same key, same row ----------------------------------------------------------------------
 
+-- Past the 60-second in-flight window (0082; 119_feedback_in_flight.test.sql).
+update feedback.submissions set attempted_at = now() - interval '61 seconds' where idempotency_key = :'k1_k';
 select pg_temp.admit(:'k1_k', :'a_id', area => 'events', shots => :'a_media_ids') as r \gset again_
 select is(
   jsonb_build_array(:'again_r'::jsonb -> 'submission_id', :'again_r'::jsonb -> 'reference',
@@ -333,6 +335,7 @@ select is(pg_temp.err(pg_temp.admit(gen_random_uuid(), :'minor_id')), 'kv:forbid
 update kernel.config set value = 'false' where key = 'feedback.enabled';
 select is(pg_temp.err(pg_temp.admit(gen_random_uuid(), :'a_id')), 'kv:feedback_off',
   'with feedback.enabled off, a new item is kv:feedback_off');
+update feedback.submissions set attempted_at = now() - interval '61 seconds' where idempotency_key = :'v1_k';
 select ok(pg_temp.admit(:'v1_k', null, pg_temp.hash('device-1'), pg_temp.hash('ip-1'))
           @> '{"first_try": false}', 'but an item already admitted is still returned');
 update kernel.config set value = 'true' where key = 'feedback.enabled';
