@@ -1,0 +1,215 @@
+// "Your feedback" on this phone (PRD 3.9, US-FB-12): one list per account and
+// one for visitors, in the device storage the session uses. Waiting items keep
+// what the member wrote; a sent item keeps only its reference. The store never
+// sends: it records what a send the member pressed answered.
+import type { StorageAdapter } from '@kv/kernel';
+
+import {
+  isArea,
+  keptScreenshots,
+  type FeedbackItem,
+  type SavedWhy,
+  type SentItem,
+  type WaitingItem,
+} from './item';
+import type { SendOutcome } from './send';
+
+/** The most sent items kept; the oldest drop off. */
+export const MAX_SENT = 50;
+
+export const feedbackItemsKey = (account: string | null) =>
+  `kv.feedback.items.${account ?? 'visitor'}`;
+
+/**
+ * Who a write is for: the account (null for a visitor) and how many times this
+ * device forgot feedback when it was read. A write for an owner read before a
+ * sign-out is dropped, so a send that ends late can't bring a list back.
+ */
+export type FeedbackOwner = { account: string | null; epoch: number };
+
+let forgets = 0;
+export const feedbackOwner = (account: string | null): FeedbackOwner => ({
+  account,
+  epoch: forgets,
+});
+
+export type FeedbackStore = {
+  /** Waiting items, newest saved first, then sent items, newest sent first. */
+  list(account: string | null): Promise<FeedbackItem[]>;
+  /** Keeps the item as waiting, replacing the one with its id. False if not kept. */
+  save(owner: FeedbackOwner, item: WaitingItem, why: SavedWhy): Promise<boolean>;
+  remove(owner: FeedbackOwner, id: string): Promise<boolean>;
+  /** Applies what a send answered: sent drops the text; others keep the item waiting. */
+  record(owner: FeedbackOwner, item: WaitingItem, outcome: SendOutcome): Promise<boolean>;
+  /** Forgets the account's list, and every write still to come for an owner read before. */
+  forget(account: string): Promise<void>;
+};
+
+const WHY: Partial<Record<SendOutcome['state'], SavedWhy>> = {
+  offline: 'offline',
+  limit: 'limit',
+  signedOut: 'session',
+};
+
+const SAVED_WHY: readonly SavedWhy[] = ['offline', 'later', 'limit', 'session'];
+const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const strOrNull = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/** One stored item, or null when it is not one this version wrote. */
+function readItem(v: unknown): FeedbackItem | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (!isStr(o.id) || (o.kind !== 'problem' && o.kind !== 'idea') || !isStr(o.savedAt)) return null;
+  const common = {
+    id: o.id,
+    kind: o.kind,
+    area: isArea(o.area) ? o.area : null,
+    crash: o.crash === true,
+    savedAt: o.savedAt,
+    savedWhy: SAVED_WHY.includes(o.savedWhy as SavedWhy) ? (o.savedWhy as SavedWhy) : 'later',
+  } as const;
+  if (o.state === 'sent') {
+    return isStr(o.reference) && isStr(o.sentAt)
+      ? { ...common, state: 'sent', sentAt: o.sentAt, reference: o.reference }
+      : null;
+  }
+  if (o.state !== 'waiting' || !isStr(o.key) || typeof o.text !== 'string') return null;
+  return {
+    ...common,
+    state: 'waiting',
+    key: o.key,
+    admitted: o.admitted === true,
+    text: o.text,
+    detail: strOrNull(o.detail),
+    screenshots: keptScreenshots(Array.isArray(o.screenshots) ? o.screenshots : []),
+    allowEmail: o.allowEmail === true,
+    replyEmail: strOrNull(o.replyEmail),
+  };
+}
+
+function parse(raw: string | null): FeedbackItem[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as { items?: unknown } | null;
+    return Array.isArray(v?.items) ? v.items.flatMap((i) => readItem(i) ?? []) : [];
+  } catch {
+    return [];
+  }
+}
+
+const newest = (at: (i: FeedbackItem) => string) => (a: FeedbackItem, b: FeedbackItem) =>
+  at(b).localeCompare(at(a));
+
+function ordered(items: FeedbackItem[]): FeedbackItem[] {
+  const waiting = items.filter((i) => i.state === 'waiting').sort(newest((i) => i.savedAt));
+  const sent = items
+    .filter((i): i is SentItem => i.state === 'sent')
+    .sort(newest((i) => (i as SentItem).sentAt))
+    .slice(0, MAX_SENT);
+  return [...waiting, ...sent];
+}
+
+const stores = new WeakMap<StorageAdapter, FeedbackStore>();
+
+/**
+ * The feedback store over the device storage, one per storage, so the screens
+ * and sign-out share one queue. Writes run one at a time, in order.
+ */
+export function createFeedbackStore(
+  storage: StorageAdapter,
+  clock: () => Date = () => new Date(),
+): FeedbackStore {
+  let store = stores.get(storage);
+  if (!store) {
+    store = makeStore(storage, clock);
+    stores.set(storage, store);
+  }
+  return store;
+}
+
+function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
+  let queue: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
+    const run = queue.then(job, job);
+    queue = run.catch(() => undefined);
+    return run;
+  };
+  const load = async (account: string | null) => {
+    try {
+      return parse(await storage.getItem(feedbackItemsKey(account)));
+    } catch {
+      return [];
+    }
+  };
+  /** Read, change and write the owner's list, unless a sign-out came between. */
+  const change = (owner: FeedbackOwner, edit: (items: FeedbackItem[]) => FeedbackItem[] | null) =>
+    enqueue(async () => {
+      if (owner.epoch !== forgets) return false;
+      const next = edit(await load(owner.account));
+      if (!next) return true;
+      try {
+        await storage.setItem(
+          feedbackItemsKey(owner.account),
+          JSON.stringify({ v: 1, items: ordered(next) }),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  const put = (items: FeedbackItem[], item: FeedbackItem) => [
+    ...items.filter((i) => i.id !== item.id),
+    item,
+  ];
+  const waiting = (item: WaitingItem, why: SavedWhy, admitted = item.admitted): WaitingItem => ({
+    ...item,
+    admitted,
+    savedWhy: why,
+    savedAt: clock().toISOString(),
+    screenshots: keptScreenshots(item.screenshots),
+  });
+
+  return {
+    list: (account) => enqueue(async () => ordered(await load(account))),
+    save: (owner, item, why) => change(owner, (items) => put(items, waiting(item, why))),
+    remove: (owner, id) => change(owner, (items) => items.filter((i) => i.id !== id)),
+    record: (owner, item, outcome) =>
+      change(owner, (items) => {
+        const kept = items.find((i) => i.id === item.id);
+        const admitted =
+          outcome.admitted || item.admitted || (kept?.state === 'waiting' && kept.admitted);
+        if (outcome.state === 'sent') {
+          const sent: SentItem = {
+            id: item.id,
+            kind: item.kind,
+            area: item.area,
+            crash: item.crash,
+            savedAt: item.savedAt,
+            savedWhy: item.savedWhy,
+            state: 'sent',
+            sentAt: clock().toISOString(),
+            reference: outcome.reference,
+          };
+          return put(items, sent);
+        }
+        if (outcome.state === 'invalid') {
+          return kept?.state === 'waiting' ? put(items, { ...kept, admitted }) : null;
+        }
+        return put(items, waiting(item, WHY[outcome.state] ?? item.savedWhy, admitted));
+      }),
+    forget: (account) => {
+      forgets += 1;
+      return enqueue(async () => {
+        try {
+          await storage.removeItem(feedbackItemsKey(account));
+        } catch {
+          // Left behind, it is still under the account that wrote it.
+        }
+      });
+    },
+  };
+}
+
+/** Forgets the account's feedback list on this device (deliberate sign-out, FB12). */
+export const forgetFeedback = (storage: StorageAdapter, account: string): Promise<void> =>
+  createFeedbackStore(storage).forget(account);

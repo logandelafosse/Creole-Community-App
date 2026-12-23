@@ -11,6 +11,7 @@
     "media": { "layer": 2 },
     "graph": { "layer": 3 },
     "moderation": { "layer": 3 },
+    "feedback": { "layer": 3, "leaf": true },
     "groups": { "layer": 4 },
     "messaging": { "layer": 4 },
     "content": { "layer": 5 },

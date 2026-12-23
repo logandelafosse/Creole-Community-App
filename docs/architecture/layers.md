@@ -10,7 +10,7 @@ Leaf packages are imported only by apps.
 | L0 | catalogs, kernel, localization, ui | catalogs: data; imported only by localization. localization: may import catalogs. ui: ui; may import localization |
 | L1 | identity |  |
 | L2 | actors, media |  |
-| L3 | graph, moderation |  |
+| L3 | graph, moderation, feedback | feedback: leaf |
 | L4 | groups, messaging |  |
 | L5 | content |  |
 | L6 | feed, events, library | feed: leaf |
