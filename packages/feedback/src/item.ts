@@ -26,8 +26,11 @@ export type UiLanguage = 'en' | 'fr' | 'lou' | 'es';
 /** Why a waiting item was kept: no connection, the member chose to, the daily limit, or the session ended. */
 export type SavedWhy = 'offline' | 'later' | 'limit' | 'session';
 
-/** An edited screenshot on this device; mediaId once uploaded (FB10). */
-export type Screenshot = { uri: string; mediaId?: string };
+/**
+ * An edited screenshot on this device; mediaId once uploaded (FB10). uri is
+ * null once a stored copy dropped a web page's blob: address.
+ */
+export type Screenshot = { uri: string | null; mediaId?: string };
 
 type Common = {
   /** This item on this phone; never changes. */
@@ -92,13 +95,35 @@ export type FeedbackEnv = {
   memberCode: string | null;
 };
 
-// A web page's blob: address dies with the page, so it is never kept (as the composer draft).
-export const keptScreenshots = (shots: readonly Screenshot[] | undefined): Screenshot[] =>
-  (shots ?? []).flatMap((s) =>
-    typeof s?.uri === 'string' && s.uri !== '' && !s.uri.startsWith('blob:')
-      ? [typeof s.mediaId === 'string' ? { uri: s.uri, mediaId: s.mediaId } : { uri: s.uri }]
-      : [],
-  );
+/**
+ * Screenshots in a clean shape. A web page's blob: address dies with the page,
+ * so a stored copy drops it (as the composer draft); an uploaded one keeps its
+ * mediaId, which is all the send needs.
+ */
+export const keptScreenshots = (shots: readonly unknown[] | undefined, stored = false) =>
+  (shots ?? []).flatMap((v): Screenshot[] => {
+    const s = v as Partial<Screenshot> | null;
+    const uri = typeof s?.uri === 'string' && s.uri !== '' ? s.uri : null;
+    const kept = stored && uri?.startsWith('blob:') ? null : uri;
+    const mediaId = typeof s?.mediaId === 'string' && s.mediaId !== '' ? s.mediaId : null;
+    if (mediaId) return [{ uri: kept, mediaId }];
+    return kept ? [{ uri: kept }] : [];
+  });
+
+/** Up to max characters of one line, as the function takes it: no control characters. */
+const line = (s: string, max: number) =>
+  [...s]
+    .filter((c) => c.charCodeAt(0) >= 0x20 && c !== '\x7f')
+    .slice(0, max)
+    .join('')
+    .trim();
+
+/** The phone details the function takes (model ≤ 60, system ≤ 40); null when nothing is left. */
+export function cleanDevice(device: FeedbackEnv['device']): FeedbackEnv['device'] {
+  const model = device ? line(device.model, 60) : '';
+  const os = device ? line(device.os, 40) : '';
+  return model && os ? { model, os } : null;
+}
 
 function fields(d: FeedbackDraft) {
   const idea = d.kind === 'idea';
@@ -170,10 +195,14 @@ export function validateFeedback(
   settings: { maxTextChars: number },
 ): FeedbackProblem[] {
   const problems: FeedbackProblem[] = [];
-  if (length(draft.text) === 0) problems.push({ field: 'text', code: 'required' });
+  // The function refuses U+0000 anywhere in what the member wrote.
+  if (draft.text.includes('\u0000')) problems.push({ field: 'text', code: 'invalid' });
+  else if (length(draft.text) === 0) problems.push({ field: 'text', code: 'required' });
   else if (charsLeft(draft.text, settings.maxTextChars) < 0)
     problems.push({ field: 'text', code: 'too_long' });
-  if (draft.kind === 'idea' && draft.detail && charsLeft(draft.detail, settings.maxTextChars) < 0)
+  const detail = draft.kind === 'idea' ? draft.detail : null;
+  if (detail?.includes('\u0000')) problems.push({ field: 'detail', code: 'invalid' });
+  else if (detail && charsLeft(detail, settings.maxTextChars) < 0)
     problems.push({ field: 'detail', code: 'too_long' });
   const reply = draft.replyEmail?.trim();
   if (reply && (reply.length > 254 || !EMAIL.test(reply)))

@@ -1,18 +1,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { err, ok } from '@kv/kernel';
+import { err, ok, type Result } from '@kv/kernel';
 
 import {
   afterSend,
   editFeedback,
   feedbackRequest,
   newFeedback,
+  SEND_TIMEOUT_MS,
   sendFeedback,
   stateForCode,
   type WaitingItem,
 } from '../index';
 import { fakeClient, idMaker, memberEnv, visitorEnv } from './fakes';
+
+/** A timer the test fires by hand. */
+function manualTimer() {
+  const t = {
+    ms: 0,
+    cancelled: false,
+    fire: () => undefined as void,
+    set: (fire: () => void, ms: number) => {
+      t.fire = fire;
+      t.ms = ms;
+      return () => {
+        t.cancelled = true;
+      };
+    },
+  };
+  return t;
+}
 
 const problem = (extra: Partial<WaitingItem> = {}): WaitingItem => ({
   ...newFeedback(
@@ -78,7 +96,8 @@ describe('sendFeedback', () => {
   });
 
   test.each([
-    ['network', 'offline', false],
+    // A lost answer may follow an admission: only the function's parse refusal is never admitted.
+    ['network', 'offline', true],
     ['invalid', 'invalid', false],
     ['rate_limited', 'limit', true],
     ['unauthenticated', 'signedOut', true],
@@ -107,6 +126,40 @@ describe('sendFeedback', () => {
       state: 'retry',
       admitted: true,
     });
+  });
+
+  it('a send that never answers is a retry after 25 s, and the late answer is ignored', async () => {
+    const { client, invoke } = fakeClient();
+    let answer: (v: Result<unknown>) => void = () => undefined;
+    invoke.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const timer = manualTimer();
+    const sending = sendFeedback(client, problem(), memberEnv, timer.set);
+    expect(timer.ms).toBe(SEND_TIMEOUT_MS);
+    expect(SEND_TIMEOUT_MS).toBe(25_000);
+    timer.fire();
+    await expect(sending).resolves.toEqual({ state: 'retry', admitted: true });
+    answer(ok({ reference: 'LATE-111' }));
+    await expect(sending).resolves.toEqual({ state: 'retry', admitted: true });
+  });
+
+  it('an answer in time stops the timer', async () => {
+    const { client } = fakeClient();
+    const timer = manualTimer();
+    await expect(sendFeedback(client, problem(), memberEnv, timer.set)).resolves.toMatchObject({
+      state: 'sent',
+    });
+    expect(timer.cancelled).toBe(true);
+  });
+
+  it('cleans the phone details to what the function takes', () => {
+    const odd = (model: string, os: string) =>
+      feedbackRequest(problem(), { ...memberEnv, device: { model, os } }).device;
+    expect(odd(`Pixel\n${'8'.repeat(70)}`, ' Android\u0000 15 ')).toEqual({
+      model: `Pixel${'8'.repeat(55)}`,
+      os: 'Android 15',
+    });
+    expect(odd('\u0007', 'Android 15')).toBeNull();
+    expect(odd('Pixel 8', '   ')).toBeNull();
   });
 
   it('a visitor sends the device id and reply address, never the email switch', async () => {
@@ -187,7 +240,7 @@ describe('the idempotency key', () => {
   });
 
   it('is kept by an edit while the server never admitted the item', async () => {
-    const { client } = fakeClient(err('network'));
+    const { client } = fakeClient(err('invalid'));
     const makeId = idMaker();
     let item = newFeedback({ kind: 'problem', text: 'a' }, makeId);
     item = afterSend(item, await sendFeedback(client, item, memberEnv));
@@ -195,6 +248,16 @@ describe('the idempotency key', () => {
     const edited = editFeedback(item, { text: 'b' }, makeId);
     expect(edited.key).toBe(item.key);
     expect(edited.id).toBe(item.id);
+  });
+
+  it('is new after an edit that follows a lost answer', async () => {
+    // The server may have admitted it: the old key would answer with the old text.
+    const { client } = fakeClient(err('network'));
+    const makeId = idMaker();
+    let item = newFeedback({ kind: 'problem', text: 'a' }, makeId);
+    item = afterSend(item, await sendFeedback(client, item, memberEnv));
+    expect(item.admitted).toBe(true);
+    expect(editFeedback(item, { text: 'b' }, makeId).key).not.toBe(item.key);
   });
 
   it('is new after an edit of an item the server admitted', async () => {

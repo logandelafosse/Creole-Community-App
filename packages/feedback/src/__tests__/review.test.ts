@@ -4,7 +4,14 @@
 // body sendFeedback sends, and compare.
 import path from 'node:path';
 
-import { buildReview, feedbackRequest, newFeedback, type FeedbackEnv, type Kind } from '../index';
+import {
+  buildReview,
+  feedbackRequest,
+  newFeedback,
+  type FeedbackDraft,
+  type FeedbackEnv,
+  type Kind,
+} from '../index';
 import { idMaker, memberEnv, visitorEnv } from './fakes';
 
 type Caller = { kind: 'member'; accountId: string } | { kind: 'visitor' };
@@ -25,14 +32,19 @@ const LABELS = {
   memberCode: 'Member code',
 } as const;
 
+/** What the function's parse() makes of the request sendFeedback sends for this draft. */
+function parsed(draft: FeedbackDraft, env: FeedbackEnv): Record<string, unknown> {
+  const result = handler.parse(feedbackRequest(newFeedback(draft, idMaker()), env));
+  if (!result.ok) throw new Error(`the function refused the body: ${result.code}`);
+  return result.value as Record<string, unknown>;
+}
+
 /** The "Added by the app" lines the function writes for this request, as label to value. */
 function addedByTheApp(kind: Kind, env: FeedbackEnv): Map<string, string> {
-  const item = newFeedback({ kind, text: 'Words', area: 'news' }, idMaker());
-  const parsed = handler.parse(feedbackRequest(item, env));
-  if (!parsed.ok) throw new Error(`the function refused the body: ${parsed.code}`);
+  const value = parsed({ kind, text: 'Words', area: 'news' }, env);
   const caller: Caller = env.signedIn ? { kind: 'member', accountId: 'a' } : { kind: 'visitor' };
   const body = handler.issueBody(
-    parsed.value,
+    value,
     {
       submissionId: 's',
       reference: '7KQ-4M2',
@@ -73,6 +85,38 @@ function reviewAsIssue(kind: Kind, env: FeedbackEnv): Map<string, string> {
 
 const unspan = (m: Map<string, string>) =>
   new Map([...m].map(([k, v]) => [k, v.replace(/`+/g, '')]));
+
+describe("the function's parse() takes what sendFeedback sends", () => {
+  it("a visitor's reply address", () => {
+    const draft = { kind: 'problem', text: 'x', replyEmail: ' me@example.com ' } as const;
+    expect(parsed(draft, visitorEnv)).toMatchObject({
+      signedIn: false,
+      replyEmail: 'me@example.com',
+      allowEmail: false,
+      deviceId: visitorEnv.deviceId,
+    });
+  });
+
+  it("an idea's detail", () => {
+    const draft = { kind: 'idea', text: 'x', detail: ' Read at night ' } as const;
+    expect(parsed(draft, memberEnv)).toMatchObject({ detail: 'Read at night', device: null });
+  });
+
+  it("a member's screenshots", () => {
+    const ids = ['aaaaaaaa-0000-4000-8000-00000000000a', 'bbbbbbbb-0000-4000-8000-00000000000b'];
+    const screenshots = ids.map((mediaId, i) => ({ uri: `file:///s${i}.jpg`, mediaId }));
+    expect(parsed({ kind: 'problem', text: 'x', screenshots }, memberEnv)).toMatchObject({
+      screenshots: ids,
+    });
+  });
+
+  it('a phone that reports odd details', () => {
+    const env = { ...memberEnv, device: { model: `\t${'M'.repeat(80)}`, os: 'Android\u001b 15' } };
+    expect(parsed({ kind: 'problem', text: 'x' }, env)).toMatchObject({
+      device: { model: 'M'.repeat(60), os: 'Android 15' },
+    });
+  });
+});
 
 describe('buildReview', () => {
   test.each([

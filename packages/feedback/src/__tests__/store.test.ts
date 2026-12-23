@@ -142,6 +142,15 @@ describe('the feedback store', () => {
     expect([...storage.data.values()].join('')).not.toContain('blob:');
   });
 
+  it('stores an uploaded blob: screenshot by its media id only', async () => {
+    const { store, item, storage } = setup();
+    const one = item('x', { screenshots: [{ uri: 'blob:http://localhost/9', mediaId: 'm-9' }] });
+    await store.save(feedbackOwner(A), one, 'later');
+    expect([...storage.data.values()].join('')).not.toContain('blob:');
+    const [got] = await store.list(A);
+    expect(got?.state === 'waiting' && got.screenshots).toEqual([{ uri: null, mediaId: 'm-9' }]);
+  });
+
   it('drops a blob: address found in storage', async () => {
     const { store, item, storage } = setup();
     const one = item();
@@ -182,6 +191,7 @@ describe('the feedback store', () => {
     ];
     for (const [outcome, why] of cases) {
       const one = item(outcome.state);
+      await store.save(owner, one, 'later');
       await store.record(owner, one, outcome);
       const got = (await store.list(A)).find((i) => i.id === one.id);
       expect(got).toMatchObject({ state: 'waiting', savedWhy: why, admitted: outcome.admitted });
@@ -204,9 +214,33 @@ describe('the feedback store', () => {
     const { store, item } = setup();
     const owner = feedbackOwner(A);
     const one = item();
+    await store.save(owner, one, 'later');
     await store.record(owner, one, { state: 'retry', admitted: true });
     await store.record(owner, { ...one, admitted: false }, { state: 'offline', admitted: false });
     expect(await store.list(A)).toEqual([expect.objectContaining({ admitted: true })]);
+  });
+
+  it('a save from a stale copy keeps the stored admitted mark', async () => {
+    const { store, item } = setup();
+    const owner = feedbackOwner(A);
+    const one = item();
+    await store.save(owner, one, 'later');
+    await store.record(owner, one, { state: 'retry', admitted: true });
+    await store.save(owner, { ...one, admitted: false, text: 'Edited' }, 'later');
+    expect(await store.list(A)).toEqual([
+      expect.objectContaining({ text: 'Edited', admitted: true }),
+    ]);
+  });
+
+  it('a send that ends after the member deleted the item leaves it deleted', async () => {
+    const { store, item } = setup();
+    const owner = feedbackOwner(A);
+    const one = item();
+    await store.save(owner, one, 'later');
+    await store.remove(owner, one.id);
+    await expect(store.record(owner, one, { state: 'retry', admitted: true })).resolves.toBe(true);
+    await store.record(owner, one, { state: 'offline', admitted: true });
+    expect(await store.list(A)).toEqual([]);
   });
 
   describe('forgetting at sign-out', () => {

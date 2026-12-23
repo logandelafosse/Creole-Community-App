@@ -7,13 +7,14 @@ import {
   AREAS,
   charsLeft,
   DEVICE_ID_KEY,
+  feedbackRequest,
   getDeviceId,
   getFeedbackQuota,
   getFeedbackSettings,
   newFeedback,
   validateFeedback,
 } from '../index';
-import { fakeClient, idMaker, memoryStorage } from './fakes';
+import { fakeClient, idMaker, memberEnv, memoryStorage } from './fakes';
 
 const settings = { maxTextChars: 10 };
 
@@ -43,6 +44,15 @@ describe('validateFeedback', () => {
     );
   });
 
+  it("refuses U+0000 in the text or an idea's detail, as the function does", () => {
+    expect(validateFeedback({ kind: 'problem', text: 'a\u0000b' }, settings)).toEqual([
+      { field: 'text', code: 'invalid' },
+    ]);
+    expect(validateFeedback({ kind: 'idea', text: 'x', detail: '\u0000' }, settings)).toEqual([
+      { field: 'detail', code: 'invalid' },
+    ]);
+  });
+
   it('checks a reply address for shape only', () => {
     const draft = { kind: 'problem', text: 'x' } as const;
     expect(validateFeedback({ ...draft, replyEmail: 'me@example.com' }, settings)).toEqual([]);
@@ -59,12 +69,24 @@ describe('newFeedback', () => {
     expect(item).toMatchObject({ state: 'waiting', admitted: false, crash: false, area: null });
   });
 
-  it('keeps no blob: screenshot', () => {
+  it('keeps a web blob: screenshot while the page lives', () => {
     const item = newFeedback(
       { kind: 'problem', text: 'x', screenshots: [{ uri: 'blob:a' }, { uri: 'file:///b' }] },
       idMaker(),
     );
-    expect(item.screenshots).toEqual([{ uri: 'file:///b' }]);
+    expect(item.screenshots).toEqual([{ uri: 'blob:a' }, { uri: 'file:///b' }]);
+  });
+
+  it('sends an uploaded web blob: screenshot by its media id', () => {
+    const item = newFeedback(
+      {
+        kind: 'problem',
+        text: 'x',
+        screenshots: [{ uri: 'blob:http://localhost/1', mediaId: 'm-1' }],
+      },
+      idMaker(),
+    );
+    expect(feedbackRequest(item, memberEnv).screenshots).toEqual(['m-1']);
   });
 });
 

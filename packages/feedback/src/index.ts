@@ -26,7 +26,14 @@ export type { FeedbackOwner, FeedbackStore } from './store';
 export { DEVICE_ID_KEY, getDeviceId } from './device';
 export { getFeedbackQuota, getFeedbackSettings } from './server';
 export type { FeedbackQuota, FeedbackSettings } from './server';
-export { afterSend, feedbackRequest, SEND_FUNCTION, sendFeedback, stateForCode } from './send';
-export type { SendOutcome, SendState } from './send';
+export {
+  afterSend,
+  feedbackRequest,
+  SEND_FUNCTION,
+  SEND_TIMEOUT_MS,
+  sendFeedback,
+  stateForCode,
+} from './send';
+export type { SendOutcome, SendState, SendTimer } from './send';
 export { buildReview } from './review';
 export type { ReviewRow } from './review';

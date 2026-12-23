@@ -2,7 +2,7 @@
 // send-feedback function adds under "Added by the app" (handler.ts issueBody),
 // from the same values sendFeedback sends. Labels are the screen's catalog
 // strings; these rows carry only the values.
-import type { FeedbackEnv, Kind, UiLanguage } from './item';
+import { cleanDevice, type FeedbackEnv, type Kind, type UiLanguage } from './item';
 
 export type ReviewRow =
   | { row: 'appVersion'; version: string; build: string; variant: string }
@@ -20,7 +20,7 @@ export function buildReview(item: { kind: Kind }, env: FeedbackEnv): ReviewRow[]
   // Ideas carry the app version only (owner's pick).
   if (item.kind === 'idea') return rows;
   rows.push(
-    { row: 'phone', web: app.platform === 'web', device: env.device },
+    { row: 'phone', web: app.platform === 'web', device: cleanDevice(env.device) },
     { row: 'appLanguage', language: app.uiLanguage },
     env.signedIn
       ? { row: 'memberCode', code: env.memberCode, signedOut: false }

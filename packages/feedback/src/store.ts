@@ -27,6 +27,9 @@ export const feedbackItemsKey = (account: string | null) =>
  */
 export type FeedbackOwner = { account: string | null; epoch: number };
 
+// One counter for the whole device: a sign-out drops the in-flight writes of
+// every owner, not only the account that signed out. That is harmless: the
+// item stays on screen and the member's next save or send writes it again.
 let forgets = 0;
 export const feedbackOwner = (account: string | null): FeedbackOwner => ({
   account,
@@ -39,7 +42,11 @@ export type FeedbackStore = {
   /** Keeps the item as waiting, replacing the one with its id. False if not kept. */
   save(owner: FeedbackOwner, item: WaitingItem, why: SavedWhy): Promise<boolean>;
   remove(owner: FeedbackOwner, id: string): Promise<boolean>;
-  /** Applies what a send answered: sent drops the text; others keep the item waiting. */
+  /**
+   * Applies what a send answered: sent drops the text; others keep the item
+   * waiting, but only while it is in the list (save it before the send), so a
+   * send that ends after the member deleted it can't bring it back.
+   */
   record(owner: FeedbackOwner, item: WaitingItem, outcome: SendOutcome): Promise<boolean>;
   /** Forgets the account's list, and every write still to come for an owner read before. */
   forget(account: string): Promise<void>;
@@ -81,7 +88,7 @@ function readItem(v: unknown): FeedbackItem | null {
     admitted: o.admitted === true,
     text: o.text,
     detail: strOrNull(o.detail),
-    screenshots: keptScreenshots(Array.isArray(o.screenshots) ? o.screenshots : []),
+    screenshots: keptScreenshots(Array.isArray(o.screenshots) ? o.screenshots : [], true),
     allowEmail: o.allowEmail === true,
     replyEmail: strOrNull(o.replyEmail),
   };
@@ -161,23 +168,29 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
     ...items.filter((i) => i.id !== item.id),
     item,
   ];
-  const waiting = (item: WaitingItem, why: SavedWhy, admitted = item.admitted): WaitingItem => ({
+  const waiting = (item: WaitingItem, why: SavedWhy, admitted: boolean): WaitingItem => ({
     ...item,
     admitted,
     savedWhy: why,
     savedAt: clock().toISOString(),
-    screenshots: keptScreenshots(item.screenshots),
+    screenshots: keptScreenshots(item.screenshots, true),
   });
+  /** Admitted once, admitted for good: a stale copy can't clear the stored mark. */
+  const stillAdmitted = (kept: FeedbackItem | undefined, item: WaitingItem) =>
+    item.admitted || (kept?.state === 'waiting' && kept.admitted);
 
   return {
     list: (account) => enqueue(async () => ordered(await load(account))),
-    save: (owner, item, why) => change(owner, (items) => put(items, waiting(item, why))),
+    save: (owner, item, why) =>
+      change(owner, (items) => {
+        const kept = items.find((i) => i.id === item.id);
+        return put(items, waiting(item, why, stillAdmitted(kept, item)));
+      }),
     remove: (owner, id) => change(owner, (items) => items.filter((i) => i.id !== id)),
     record: (owner, item, outcome) =>
       change(owner, (items) => {
         const kept = items.find((i) => i.id === item.id);
-        const admitted =
-          outcome.admitted || item.admitted || (kept?.state === 'waiting' && kept.admitted);
+        const admitted = outcome.admitted || stillAdmitted(kept, item);
         if (outcome.state === 'sent') {
           const sent: SentItem = {
             id: item.id,
@@ -192,9 +205,9 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
           };
           return put(items, sent);
         }
-        if (outcome.state === 'invalid') {
-          return kept?.state === 'waiting' ? put(items, { ...kept, admitted }) : null;
-        }
+        // Deleted during the send (or a sent item): leave the list as it is.
+        if (kept?.state !== 'waiting') return null;
+        if (outcome.state === 'invalid') return put(items, { ...kept, admitted });
         return put(items, waiting(item, WHY[outcome.state] ?? item.savedWhy, admitted));
       }),
     forget: (account) => {

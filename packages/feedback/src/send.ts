@@ -5,9 +5,19 @@
 // key, editFeedback).
 import type { Client } from '@kv/kernel';
 
-import type { FeedbackEnv, WaitingItem } from './item';
+import { cleanDevice, type FeedbackEnv, type WaitingItem } from './item';
 
 export const SEND_FUNCTION = 'send-feedback';
+
+/** How long the app waits for an answer before "It didn't go through" (PRD 3.6). */
+export const SEND_TIMEOUT_MS = 25_000;
+
+/** Calls fire after ms; the answer stops it. Tests pass their own. */
+export type SendTimer = (fire: () => void, ms: number) => () => void;
+const realTimer: SendTimer = (fire, ms) => {
+  const t = setTimeout(fire, ms);
+  return () => clearTimeout(t);
+};
 
 export type SendState =
   | { state: 'sent'; reference: string }
@@ -48,8 +58,12 @@ const BY_CODE = new Map<string, Failed>(
  */
 export const stateForCode = (code: string): Failed => BY_CODE.get(code) ?? 'retry';
 
-/** Codes after which the server cannot have admitted the item. */
-const NOT_ADMITTED = new Set(['network', 'invalid']);
+/**
+ * The one code after which the server cannot have admitted the item: its
+ * refusals come before admission. Any other answer, network included (a lost
+ * answer may follow an admission), may have been admitted.
+ */
+const NOT_ADMITTED = 'invalid';
 
 const blankToNull = (s: string | null | undefined) => {
   const t = s?.trim();
@@ -76,7 +90,7 @@ export function feedbackRequest(item: WaitingItem, env: FeedbackEnv): Record<str
       ui_language: env.app.uiLanguage,
     },
     // Ideas carry the app version only (owner's pick).
-    device: idea ? null : env.device,
+    device: idea ? null : cleanDevice(env.device),
     allow_email: !visitor && item.allowEmail,
     reply_email: visitor ? blankToNull(item.replyEmail) : null,
     device_id: visitor ? env.deviceId : null,
@@ -91,19 +105,30 @@ function refusedHere(item: WaitingItem, env: FeedbackEnv): boolean {
   return !env.signedIn && (env.deviceId === null || item.screenshots.length > 0);
 }
 
+/**
+ * Sends once and answers what the screen shows. It writes nothing: the caller
+ * records the outcome, so an answer that comes after the timeout goes nowhere.
+ */
 export async function sendFeedback(
   client: Client,
   item: WaitingItem,
   env: FeedbackEnv,
+  timer: SendTimer = realTimer,
 ): Promise<SendOutcome> {
   if (refusedHere(item, env)) return { state: 'invalid', admitted: false };
   let code: string;
+  let stop = () => undefined as void;
+  const late = new Promise<null>((resolve) => {
+    stop = timer(() => resolve(null), SEND_TIMEOUT_MS);
+  });
   try {
-    const answer = await client.invoke<{ reference?: unknown }>(
-      SEND_FUNCTION,
-      feedbackRequest(item, env),
-    );
-    if (answer.ok) {
+    const answer = await Promise.race([
+      client.invoke<{ reference?: unknown }>(SEND_FUNCTION, feedbackRequest(item, env)),
+      late,
+    ]);
+    if (answer === null) {
+      code = 'timeout';
+    } else if (answer.ok) {
       const reference = answer.value?.reference;
       if (typeof reference === 'string' && reference !== '') {
         return { state: 'sent', reference, admitted: true };
@@ -114,8 +139,10 @@ export async function sendFeedback(
     }
   } catch {
     code = 'unknown';
+  } finally {
+    stop();
   }
-  return { state: stateForCode(code), admitted: !NOT_ADMITTED.has(code) } as SendOutcome;
+  return { state: stateForCode(code), admitted: code !== NOT_ADMITTED } as SendOutcome;
 }
 
 /** The item as it stands after a send that did not finish: admitted stays once set. */
