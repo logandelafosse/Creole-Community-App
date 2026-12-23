@@ -310,7 +310,7 @@ Needs a device: every row's large-text and screen-reader checks above. No device
 
 After the export, the `build` job opens the web export in Chromium (Playwright) at a phone-sized viewport, takes a light and a dark screenshot of each route in `tools/ui-evidence/routes.json`, and uploads them as the `ui-screenshots` artifact (kept 14 days). It also prints each screen's visible text as a check annotation. A page error, a screen with no text, or a screen wider than the phone fails the job. Add a route there when a PR adds a screen.
 
-Agent PRs that change UI review the screenshots, or the per-screen annotations when the artifact can't be downloaded, and write a line `UI screenshots: <what they show and how it was checked>` under `## Verification`. To capture locally: `npx playwright install chromium`, `npm run build`, then `node tools/ui-evidence/capture.js`.
+These screenshots use the build without the fake account, so most screens stop at sign-in; they catch a broken or overflowing screen, not a changed look. A PR that changes what members see shows before and after screenshots of the signed-in screens, in light and dark, in its description: `tools/ui-evidence/compare.js` takes them from two fake-account web exports, and AGENTS.md (Design) gives the steps. The PR gate wants at least four screenshots under `## Verification` when screens, components, theme tokens, styles, app config, icons or images change.
 
 ## Web app (K104)
 

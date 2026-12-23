@@ -58,3 +58,32 @@ describe('UI evidence screenshots', () => {
     expect(build).toContain('name: ui-screenshots');
   });
 });
+
+describe('before and after screenshots for a PR', () => {
+  const { SCREENS, pickScreens, shotName, markdown } = require('../ui-evidence/compare');
+  const fakeAccount = fs.readFileSync(path.join(root, 'apps/mobile/src/fakeAccount.ts'), 'utf8');
+
+  test('screens default to all of them, and an unknown name fails', () => {
+    expect(pickScreens([])).toEqual(Object.keys(SCREENS));
+    expect(pickScreens(['home', 'chat'])).toEqual(['home', 'chat']);
+    expect(() => pickScreens(['nope'])).toThrow('Unknown screen: nope');
+  });
+
+  test('the post and chat screens point at the fake account sample rows', () => {
+    // fakeUuid(0, 1) in fakeAccount.ts is the first sample post.
+    expect(fakeAccount).toContain('`00000000-0000-4000-8${series}00-${String(n).padStart(12');
+    expect(SCREENS.post).toBe('/post/00000000-0000-4000-8000-000000000001');
+    expect(fakeAccount).toContain("'fake-chat'");
+    expect(SCREENS.chat).toBe('/conversation/fake-chat');
+  });
+
+  test('the description shows before beside after, in light and dark', () => {
+    const md = markdown('https://example.com/pr-1', ['home']);
+    expect(shotName('home', 'dark')).toBe('home.dark.png');
+    expect(md).toContain('#### light');
+    expect(md).toContain('#### dark');
+    expect(md).toContain('![home before, light](https://example.com/pr-1/before/home.light.png)');
+    expect(md).toContain('![home after, dark](https://example.com/pr-1/after/home.dark.png)');
+    expect(md.match(/!\[/g)).toHaveLength(4);
+  });
+});
