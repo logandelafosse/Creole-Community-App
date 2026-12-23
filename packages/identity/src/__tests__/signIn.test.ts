@@ -7,6 +7,7 @@ import {
   signedInAccount,
   signIn,
   signOut,
+  storedAccount,
   type ProviderAdapter,
   type ProviderResult,
 } from '../index';
@@ -196,6 +197,32 @@ describe('session', () => {
     await expect(signedInAccount(client)).resolves.toBeNull();
     auth.getSession.mockRejectedValueOnce(new Error('offline'));
     await expect(signedInAccount(client)).resolves.toBeNull();
+  });
+
+  it('names the stored account when an expired session cannot be refreshed offline', async () => {
+    const { client, auth } = fakeClient();
+    const stored = new Map([['sb-test-auth-token', JSON.stringify({ user: { id: 'acct-1' } })]]);
+    Object.assign(auth, {
+      storageKey: 'sb-test-auth-token',
+      storage: { getItem: async (k: string) => stored.get(k) ?? null },
+    });
+    // The refresh failed: getSession gives no session, but one is still stored.
+    auth.getSession.mockResolvedValue({
+      data: { session: null },
+      error: { name: 'AuthRetryableFetchError' },
+    } as never);
+    await expect(storedAccount(client)).resolves.toBe('acct-1');
+    stored.clear();
+    await expect(storedAccount(client)).resolves.toBeNull();
+    stored.set('sb-test-auth-token', 'not json');
+    await expect(storedAccount(client)).resolves.toBeNull();
+  });
+
+  it('names the live account first, and none without a session or storage', async () => {
+    const { client, auth } = fakeClient();
+    await expect(storedAccount(client)).resolves.toBe('acct-1');
+    auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null } as never);
+    await expect(storedAccount(client)).resolves.toBeNull();
   });
 
   it('signs out on this phone only', async () => {

@@ -20,6 +20,38 @@ export const AREAS = [
 export type Area = (typeof AREAS)[number];
 export const isArea = (v: unknown): v is Area => (AREAS as readonly unknown[]).includes(v);
 
+// A screen's first path part, and the part of the app it belongs to.
+const PATH_AREAS = new Map<string, Area>([
+  ['home', 'home'],
+  ['news', 'news'],
+  ['events', 'events'],
+  ['event', 'events'],
+  ['library', 'library'],
+  ['resource', 'library'],
+  ['community', 'community'],
+  ['community-rules', 'community'],
+  ['group', 'community'],
+  ['directory', 'community'],
+  ['messages', 'messages'],
+  ['conversation', 'messages'],
+  ['group-chat', 'messages'],
+  ['actor', 'profile'],
+  ['edit-profile', 'profile'],
+  ['settings', 'settings'],
+  ['delete-account', 'settings'],
+  ['sign-in', 'sign_in'],
+]);
+
+/**
+ * "Where in the app?" for the screen at this path (such as "/event/e1"), or
+ * null when it belongs to no known part (US-FB-14). Route groups are skipped.
+ */
+export function areaForPath(path: string): Area | null {
+  const parts = (path.split(/[?#]/)[0] ?? '').split('/');
+  const first = parts.find((p) => p !== '' && !/^\(.*\)$/.test(p));
+  return first ? (PATH_AREAS.get(first) ?? null) : null;
+}
+
 export type Platform = 'ios' | 'android' | 'web';
 export type UiLanguage = 'en' | 'fr' | 'lou' | 'es';
 

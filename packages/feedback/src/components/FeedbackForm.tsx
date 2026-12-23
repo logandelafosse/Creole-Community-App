@@ -29,6 +29,8 @@ export type FeedbackFormProps = {
   kind: Kind;
   /** The item coming back from Review (Edit), or null for a new one. */
   initial: WaitingItem | null;
+  /** "Where in the app?" for a new item, such as the part an error screen was in. */
+  area?: Area | null;
   maxTextChars: number;
   /** A draft that passed validation, for Review. */
   onCheck: (draft: FeedbackDraft) => void;
@@ -64,6 +66,7 @@ function fieldNote(value: string, max: number, problem: FeedbackProblem | undefi
 export function FeedbackForm({
   kind,
   initial,
+  area: preset = null,
   maxTextChars,
   onCheck,
   onKeep,
@@ -73,7 +76,7 @@ export function FeedbackForm({
   const idea = kind === 'idea';
   const [text, setText] = useState(initial?.text ?? '');
   const [detail, setDetail] = useState(initial?.detail ?? '');
-  const [area, setArea] = useState<Area | null>(initial?.area ?? null);
+  const [area, setArea] = useState<Area | null>(initial ? initial.area : preset);
   // Shown after "Check before sending"; writing in a field clears its own.
   const [problems, setProblems] = useState<FeedbackProblem[]>([]);
   const [asking, setAsking] = useState(false);

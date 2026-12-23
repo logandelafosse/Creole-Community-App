@@ -37,6 +37,15 @@ export const feedbackOwner = (account: string | null): FeedbackOwner => ({
   epoch: forgets,
 });
 
+/**
+ * Puts every owner read so far out of date, ahead of a sign-out whose forget()
+ * then passes { retired: true }. A session watcher that reads its owner during
+ * the sign-out (on SIGNED_OUT) so gets one the forget leaves current.
+ */
+export function retireFeedbackOwners(): void {
+  forgets += 1;
+}
+
 export type FeedbackStore = {
   /** Waiting items, newest saved first, then sent items, newest sent first. */
   list(account: string | null): Promise<FeedbackItem[]>;
@@ -49,8 +58,11 @@ export type FeedbackStore = {
    * send that ends after the member deleted it can't bring it back.
    */
   record(owner: FeedbackOwner, item: WaitingItem, outcome: SendOutcome): Promise<boolean>;
-  /** Forgets the account's list, and every write still to come for an owner read before. */
-  forget(account: string): Promise<void>;
+  /**
+   * Forgets the account's list, and every write still to come for an owner read
+   * before; with retired, those read before retireFeedbackOwners().
+   */
+  forget(account: string, opts?: { retired?: boolean }): Promise<void>;
 };
 
 const WHY: Partial<Record<SendOutcome['state'], SavedWhy>> = {
@@ -233,8 +245,8 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
         const left = outcome.reupload ? forgetUploads(item).item : item;
         return put(items, waiting(left, WHY[outcome.state] ?? left.savedWhy, admitted, kept));
       }),
-    forget: (account) => {
-      forgets += 1;
+    forget: (account, opts) => {
+      if (!opts?.retired) forgets += 1;
       return enqueue(async () => {
         try {
           await storage.removeItem(feedbackItemsKey(account));

@@ -98,6 +98,7 @@ export function NotificationToggles({ client }: NotificationTogglesProps) {
     <ActivityIndicator accessibilityLabel={t('app.loading')} />
   ) : read.error ? (
     <ErrorState
+      inline
       title={read.error}
       retryLabel={term('app.error.retry')}
       onRetry={() => setRead((r) => fresh(r.client, r.attempt + 1))}

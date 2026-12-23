@@ -51,6 +51,30 @@ describe('FeedbackForm, something is not working', () => {
     });
   });
 
+  test('a part set before writing (from an error screen) shows chosen, and can be changed', async () => {
+    const onCheck = jest.fn();
+    await render(
+      <>
+        <FeedbackForm
+          kind="problem"
+          initial={null}
+          area="events"
+          maxTextChars={2000}
+          onCheck={onCheck}
+          onKeep={jest.fn()}
+          onDiscard={jest.fn()}
+        />
+        <PortalHost />
+      </>,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Where in the app? (optional), Events' }),
+    ).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Events did not load');
+    await fireEvent.press(checkButton());
+    expect(onCheck).toHaveBeenLastCalledWith(expect.objectContaining({ area: 'events' }));
+  });
+
   test('empty text shows the alert at the field, moves focus there and goes nowhere', async () => {
     const focus = jest.spyOn(TextInput.prototype, 'focus').mockImplementation(() => undefined);
     const { view, onCheck } = show('problem');

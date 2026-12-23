@@ -7,6 +7,7 @@ import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { FeedbackInSettings } from '@/feedback/entries';
 import { getClient } from '@/session';
 import { BlockedView } from '@/settings/BlockedView';
 import { SettingsSection } from '@/settings/SettingsSection';
@@ -36,6 +37,10 @@ export default function SettingsScreen() {
           label={term('screens.settings.deleteAccount')}
           onPress={() => router.push('/delete-account')}
         />
+      </SettingsSection>
+      {/* Right after Account, as the design has it (US-FB-01). */}
+      <SettingsSection title={term('feedback.title')}>
+        <FeedbackInSettings client={client} />
       </SettingsSection>
       <SettingsSection title={term('language.label')}>
         <LanguageSwitch />

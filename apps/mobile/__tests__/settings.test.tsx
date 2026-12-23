@@ -1,5 +1,7 @@
+import { createFeedbackStore, feedbackOwner, newFeedback } from '@kv/feedback';
 import { err, ok, type Client } from '@kv/kernel';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { router, Stack } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
@@ -9,6 +11,7 @@ import { clearAvatarCache } from '@/media/avatars';
 
 let mockBlocked: { actor_id: string; kind: string; name: string; blocked_at: string }[] = [];
 let mockRoles: string[] = [];
+let mockFeedbackOn = true;
 // Codes the next calls of an RPC fail with, one per call.
 let mockFail: Record<string, string[]> = {};
 const mockRpc = jest.fn(async (name: string) => {
@@ -20,14 +23,41 @@ const mockRpc = jest.fn(async (name: string) => {
   if (name === 'my_blocked') return ok(mockBlocked);
   if (name === 'unblock') return ok(null);
   if (name === 'request_deletion') return ok('2027-01-01T12:00:00+00:00');
+  if (name === 'feedback_settings') {
+    return ok([
+      {
+        enabled: mockFeedbackOn,
+        visitor_enabled: true,
+        attach_member_code: true,
+        screenshots_enabled: true,
+        max_text_chars: 2000,
+        max_screenshots: 2,
+        crash_exception: true,
+      },
+    ]);
+  }
   if (name === 'get_rules') {
     return ok([{ version: 3, body: 'Be kind to each other.', body_lang: 'en', accepted: true }]);
   }
   return err('not_found');
 });
-const mockClient = { rpc: mockRpc, view: async () => ok([]) } as unknown as Client;
+const mockClient = {
+  rpc: mockRpc,
+  view: async () => ok([]),
+  auth: {
+    getSession: async () => ({ data: { session: { user: { id: 'a1' } } } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+  },
+} as unknown as Client;
 
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
+const mockData = new Map<string, string>();
+const mockStorage = {
+  getItem: async (k: string) => mockData.get(k) ?? null,
+  setItem: async (k: string, v: string) => void mockData.set(k, v),
+  removeItem: async (k: string) => void mockData.delete(k),
+};
+jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
 const mockSignOut = jest.fn(async (_client: unknown, _scope?: string) => ok(null));
 jest.mock('@/signOut', () => ({
   signOutOfApp: (...args: [unknown, string?]) => mockSignOut(...args),
@@ -38,6 +68,8 @@ jest.mock('@/gate/appGate', () => ({ appGate: { refresh: () => mockRefresh() } }
 beforeEach(() => {
   mockBlocked = [];
   mockRoles = [];
+  mockFeedbackOn = true;
+  mockData.clear();
   mockFail = {};
   mockRpc.mockClear();
   mockSignOut.mockClear();
@@ -49,10 +81,13 @@ async function open(url = '/settings') {
   /* eslint-disable @typescript-eslint/no-require-imports */
   await renderRouter(
     {
+      _layout: () => <Stack screenOptions={{ headerShown: false }} />,
       '(app)/settings': require('../app/(app)/settings').default,
       '(app)/community-rules': require('../app/(app)/community-rules').default,
       '(app)/delete-account': require('../app/(app)/delete-account').default,
       '(app)/edit-profile': () => <Text>Edit profile screen</Text>,
+      'feedback/index': () => <Text>Choose screen</Text>,
+      'feedback/history': () => <Text>History screen</Text>,
     },
     { initialUrl: url },
   );
@@ -69,9 +104,15 @@ test('Settings holds every preference, in sections', async () => {
     'Blocked',
     'Notifications',
     'Notify me about',
+    'Help and feedback',
   ]) {
     expect(await screen.findByRole('header', { name })).toBeTruthy();
   }
+  // Help and feedback comes right after Account, as the design has it.
+  const headers = screen.getAllByRole('header');
+  const at = (name: string) => headers.indexOf(screen.getByRole('header', { name }));
+  expect(at('Help and feedback')).toBe(at('Account') + 1);
+  expect(at('App language')).toBe(at('Help and feedback') + 1);
   for (const name of ['Edit profile', 'Community rules', 'English', 'Sign out', 'Delete account']) {
     expect(screen.getByRole(name === 'English' ? 'radio' : 'button', { name })).toBeTruthy();
   }
@@ -178,4 +219,60 @@ test('Keep my account goes back to Settings', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: 'Keep my account' }));
   expect(await screen.findByRole('header', { name: 'Settings' })).toBeTruthy();
   expect(mockRpc).not.toHaveBeenCalledWith('request_deletion', {});
+});
+
+describe('Help and feedback', () => {
+  let n = 0;
+  const waitingItem = async (account: string) =>
+    createFeedbackStore(mockStorage).save(
+      feedbackOwner(account),
+      newFeedback({ kind: 'problem', text: 'The feed is blank' }, () => `id-${++n}`),
+      'offline',
+    );
+
+  test('Send feedback opens Choose, and Your feedback opens the list', async () => {
+    await open();
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: "Send feedback, Something isn't working, or an idea",
+      }),
+    );
+    expect(await screen.findByText('Choose screen')).toBeTruthy();
+    await act(() => router.back());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Your feedback' }));
+    expect(await screen.findByText('History screen')).toBeTruthy();
+  });
+
+  test("Your feedback shows what waits on this phone for this account, and no one else's", async () => {
+    await waitingItem('a1');
+    await waitingItem('a1');
+    await waitingItem('a2');
+    await open();
+    expect(
+      await screen.findByRole('button', { name: 'Your feedback, 2 waiting to send' }),
+    ).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  test('the count is read again when Settings comes back into view', async () => {
+    await waitingItem('a1');
+    await open();
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Your feedback, 1 waiting to send' }),
+    );
+    await screen.findByText('History screen');
+    await waitingItem('a1');
+    await act(() => router.back());
+    expect(
+      await screen.findByRole('button', { name: 'Your feedback, 2 waiting to send' }),
+    ).toBeTruthy();
+  });
+
+  test('with feedback turned off, Send feedback says it is not available', async () => {
+    mockFeedbackOn = false;
+    await open();
+    expect(
+      await screen.findByRole('button', { name: 'Send feedback, Not available right now' }),
+    ).toBeDisabled();
+  });
 });

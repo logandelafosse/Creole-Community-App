@@ -13,7 +13,9 @@ export { Sheet, type SheetProps } from './components/Sheet';
 export {
   EmptyState,
   ErrorState,
+  ErrorStateAction,
   type EmptyStateProps,
+  type ErrorStateActionProps,
   type ErrorStateProps,
 } from './components/States';
 export { SwitchRow, type SwitchRowProps } from './components/SwitchRow';

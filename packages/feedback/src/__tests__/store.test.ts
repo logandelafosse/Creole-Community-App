@@ -5,6 +5,7 @@ import {
   forgetFeedback,
   MAX_SENT,
   newFeedback,
+  retireFeedbackOwners,
   type SendOutcome,
   type WaitingItem,
 } from '../index';
@@ -321,6 +322,17 @@ describe('the feedback store', () => {
       expect(await store.list(A)).toEqual([]);
       await expect(store.save(feedbackOwner(A), item('new'), 'later')).resolves.toBe(true);
       expect(await store.list(A)).toHaveLength(1);
+    });
+
+    it('retired ahead of the sign-out: owners read before go out of date, one read after stays current', async () => {
+      const { store, item } = setup();
+      const before = feedbackOwner(A);
+      retireFeedbackOwners();
+      const during = feedbackOwner(null);
+      await store.forget(A, { retired: true });
+      await expect(store.save(before, item('late'), 'later')).resolves.toBe(false);
+      await expect(store.save(during, item('visitor'), 'later')).resolves.toBe(true);
+      expect(await store.list(A)).toEqual([]);
     });
 
     it('shares one queue with the store for the same storage', async () => {

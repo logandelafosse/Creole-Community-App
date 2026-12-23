@@ -5,6 +5,7 @@ import {
   editFeedback,
   heldFeedback,
   holdFeedback,
+  isArea,
   newFeedback,
   useFeedbackSettings,
   type FeedbackDraft,
@@ -21,10 +22,11 @@ import { deleteFeedback, discardScreenshots } from '@/feedback/files';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
-// "Something isn't working" or "An idea" (US-FB-03, US-FB-05), by ?kind=.
+// "Something isn't working" or "An idea" (US-FB-03, US-FB-05), by ?kind=;
+// ?area= sets "Where in the app?" on a new item (from an error screen, US-FB-14).
 // A checked draft is held for Review; nothing is sent from here.
 export default function WriteFeedbackScreen() {
-  const { kind: param } = useLocalSearchParams<{ kind?: string }>();
+  const { kind: param, area } = useLocalSearchParams<{ kind?: string; area?: string }>();
   const kind = param === 'idea' ? 'idea' : 'problem';
   const client = getClient();
   const session = useFeedbackSession(client);
@@ -63,6 +65,7 @@ export default function WriteFeedbackScreen() {
         key={`${account ?? 'visitor'}-${kind}`}
         kind={kind}
         initial={initial}
+        area={isArea(area) ? area : null}
         maxTextChars={settings?.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS}
         screenshots={
           // An active member only, while the team takes screenshots (US-FB-04).

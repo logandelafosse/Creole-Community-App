@@ -171,6 +171,7 @@ export function InviteCodes({ client }: { client: Client }) {
       {list.kind === 'loading' ? <ActivityIndicator accessibilityLabel={t('app.loading')} /> : null}
       {list.kind === 'error' ? (
         <ErrorState
+          inline
           title={errorText(list.code)}
           retryLabel={term('app.error.retry')}
           onRetry={() => {

@@ -54,6 +54,7 @@ export function SignupModeSetting({ client }: { client: Client }) {
       ) : null}
       {state.kind === 'error' ? (
         <ErrorState
+          inline
           title={errorText(state.code)}
           retryLabel={term('app.error.retry')}
           onRetry={() => {

@@ -40,6 +40,7 @@ export function BlockedView({ client }: { client: Client | null }) {
   if (state.kind === 'error') {
     return (
       <ErrorState
+        inline
         title={errorText(state.code)}
         retryLabel={term('app.error.retry')}
         onRetry={() => {
