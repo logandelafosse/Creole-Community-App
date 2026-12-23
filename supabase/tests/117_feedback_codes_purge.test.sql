@@ -138,6 +138,7 @@ update kernel.config set value = 'true' where key = 'feedback.attach_member_code
 select gen_random_uuid() as k \gset p1_
 select pg_temp.admit(:'p1_k', :'a_id') as r \gset p1_
 select is(:'p1_r'::jsonb ->> 'member_code', :'a_code', 'a member''s problem carries their code');
+update feedback.submissions set attempted_at = now() - interval '61 seconds' where idempotency_key = :'p1_k';
 select is(pg_temp.admit(:'p1_k', :'a_id') ->> 'member_code', :'a_code',
   'a retry of it carries the same code');
 select ok(pg_temp.admit(gen_random_uuid(), :'a_id', crash => true) @> jsonb_build_object(
