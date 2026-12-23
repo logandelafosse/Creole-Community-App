@@ -21,7 +21,16 @@ import {
   type WaitingItem,
 } from '../../index';
 import { ReviewFeedback } from '../../native';
-import { fakeClient, idMaker, memberEnv, memoryStorage, visitorEnv } from '../../__tests__/fakes';
+import {
+  fakeClient,
+  idMaker,
+  memberEnv,
+  memoryStorage,
+  visitorEnv,
+  watchGate,
+} from '../../__tests__/fakes';
+
+afterEach(() => jest.restoreAllMocks());
 
 const problem = () =>
   newFeedback(
@@ -89,16 +98,138 @@ describe('ReviewFeedback, what is shown', () => {
     expectAccessible((await view).toJSON() as never);
   });
 
-  test('with no member code to show yet, the row says it is added when sent', async () => {
-    const { view } = show({ env: { ...memberEnv, memberCode: null } });
+  const CODE_NOTE =
+    "The code lets the team look into the problem. Your name, posts and messages aren't included.";
+
+  test("a member's problem shows the code the server read for them", async () => {
+    const fake = fakeClient(undefined, { feedback_member_code: ok('M-9QRT2') });
+    const { view } = show({ client: fake.client, env: { ...memberEnv, memberCode: null } });
+    await view;
+    await act(async () => undefined);
+    expect(screen.getByText('Member code')).toBeTruthy();
+    expect(screen.getByText('M-9QRT2')).toBeTruthy();
+    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
+    expect(fake.rpc).toHaveBeenCalledWith('feedback_member_code', {});
+  });
+
+  test('while the code is read, the row says it is added when sent', async () => {
+    const late = deferred<Result<unknown>>();
+    const fake = fakeClient(undefined, { feedback_member_code: late.promise });
+    const { view } = show({ client: fake.client });
     await view;
     expect(screen.getByText('Member code')).toBeTruthy();
     expect(screen.getByText('Added when you send')).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The code lets the team look into the problem. Your name, posts and messages aren't included.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
+    await act(() => late.resolve(ok('M-9QRT2')));
+    expect(screen.getByText('M-9QRT2')).toBeTruthy();
+    expect(screen.queryByText('Added when you send')).toBeNull();
+  });
+
+  test('when the read fails, the row still says it is added when sent', async () => {
+    const fake = fakeClient(undefined, { feedback_member_code: err('network') });
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    expect(screen.getByText('Member code')).toBeTruthy();
+    expect(screen.getByText('Added when you send')).toBeTruthy();
+    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
+  });
+
+  test('with member codes off, there is no code row and no note', async () => {
+    const off = fakeClient(undefined, { feedback_member_code: ok(null) });
+    const { view } = show({ client: off.client });
+    await view;
+    await act(async () => undefined);
+    expect(screen.queryByText('Member code')).toBeNull();
+    expect(screen.queryByText(CODE_NOTE)).toBeNull();
+    expect(screen.getByText('App language')).toBeTruthy();
+  });
+
+  test('the setting off hides the row even when the code read fails', async () => {
+    const settings = {
+      enabled: true,
+      visitor_enabled: true,
+      attach_member_code: false,
+      screenshots_enabled: true,
+      max_text_chars: 2000,
+      max_screenshots: 3,
+      crash_exception: true,
+    };
+    const fake = fakeClient(undefined, {
+      feedback_member_code: err('network'),
+      feedback_settings: ok([settings]),
+    });
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    expect(screen.queryByText('Member code')).toBeNull();
+    expect(screen.queryByText('Added when you send')).toBeNull();
+    expect(screen.queryByText(CODE_NOTE)).toBeNull();
+  });
+
+  test('a failed code read is read again on Send and on Try again', async () => {
+    const fake = fakeClient(err('timeout'));
+    const codes: Result<unknown>[] = [err('network'), err('network'), ok('M-9QRT2')];
+    fake.rpc.mockImplementation(async (name: string) =>
+      name === 'feedback_member_code' ? (codes.shift() ?? ok('M-9QRT2')) : ok([]),
+    );
+    const codeReads = () =>
+      fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code').length;
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    expect(screen.getByText('Added when you send')).toBeTruthy();
+    await fireEvent.press(sendButton());
+    const tryAgain = () => screen.getByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(tryAgain()).toBeTruthy());
+    expect(codeReads()).toBe(2);
+    await fireEvent.press(tryAgain());
+    await waitFor(() => expect(codeReads()).toBe(3));
+    // Read now: the next Try again reads nothing more.
+    await waitFor(() => expect(tryAgain()).toBeEnabled());
+    await fireEvent.press(tryAgain());
+    await waitFor(() => expect(fake.invoke).toHaveBeenCalledTimes(3));
+    expect(codeReads()).toBe(3);
+  });
+
+  test('a code that was read is not read again on Send', async () => {
+    const fake = fakeClient(err('timeout'));
+    const { view } = show({ client: fake.client });
+    await view;
+    await act(async () => undefined);
+    await fireEvent.press(sendButton());
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code')).toHaveLength(1);
+  });
+
+  test('a code read that finishes after the screen closed changes nothing', async () => {
+    const late = deferred<Result<unknown>>();
+    const fake = fakeClient(undefined, { feedback_member_code: late.promise });
+    const gate = watchGate('memberCode');
+    const { view } = show({ client: fake.client });
+    await (await view).unmount();
+    await act(() => late.resolve(ok('M-9QRT2')));
+    // The screen is gone and never renders again: the drop shows at the gate.
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
+  });
+
+  test('a visitor reads no code', async () => {
+    const fake = fakeClient();
+    const { view } = show({ client: fake.client, env: visitorEnv, owner: feedbackOwner(null) });
+    await view;
+    await act(async () => undefined);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain('feedback_member_code');
+  });
+
+  test('an idea reads no code: it carries the app version only', async () => {
+    const fake = fakeClient();
+    const item = newFeedback({ kind: 'idea', text: 'Bookmarks' }, idMaker());
+    const { view } = show({ client: fake.client, item });
+    await view;
+    await act(async () => undefined);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain('feedback_member_code');
+    expect(screen.queryByText('Member code')).toBeNull();
   });
 
   test('a visitor sees the app version, the browser and the app language, and no email switch', async () => {
@@ -781,9 +912,8 @@ describe('ReviewFeedback, the states after a send', () => {
   });
 
   test('daily limit: until the number is read, or when the read fails, no number', async () => {
-    const fake = fakeClient(err('rate_limited'));
     const late = deferred<Result<unknown>>();
-    fake.rpc.mockReturnValueOnce(late.promise);
+    const fake = fakeClient(err('rate_limited'), { feedback_quota: late.promise });
     const shown = show({ client: fake.client });
     await shown.view;
     await fireEvent.press(sendButton());
@@ -793,16 +923,15 @@ describe('ReviewFeedback, the states after a send', () => {
   });
 
   test('daily limit: a read that lands after the screen closed changes nothing', async () => {
-    const fake = fakeClient(err('rate_limited'));
     const late = deferred<Result<unknown>>();
-    fake.rpc.mockReturnValueOnce(late.promise);
+    const fake = fakeClient(err('rate_limited'), { feedback_quota: late.promise });
     const shown = show({ client: fake.client });
     const view = await shown.view;
     await fireEvent.press(sendButton());
     await screen.findByRole('alert');
     await view.unmount();
     await act(() => late.resolve(quotaRow(5)));
-    expect(fake.rpc).toHaveBeenCalledTimes(1);
+    expect(fake.rpc.mock.calls.filter(([name]) => name === 'feedback_quota')).toHaveLength(1);
   });
 
   test('daily limit, a visitor: no count is read or shown', async () => {

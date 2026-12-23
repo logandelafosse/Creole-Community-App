@@ -25,6 +25,7 @@ import {
   type Screenshot,
   type WaitingItem,
 } from '../item';
+import { useFeedbackMemberCode, useFeedbackSettings } from '../hooks';
 import { buildReview, type ReviewRow } from '../review';
 import type { ScreenshotUpload } from '../screenshots';
 import { afterSend, type SendTimer } from '../send';
@@ -96,11 +97,25 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   const busy = useRef(false);
   const alert = useRef<ComponentRef<typeof View>>(null);
   const member = env.signedIn;
-  const rows = buildReview(props.item, env).filter(
+  // A member's problem lists their code (US-FB-06): the one the server attaches,
+  // read from it. Until read, or when the read fails, the row says it is added
+  // when sent. With member codes off (the setting, or no code read) no row.
+  const wantsCode = member && props.item.kind === 'problem';
+  // A read that failed is read again on the next press of Send or Try again.
+  const [codeAttempt, setCodeAttempt] = useState(0);
+  const codeRead = useFeedbackMemberCode(wantsCode ? client : null, owner.account, codeAttempt);
+  const settings = useFeedbackSettings(wantsCode ? client : null, owner.account);
+  const codeOff =
+    settings?.attachMemberCode === false || (codeRead.state === 'read' && codeRead.code === null);
+  const shown: FeedbackEnv = {
+    ...env,
+    memberCode: codeRead.state === 'read' ? codeRead.code : null,
+  };
+  const rows = buildReview(props.item, shown).filter(
     // Every value the phone sends is listed, a visitor's app language too. A
     // visitor's member-code line in the issue only says "signed out" and
     // carries nothing about them, so it is not listed.
-    (r) => member || r.row !== 'memberCode',
+    (r) => r.row !== 'memberCode' || (member && !codeOff),
   );
   // The alert takes focus each time a send ends that way, as Sent's heading does.
   useEffect(() => {
@@ -116,6 +131,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       return;
     }
     busy.current = true;
+    if (codeRead.state === 'failed') setCodeAttempt((n) => n + 1);
     props.onSendStart?.();
     setSending(true);
     setGone(false);

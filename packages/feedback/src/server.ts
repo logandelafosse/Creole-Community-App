@@ -1,5 +1,6 @@
-// The two reads the screens make before writing: the member-facing settings
-// (anyone) and the member's daily quota (signed in).
+// The reads the screens make: the member-facing settings (anyone), the
+// member's daily quota and the member's own code for the review screen
+// (signed in).
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
 export type FeedbackSettings = {
@@ -47,4 +48,17 @@ export async function getFeedbackQuota(client: Client): Promise<Result<FeedbackQ
     resetsAt: r.resets_at,
     atLimit: r.used >= r.daily_limit,
   }));
+}
+
+/**
+ * The member's own code (api.feedback_member_code, 0083): the code the server
+ * attaches to their problems, made on first use. Null while the team has
+ * feedback.attach_member_code off: then no code is made, shown or sent.
+ */
+export async function getFeedbackMemberCode(client: Client): Promise<Result<string | null>> {
+  const read = await client.rpc('feedback_member_code', {});
+  if (!read.ok) return read;
+  // The generated type says text; the function returns null with the switch off.
+  const code: unknown = read.value;
+  return ok(typeof code === 'string' ? code : null);
 }

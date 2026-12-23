@@ -52,6 +52,7 @@ import {
   editFeedback,
   getFeedbackQuota,
   feedbackRequest,
+  getFeedbackMemberCode,
   getFeedbackSettings,
   newFeedback,
   sendFeedback,
@@ -83,6 +84,7 @@ import {
   FAKE_ACCOUNT_CLIENT_MARKER,
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
+  FAKE_MEMBER_CODE,
   FAKE_OFFLINE_MARKER,
   FAKE_POST_IDS,
   FAKE_SECOND_EMAIL,
@@ -822,6 +824,17 @@ describe('fake account client', () => {
       };
       expect(await getFeedbackSettings(createFakeAccountClient(NOW))).toEqual(settings);
       expect(await getFeedbackSettings(await activeClient())).toEqual(settings);
+    });
+
+    test("a member reads their own code, the same every time; a visitor can't", async () => {
+      const client = await activeClient();
+      expect(FAKE_MEMBER_CODE).toMatch(/^M-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/);
+      expect(await getFeedbackMemberCode(client)).toEqual({ ok: true, value: FAKE_MEMBER_CODE });
+      expect(await getFeedbackMemberCode(client)).toEqual({ ok: true, value: FAKE_MEMBER_CODE });
+      expect(await getFeedbackMemberCode(createFakeAccountClient(NOW))).toEqual({
+        ok: false,
+        code: 'unauthenticated',
+      });
     });
 
     test('a member sends: a reference like the real one, the same for the same key', async () => {

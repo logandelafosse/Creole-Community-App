@@ -93,3 +93,8 @@ insert into kernel.invariant_exemptions (object, rule, reason) values
    'A private mute: safety, so no admit. Readers ask graph.hidden_between, so no event.'),
   ('api.unmute(uuid)', 'write_listed',
    'Undoes the caller''s mute. Readers ask graph.hidden_between, so no event.');
+
+-- Approved by Logan, Dec 23, 2026 (help and feedback, US-FB-06).
+insert into kernel.invariant_exemptions (object, rule, reason) values
+  ('api.feedback_member_code()', 'write_listed',
+   'Makes and returns the caller''s own feedback member code for the review screen; no content, no event. Feedback must work while suspended or at the gate, so no admit.');

@@ -97,8 +97,22 @@ export function checkTemplate(body) {
     : { level: 'ok', message: 'Template headings present.' };
 }
 
-// Screenshots in a PR description: markdown images and <img> tags.
-const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s/gi;
+// Screenshots in a PR description: markdown images, <img> tags and linked
+// image files.
+// Linked screenshots: an https address of an image file. Some agent sessions
+// can't send image tags (their link to GitHub turns them into plain links), so
+// a linked screenshot counts too. Each address counts once, whether it is
+// linked or shown as an image.
+const IMAGE_URL = /https:\/\/[^\s)`'"<>]+\.(?:png|jpe?g|gif|webp)\b/gi;
+const HAS_IMAGE_URL = /https:\/\/[^\s)`'"<>]+\.(?:png|jpe?g|gif|webp)\b/i;
+const IMAGE_TAG = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*>?/gi;
+
+/** Screenshots in a text: distinct image addresses, plus image tags whose source isn't one. */
+export function countScreenshots(text) {
+  const urls = new Set((text.match(IMAGE_URL) || []).map((u) => u.toLowerCase()));
+  const otherTags = (text.match(IMAGE_TAG) || []).filter((t) => !HAS_IMAGE_URL.test(t));
+  return urls.size + otherTags.length;
+}
 
 // Before and after, in light and dark (AGENTS.md, Design).
 export const MIN_UI_SCREENSHOTS = 4;
@@ -133,7 +147,7 @@ export function checkUiEvidence(body, files, { isAgent }) {
   if (!visible && /^no ui change:\s*\S/im.test(verification)) {
     return { level: 'ok', message: 'No UI change, with a reason.' };
   }
-  const shots = (verification.match(IMAGE) || []).length;
+  const shots = countScreenshots(verification);
   if (shots >= MIN_UI_SCREENSHOTS) return { level: 'ok', message: 'UI screenshots present.' };
   return {
     level: 'error',

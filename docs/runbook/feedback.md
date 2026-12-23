@@ -59,6 +59,7 @@ Each switch is a `kernel.config` value that the app reads when its feedback scre
 - Everyone: `update kernel.config set value = 'false', updated_at = now() where key = 'feedback.enabled';` The Settings row says "Not available right now", a member's item is kept under Your feedback, and the function answers `feedback_off`.
 - Visitors only (the "Trouble signing in? Tell the team" link): the same with `feedback.visitor_enabled`. The link is hidden and the function refuses visitors.
 - Screenshots only: the same with `feedback.screenshots_enabled`.
+- Member codes only: the same with `feedback.attach_member_code`. No code is made, shown or sent: the review screen drops its "Member code" row and the line under it, and new issues say `Member code: not attached`. Codes already made stay in `feedback.member_codes`.
 
 Set the value back to `'true'` to turn it on again. Members' waiting items stay on their phones and are offered again, with the usual question first.
 
@@ -98,6 +99,12 @@ node scripts/feedback/contact.mjs --ref 7KQ-4M2 --env prod
 ```
 
 It prints the address, or `not allowed`. It needs the same database values as the links script, and no Storage key. The app sends no email for this flow: write from your own mailbox, only about that item, and never paste the address into an issue or a chat. A visitor's address is cleared after `feedback.reply_email_keep_days` (90); a member's is the account's email, looked up when you run the script.
+
+## Member codes
+
+Each account that sends a problem has one code, `M-` and five characters, in `feedback.member_codes`. It is made the first time the member opens "Check before you send" for a problem (`api.feedback_member_code()`, which shows the member their own code there) or the first time one of their problems is admitted, whichever comes first, and is the same after that. The review screen shows exactly the code the issue will carry. Ideas and visitors carry none. While the read is on its way, or if it fails, the row says "Added when you send"; the issue still gets the code.
+
+To find the account behind a code, in the SQL editor: `select account_id from feedback.member_codes where code = 'M-7F3A9';` Nothing in GitHub or the app does this. `api.feedback_member_code()` is listed under `write_listed` in `supabase/invariant_exemptions.sql` (it may make the row; no `moderation.admit`, so a suspended member or one at the gate still gets their code); an under-age account is refused.
 
 ## Cleanup each day
 

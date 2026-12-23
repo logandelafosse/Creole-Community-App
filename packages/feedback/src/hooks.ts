@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import type { FeedbackItem } from './item';
 import {
+  getFeedbackMemberCode,
   getFeedbackQuota,
   getFeedbackSettings,
   type FeedbackQuota,
@@ -76,4 +77,47 @@ export function useFeedbackQuota(
     );
   }, [client, account, gate]);
   return account !== null && read?.account === account ? read.quota : null;
+}
+
+/** The member code as the review screen has it (US-FB-06). */
+export type MemberCodeRead =
+  /** Not read yet: the row says the code is added when sent. */
+  | { state: 'loading' }
+  /** Read: the code, or null when the team has member codes off (no row). */
+  | { state: 'read'; code: string | null }
+  /** The read failed: the row says the code is added when sent. */
+  | { state: 'failed' };
+
+const LOADING: MemberCodeRead = { state: 'loading' };
+
+/**
+ * The signed-in member's own feedback code, read once per account and again
+ * each time `attempt` changes (the review screen changes it on a send while
+ * the last read failed). Until the new read lands the last one stays. A
+ * visitor (no account) or no client reads nothing and stays `loading`. A read
+ * for an account that has since signed out, or that ends after the screen
+ * closed, is dropped.
+ */
+export function useFeedbackMemberCode(
+  client: Client | null,
+  account: string | null,
+  attempt: unknown = 0,
+): MemberCodeRead {
+  const gate = useRequestGate(account);
+  const [read, setRead] = useState<{ account: string; code: MemberCodeRead } | null>(null);
+  useEffect(() => {
+    if (!client || !account) return;
+    void gate
+      .latest(
+        'memberCode',
+        () => getFeedbackMemberCode(client),
+        (res) =>
+          setRead({
+            account,
+            code: res.ok ? { state: 'read', code: res.value } : { state: 'failed' },
+          }),
+      )
+      .catch(() => setRead({ account, code: { state: 'failed' } }));
+  }, [client, account, gate, attempt]);
+  return account !== null && read?.account === account ? read.code : LOADING;
 }
