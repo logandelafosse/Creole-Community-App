@@ -25,7 +25,7 @@ export {
 export type { FeedbackOwner, FeedbackStore } from './store';
 export { DEVICE_ID_KEY, getDeviceId } from './device';
 export { getFeedbackQuota, getFeedbackSettings } from './server';
-export { DEFAULT_MAX_TEXT_CHARS, useFeedbackSettings } from './hooks';
+export { DEFAULT_MAX_TEXT_CHARS, useFeedbackItems, useFeedbackSettings } from './hooks';
 export type { FeedbackQuota, FeedbackSettings } from './server';
 export {
   afterSend,

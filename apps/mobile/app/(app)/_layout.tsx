@@ -1,6 +1,7 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 
+import { AskToSendFeedback } from '@/feedback/ask';
 import { appGate, useGateDecision } from '@/gate/appGate';
 import { GateError, GateWait } from '@/gate/GateViews';
 import { PushSetup } from '@/push';
@@ -21,6 +22,7 @@ export default function AppLayout() {
     return (
       <>
         <PushSetup member={decision.kind === 'app'} />
+        <AskToSendFeedback member={decision.kind === 'app'} />
         <Stack screenOptions={{ headerShown: false }} />
       </>
     );

@@ -28,6 +28,7 @@ import { color } from '../tokens';
 // Labels here are placeholder English test strings; the kit itself holds no text.
 const kit = {
   Button: <Button label="Save" onPress={() => {}} />,
+  'Button muted': <Button variant="muted" label="Edit" onPress={() => {}} />,
   Input: <Input label="Display name" error="Required" />,
   Card: (
     <Card>

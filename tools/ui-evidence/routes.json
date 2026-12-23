@@ -27,6 +27,7 @@
     "/rules",
     "/feedback",
     "/feedback/write?kind=problem",
-    "/feedback/write?kind=idea"
+    "/feedback/write?kind=idea",
+    "/feedback/history"
   ]
 }

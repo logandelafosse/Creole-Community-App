@@ -1,5 +1,6 @@
 // Feedback: React Native entry. The parts of the feedback screens.
 export { ChooseFeedback, type ChooseFeedbackProps } from './components/ChooseFeedback';
+export { FeedbackHistory, type FeedbackHistoryProps } from './components/FeedbackHistory';
 export { FeedbackForm, type FeedbackFormProps } from './components/FeedbackForm';
 export { FeedbackLayout, FeedbackTop, type FeedbackTopProps } from './components/FeedbackLayout';
 export { FeedbackSent, type FeedbackSentProps } from './components/FeedbackSent';

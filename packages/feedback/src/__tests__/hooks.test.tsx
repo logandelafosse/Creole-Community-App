@@ -2,8 +2,16 @@ import { ok, type Result } from '@kv/kernel';
 import { act, renderHook } from '@testing-library/react-native';
 
 import { deferred } from '../../../../tools/jest/deferred';
-import { useFeedbackSettings } from '../index';
-import { fakeClient } from './fakes';
+import {
+  createFeedbackStore,
+  feedbackOwner,
+  newFeedback,
+  useFeedbackItems,
+  useFeedbackSettings,
+  type FeedbackItem,
+  type FeedbackStore,
+} from '../index';
+import { fakeClient, idMaker, memoryStorage } from './fakes';
 
 const row = (max: number) => ({
   enabled: true,
@@ -56,4 +64,66 @@ test('a failed read leaves the default to the screen', async () => {
   const { result } = await renderHook(() => useFeedbackSettings(client, null));
   await act(async () => undefined);
   expect(result.current).toBeNull();
+});
+
+describe('useFeedbackItems', () => {
+  const ids = idMaker();
+  const item = (text: string) => newFeedback({ kind: 'problem', text }, ids);
+
+  test("reads the account's list, and again when the version changes", async () => {
+    const store = createFeedbackStore(memoryStorage());
+    await store.save(feedbackOwner('a1'), item('First'), 'later');
+    const { result, rerender } = await renderHook(
+      ({ v }: { v: number }) => useFeedbackItems(store, 'a1', v),
+      { initialProps: { v: 0 } },
+    );
+    await act(async () => undefined);
+    expect(result.current?.map((i) => (i.state === 'waiting' ? i.text : ''))).toEqual(['First']);
+    await store.save(feedbackOwner('a1'), item('Second'), 'later');
+    await rerender({ v: 1 });
+    await act(async () => undefined);
+    expect(result.current).toHaveLength(2);
+  });
+
+  test("another account's list never shows, even while the new one is read", async () => {
+    const late = deferred<FeedbackItem[]>();
+    const list = jest.fn(async (account: string | null) =>
+      account === 'a1' ? [item('Mine')] : late.promise,
+    );
+    const store = { list } as unknown as FeedbackStore;
+    const { result, rerender } = await renderHook(
+      ({ who }: { who: string }) => useFeedbackItems(store, who, 0),
+      { initialProps: { who: 'a1' } },
+    );
+    await act(async () => undefined);
+    expect(result.current).toHaveLength(1);
+    await rerender({ who: 'a2' });
+    expect(result.current).toBeNull();
+    await act(() => late.resolve([]));
+    expect(result.current).toEqual([]);
+  });
+
+  test('a read that finishes after the screen closed changes nothing', async () => {
+    const late = deferred<FeedbackItem[]>();
+    const store = { list: () => late.promise } as unknown as FeedbackStore;
+    const { result, unmount } = await renderHook(() => useFeedbackItems(store, 'a1', 0));
+    await unmount();
+    await act(() => late.resolve([item('Late')]));
+    expect(result.current).toBeNull();
+  });
+
+  test('two reads out of order: the newest wins', async () => {
+    const first = deferred<FeedbackItem[]>();
+    const second = deferred<FeedbackItem[]>();
+    const list = jest.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const store = { list } as unknown as FeedbackStore;
+    const { result, rerender } = await renderHook(
+      ({ v }: { v: number }) => useFeedbackItems(store, 'a1', v),
+      { initialProps: { v: 0 } },
+    );
+    await rerender({ v: 1 });
+    await act(() => second.resolve([item('New')]));
+    await act(() => first.resolve([item('Old'), item('Older')]));
+    expect(result.current).toHaveLength(1);
+  });
 });

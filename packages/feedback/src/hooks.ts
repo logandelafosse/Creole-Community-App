@@ -3,7 +3,9 @@
 import { useRequestGate, type Client } from '@kv/kernel';
 import { useEffect, useState } from 'react';
 
+import type { FeedbackItem } from './item';
 import { getFeedbackSettings, type FeedbackSettings } from './server';
+import type { FeedbackStore } from './store';
 
 /** feedback.max_text_chars until the server's value is read (0079_feedback.sql). */
 export const DEFAULT_MAX_TEXT_CHARS = 2000;
@@ -24,4 +26,27 @@ export function useFeedbackSettings(
     );
   }, [client, gate, scope]);
   return settings;
+}
+
+/**
+ * The account's feedback list on this phone (null for a visitor's), or null
+ * while it is read. Read again each time `version` changes, such as when the
+ * screen comes back into view or an item was deleted.
+ */
+export function useFeedbackItems(
+  store: FeedbackStore,
+  account: string | null,
+  version: unknown,
+): FeedbackItem[] | null {
+  const gate = useRequestGate(account);
+  const [read, setRead] = useState<{ account: string | null; items: FeedbackItem[] } | null>(null);
+  useEffect(() => {
+    void gate.latest(
+      'items',
+      () => store.list(account),
+      (items) => setRead({ account, items }),
+    );
+  }, [store, account, gate, version]);
+  // Another account's list never shows, not even until the new read lands.
+  return read && read.account === account ? read.items : null;
 }
