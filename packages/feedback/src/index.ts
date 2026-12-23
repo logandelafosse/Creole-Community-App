@@ -1,0 +1,39 @@
+// Feedback: platform-neutral entry (types, validation, the store on this phone,
+// the device id, the server reads and the one send). No react-native imports here.
+export { AREAS, charsLeft, editFeedback, isArea, newFeedback, validateFeedback } from './item';
+export type {
+  Area,
+  FeedbackDraft,
+  FeedbackEnv,
+  FeedbackItem,
+  FeedbackProblem,
+  Kind,
+  Platform,
+  SavedWhy,
+  Screenshot,
+  SentItem,
+  UiLanguage,
+  WaitingItem,
+} from './item';
+export {
+  createFeedbackStore,
+  feedbackItemsKey,
+  feedbackOwner,
+  forgetFeedback,
+  MAX_SENT,
+} from './store';
+export type { FeedbackOwner, FeedbackStore } from './store';
+export { DEVICE_ID_KEY, getDeviceId } from './device';
+export { getFeedbackQuota, getFeedbackSettings } from './server';
+export type { FeedbackQuota, FeedbackSettings } from './server';
+export {
+  afterSend,
+  feedbackRequest,
+  SEND_FUNCTION,
+  SEND_TIMEOUT_MS,
+  sendFeedback,
+  stateForCode,
+} from './send';
+export type { SendOutcome, SendState, SendTimer } from './send';
+export { buildReview } from './review';
+export type { ReviewRow } from './review';
