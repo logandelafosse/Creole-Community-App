@@ -68,7 +68,9 @@ async function open(url: string) {
       'feedback/write': require('../app/feedback/write').default,
       'feedback/review': require('../app/feedback/review').default,
       'feedback/sent': require('../app/feedback/sent').default,
+      'feedback/history': stub('history'),
       '(app)/settings': stub('settings'),
+      'sign-in': stub('sign-in'),
     },
     { initialUrl: url },
   );
@@ -165,31 +167,60 @@ describe('after Sent, nothing of the sent item can come back', () => {
   });
 });
 
+describe('leaving a send that did not go through', () => {
+  test('offline: Okay goes back to Settings alone, with the item saved', async () => {
+    mockInvoke.mockResolvedValueOnce(err('network'));
+    await fireEvent.press(await writeFromSettings());
+    expect(await screen.findByText("You're offline")).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Okay' }));
+    expect(await screen.findByText('settings stand-in')).toBeTruthy();
+    expect(stack()).toEqual(['(app)/settings']);
+    expect(heldFeedback('a1')).toBeNull();
+    expect(mockData.get(feedbackItemsKey('a1'))).toContain('Blank feed');
+  });
+
+  test('offline: See your feedback opens the history over Settings', async () => {
+    mockInvoke.mockResolvedValueOnce(err('network'));
+    await fireEvent.press(await writeFromSettings());
+    await fireEvent.press(await screen.findByRole('button', { name: 'See your feedback' }));
+    expect(await screen.findByText('history stand-in')).toBeTruthy();
+    expect(stack()).toEqual(['(app)/settings', 'feedback/history']);
+  });
+
+  test("didn't send: Save for later goes back to Settings", async () => {
+    mockInvoke.mockResolvedValueOnce(err('timeout'));
+    await fireEvent.press(await writeFromSettings());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Save for later' }));
+    expect(await screen.findByText('settings stand-in')).toBeTruthy();
+    await waitFor(() => expect(mockData.get(feedbackItemsKey('a1'))).toContain('"later"'));
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  test('signed out while sending: Sign in opens the sign-in screen', async () => {
+    mockInvoke.mockResolvedValueOnce(err('unauthenticated'));
+    await fireEvent.press(await writeFromSettings());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('sign-in stand-in')).toBeTruthy();
+    expect(mockData.get(feedbackItemsKey('a1'))).toContain('"session"');
+  });
+});
+
 describe('Edit after a send that did not go through', () => {
-  test.each([
-    ['admitted (no answer)', err('network'), true],
-    ['refused before admission', err('invalid'), false],
-  ] as const)(
-    'a send that was %s: Edit, Check and Send again use a new key only if it was admitted',
-    async (_case, first, newKey) => {
-      mockInvoke.mockResolvedValueOnce(first);
-      await fireEvent.press(await writeFromSettings());
-      expect(await screen.findByRole('alert')).toBeTruthy();
-      // Edit goes back to Write, which reads the held item at the press.
-      await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
-      await fireEvent.changeText(
-        await screen.findByLabelText('What happened?'),
-        'Blank feed, again',
-      );
-      await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-      await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
-      await screen.findByRole('header', { name: 'Thanks. The team has it.' });
-      expect(mockInvoke).toHaveBeenCalledTimes(2);
-      const [a, b] = keys();
-      expect(a !== b).toBe(newKey);
-      expect(mockInvoke.mock.calls[1]?.[1]).toMatchObject({ text: 'Blank feed, again' });
-    },
-  );
+  test('refused before admission: Edit, Check and Send again keep the key', async () => {
+    mockInvoke.mockResolvedValueOnce(err('invalid'));
+    await fireEvent.press(await writeFromSettings());
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    // Edit goes back to Write, which reads the held item at the press.
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+    await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Blank feed, again');
+    await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await screen.findByRole('header', { name: 'Thanks. The team has it.' });
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+    const [a, b] = keys();
+    expect(a).toBe(b);
+    expect(mockInvoke.mock.calls[1]?.[1]).toMatchObject({ text: 'Blank feed, again' });
+  });
 
   test('Write reads the held item at the press, not as it opened', async () => {
     const opened = newFeedback({ kind: 'problem', text: 'Blank feed' }, () => `id-${++mockIds}`);
@@ -205,7 +236,7 @@ describe('Edit after a send that did not go through', () => {
   });
 
   test('Back, Cancel, Discard also removes the copy a failed send kept on the phone', async () => {
-    mockInvoke.mockResolvedValueOnce(err('network'));
+    mockInvoke.mockResolvedValueOnce(err('timeout'));
     await fireEvent.press(await writeFromSettings());
     expect(await screen.findByRole('alert')).toBeTruthy();
     const store = createFeedbackStore(mockStorage);

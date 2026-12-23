@@ -11,7 +11,7 @@ export type FeedbackSentProps = {
   /** A visitor has no history and goes back to sign-in. */
   signedIn: boolean;
   onDone: () => void;
-  /** "See your feedback", once the history exists (FB11). */
+  /** "See your feedback" (members). */
   onHistory?: () => void;
 };
 

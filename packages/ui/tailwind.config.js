@@ -111,6 +111,10 @@ const nonTextPairs = [
   ['foreground', 'background'],
   ['foreground', 'accent-soft'],
   ['selected-foreground', 'selected'],
+  // The icons on a send that did not go through: offline and signed out on
+  // blue, "It didn't go through" on red (feedback).
+  ['info-ink', 'info-soft'],
+  ['foreground', 'destructive-soft'],
 ];
 
 // Each weight is its own font file, so a family name picks the weight.

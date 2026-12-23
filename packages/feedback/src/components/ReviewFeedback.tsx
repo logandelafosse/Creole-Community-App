@@ -3,16 +3,7 @@ import { useRequestGate, type Client } from '@kv/kernel';
 import { shownLabel, t, term } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import {
-  announce,
-  Button,
-  Card,
-  decorative,
-  focusTarget,
-  moveFocus,
-  SwitchRow,
-  Text,
-} from '@kv/ui/native';
+import { announce, Button, Card, decorative, moveFocus, SwitchRow, Text } from '@kv/ui/native';
 import { uploadFromDevice } from '@kv/media/native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, useColorScheme, View } from 'react-native';
@@ -21,9 +12,11 @@ import { editFeedback, type FeedbackEnv, type Screenshot, type WaitingItem } fro
 import { buildReview, type ReviewRow } from '../review';
 import type { ScreenshotUpload } from '../screenshots';
 import { afterSend, type SendTimer } from '../send';
+import { getFeedbackQuota } from '../server';
 import type { FeedbackOwner, FeedbackStore } from '../store';
 import { submitWithScreenshots, type Submitted } from '../submit';
 import { FeedbackLayout, FeedbackTop } from './FeedbackLayout';
+import { SendProblemActions, SendProblemAlert, type Failed } from './SendProblem';
 
 export type ReviewFeedbackProps = {
   client: Client | null;
@@ -38,17 +31,27 @@ export type ReviewFeedbackProps = {
   onSent: (reference: string) => void;
   /** The item as a send that did not finish left it (kept waiting), for Edit. */
   onKept?: (item: WaitingItem) => void;
+  /** Okay or Save for later: back where the member came from; the item stays saved. */
+  onDone: () => void;
+  /** "See your feedback" (members). */
+  onHistory: () => void;
+  /** "Sign in", after the session ended while sending. */
+  onSignIn: () => void;
+  /** A send starts: the screen's owner must stay until it ends (the session may end first). */
+  onSendStart?: () => void;
+  /** A send ended any way but Sent (onSent covers Sent). */
+  onSendEnd?: (state: Failed) => void;
   /** Tests pass their own. */
   timer?: SendTimer;
   /** Uploads a screenshot at send time; tests pass their own. */
   upload?: ScreenshotUpload;
 };
 
-type Phase = 'ready' | 'sending' | 'notSent';
-
 /**
  * "Check before you send" (US-FB-06, US-FB-07): what the member wrote and
- * every line the app adds. Only the press of "Send to the team" sends.
+ * every line the app adds. Only the press of "Send to the team", or of "Try
+ * again" after a send that did not go through, sends. A send that ends any
+ * other way than Sent shows its own state (US-FB-08 to US-FB-11).
  */
 export function ReviewFeedback(props: ReviewFeedbackProps) {
   const { client, store, owner, env, makeId, onEdit, onBack, onSent, onKept, timer } = props;
@@ -56,7 +59,11 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
     props.upload ?? ((uri: string) => uploadFromDevice(client as Client, uri, 'feedback'));
   const scheme = useColorScheme();
   const gate = useRequestGate(owner.account);
-  const [phase, setPhase] = useState<Phase>('ready');
+  const [sending, setSending] = useState(false);
+  // How the last send ended, and how many have ended so (focus moves each time).
+  const [failed, setFailed] = useState<{ state: Failed; n: number } | null>(null);
+  // Feedback sent today, for the daily limit; null until read.
+  const [used, setUsed] = useState<number | null>(null);
   const [allowEmail, setAllowEmail] = useState(props.item.allowEmail);
   // What a send left of the screenshots: a file that has gone is taken out.
   const [shots, setShots] = useState<Screenshot[]>(props.item.screenshots);
@@ -65,7 +72,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   // The item as the last send left it (admitted once, admitted for good).
   const item = useRef(props.item);
   const busy = useRef(false);
-  const notSent = useRef<ComponentRef<typeof View>>(null);
+  const alert = useRef<ComponentRef<typeof View>>(null);
   const member = env.signedIn;
   const rows = buildReview(props.item, env).filter(
     // Every value the phone sends is listed, a visitor's app language too. A
@@ -73,16 +80,16 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
     // carries nothing about them, so it is not listed.
     (r) => member || r.row !== 'memberCode',
   );
-  const sending = phase === 'sending';
-  // "Not sent yet" takes focus each time it appears, as Sent's heading does.
+  // The alert takes focus each time a send ends that way, as Sent's heading does.
   useEffect(() => {
-    if (phase === 'notSent') moveFocus(notSent.current);
-  }, [phase]);
+    if (failed) moveFocus(alert.current);
+  }, [failed]);
 
   function send() {
     if (!client || busy.current) return;
     busy.current = true;
-    setPhase('sending');
+    props.onSendStart?.();
+    setSending(true);
     setGone(false);
     announce(shownLabel(term('feedback.review.keepOpen')));
     const wanted = member && allowEmail;
@@ -100,14 +107,25 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
         : editFeedback(item.current, { allowEmail: wanted }, makeId);
     const done = ({ outcome, item: kept, gone: dropped }: Submitted) => {
       busy.current = false;
+      setSending(false);
       if (outcome.state === 'sent') return onSent(outcome.reference);
+      props.onSendEnd?.(outcome.state);
       item.current = afterSend(kept, outcome);
       onKept?.(item.current);
       setShots(kept.screenshots);
       setGone(dropped > 0);
-      setPhase(dropped > 0 ? 'ready' : 'notSent');
+      // A screenshot that has gone sends nothing: the review shows the notice.
+      if (dropped > 0) return setFailed(null);
+      setFailed((was) => ({ state: outcome.state, n: (was?.n ?? 0) + 1 }));
+      // The limit names today's count, from the server (members only).
+      if (outcome.state === 'limit' && member) {
+        void gate.latest(
+          'quota',
+          () => getFeedbackQuota(client),
+          (q) => setUsed(q.ok ? q.value.used : null),
+        );
+      }
     };
-    // FB11 shows each state that is not sent; until then one note says it was kept.
     void gate
       .serial(
         'send',
@@ -117,28 +135,9 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       .catch(() => done({ outcome: { state: 'retry', admitted: false }, item: ready, gone: 0 }));
   }
 
-  return (
-    <FeedbackLayout
-      top={<FeedbackTop title={term('feedback.review.title')} onBack={onBack} />}
-      footer={
-        <>
-          {/* Mounted before the send, so the web and Android read the note when it appears. */}
-          <View accessibilityLiveRegion="polite">
-            {sending ? (
-              <Text variant="caption" tone="muted">
-                <Term k="feedback.review.keepOpen" />
-              </Text>
-            ) : null}
-          </View>
-          <Button
-            label={term(sending ? 'feedback.review.sending' : 'feedback.review.send')}
-            disabled={sending || !client}
-            accessibilityState={{ busy: sending }}
-            onPress={send}
-          />
-        </>
-      }
-    >
+  // What was written and everything the app adds, before a send ends badly.
+  const review = (
+    <>
       <Card className="gap-2">
         <View className="flex-row items-center justify-between">
           <Text variant="title" accessibilityRole="header">
@@ -225,36 +224,82 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
           <Term k="feedback.review.who" />
         </Text>
       </View>
-      {phase === 'notSent' ? (
-        <View
-          ref={notSent}
-          accessible
-          accessibilityRole="alert"
-          accessibilityLiveRegion="assertive"
-          className="rounded-row bg-muted dark:bg-muted-dark gap-1 p-4"
-          {...focusTarget}
-        >
-          <Text variant="label">
-            <Term k="feedback.review.notSentTitle" />
-          </Text>
-          <Text variant="caption" tone="muted">
-            <Term k="feedback.review.notSentBody" />
-          </Text>
-        </View>
-      ) : null}
+    </>
+  );
+
+  /** Kept waiting, as saved for later, and back where the member came from. */
+  function saveForLater() {
+    void store.save(owner, item.current, 'later');
+    props.onDone();
+  }
+
+  return (
+    <FeedbackLayout
+      top={<FeedbackTop title={term('feedback.review.title')} onBack={onBack} />}
+      footer={
+        <>
+          {/* Mounted before the send, so the web and Android read the note when it appears. */}
+          <View accessibilityLiveRegion="polite">
+            {sending ? (
+              <Text variant="caption" tone="muted">
+                <Term k="feedback.review.keepOpen" />
+              </Text>
+            ) : null}
+          </View>
+          {failed ? (
+            <SendProblemActions
+              state={failed.state}
+              member={member}
+              sending={sending}
+              onTryAgain={send}
+              onSaveForLater={saveForLater}
+              onDone={props.onDone}
+              onHistory={props.onHistory}
+              onSignIn={props.onSignIn}
+              onEdit={onEdit}
+            />
+          ) : (
+            <Button
+              label={term(sending ? 'feedback.review.sending' : 'feedback.review.send')}
+              disabled={sending || !client}
+              accessibilityState={{ busy: sending }}
+              onPress={send}
+            />
+          )}
+        </>
+      }
+    >
+      {failed ? (
+        <>
+          <View className="rounded-card bg-muted dark:bg-muted-dark gap-2 p-4">
+            <View className="flex-row flex-wrap gap-2">
+              <Pill tone="info" text={t(`feedback.kinds.${props.item.kind}`)} />
+              {props.item.area ? (
+                <Pill tone="card" text={t(`feedback.areas.${props.item.area}`)} />
+              ) : null}
+            </View>
+            {/* a11y-allow-line-cut: the whole text is under Your feedback, and under Edit. */}
+            <Text numberOfLines={3}>{props.item.text}</Text>
+          </View>
+          <SendProblemAlert state={failed.state} member={member} used={used} alertRef={alert} />
+        </>
+      ) : (
+        review
+      )}
     </FeedbackLayout>
   );
 }
 
-function Pill({ text, tone }: { text: string; tone?: 'info' }) {
+const PILL = {
+  info: 'bg-info-soft dark:bg-info-soft-dark rounded-full px-3 py-1',
+  muted: 'bg-muted dark:bg-muted-dark rounded-full px-3 py-1',
+  // On the sand summary after a send that did not go through.
+  card: 'bg-card dark:bg-card-dark rounded-full px-3 py-1',
+};
+
+function Pill({ text, tone = 'muted' }: { text: string; tone?: keyof typeof PILL }) {
   return (
-    <View
-      className={
-        tone === 'info'
-          ? 'bg-info-soft dark:bg-info-soft-dark rounded-full px-3 py-1'
-          : 'bg-muted dark:bg-muted-dark rounded-full px-3 py-1'
-      }
-    >
+    <View className={PILL[tone]}>
       <Text
         variant="caption"
         tone="inherit"

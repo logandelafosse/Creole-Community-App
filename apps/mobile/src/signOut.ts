@@ -17,3 +17,14 @@ export async function signOutOfApp(
   await unregisterDevice(client, easProjectId());
   return signOut(client, scope);
 }
+
+/**
+ * Ends a session the server no longer accepts, on this phone only, so the
+ * member can sign in again (feedback's "Please sign in again"). Not the
+ * member's own sign-out: what this phone saved for the account (its waiting
+ * feedback) stays, and the push token is left for the next sign-in to move,
+ * since removing it needs the session the server refused.
+ */
+export function endSessionHere(client: Client): Promise<Result<null>> {
+  return signOut(client, 'local');
+}
