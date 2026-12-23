@@ -69,4 +69,14 @@ union all
 select * from pg_temp.measure('list_messages', :'v_id',
   format('select * from api.list_messages(%L)', :'conv_id'));
 
+-- Members read most of their conversations: read each of the viewer's up to its
+-- third newest message, then count unread from there.
+insert into messaging.read_cursors (conversation_id, actor_id, last_read_message_id)
+select p.conversation_id, p.actor_id,
+       (select m.message_id from messaging.messages m where m.conversation_id = p.conversation_id
+        order by m.created_at desc, m.message_id desc offset 3 limit 1)
+from messaging.participants p where p.actor_id = actors.actor_of(:'v_id');
+select * from pg_temp.measure('list_conversations (read up to 3 unread)', :'v_id',
+  'select * from api.list_conversations()');
+
 rollback;
