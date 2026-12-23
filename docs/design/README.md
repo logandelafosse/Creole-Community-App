@@ -12,8 +12,8 @@ and kit components below and note the gap in the PR. Don't invent a new look.
 
 Soft and friendly, not boxy software. Rounded white cards float on a warm sand
 background. Every control is a pill. There are no hard borders, except on text
-inputs. The Creole flag colours (green, gold, red) and a strong blue appear as
-small accents, never as large blocks. Headings are friendly and a little bold.
+inputs. The Creole flag colours (green, gold, red) and the iris purple of the
+app icon appear as small accents, never as large blocks. Headings are friendly and a little bold.
 Photos sit in round or very rounded frames. There are no drawn illustrations.
 
 ## Tokens
@@ -32,13 +32,17 @@ a selected chip, an icon on its button) are tested for 3:1 in `nonTextPairs`.
 | Card | `bg-card` | white | cards, rows, sheets, tab bar, inputs |
 | Sand | `bg-muted` | `#F3E7CD` | segmented controls, notes, buttons inside cards |
 | Soft text | `text-muted-foreground` | `#4A5064` | meta lines, captions |
-| Blue | `bg-primary` | `#2447A8` | the main action on a screen, my chat bubbles, links |
+| Iris purple | `bg-primary` | `#6A35B8` | the main action on a screen, my chat bubbles, links |
 | Gold | `bg-accent` | `#F7C233` | active tab, selected language, the compose button |
 | Gold tint | `bg-accent-soft` | `#FDECB4` | Jou Jòrdi badge, Kouri-Vini notes, event dates |
-| Green | `bg-success`, `bg-success-soft` | `#1B6B43`, `#DBEEDF` | on toggles, Nouzòt badge, language pills |
-| Blue tint | `bg-info-soft` | `#E1E8FA` | language tags on posts |
+| Green | `bg-success`, `bg-success-soft` | `#2E7D4F`, `#DBEEDF` | on toggles, Nouzòt badge, language pills |
+| Purple tint | `bg-info-soft` | `#EDE4FB` | language tags on posts |
 | Red | `text-destructive`, `bg-destructive-soft` | `#A8201A`, `#FBE1DA` | liked heart, report, block, delete |
 | Selected | `bg-selected` | ink | selected chip, selected header language |
+
+In December 2026 the blue became the iris purple of the app icon (the
+"Garden" scheme): main actions, links and language tags are purple, and the
+sand, ink, gold and red are unchanged.
 
 Dark mode: the design was drawn in light only. The `-dark` values are ours,
 made to keep the same feel (deep navy ground, raised cards, the same gold) and
@@ -75,7 +79,7 @@ stacks use a gap of 10 to 14.
 Use `@kv/ui/native` for every control. Restyle the kit, not a screen, when the
 look needs to change.
 
-- `Button`: a pill, at least 48 tall. `primary` (blue) for the one main action
+- `Button`: a pill, at least 48 tall. `primary` (purple) for the one main action
   on a screen, `secondary` (white with a soft shadow) for the rest, `accent`
   (gold) for language choices and compose, `destructive` (red tint, red text)
   for block, report and delete, `ghost` for quiet text actions. Pressed
@@ -110,7 +114,7 @@ look needs to change.
 - Feed: a greeting at the top, then a rounded "write a post" bar with a gold
   pencil button, then cards. Source badges are small tinted pills (gold for
   Jou Jòrdi, green for Nouzòt).
-- Messages: other people's bubbles are white with a shadow; mine are blue.
+- Messages: other people's bubbles are white with a shadow; mine are purple.
 - Photos: show members' and groups' photos in round frames or `rounded-row`
   frames. With no photo, show a sand placeholder, never a drawing.
 - Toasts: an ink pill above the tab bar with a small gold dot.
