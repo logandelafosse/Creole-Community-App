@@ -128,11 +128,19 @@ export function FeedbackForm({
           action={{ label: term('feedback.write.cancel'), onPress: cancel }}
         />
       }
-      footer={<Button label={term('feedback.write.check')} disabled={over} onPress={check} />}
+      footer={
+        <Button
+          testID="feedback-check"
+          label={term('feedback.write.check')}
+          disabled={over}
+          onPress={check}
+        />
+      }
     >
       <View className="gap-2">
         <Input
           ref={textRef}
+          testID="feedback-text"
           label={term(idea ? 'feedback.write.idea' : 'feedback.write.what')}
           placeholder={idea ? undefined : t('feedback.write.whatPlaceholder')}
           value={text}

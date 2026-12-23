@@ -318,6 +318,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
             />
           ) : (
             <Button
+              testID="feedback-send"
               label={term(sending ? 'feedback.review.sending' : 'feedback.review.send')}
               disabled={sending || !client}
               accessibilityState={{ busy: sending }}

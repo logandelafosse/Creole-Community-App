@@ -45,6 +45,7 @@ export function FeedbackSettingsRows({
   return (
     <Card className="gap-0 px-4 py-1">
       <ListRow
+        testID="feedback-settings-send"
         title={term('feedback.settings.send')}
         subtitle={term(off ? 'feedback.settings.off' : 'feedback.settings.sendLine')}
         leading={icon(
@@ -59,6 +60,7 @@ export function FeedbackSettingsRows({
       />
       <View className="bg-muted dark:bg-muted-dark h-px" />
       <ListRow
+        testID="feedback-settings-history"
         title={term('feedback.history.title')}
         subtitle={waiting > 0 ? term('feedback.settings.waiting', { count: waiting }) : undefined}
         leading={icon('file-tray-outline', 'bg-info-soft dark:bg-info-soft-dark', 'info-ink')}

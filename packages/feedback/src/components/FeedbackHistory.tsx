@@ -63,7 +63,7 @@ export function FeedbackHistory({
             <Term k="feedback.history.waiting" />
           </Text>
           {waiting.map((item) => (
-            <Card key={item.id} className="gap-2.5">
+            <Card key={item.id} testID="feedback-waiting" className="gap-2.5">
               {/* a11y-allow-line-cut: the whole text is one tap away, under Edit. */}
               <Text numberOfLines={2}>{item.text}</Text>
               <Text variant="caption" tone="muted">
@@ -78,6 +78,7 @@ export function FeedbackHistory({
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 <Button
+                  testID="feedback-send-now"
                   label={term('feedback.history.sendNow')}
                   onPress={() => onSendNow(item)}
                   className="min-h-11 grow basis-24 px-3"

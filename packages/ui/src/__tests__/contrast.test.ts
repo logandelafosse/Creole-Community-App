@@ -59,6 +59,9 @@ test.each([
   // Your feedback: Delete on its red tint, Edit on sand, the saved line on white.
   ['destructive', 'destructive-soft'],
   ['muted-foreground', 'card'],
+  // Check your screenshot: the selected action, and Remove on its red tint.
+  ['selected-foreground', 'selected'],
+  ['destructive', 'card'],
 ])('feedback text %s on %s is in the tested text pairs', (fg, bg) => {
   expect(contrastPairs).toContainEqual([fg, bg]);
 });
@@ -70,6 +73,13 @@ test.each([
   ['info-ink', 'info-soft'],
   ['foreground', 'destructive-soft'],
   ['foreground', 'accent-soft'],
+  // FB13: the back and field chevrons on white, the Add tile's edge on the
+  // ground and the screenshot actions.
+  ['foreground', 'card'],
+  ['border', 'background'],
+  ['border', 'card'],
+  ['selected-foreground', 'selected'],
+  ['destructive', 'destructive-soft'],
 ])('feedback non-text %s against %s is in the tested pairs', (fg, bg) => {
   expect(nonTextPairs).toContainEqual([fg, bg]);
 });

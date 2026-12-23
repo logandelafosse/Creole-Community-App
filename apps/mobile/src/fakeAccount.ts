@@ -2,6 +2,7 @@
 // and walks one account through the gate in memory, so the Maestro flow runs
 // without Supabase, Google or Apple. Only a build made with
 // EXPO_PUBLIC_FAKE_ACCOUNT=1 includes it; the export scan fails on its marker.
+import { SEND_FUNCTION } from '@kv/feedback';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
 /** Kept in the client object so the export scan can find this file in a bundle. */
@@ -15,6 +16,14 @@ export const FAKE_INVITE_CODE = 'TEST-INVITE';
  * Member, already through the gate, so the message flow can answer itself.
  */
 export const FAKE_SECOND_EMAIL = 'member@example.com';
+/**
+ * Feedback whose text holds this marker (FB13) gets the answer `network` the
+ * first time its item is sent, as with no connection, and is admitted on any
+ * later press of the same item (same idempotency key). The device flow uses it
+ * to save an item as waiting and send it from Your feedback. An edit after
+ * that first try makes a new key (editFeedback), which is offline once again.
+ */
+export const FAKE_OFFLINE_MARKER = '[offline once]';
 const RULES_VERSION = 1;
 
 /** A UUID for a fake row: posts are UUIDs, so their share links can be built. */
@@ -237,6 +246,60 @@ const REPORT_REASONS = [
   'other',
 ];
 
+// Feedback (FB13): the server's defaults (0079_feedback.sql) and references in
+// its XXX-XXX alphabet, numbered from 7KQ-4M2 so a run always shows the same.
+const FEEDBACK_DEFAULTS = {
+  enabled: true,
+  visitor_enabled: true,
+  attach_member_code: true,
+  screenshots_enabled: true,
+  max_text_chars: 2000,
+  max_screenshots: 3,
+  crash_exception: true,
+};
+const FEEDBACK_LIMIT = { member: 5, crashExtra: 2, visitor: 2 };
+const REFERENCE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const REFERENCE_START = [...'7KQ4M2'].reduce(
+  (n, c) => n * REFERENCE_ALPHABET.length + REFERENCE_ALPHABET.indexOf(c),
+  0,
+);
+function feedbackReference(index: number): string {
+  let n = REFERENCE_START + index;
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code = (REFERENCE_ALPHABET[n % REFERENCE_ALPHABET.length] ?? '2') + code;
+    n = Math.floor(n / REFERENCE_ALPHABET.length);
+  }
+  return `${code.slice(0, 3)}-${code.slice(3)}`;
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The local day, the fake's stand-in for identity.day_time_zone. */
+const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+
+/** The send-feedback body in the shape its parse() takes, or null (invalid). */
+function feedbackBody(body: Args) {
+  const { idempotency_key: key, signed_in: signedIn, kind, text, crash, app } = body;
+  const shots = body.screenshots ?? [];
+  const deviceId = body.device_id ?? null;
+  const shaped =
+    typeof key === 'string' &&
+    UUID.test(key) &&
+    typeof signedIn === 'boolean' &&
+    (kind === 'problem' || kind === 'idea') &&
+    typeof text === 'string' &&
+    text.trim().length > 0 &&
+    // Counted as the function counts it: trimmed, in code points.
+    [...text.trim()].length <= FEEDBACK_DEFAULTS.max_text_chars &&
+    typeof crash === 'boolean' &&
+    !(crash && kind === 'idea') &&
+    typeof app === 'object' &&
+    app !== null &&
+    Array.isArray(shots) &&
+    shots.every((s) => typeof s === 'string' && UUID.test(s)) &&
+    (deviceId === null || (typeof deviceId === 'string' && UUID.test(deviceId)));
+  return shaped ? { key, signedIn, text, crash, shots, deviceId } : null;
+}
+
 type Session = { user: { id: string; email: string } };
 type Listener = (event: string, session: Session | null) => void;
 type Args = Record<string, unknown>;
@@ -284,6 +347,39 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     me = actor;
   };
   const otherAccount = () => (me === 'fake-actor' ? 'fake-member' : 'fake-actor');
+  // Feedback (FB13): what send-feedback admitted, by idempotency key, and the
+  // keys that already had their one offline answer.
+  type Admitted = { owner: string; reference: string; day: string };
+  const admittedFeedback = new Map<string, Admitted>();
+  const offlineOnce = new Set<string>();
+  const sentToday = (owner: string) =>
+    [...admittedFeedback.values()].filter((f) => f.owner === owner && f.day === dayOf(now()))
+      .length;
+  /** send-feedback (supabase/functions/send-feedback/handler.ts), in its order of answers. */
+  const sendFeedbackHere = (body: Args): Result<{ reference: string }> => {
+    const input = feedbackBody(body);
+    if (!input) return err('invalid');
+    if (input.signedIn && !session) return err('unauthenticated');
+    const visitor = !session;
+    if (visitor && (input.shots.length > 0 || input.deviceId === null)) return err('invalid');
+    if (input.text.includes(FAKE_OFFLINE_MARKER) && !offlineOnce.has(input.key)) {
+      offlineOnce.add(input.key);
+      return err('network');
+    }
+    const owner = session ? session.user.id : `device:${String(input.deviceId)}`;
+    const existing = admittedFeedback.get(input.key);
+    if (existing) {
+      return existing.owner === owner ? ok({ reference: existing.reference }) : err('forbidden');
+    }
+    if (input.shots.length > FEEDBACK_DEFAULTS.max_screenshots) return err('invalid');
+    const limit = visitor
+      ? FEEDBACK_LIMIT.visitor
+      : FEEDBACK_LIMIT.member + (input.crash ? FEEDBACK_LIMIT.crashExtra : 0);
+    if (sentToday(owner) >= limit) return err('rate_limited');
+    const reference = feedbackReference(admittedFeedback.size);
+    admittedFeedback.set(input.key, { owner, reference, day: dayOf(now()) });
+    return ok({ reference });
+  };
   // Posts written on the device (K53), newest first, shown on Everyone.
   const mine: Record<string, unknown>[] = [];
   const listeners = new Set<Listener>();
@@ -942,6 +1038,23 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       notify.set(String(args.type), args.on);
       return ok(null);
     },
+    // Feedback (FB13): the switches anyone reads, and the member's day.
+    feedback_settings: () => ok([FEEDBACK_DEFAULTS]),
+    feedback_quota: () => {
+      const owner = session?.user.id ?? '';
+      const used = sentToday(owner);
+      const { member: lim, crashExtra: extra } = FEEDBACK_LIMIT;
+      const midnight = new Date(now());
+      midnight.setHours(24, 0, 0, 0);
+      return ok([
+        {
+          daily_limit: lim,
+          used,
+          crash_left: Math.min(extra, Math.max(0, lim + extra - used)),
+          resets_at: midnight.toISOString(),
+        },
+      ]);
+    },
     accept_rules: (args) => {
       if (args.version !== RULES_VERSION) return err('rules_outdated');
       state = 'active';
@@ -951,6 +1064,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
 
   const rpc = async (name: string, args: Args) => {
     if (name === 'list_sign_in_methods') return ok([{ id: 'email' }]);
+    // Visitors read the feedback switches too (api.feedback_settings).
+    if (name === 'feedback_settings') return signedIn.feedback_settings?.(args) ?? err('not_found');
     if (!session) return err('unauthenticated');
     const handler = signedIn[name];
     return handler ? handler(args) : err('not_found');
@@ -1015,8 +1130,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       }
       return ok([]);
     },
-    // No link previews on device tests: the post goes without one.
-    invoke: async () => err('unreachable'),
+    // Feedback is answered here (FB13). No link previews on device tests: the
+    // post goes without one.
+    invoke: async (name: string, body: Args) =>
+      name === SEND_FUNCTION ? sendFeedbackHere(body) : err('unreachable'),
     // Photos are taken and dropped; their links lead nowhere.
     storage: {
       upload: async () => (session ? ok(null) : err('unauthenticated')),

@@ -65,7 +65,12 @@ export function FeedbackSent({ reference, signedIn, onDone, onHistory }: Feedbac
         onPress={onDone}
       />
       {onHistory ? (
-        <Button variant="ghost" label={term('feedback.sent.history')} onPress={onHistory} />
+        <Button
+          testID="feedback-sent-history"
+          variant="ghost"
+          label={term('feedback.sent.history')}
+          onPress={onHistory}
+        />
       ) : null}
     </ScrollView>
   );
