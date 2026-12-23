@@ -29,6 +29,15 @@
 -- Security summary: no new functions; privileges only go down. pgTAP 122 and
 -- the `module_execute` invariant (000) hold the rule.
 
+-- The default below is for the role that runs migrations; stop if that isn't postgres.
+do $$
+begin
+  if current_user <> 'postgres' then
+    raise exception 'kv: migrations must run as postgres (running as %)', current_user;
+  end if;
+end
+$$;
+
 alter default privileges for role postgres revoke execute on functions from public;
 
 revoke execute on all functions in schema
