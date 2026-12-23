@@ -1,7 +1,7 @@
 import { buildShareLink } from '@kv/kernel';
 import { act, waitFor } from '@testing-library/react-native';
 import Constants from 'expo-constants';
-import { Slot } from 'expo-router';
+import { router, Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,6 +132,32 @@ describe('gate routing', () => {
     await act(() => mockGate.refresh());
     await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
     expect(screen).toHavePathname('/post/7');
+  });
+
+  test('the screen opened during the gate is remembered, and forgotten once it opens', async () => {
+    const fake = await open('/post/7', { state: 'pending_rules' });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    expect(mockGate.resume()).toBe('/post/7');
+    fake.account.state = 'active';
+    await act(() => mockGate.refresh());
+    await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
+    expect(mockGate.resume()).toBeNull();
+    // A later redirect from the entry point goes to Home, not the old post.
+    await act(async () => router.replace('/'));
+    await waitFor(() => expect(screen.getByText('home screen')).toBeTruthy());
+    expect(screen).toHavePathname('/home');
+  });
+
+  test('the start screen is never remembered', async () => {
+    await open('/', { state: 'pending_rules' });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    expect(mockGate.resume()).toBeNull();
+  });
+
+  test('the delete screen is never remembered', async () => {
+    await open('/delete-account', { state: 'pending_rules' });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    expect(mockGate.resume()).toBeNull();
   });
 
   test('a shared link opens the post for a member', async () => {
