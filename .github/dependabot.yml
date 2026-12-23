@@ -66,17 +66,14 @@ updates:
       # NativeWind 4 needs Tailwind CSS 3; revisit with NativeWind 5.
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
+      # Expo pins react-native, react and react-dom to one exact version per SDK release
+      # (expo/bundledNativeModules.json), and react-server-dom-webpack must match
+      # react exactly: two React copies break hooks ("reading 'useState'"). These
+      # move only with `npx expo install --fix` after an Expo update, never alone.
       - dependency-name: 'react-native'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'react'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'react-dom'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
-      # react-server-dom-webpack must match react and react-dom exactly: two React
-      # copies break hooks ("reading 'useState'"). It is in the expo-sdk group so it
-      # moves with them.
       - dependency-name: 'react-server-dom-webpack'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       # Node 22 is the runtime (.nvmrc), so @types/node stays on 22.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
