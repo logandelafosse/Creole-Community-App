@@ -229,7 +229,7 @@ select is(pg_temp.post(:'n_id', :'na_id', 'hi', lang => 'de'), 'kv:invalid',
 select is(pg_temp.post(:'n_id', :'na_id', '   '), 'kv:invalid', 'an empty post is refused');
 
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-select id, :'a_id', 'post', 'media', :'a_id' || '/' || id, 10, 10, 100
+select id, :'a_id', 'post', 'posts', :'a_id' || '/' || id, 10, 10, 100
 from (select gen_random_uuid() as id from generate_series(1, 5)) g;
 select array_agg(media_id order by media_id) as ids from media.media
 where owner_account_id = :'a_id' \gset photos_

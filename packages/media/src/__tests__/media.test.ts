@@ -1,6 +1,7 @@
 import { err, ok, type Client } from '@kv/kernel';
 
 import {
+  bucketFor,
   decodeBase64,
   fitWithin,
   getMedia,
@@ -10,6 +11,7 @@ import {
   signedPhotoUrls,
   stripJpegMetadata,
   uploadPhoto,
+  type MediaBucket,
   type MediaRef,
   type PreparedPhoto,
 } from '../index';
@@ -142,9 +144,9 @@ describe('uploadPhoto', () => {
     const { client, upload, rpc } = fakeClient();
     expect(await uploadPhoto(client, 'post', photo, () => 'm1')).toEqual(ok('m1'));
     expect(upload.mock.calls.map((c) => [c[0], c[1], c[3]])).toEqual([
-      ['media', 'acct/m1/thumb.jpg', 'image/jpeg'],
-      ['media', 'acct/m1/feed.jpg', 'image/jpeg'],
-      ['media', 'acct/m1/full.jpg', 'image/jpeg'],
+      ['posts', 'acct/m1/thumb.jpg', 'image/jpeg'],
+      ['posts', 'acct/m1/feed.jpg', 'image/jpeg'],
+      ['posts', 'acct/m1/full.jpg', 'image/jpeg'],
     ]);
     for (const call of upload.mock.calls) {
       expect(has(call[2], 'GPS')).toBe(false);
@@ -185,16 +187,24 @@ describe('links and reads', () => {
   const ref: MediaRef = {
     id: 'm1',
     purpose: 'post',
-    bucket: 'media',
+    bucket: 'posts',
     path: 'acct/m1',
     width: 2048,
     height: 1536,
   };
 
-  it('links each size of a public photo, and never claim proof', () => {
+  it('links each size of a public photo, and never a post photo or claim proof', () => {
     const { client } = fakeClient();
-    expect(mediaUrl(client, ref, 'feed')).toBe('https://cdn.test/media/acct/m1/feed.jpg');
+    const avatar: MediaRef = { ...ref, bucket: 'media', purpose: 'avatar' };
+    expect(mediaUrl(client, avatar, 'feed')).toBe('https://cdn.test/media/acct/m1/feed.jpg');
+    expect(mediaUrl(client, ref, 'feed')).toBeNull();
     expect(mediaUrl(client, { ...ref, bucket: 'claims', purpose: 'claim' }, 'full')).toBeNull();
+  });
+
+  it('puts each purpose in its own bucket', () => {
+    expect(
+      (['avatar', 'post', 'group', 'claim'] as const).map((purpose) => bucketFor(purpose)),
+    ).toEqual(['media', 'posts', 'media', 'claims']);
   });
 
   it('reads photo details by id', async () => {
@@ -204,7 +214,7 @@ describe('links and reads', () => {
     const row = {
       media_id: 'm1',
       purpose: 'post',
-      bucket: 'media',
+      bucket: 'posts',
       path: 'acct/m1',
       width: 2048,
       height: 1536,
@@ -230,7 +240,7 @@ describe('links and reads', () => {
       {
         media_id: 'm1',
         purpose: 'post',
-        bucket: 'media',
+        bucket: 'posts',
         path: 'acct/m1',
         width: 2048,
         height: 1536,
@@ -257,7 +267,7 @@ describe('links and reads', () => {
 });
 
 describe('signedPhotoUrls', () => {
-  const photo = (id: string, bucket: 'media' | 'claims' = 'media'): MediaRef => ({
+  const photo = (id: string, bucket: MediaBucket = 'posts'): MediaRef => ({
     id,
     purpose: 'post',
     bucket,
@@ -279,7 +289,7 @@ describe('signedPhotoUrls', () => {
     expect(res).toEqual(ok(['a', 'b', 'c'].map((id) => `https://signed/acct/${id}/feed.jpg`)));
     expect(signedUrls).toHaveBeenCalledTimes(1);
     expect(signedUrls).toHaveBeenCalledWith(
-      'media',
+      'posts',
       ['acct/a/feed.jpg', 'acct/b/feed.jpg', 'acct/c/feed.jpg'],
       POST_PHOTO_LINK_SECONDS,
     );
@@ -293,15 +303,15 @@ describe('signedPhotoUrls', () => {
     const { client } = clientWith(signedUrls);
     const res = await signedPhotoUrls(
       client,
-      [photo('a'), photo('b', 'claims'), photo('c')],
+      [photo('a'), photo('b', 'media'), photo('c')],
       'thumb',
     );
     expect(signedUrls).toHaveBeenCalledTimes(2);
     expect(res).toEqual(
       ok([
-        'https://signed/media/acct/a/thumb.jpg',
-        'https://signed/claims/acct/b/thumb.jpg',
-        'https://signed/media/acct/c/thumb.jpg',
+        'https://signed/posts/acct/a/thumb.jpg',
+        'https://signed/media/acct/b/thumb.jpg',
+        'https://signed/posts/acct/c/thumb.jpg',
       ]),
     );
   });

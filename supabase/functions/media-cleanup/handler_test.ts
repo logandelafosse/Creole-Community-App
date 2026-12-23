@@ -67,20 +67,28 @@ Deno.test('a photo has three sizes; claim proof has one', () => {
     'acct/m1/full.jpg',
   ]);
   assertEquals(filesOf(orphan('c1', 'claims')), ['acct/c1/full.jpg']);
+  assertEquals(filesOf(orphan('p1', 'posts')), [
+    'acct/p1/thumb.jpg',
+    'acct/p1/feed.jpg',
+    'acct/p1/full.jpg',
+  ]);
 });
 
 Deno.test('a run deletes the files of every orphan, then forgets them', async () => {
-  const f = fake({ orphans: ok([orphan('m1'), orphan('c1', 'claims'), orphan('m2')]) });
-  assertEquals(await handle({}, f), ok({ found: 3, removed: 3, failed: 0 }));
+  const f = fake({
+    orphans: ok([orphan('m1'), orphan('c1', 'claims'), orphan('m2'), orphan('p1', 'posts')]),
+  });
+  assertEquals(await handle({}, f), ok({ found: 4, removed: 4, failed: 0 }));
   assertEquals(
     f.removed.map(([bucket, files]) => [bucket, files.length]),
     [
       ['media', 6],
       ['claims', 1],
+      ['posts', 3],
     ],
   );
-  assertEquals(f.forgotten, [['m1', 'm2', 'c1']]);
-  assertEquals(f.finished, [['ok', { found: 3, removed: 3, failed: 0 }, undefined]]);
+  assertEquals(f.forgotten, [['m1', 'm2', 'c1', 'p1']]);
+  assertEquals(f.finished, [['ok', { found: 4, removed: 4, failed: 0 }, undefined]]);
 });
 
 Deno.test('nothing to do is a quiet run', async () => {

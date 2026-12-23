@@ -1,7 +1,7 @@
 // Post photo links. Each photo is signed from its own bucket and kept until
 // shortly before it expires, then signed again. Rows asking in the same commit
-// (one microtask) share one request. A failed photo waits a short while before
-// rows ask again.
+// (one microtask) share one request. A photo that failed waits before rows ask
+// again: a short while after a failed request, longer after a refusal.
 import { useRequestGate, type Client } from '@kv/kernel';
 import { POST_PHOTO_LINK_SECONDS, signedPhotoUrls, type MediaRef, type MediaSize } from '@kv/media';
 import { useEffect, useState } from 'react';
@@ -10,8 +10,10 @@ import { onRetryFailedMedia, useMediaRefs } from './avatars';
 
 /** A link is signed again this long before it expires. */
 const RESIGN_BEFORE_MS = 2 * 60_000;
-/** How long a photo that failed to sign waits before it is asked for again. */
+/** How long a photo waits before it is asked for again after a whole request failed. */
 const RETRY_AFTER_MS = 30_000;
+/** After the server refused just that photo (a post this viewer can never see), asking often only adds load. */
+const REFUSED_RETRY_AFTER_MS = 10 * 60_000;
 
 type Photo = Pick<MediaRef, 'bucket' | 'path' | 'purpose'>;
 type Wanted = { photo: Photo; size: MediaSize; done: () => void };
@@ -48,12 +50,14 @@ async function flush(client: Client): Promise<void> {
   for (const size of sizes) {
     const group = [...batch].filter(([, w]) => w.size === size);
     let urls: (string | null)[] = [];
+    let requestOk = false;
     try {
       const res = await signedPhotoUrls(
         client,
         group.map(([, w]) => w.photo),
         size,
       );
+      requestOk = res.ok;
       if (res.ok) urls = res.value;
     } finally {
       for (const [i, [key, want]] of group.entries()) {
@@ -62,7 +66,12 @@ async function flush(client: Client): Promise<void> {
           if (url) {
             signed.set(key, { url, expiresAt: Date.now() + POST_PHOTO_LINK_SECONDS * 1000 });
             failedUntil.delete(key);
-          } else failedUntil.set(key, Date.now() + RETRY_AFTER_MS);
+          } else {
+            failedUntil.set(
+              key,
+              Date.now() + (requestOk ? REFUSED_RETRY_AFTER_MS : RETRY_AFTER_MS),
+            );
+          }
           signing.delete(key);
         }
         want.done();

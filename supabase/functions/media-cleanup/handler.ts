@@ -9,7 +9,7 @@ import type { FunctionSpec } from '../_shared/serve.ts';
 
 export interface Orphan {
   media_id: string;
-  bucket: 'media' | 'claims';
+  bucket: 'media' | 'claims' | 'posts';
   /** Folder of the files: <account>/<media id>. */
   path: string;
 }
@@ -37,6 +37,7 @@ export interface CleanupAdapter {
 export const FILES: Readonly<Record<Orphan['bucket'], readonly string[]>> = {
   media: ['thumb.jpg', 'feed.jpg', 'full.jpg'],
   claims: ['full.jpg'],
+  posts: ['thumb.jpg', 'feed.jpg', 'full.jpg'],
 };
 
 export function filesOf(orphan: Orphan): string[] {
@@ -64,7 +65,7 @@ export async function handle(
   stats.found = found.value.length;
 
   const gone: string[] = [];
-  for (const bucket of ['media', 'claims'] as const) {
+  for (const bucket of ['media', 'claims', 'posts'] as const) {
     const batch = found.value.filter((o) => o.bucket === bucket);
     if (batch.length === 0) continue;
     let removed: Result<null>;

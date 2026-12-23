@@ -44,7 +44,7 @@ $$;
 create function pg_temp.photo(account uuid, purpose text) returns uuid
 language sql as $$
   insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-  select m, account, purpose, 'media', account || '/' || m, 1, 1, 1 from gen_random_uuid() m
+  select m, account, purpose, case purpose when 'post' then 'posts' when 'claim' then 'claims' else 'media' end, account || '/' || m, 1, 1, 1 from gen_random_uuid() m
   returning media_id
 $$;
 

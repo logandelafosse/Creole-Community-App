@@ -103,7 +103,7 @@ select is(
   :before_used, 'and uses no post rate-limit slot');
 
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-select id, :'a_id', 'post', 'media', :'a_id' || '/' || id, 10, 10, 100
+select id, :'a_id', 'post', 'posts', :'a_id' || '/' || id, 10, 10, 100
 from (select gen_random_uuid() as id) g
 returning media_id as id \gset photo_
 select pg_temp.as_account(:'a_id', format(
