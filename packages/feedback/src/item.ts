@@ -129,7 +129,10 @@ export type FeedbackEnv = {
   signedIn: boolean;
   /** A visitor's id from getDeviceId; null for a member. */
   deviceId: string | null;
-  /** The member's code, for the review screen only: the server adds it to the issue. */
+  /**
+   * The member's code, for the review screen only: the server adds it to the
+   * issue. ReviewFeedback reads it itself (useFeedbackMemberCode) and sets it here.
+   */
   memberCode: string | null;
 };
 

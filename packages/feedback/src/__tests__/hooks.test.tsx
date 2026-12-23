@@ -7,6 +7,7 @@ import {
   feedbackOwner,
   newFeedback,
   useFeedbackItems,
+  useFeedbackMemberCode,
   useFeedbackQuota,
   useFeedbackSettings,
   type FeedbackItem,
@@ -182,5 +183,86 @@ describe('useFeedbackQuota', () => {
     await unmount();
     await act(() => late.resolve(quota(5)));
     expect(result.current).toBeNull();
+  });
+});
+
+describe('useFeedbackMemberCode', () => {
+  test("reads the member's own code once", async () => {
+    const { client, rpc } = fakeClient();
+    rpc.mockResolvedValue(ok('M-7F3A9'));
+    const { result } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    await act(async () => undefined);
+    expect(result.current).toEqual({ state: 'read', code: 'M-7F3A9' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('feedback_member_code', {});
+  });
+
+  test('null from the server means member codes are off', async () => {
+    const { client, rpc } = fakeClient();
+    rpc.mockResolvedValue(ok(null));
+    const { result } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    await act(async () => undefined);
+    expect(result.current).toEqual({ state: 'read', code: null });
+  });
+
+  test('a visitor, or no client, reads nothing', async () => {
+    const { client, rpc } = fakeClient();
+    const visitor = await renderHook(() => useFeedbackMemberCode(client, null));
+    const none = await renderHook(() => useFeedbackMemberCode(null, 'a1'));
+    await act(async () => undefined);
+    expect(visitor.result.current).toEqual({ state: 'loading' });
+    expect(none.result.current).toEqual({ state: 'loading' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  test('a failed read, or one that throws, says so', async () => {
+    const { client, rpc } = fakeClient();
+    rpc.mockResolvedValueOnce({ ok: false, code: 'network' } as Result<unknown>);
+    const failed = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    await act(async () => undefined);
+    expect(failed.result.current).toEqual({ state: 'failed' });
+    rpc.mockRejectedValueOnce(new Error('boom'));
+    const thrown = await renderHook(() => useFeedbackMemberCode(client, 'a2'));
+    await act(async () => undefined);
+    expect(thrown.result.current).toEqual({ state: 'failed' });
+  });
+
+  test("after another account signs in, the old account's code never shows", async () => {
+    const { client, rpc } = fakeClient();
+    const first = deferred<Result<unknown>>();
+    const second = deferred<Result<unknown>>();
+    rpc.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result, rerender } = await renderHook(
+      ({ who }: { who: string | null }) => useFeedbackMemberCode(client, who),
+      { initialProps: { who: 'a1' as string | null } },
+    );
+    await rerender({ who: 'a2' });
+    await act(() => first.resolve(ok('M-AAAAA')));
+    expect(result.current).toEqual({ state: 'loading' });
+    await act(() => second.resolve(ok('M-BBBBB')));
+    expect(result.current).toEqual({ state: 'read', code: 'M-BBBBB' });
+    // Signed out: the member's code goes with them.
+    await rerender({ who: null });
+    expect(result.current).toEqual({ state: 'loading' });
+  });
+
+  test('a read that finishes after the screen closed changes nothing', async () => {
+    const { client, rpc } = fakeClient();
+    const late = deferred<Result<unknown>>();
+    rpc.mockReturnValue(late.promise);
+    const { result, unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    await unmount();
+    await act(() => late.resolve(ok('M-7F3A9')));
+    expect(result.current).toEqual({ state: 'loading' });
+  });
+
+  test('a read that fails after the screen closed changes nothing either', async () => {
+    const { client, rpc } = fakeClient();
+    const late = deferred<Result<unknown>>();
+    rpc.mockReturnValue(late.promise);
+    const { result, unmount } = await renderHook(() => useFeedbackMemberCode(client, 'a1'));
+    await unmount();
+    await act(() => late.reject(new Error('boom')));
+    expect(result.current).toEqual({ state: 'loading' });
   });
 });

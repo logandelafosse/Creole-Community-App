@@ -258,6 +258,8 @@ const FEEDBACK_DEFAULTS = {
   crash_exception: true,
 };
 const FEEDBACK_LIMIT = { member: 5, crashExtra: 2, visitor: 2 };
+/** The signed-in account's member code (api.feedback_member_code), the same on every run. */
+export const FAKE_MEMBER_CODE = 'M-7F3A9';
 const REFERENCE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const REFERENCE_START = [...'7KQ4M2'].reduce(
   (n, c) => n * REFERENCE_ALPHABET.length + REFERENCE_ALPHABET.indexOf(c),
@@ -1040,6 +1042,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     },
     // Feedback (FB13): the switches anyone reads, and the member's day.
     feedback_settings: () => ok([FEEDBACK_DEFAULTS]),
+    // The member's own code for the review screen; none while codes are off.
+    feedback_member_code: () => ok(FEEDBACK_DEFAULTS.attach_member_code ? FAKE_MEMBER_CODE : null),
     feedback_quota: () => {
       const owner = session?.user.id ?? '';
       const used = sentToday(owner);

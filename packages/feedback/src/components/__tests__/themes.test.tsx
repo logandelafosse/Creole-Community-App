@@ -21,8 +21,15 @@ import {
   FeedbackSettingsRows,
   ReviewFeedback,
 } from '../../native';
-import { err } from '@kv/kernel';
-import { fakeClient, idMaker, memberEnv, memoryStorage, visitorEnv } from '../../__tests__/fakes';
+import { err, ok } from '@kv/kernel';
+import {
+  fakeClient,
+  idMaker,
+  MEMBER_CODE,
+  memberEnv,
+  memoryStorage,
+  visitorEnv,
+} from '../../__tests__/fakes';
 
 let mockScheme: 'light' | 'dark' = 'light';
 jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
@@ -81,9 +88,13 @@ const sentItem: FeedbackItem = {
 };
 const waiting: FeedbackItem = { ...problem(), savedWhy: 'offline' };
 
-const review = (env = memberEnv, answer?: ReturnType<typeof err>) => (
+const review = (
+  env = memberEnv,
+  answer?: ReturnType<typeof err>,
+  reads?: Parameters<typeof fakeClient>[1],
+) => (
   <ReviewFeedback
-    client={fakeClient(answer).client}
+    client={fakeClient(answer, reads).client}
     store={createFeedbackStore(memoryStorage())}
     item={problem()}
     env={env}
@@ -169,7 +180,25 @@ const screens: Record<string, Case> = {
     'Drag across each part to cover it.',
   ),
   'Check your screenshot, Crop': editing(/^Crop/, 'Drag across the part to keep.'),
-  'Review, a member': { render: () => review() },
+  'Review, a member': {
+    render: () => review(),
+    then: async () => {
+      expect(await screen.findByText(MEMBER_CODE)).toBeTruthy();
+    },
+  },
+  'Review, a member, member code not read': {
+    render: () => review(memberEnv, undefined, { feedback_member_code: err('network') }),
+    then: async () => {
+      expect(await screen.findByText('Added when you send')).toBeTruthy();
+    },
+  },
+  'Review, a member, member codes off': {
+    render: () => review(memberEnv, undefined, { feedback_member_code: ok(null) }),
+    then: async () => {
+      await act(async () => undefined);
+      expect(screen.queryByText('Member code')).toBeNull();
+    },
+  },
   'Review, a visitor': { render: () => review(visitorEnv) },
   'Review, offline': reviewState(memberEnv, 'network', /^You're offline\. Your feedback is saved/),
   "Review, didn't send": reviewState(memberEnv, 'unknown', /^It didn't go through/),

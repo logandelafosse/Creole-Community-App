@@ -1,7 +1,7 @@
 // What the app adds to feedback (PRD 3.9, "Added for you"): the app's version,
 // build number and variant, the platform, the UI language, and the phone's
-// model and system. The member code has no member-callable read yet, so it is
-// null here and the server adds it to the issue.
+// model and system. The member code is null here: the review screen reads it
+// (api.feedback_member_code) and the server adds the same code to the issue.
 import { feedbackOwner, getDeviceId, type FeedbackEnv, type FeedbackOwner } from '@kv/feedback';
 import { getGate, isParticipant, signedInAccount, watchSession } from '@kv/identity';
 import { useRequestGate, type Client } from '@kv/kernel';
