@@ -10,6 +10,7 @@ import { Placeholder } from '@/components/Placeholder';
 import { FeedbackInSettings } from '@/feedback/entries';
 import { getClient } from '@/session';
 import { BlockedView } from '@/settings/BlockedView';
+import { LinkRows } from '@/settings/LinkRows';
 import { SettingsSection } from '@/settings/SettingsSection';
 import { signOutOfApp } from '@/signOut';
 
@@ -20,15 +21,19 @@ export default function SettingsScreen() {
   return (
     <Placeholder title={term('screens.settings.title')}>
       <SettingsSection title={term('screens.settings.sections.account')}>
-        <Button
-          variant="secondary"
-          label={term('screens.settings.editProfile')}
-          onPress={() => router.push('/edit-profile')}
-        />
-        <Button
-          variant="secondary"
-          label={term('screens.settings.rules')}
-          onPress={() => router.push('/community-rules')}
+        <LinkRows
+          rows={[
+            {
+              title: term('screens.settings.editProfile'),
+              icon: 'person-outline',
+              onPress: () => router.push('/edit-profile'),
+            },
+            {
+              title: term('screens.settings.rules'),
+              icon: 'book-outline',
+              onPress: () => router.push('/community-rules'),
+            },
+          ]}
         />
         {client ? <SignOutButton onSignOut={() => signOutOfApp(client)} /> : null}
         <Button
@@ -57,16 +62,24 @@ export default function SettingsScreen() {
       <StaffOnly client={client}>
         <SettingsSection title={term('screens.settings.sections.staff')}>
           <AdminOnly client={client}>
-            <Button
-              variant="secondary"
-              label={term('screens.settings.admin')}
-              onPress={() => router.push('/admin')}
+            <LinkRows
+              rows={[
+                {
+                  title: term('screens.settings.admin'),
+                  icon: 'construct-outline',
+                  onPress: () => router.push('/admin'),
+                },
+              ]}
             />
           </AdminOnly>
-          <Button
-            variant="secondary"
-            label={term('screens.settings.moderation')}
-            onPress={() => router.push('/moderation/queue')}
+          <LinkRows
+            rows={[
+              {
+                title: term('screens.settings.moderation'),
+                icon: 'shield-checkmark-outline',
+                onPress: () => router.push('/moderation/queue'),
+              },
+            ]}
           />
         </SettingsSection>
       </StaffOnly>
