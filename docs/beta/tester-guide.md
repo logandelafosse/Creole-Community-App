@@ -31,7 +31,25 @@ On Home, press the write bar ("What would you like to share?"), write a short po
 
 Anything is useful: something that broke, something confusing, a word that reads wrong, or something you liked.
 
-- **The simplest way:** reply to the email that brought you this note. Say what you were doing, what happened, and which phone you use. A screenshot helps.
+**In the app (the best way).** Open Settings and press Send feedback, under Help and feedback.
+
+1. Choose "Something isn't working" or "An idea".
+2. Write what happened, or your idea, in whatever language is easiest for you. You can say where in the app it happened.
+3. You can add a few screenshots. Checking one is up to you: tap a screenshot to cover anything private (a message, another member's name or photo, your email address), crop it, or remove it.
+4. The next screen shows everything that will be sent, including what the app adds for you: the app version and, for a problem, your phone's model, the app's language and a member code (added when you send) that lets the team look into the problem. Your name, email, posts and messages are not included. You can let the team email you about it, if you'd like an answer.
+5. Press Send to the team. You get a short reference, like 7KQ-4M2. Only the app team sees what you send. Automated tools help sort it.
+
+Settings, Your feedback lists what you have sent from this phone, with each reference.
+
+**Can't sign in?** On the sign-in screen, press "Trouble signing in? Tell the team". You can leave an email address if you'd like an answer; it is used only for that.
+
+**Offline, or it didn't go through?** Nothing is lost. Your feedback waits under Your feedback in Settings. The app never sends it by itself: when you're back online it asks first, and you check it before it goes. You can also open it there and press Send now, or delete it.
+
+You can send a few items a day. If you reach the limit, the app says so; anything you write is kept until the next day.
+
+**Other ways:**
+
+- Reply to the email that brought you this note. Say what you were doing, what happened, and which phone you use. A screenshot helps.
 - **On iPhone,** you can also take a screenshot while using the app and choose Share Beta Feedback, or open TestFlight and press Send Beta Feedback.
 - **If you have a GitHub account,** you can file a report with the "Beta feedback or bug" form in the project's GitHub Issues. Reports there are public, so leave out your email, your codes, and anything about another member.
 
