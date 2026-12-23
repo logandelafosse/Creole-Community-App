@@ -1170,7 +1170,8 @@
       "ideaLine": "Something you'd like the app to do",
       "reportTitle": "About a post, message or member?",
       "reportBody": "Use Report on that post or profile instead. It goes to the community's moderators, who can act on it.",
-      "seeFirst": "You'll see exactly what gets sent before it goes."
+      "seeFirst": "You'll see exactly what gets sent before it goes.",
+      "tomorrow": "Available again tomorrow"
     },
     "write": {
       "cancel": "Cancel",
@@ -1253,9 +1254,29 @@
       "who": "Only the app team sees it. Automated tools help sort it.",
       "send": "Send to the team",
       "sending": "Sending…",
-      "keepOpen": "Keep the app open for a moment.",
-      "notSentTitle": "Not sent yet",
-      "notSentBody": "Your feedback is saved on this phone. Try again in a moment."
+      "keepOpen": "Keep the app open for a moment."
+    },
+    "state": {
+      "offlineTitle": "You're offline",
+      "offlineBody": "Your feedback is saved under Your feedback in Settings. When you're back online, the app will ask before sending it.",
+      "offlineVisitor": "Nothing was sent. Try again when you're back online.",
+      "okay": "Okay",
+      "retryTitle": "It didn't go through",
+      "retryBody": "Your feedback is still here, so nothing is lost. Try again in a moment.",
+      "tryAgain": "Try again",
+      "saveForLater": "Save for later",
+      "limitTitle": "You've sent feedback {{count}} times today",
+      "limitOnce": "You've sent feedback once today",
+      "limitReached": "You've reached today's limit for feedback",
+      "limitBody": "You can send more tomorrow. Anything you write now is saved until then.",
+      "signedOutTitle": "Please sign in again",
+      "signedOutBody": "Your feedback is saved. After you sign in, it will be waiting under Your feedback.",
+      "signIn": "Sign in",
+      "invalidTitle": "This feedback can't be sent",
+      "invalidBody": "Something in it can't go to the team as it is. Edit it, then check it again.",
+      "offTitle": "The team isn't taking feedback right now",
+      "offBody": "Your feedback is saved under Your feedback in Settings.",
+      "offVisitor": "Nothing was sent. Please try again another day."
     },
     "sent": {
       "heading": "Thanks. The team has it.",

@@ -1,6 +1,6 @@
 import { createFeedbackStore, dropHeldFeedback, heldFeedback, holdFeedback } from '@kv/feedback';
 import { ReviewFeedback } from '@kv/feedback/native';
-import { Redirect, router, useNavigation } from 'expo-router';
+import { Redirect, router, useNavigation, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { makeId, useFeedbackSession } from '@/feedback/env';
@@ -9,8 +9,9 @@ import { leaveFeedback } from '@/feedback/leave';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
-// "Check before you send" (US-FB-06, US-FB-07) for the item Write holds.
-// Only the press of "Send to the team" sends; Sending is a state of this screen.
+// "Check before you send" (US-FB-06, US-FB-07) for the item Write or the
+// history holds. Only the press of "Send to the team" (or "Try again") sends;
+// Sending and each way a send can end badly (US-FB-08 to 11) are states of this screen.
 export default function ReviewFeedbackScreen() {
   const client = getClient();
   const navigation = useNavigation();
@@ -24,6 +25,11 @@ export default function ReviewFeedbackScreen() {
     router.canGoBack()
       ? router.back()
       : router.replace({ pathname: '/feedback/write', params: { kind: item.kind } });
+  // The item is kept on the phone (waiting); the feedback screens go, Write's text with them.
+  const leave = (href: Href, mode: 'push' | 'replace') => {
+    dropHeldFeedback();
+    leaveFeedback(href, navigation.getState()?.routes, mode);
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -38,6 +44,9 @@ export default function ReviewFeedbackScreen() {
         onEdit={back}
         onBack={back}
         onKept={(kept) => holdFeedback(account, kept)}
+        onDone={() => leave(env.signedIn ? '/settings' : '/', 'replace')}
+        onHistory={() => leave('/feedback/history', 'push')}
+        onSignIn={() => leave('/sign-in', 'replace')}
         onSent={(reference) => {
           // The team has it: the phone keeps only the reference, not the files.
           discardScreenshots(heldFeedback(account)?.screenshots ?? item.screenshots);

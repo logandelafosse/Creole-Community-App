@@ -7,6 +7,7 @@ import {
   feedbackOwner,
   newFeedback,
   useFeedbackItems,
+  useFeedbackQuota,
   useFeedbackSettings,
   type FeedbackItem,
   type FeedbackStore,
@@ -125,5 +126,61 @@ describe('useFeedbackItems', () => {
     await act(() => second.resolve([item('New')]));
     await act(() => first.resolve([item('Old'), item('Older')]));
     expect(result.current).toHaveLength(1);
+  });
+});
+
+describe('useFeedbackQuota', () => {
+  const quota = (used: number) =>
+    ok([{ daily_limit: 5, used, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
+
+  test("reads the member's quota and says when the limit is reached", async () => {
+    const { client, rpc } = fakeClient();
+    rpc.mockResolvedValue(quota(5));
+    const { result } = await renderHook(() => useFeedbackQuota(client, 'a1'));
+    await act(async () => undefined);
+    expect(result.current).toMatchObject({ used: 5, dailyLimit: 5, atLimit: true });
+    expect(rpc).toHaveBeenCalledWith('feedback_quota', {});
+  });
+
+  test('a visitor has no quota to read', async () => {
+    const { client, rpc } = fakeClient();
+    const { result } = await renderHook(() => useFeedbackQuota(client, null));
+    await act(async () => undefined);
+    expect(result.current).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  test('a failed read leaves both types on (null)', async () => {
+    const { client, rpc } = fakeClient();
+    rpc.mockResolvedValue({ ok: false, code: 'network' } as Result<unknown>);
+    const { result } = await renderHook(() => useFeedbackQuota(client, 'a1'));
+    await act(async () => undefined);
+    expect(result.current).toBeNull();
+  });
+
+  test("after another account signs in, the old account's quota never shows", async () => {
+    const { client, rpc } = fakeClient();
+    const first = deferred<Result<unknown>>();
+    const second = deferred<Result<unknown>>();
+    rpc.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result, rerender } = await renderHook(
+      ({ who }: { who: string }) => useFeedbackQuota(client, who),
+      { initialProps: { who: 'a1' } },
+    );
+    await rerender({ who: 'a2' });
+    await act(() => first.resolve(quota(5)));
+    expect(result.current).toBeNull();
+    await act(() => second.resolve(quota(1)));
+    expect(result.current).toMatchObject({ used: 1, atLimit: false });
+  });
+
+  test('a read that finishes after the screen closed changes nothing', async () => {
+    const { client, rpc } = fakeClient();
+    const late = deferred<Result<unknown>>();
+    rpc.mockReturnValue(late.promise);
+    const { result, unmount } = await renderHook(() => useFeedbackQuota(client, 'a1'));
+    await unmount();
+    await act(() => late.resolve(quota(5)));
+    expect(result.current).toBeNull();
   });
 });

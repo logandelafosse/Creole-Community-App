@@ -21,22 +21,25 @@ import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 // read is empty (no access state) unless a test sets one.
 let mockGate: Record<string, unknown>[] = [];
 let mockShotsOn = true;
+let mockUsed = 0;
 const mockRpc = jest.fn(async (name: string) =>
   name === 'get_gate'
     ? ok(mockGate)
-    : name === 'feedback_settings'
-      ? ok([
-          {
-            enabled: true,
-            visitor_enabled: true,
-            attach_member_code: true,
-            screenshots_enabled: mockShotsOn,
-            max_text_chars: 2000,
-            max_screenshots: 2,
-            crash_exception: true,
-          },
-        ])
-      : ok([]),
+    : name === 'feedback_quota'
+      ? ok([{ daily_limit: 5, used: mockUsed, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }])
+      : name === 'feedback_settings'
+        ? ok([
+            {
+              enabled: true,
+              visitor_enabled: true,
+              attach_member_code: true,
+              screenshots_enabled: mockShotsOn,
+              max_text_chars: 2000,
+              max_screenshots: 2,
+              crash_exception: true,
+            },
+          ])
+        : ok([]),
 );
 const mockInvoke = jest.fn();
 const mockClient = {
@@ -158,6 +161,7 @@ const thumbnail = (n: number) =>
 beforeEach(() => {
   mockGate = [];
   mockShotsOn = true;
+  mockUsed = 0;
   mockPicked = [];
   jest.spyOn(Image, 'getSize').mockImplementation((_uri, done) => done(1080, 2400));
   mockData.clear();
@@ -186,6 +190,28 @@ test('Choose opens the form for the kind, which hands its item to Review without
   });
   expect(mockInvoke).not.toHaveBeenCalled();
   expect(mockData.size).toBe(0);
+});
+
+test('at the daily limit Choose says so and opens neither form', async () => {
+  mockUsed = 5;
+  await open('/feedback');
+  expect(await screen.findByText("You've sent feedback 5 times today")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole('button', { name: "Something isn't working, Available again tomorrow" }),
+  );
+  expect(screen.queryByLabelText('What happened?')).toBeNull();
+  expect(mockRpc).toHaveBeenCalledWith('feedback_quota', {});
+});
+
+test('under the limit Choose reads the quota and offers both types', async () => {
+  mockUsed = 4;
+  await open('/feedback');
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('feedback_quota', {}));
+  expect(
+    screen.getByRole('button', {
+      name: "Something isn't working, A crash, an error, or a screen that looks wrong",
+    }).props.accessibilityState,
+  ).not.toMatchObject({ disabled: true });
 });
 
 test('an idea opens by its param', async () => {

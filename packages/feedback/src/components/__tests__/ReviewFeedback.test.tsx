@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { t } from '@kv/localization';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import type { JsonElement, JsonNode } from 'test-renderer';
 
@@ -50,6 +50,9 @@ function show(
     onEdit: jest.fn(),
     onBack: jest.fn(),
     onSent: jest.fn(),
+    onDone: jest.fn(),
+    onHistory: jest.fn(),
+    onSignIn: jest.fn(),
   };
   const view = render(<ReviewFeedback {...props} />);
   return { view, props, store, storage, invoke: fake.invoke };
@@ -181,23 +184,22 @@ describe('ReviewFeedback, sending', () => {
   });
 
   test.each([['network'], ['rate_limited'], ['unauthenticated'], ['timeout'], ['feedback_off']])(
-    'a send that ends with %s keeps the item waiting and says it was not sent',
+    'a send that ends with %s keeps the item waiting and never sends again by itself',
     async (code) => {
       const { view, invoke, props, store } = show();
       invoke.mockResolvedValueOnce(err(code) as never);
       await view;
       await fireEvent.press(sendButton());
-      expect(await screen.findByRole('alert')).toHaveTextContent(/Not sent yet/);
+      expect(await screen.findByRole('alert')).toBeTruthy();
       expect(props.onSent).not.toHaveBeenCalled();
       expect(await store.list('a1')).toEqual([
         expect.objectContaining({ state: 'waiting', text: 'The Messages tab stays blank' }),
       ]);
-      // The press is offered again, with the same key.
-      await fireEvent.press(sendButton());
-      await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-      expect(invoke.mock.calls[1]?.[1].idempotency_key).toBe(
-        invoke.mock.calls[0]?.[1].idempotency_key,
-      );
+      await act(async () => undefined);
+      expect(invoke).toHaveBeenCalledTimes(1);
+      // The summary of what was written stays in view; the full review is gone.
+      expect(screen.getByText('The Messages tab stays blank')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Send to the team' })).toBeNull();
     },
   );
 });
@@ -322,7 +324,7 @@ describe('ReviewFeedback lists every line the function adds to the issue', () =>
 });
 
 describe('ReviewFeedback, a send that did not go through', () => {
-  test('focus moves to "Not sent yet", and "Keep the app open" is said while sending', async () => {
+  test('focus moves to the alert each time, and "Keep the app open" is said while sending', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
     const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     // React Native's jest mock keeps calls from earlier tests.
@@ -335,36 +337,33 @@ describe('ReviewFeedback, a send that did not go through', () => {
     await fireEvent.press(sendButton());
     expect(say).toHaveBeenCalledWith('Keep the app open for a moment.');
     expect(focus).not.toHaveBeenCalled();
-    await act(() => answer.resolve(err('network')));
+    await act(() => answer.resolve(err('timeout')));
     const alert = await screen.findByRole('alert');
     expect(focus).toHaveBeenCalledTimes(1);
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
-    expect(alert).toHaveTextContent(/Not sent yet/);
+    expect(alert).toHaveTextContent(/It didn't go through/);
     // A second failure moves focus there again.
-    invoke.mockResolvedValueOnce(err('network') as never);
-    await fireEvent.press(sendButton());
+    invoke.mockResolvedValueOnce(err('timeout') as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
     focus.mockRestore();
     say.mockRestore();
   });
 
   test.each([
-    ['admitted (network)', 'network', true],
-    ['not admitted (invalid)', 'invalid', false],
+    ['admitted before', true],
+    ['never admitted', false],
   ] as const)(
-    'turning the email switch on after a send that was %s: a new key only if it was admitted',
-    async (_case, code, newKey) => {
-      const { view, invoke } = show();
-      invoke.mockResolvedValueOnce(err(code) as never);
+    'turning the email switch on for an item %s: a new key only if it was admitted',
+    async (_case, admitted) => {
+      const item = { ...problem(), admitted };
+      const { view, invoke } = show({ item });
       await view;
-      await fireEvent.press(sendButton());
-      expect(await screen.findByRole('alert')).toBeTruthy();
       await fireEvent.press(screen.getByRole('switch', { name: 'Let the team email me' }));
       await fireEvent.press(sendButton());
-      await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-      const [first, second] = invoke.mock.calls.map((c) => c[1]);
-      expect(second).toMatchObject({ allow_email: true });
-      expect(second?.idempotency_key !== first?.idempotency_key).toBe(newKey);
+      await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+      expect(invoke.mock.calls[0]?.[1]).toMatchObject({ allow_email: true });
+      expect(invoke.mock.calls[0]?.[1].idempotency_key !== item.key).toBe(admitted);
     },
   );
 
@@ -385,6 +384,9 @@ describe('ReviewFeedback, a send that did not go through', () => {
         onBack={jest.fn()}
         onSent={jest.fn()}
         onKept={onKept}
+        onDone={jest.fn()}
+        onHistory={jest.fn()}
+        onSignIn={jest.fn()}
       />,
     );
     await fireEvent.press(sendButton());
@@ -418,6 +420,9 @@ describe('ReviewFeedback, screenshots', () => {
       onBack: jest.fn(),
       onSent: jest.fn(),
       onKept: jest.fn(),
+      onDone: jest.fn(),
+      onHistory: jest.fn(),
+      onSignIn: jest.fn(),
       upload,
     };
     const view = render(<ReviewFeedback {...props} />);
@@ -444,7 +449,7 @@ describe('ReviewFeedback, screenshots', () => {
     expect(invoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-1', 'media-2'] });
   });
 
-  test('a failed upload sends nothing, shows "Not sent yet" and keeps the ids it got', async () => {
+  test('a failed upload sends nothing, shows "It didn\'t go through" and keeps the ids it got', async () => {
     const upload = jest
       .fn()
       .mockResolvedValueOnce(ok('media-1'))
@@ -452,16 +457,16 @@ describe('ReviewFeedback, screenshots', () => {
     const { view, props, invoke } = showShots(upload);
     await view;
     await fireEvent.press(sendButton());
-    expect(await screen.findByText('Not sent yet')).toBeTruthy();
+    expect(await screen.findByText("It didn't go through")).toBeTruthy();
     expect(invoke).not.toHaveBeenCalled();
     expect(props.onKept).toHaveBeenCalledWith(
       expect.objectContaining({
         screenshots: [{ uri: 'file:///a.jpg', mediaId: 'media-1' }, { uri: 'file:///b.jpg' }],
       }),
     );
-    // The next press uploads only what is left.
+    // Try again uploads only what is left.
     upload.mockResolvedValueOnce(ok('media-2'));
-    await fireEvent.press(sendButton());
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(props.onSent).toHaveBeenCalled());
     expect(upload).toHaveBeenLastCalledWith('file:///b.jpg');
     expect(upload).toHaveBeenCalledTimes(3);
@@ -516,13 +521,13 @@ describe('ReviewFeedback, screenshots', () => {
     invoke.mockResolvedValueOnce(err('not_found') as never);
     await view;
     await fireEvent.press(sendButton());
-    expect(await screen.findByText('Not sent yet')).toBeTruthy();
+    expect(await screen.findByText("It didn't go through")).toBeTruthy();
     expect(props.onKept).toHaveBeenLastCalledWith(
       expect.objectContaining({
         screenshots: [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }],
       }),
     );
-    await fireEvent.press(sendButton());
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(props.onSent).toHaveBeenCalled());
     expect(upload).toHaveBeenCalledTimes(4);
     expect(invoke.mock.calls[1]?.[1]).toMatchObject({ screenshots: ['media-3', 'media-4'] });
@@ -544,6 +549,9 @@ describe('ReviewFeedback, screenshots', () => {
         onEdit={jest.fn()}
         onBack={jest.fn()}
         onSent={onSent}
+        onDone={jest.fn()}
+        onHistory={jest.fn()}
+        onSignIn={jest.fn()}
         upload={jest.fn(async () => ok('media-1'))}
       />,
     );
@@ -569,5 +577,198 @@ describe('ReviewFeedback, screenshots', () => {
     await act(() => later.resolve(err('upload_failed')));
     expect(props.onKept).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+// Each state a send can end in that is not Sent (US-FB-08 to US-FB-11), as
+// the States and Checks artboards draw them.
+describe('ReviewFeedback, the states after a send', () => {
+  async function failWith(code: string, opts: Parameters<typeof show>[0] = {}) {
+    const shown = show(opts);
+    shown.invoke.mockResolvedValueOnce(err(code) as never);
+    await shown.view;
+    await fireEvent.press(sendButton());
+    await screen.findByRole('alert');
+    return shown;
+  }
+  /** The alert shows the heading and the line, inside the one alert. */
+  const expectAlert = (title: string, body: string) => {
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText(title)).toBeTruthy();
+    expect(within(alert).getByText(body)).toBeTruthy();
+  };
+  const quotaRow = (used: number) =>
+    ok([{ daily_limit: 5, used, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
+
+  test('offline: "You\'re offline", saved as offline; Okay and See your feedback', async () => {
+    const { props, store, view, invoke } = await failWith('network');
+    expectAlert(
+      "You're offline",
+      "Your feedback is saved under Your feedback in Settings. When you're back online, the app will ask before sending it.",
+    );
+    expect(await store.list('a1')).toEqual([
+      expect.objectContaining({ state: 'waiting', savedWhy: 'offline' }),
+    ]);
+    expectAccessible((await view).toJSON() as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'See your feedback' }));
+    expect(props.onHistory).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Okay' }));
+    expect(props.onDone).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  test('offline as a visitor: no history; Try again and Okay', async () => {
+    const { props, invoke } = await failWith('network', {
+      env: visitorEnv,
+      owner: feedbackOwner(null),
+    });
+    expectAlert("You're offline", "Nothing was sent. Try again when you're back online.");
+    expect(screen.queryByRole('button', { name: 'See your feedback' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(props.onSent).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  test("didn't send: Try again sends the same item with the same key", async () => {
+    const { props, invoke, view } = await failWith('timeout');
+    expectAlert(
+      "It didn't go through",
+      'Your feedback is still here, so nothing is lost. Try again in a moment.',
+    );
+    expectAccessible((await view).toJSON() as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(props.onSent).toHaveBeenCalledWith('7KQ-4M2'));
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke.mock.calls[1]?.[1].idempotency_key).toBe(
+      invoke.mock.calls[0]?.[1].idempotency_key,
+    );
+  });
+
+  test("didn't send: while trying again the press shows Sending… and can't be pressed twice", async () => {
+    const { invoke } = await failWith('timeout');
+    const answer = deferred<Result<unknown>>();
+    invoke.mockReturnValueOnce(answer.promise as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    const sending = screen.getByRole('button', { name: 'Sending…' });
+    expect(sending.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(
+      screen.getByRole('button', { name: 'Save for later' }).props.accessibilityState,
+    ).toMatchObject({ disabled: true });
+    await fireEvent.press(sending);
+    await act(() => answer.resolve(ok({ reference: '7KQ-4M2' })));
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  test("didn't send: Save for later keeps it waiting, as saved for later, and leaves", async () => {
+    const { props, store, invoke } = await failWith('timeout');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save for later' }));
+    expect(props.onDone).toHaveBeenCalledTimes(1);
+    await waitFor(async () =>
+      expect(await store.list('a1')).toEqual([
+        expect.objectContaining({ state: 'waiting', savedWhy: 'later' }),
+      ]),
+    );
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  test('daily limit: the number from the server, saved until tomorrow', async () => {
+    const fake = fakeClient(err('rate_limited'));
+    fake.rpc.mockImplementation(async (name: string) =>
+      name === 'feedback_quota' ? quotaRow(5) : ok([]),
+    );
+    const { props, store, view } = show({ client: fake.client });
+    await view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText("You've sent feedback 5 times today")).toBeTruthy();
+    expect(
+      screen.getByText('You can send more tomorrow. Anything you write now is saved until then.'),
+    ).toBeTruthy();
+    expect(fake.rpc).toHaveBeenCalledWith('feedback_quota', {});
+    expect(await store.list('a1')).toEqual([
+      expect.objectContaining({ state: 'waiting', savedWhy: 'limit' }),
+    ]);
+    expectAccessible((await view).toJSON() as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Okay' }));
+    expect(props.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  test('daily limit: until the number is read, or when the read fails, no number', async () => {
+    const fake = fakeClient(err('rate_limited'));
+    const late = deferred<Result<unknown>>();
+    fake.rpc.mockReturnValueOnce(late.promise);
+    const shown = show({ client: fake.client });
+    await shown.view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText("You've reached today's limit for feedback")).toBeTruthy();
+    await act(() => late.resolve(err('network')));
+    expect(screen.getByText("You've reached today's limit for feedback")).toBeTruthy();
+  });
+
+  test('daily limit: a read that lands after the screen closed changes nothing', async () => {
+    const fake = fakeClient(err('rate_limited'));
+    const late = deferred<Result<unknown>>();
+    fake.rpc.mockReturnValueOnce(late.promise);
+    const shown = show({ client: fake.client });
+    const view = await shown.view;
+    await fireEvent.press(sendButton());
+    await screen.findByRole('alert');
+    await view.unmount();
+    await act(() => late.resolve(quotaRow(5)));
+    expect(fake.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  test('daily limit, a visitor: no count is read or shown', async () => {
+    const fake = fakeClient(err('rate_limited'));
+    const shown = show({ client: fake.client, env: visitorEnv, owner: feedbackOwner(null) });
+    await shown.view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText("You've reached today's limit for feedback")).toBeTruthy();
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  test('signed out while sending: saved under the account, and Sign in', async () => {
+    const { props, store, view } = await failWith('unauthenticated');
+    expectAlert(
+      'Please sign in again',
+      'Your feedback is saved. After you sign in, it will be waiting under Your feedback.',
+    );
+    expect(await store.list('a1')).toEqual([
+      expect.objectContaining({ state: 'waiting', savedWhy: 'session' }),
+    ]);
+    expect(await store.list(null)).toEqual([]);
+    expectAccessible((await view).toJSON() as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(props.onSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  test('refused: a plain error with Edit and Save for later', async () => {
+    const { props } = await failWith('invalid');
+    expectAlert(
+      "This feedback can't be sent",
+      "Something in it can't go to the team as it is. Edit it, then check it again.",
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(props.onEdit).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save for later' }));
+    expect(props.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  test('turned off: a plain error, saved, with Okay and See your feedback', async () => {
+    const { props, store } = await failWith('feedback_off');
+    expectAlert(
+      "The team isn't taking feedback right now",
+      'Your feedback is saved under Your feedback in Settings.',
+    );
+    expect(await store.list('a1')).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'See your feedback' }));
+    expect(props.onHistory).toHaveBeenCalledTimes(1);
+  });
+
+  test('the icons in the alerts are hidden from screen readers', async () => {
+    for (const code of ['network', 'timeout', 'rate_limited', 'unauthenticated']) {
+      const { view } = await failWith(code);
+      expect(exposedIcons((await view).toJSON() as JsonElement)).toBe(0);
+      await (await view).unmount();
+    }
   });
 });

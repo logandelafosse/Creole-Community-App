@@ -66,6 +66,10 @@ test.each([
   ['success', 'success-soft'],
   ['muted-foreground', 'card'],
   ['primary', 'card'],
+  // The alert icons after a send, and the daily limit's clock.
+  ['info-ink', 'info-soft'],
+  ['foreground', 'destructive-soft'],
+  ['foreground', 'accent-soft'],
 ])('feedback non-text %s against %s is in the tested pairs', (fg, bg) => {
   expect(nonTextPairs).toContainEqual([fg, bg]);
 });
