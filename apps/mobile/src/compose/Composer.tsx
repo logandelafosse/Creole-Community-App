@@ -20,7 +20,7 @@ import { signedInAccount } from '@kv/identity';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Chip, ErrorState, Input, Text } from '@kv/ui/native';
+import { Button, Chip, ErrorState, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -349,22 +349,15 @@ export function Composer({
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
+      <ScreenTop
+        title={term('screens.compose.title')}
+        action={{ label: term('screens.compose.cancel'), onPress: onCancel, disabled: busy }}
+      />
       <ScrollView
-        contentContainerClassName="gap-5 p-4 pb-10"
+        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <View className="flex-row items-center gap-2">
-          <Text variant="display" accessibilityRole="header" className="flex-1">
-            <ShownText value={term('screens.compose.title')} />
-          </Text>
-          <Button
-            variant="ghost"
-            label={term('screens.compose.cancel')}
-            disabled={busy}
-            onPress={onCancel}
-          />
-        </View>
         {body}
         {ready ? (
           <>

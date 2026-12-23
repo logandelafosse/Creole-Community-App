@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
+import type { ReactNode } from 'react';
 import { Pressable, useColorScheme, View } from 'react-native';
 
 import { color, softShadow } from '../tokens';
@@ -17,6 +18,8 @@ export type ScreenTopProps = {
   backTestID?: string;
   /** A text action at the end, such as Cancel or Leave chat. */
   action?: { label: Shown; onPress: () => void; disabled?: boolean; testID?: string };
+  /** A control of the screen's own at the end, in place of action (such as a module's Leave button). */
+  end?: ReactNode;
 };
 
 /**
@@ -24,7 +27,7 @@ export type ScreenTopProps = {
  * the screen's name, and an optional text action at the end. Tab screens use
  * the app header instead (docs/design/README.md, Screen tops).
  */
-export function ScreenTop({ title, onBack, backLabel, backTestID, action }: ScreenTopProps) {
+export function ScreenTop({ title, onBack, backLabel, backTestID, action, end }: ScreenTopProps) {
   const scheme = useColorScheme();
   return (
     <View className="min-h-11 flex-row items-center gap-3 px-4 pb-1 pt-3">
@@ -59,6 +62,7 @@ export function ScreenTop({ title, onBack, backLabel, backTestID, action }: Scre
           className="px-2"
         />
       ) : null}
+      {end}
     </View>
   );
 }

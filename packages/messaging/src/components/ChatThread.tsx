@@ -1,7 +1,7 @@
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
 
 import {
@@ -32,6 +32,8 @@ export type ChatThreadProps = {
    * (messaging doesn't read profiles).
    */
   useNames?: (actorIds: readonly string[]) => (actorId: string) => string | null;
+  /** The screen's top, given the conversation's name; without it the name is a large title. */
+  top?: (title: string) => ReactNode;
 };
 
 const noNames = () => () => null;
@@ -49,6 +51,7 @@ function Thread({
   conversationId: id,
   onReport,
   useNames = noNames,
+  top,
 }: ChatThreadProps & { client: Client }) {
   const listed = useConversation(client, id);
   // Leaving takes the chat out of the list at once: keep what was known meanwhile.
@@ -167,9 +170,13 @@ function Thread({
       className="flex-1"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Text variant="display" accessibilityRole="header" className="px-6 pt-6">
-        {title}
-      </Text>
+      {top ? (
+        top(title)
+      ) : (
+        <Text variant="display" accessibilityRole="header" className="px-6 pt-6">
+          {title}
+        </Text>
+      )}
       {load.kind === 'loading' ? (
         <ActivityIndicator accessibilityLabel={t('app.loading')} />
       ) : load.kind === 'error' ? (

@@ -29,6 +29,8 @@ const SCREENS = {
   settings: '/settings',
   group: '/group/fake-club',
   profile: '/actor/fake-member',
+  learning: '/learning',
+  feedback: '/feedback',
 };
 
 // Screens with a text box get a line typed in, so the send button shows enabled.
