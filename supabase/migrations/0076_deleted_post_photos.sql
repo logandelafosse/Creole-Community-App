@@ -12,13 +12,21 @@
 -- reverse them. Nothing restores a deleted post. media stays unaware of content (the
 -- registry already points at schema, table and column).
 --
+-- Retention, stated plainly. Evidence that snapshots a deleted post keeps its photos
+-- until the AUTHOR'S ACCOUNT IS PURGED, not for 365 days: moderation.expire_evidence
+-- deletes only tombstoned evidence. A reported COMMENT on a deleted post keeps that
+-- post's photos too (comment_snapshot carries post_id). Both err on the side of keeping
+-- files until the owner decides retention.
+--
 -- The view selects plain rows, so it is auto-updatable and media.purge_account still
 -- strips an account's media ids from the live posts through it. A deleted post of a
 -- purged account keeps ids of media rows that no longer exist; nothing reads them.
 --
 -- Security summary: one view, owned by the migration role like the tables, with no
--- grants to anon or authenticated (revoked below); only media.orphans (invoker, run by
--- the service role through api.media_orphans) and purge read it.
+-- grants to anon or authenticated (revoked below); only media.orphans (invoker) and
+-- purge read it. service_role gets select: information_schema.columns lists only
+-- columns the caller can use, so without it the referrer would drop out of
+-- media.orphans' join and every live post photo would be listed as an orphan.
 
 create view content.live_post_photos as
   select p.photo_media_ids
@@ -28,6 +36,7 @@ create view content.live_post_photos as
        select from moderation.evidence e where e.snapshot ->> 'post_id' = p.post_id::text);
 
 revoke all on content.live_post_photos from public, anon, authenticated;
+grant select on content.live_post_photos to service_role;
 
 update media.referrers
 set table_name = 'live_post_photos'
