@@ -1,6 +1,6 @@
 // Ways into feedback from the rest of the app (FB12): the "Help and feedback"
-// rows on Settings, the second action under an error state, and the link on
-// the sign-in screen.
+// rows on Settings, the second action under an error state, the link on the
+// sign-in screen, and the link under the gate's steps for an account there.
 import {
   areaForPath,
   createFeedbackStore,
@@ -10,6 +10,7 @@ import {
   holdFeedback,
   useFeedbackItems,
   useFeedbackSettings,
+  type Area,
   type WaitingItem,
 } from '@kv/feedback';
 import { FeedbackSettingsRows } from '@kv/feedback/native';
@@ -132,20 +133,26 @@ function TellTheTeam({ offer, check }: { offer: boolean | null; check: () => voi
   );
 }
 
-/** Whether the sign-in link shows, and a visitor's item still to send (newest saved). */
-async function readSignInOffer(
-  client: Client,
-): Promise<{ offer: boolean; saved: WaitingItem | null }> {
-  const [settings, account] = await Promise.all([
-    getFeedbackSettings(client),
-    signedInAccount(client),
-  ]);
+/** Whether the sign-in link shows: not while feedback or signed-out feedback is off. */
+async function readSignInOffer(client: Client): Promise<boolean> {
+  const settings = await getFeedbackSettings(client);
   // A read that failed offers it, as on error states; the server refuses a visitor while off.
-  const offer = !settings.ok || (settings.value.enabled && settings.value.visitorEnabled);
-  // An account still at the gate is a member (decision 16): a visitor's item is not offered to it.
-  if (!offer || account) return { offer, saved: null };
+  return !settings.ok || (settings.value.enabled && settings.value.visitorEnabled);
+}
+
+/**
+ * A visitor's item still to send on this phone (the newest saved). None with
+ * a session: an account is a member (decision 16), and a visitor's item is not
+ * offered to it.
+ */
+async function readVisitorSaved(
+  client: Client,
+  known?: string | null,
+): Promise<WaitingItem | null> {
+  const account = known !== undefined ? known : await signedInAccount(client);
+  if (account) return null;
   const items = await createFeedbackStore(deviceStorage()).list(null);
-  return { offer, saved: items.find((i) => i.state === 'waiting') ?? null };
+  return items.find((i) => i.state === 'waiting') ?? null;
 }
 
 /**
@@ -160,30 +167,119 @@ async function readSignInOffer(
 export function FeedbackFromSignIn() {
   const client = getClient();
   const gate = useRequestGate();
-  const [read, setRead] = useState<{ offer: boolean; saved: WaitingItem | null } | null>(null);
+  const [offer, setOffer] = useState<boolean | null>(null);
+  const [saved, setSaved] = useState<WaitingItem | null>(null);
   // Read again each time the screen comes back into view (an item sent or kept meanwhile).
   const [focus, setFocus] = useState(0);
-  useFocusEffect(useCallback(() => setFocus((n) => n + 1), []));
+  useFocusEffect(
+    useCallback(() => {
+      setFocus((n) => n + 1);
+      // Out of view, the item may be sent, changed or discarded: a read still
+      // out is dropped, and nothing is offered until the next read lands.
+      return () => void gate.latest('saved', async () => null, setSaved);
+    }, [gate]),
+  );
+  // The settings, from the server.
   useEffect(() => {
     if (!client || focus === 0) return;
-    void gate.latest('offer', () => readSignInOffer(client), setRead);
+    void gate.latest('offer', () => readSignInOffer(client), setOffer);
   }, [client, gate, focus]);
-  if (!client || !read?.offer) return null;
-  const { saved } = read;
+  // This phone's list, apart from the settings so it never waits on the network,
+  // and again when a session starts or ends here.
+  useEffect(() => {
+    if (!client || focus === 0) return;
+    const read = (known?: string | null) =>
+      void gate.latest('saved', () => readVisitorSaved(client, known), setSaved);
+    read();
+    return watchSession(client, (_signedIn, id) => read(id));
+  }, [client, gate, focus]);
+  if (!client || !offer) return null;
   return (
     <Button
       variant="ghost"
       label={term(saved ? 'feedback.fromSignInSaved' : 'feedback.fromSignIn')}
+      onPress={() =>
+        // The list as it is at the press: the label may be a moment behind it.
+        void gate.latest(
+          'open',
+          () => gate.shared('open', () => readVisitorSaved(client)),
+          (now) => {
+            if (now) {
+              // The kept item, in the form, as Edit from "Your feedback" opens it.
+              holdFeedback(null, now);
+              router.push({ pathname: '/feedback/write', params: { kind: now.kind } });
+              return;
+            }
+            // A new item, as from Choose.
+            dropHeldFeedback();
+            router.push({
+              pathname: '/feedback/write',
+              params: { kind: 'problem', area: 'sign_in' },
+            });
+          },
+        )
+      }
+    />
+  );
+}
+
+/**
+ * The gate steps of an account with a session, and the "Where in the app?"
+ * each sets: Signing in while it gets in, none after. Not the closing screen:
+ * an under-age account can send nothing, feedback included.
+ */
+const MEMBER_STEPS = new Map<string, Area | null>([
+  ['/age', 'sign_in'],
+  ['/invite', 'sign_in'],
+  ['/approval', 'sign_in'],
+  ['/rules', 'sign_in'],
+  ['/rules?again=1', null],
+  ['/deletion', null],
+  ['/profile', null],
+  ['/suggestions', null],
+]);
+
+/**
+ * The footer the gate puts under a step's screen (decision 16): an account
+ * with a session has no Settings screen there, so "Need help? Tell the team"
+ * is its way to the team. Null on a visitor's steps, which have their own.
+ */
+export function gateFooter(step: string): ReactNode {
+  if (!MEMBER_STEPS.has(step)) return null;
+  return <FeedbackFromGate area={MEMBER_STEPS.get(step) ?? null} />;
+}
+
+/**
+ * The member flow, from a gate step. Hidden while feedback is off and until
+ * the first read lands; a read that failed shows it, as on error states. Not
+ * hidden by the visitors' switch: a session makes this a member.
+ */
+function FeedbackFromGate({ area }: { area: Area | null }) {
+  const client = getClient();
+  const gate = useRequestGate();
+  const [offer, setOffer] = useState<boolean | null>(null);
+  const [focus, setFocus] = useState(0);
+  useFocusEffect(useCallback(() => setFocus((n) => n + 1), []));
+  useEffect(() => {
+    if (!client || focus === 0) return;
+    void gate.latest(
+      'offer',
+      () => getFeedbackSettings(client),
+      (read) => setOffer(!read.ok || read.value.enabled),
+    );
+  }, [client, gate, focus]);
+  if (!client || !offer) return null;
+  return (
+    <Button
+      variant="ghost"
+      label={term('feedback.fromGate')}
       onPress={() => {
-        if (saved) {
-          // The kept item, in the form, as Edit from "Your feedback" opens it.
-          holdFeedback(null, saved);
-          router.push({ pathname: '/feedback/write', params: { kind: saved.kind } });
-          return;
-        }
         // A new item, as from Choose.
         dropHeldFeedback();
-        router.push({ pathname: '/feedback/write', params: { kind: 'problem', area: 'sign_in' } });
+        router.push({
+          pathname: '/feedback/write',
+          params: area ? { kind: 'problem', area } : { kind: 'problem' },
+        });
       }}
     />
   );

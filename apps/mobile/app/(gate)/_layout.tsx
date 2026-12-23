@@ -1,6 +1,9 @@
 import { SIGNED_OUT_STEPS } from '@kv/identity';
 import { Redirect, Stack, usePathname } from 'expo-router';
+import { useMemo } from 'react';
 
+import { PlaceholderFooter } from '@/components/Placeholder';
+import { gateFooter } from '@/feedback/entries';
 import { appGate, useGateDecision } from '@/gate/appGate';
 import { GateError, GateWait } from '@/gate/GateViews';
 
@@ -10,6 +13,10 @@ import { GateError, GateWait } from '@/gate/GateViews';
 export default function GateLayout() {
   const decision = useGateDecision();
   const pathname = usePathname();
+  const step = decision.kind === 'step' ? decision.step : null;
+  // An account with a session has no Settings screen here: the link under its
+  // step is its way to the team (decision 16).
+  const footer = useMemo(() => (step ? gateFooter(step) : null), [step]);
 
   if (decision.kind === 'loading') return <GateWait />;
   if (decision.kind === 'error') {
@@ -23,5 +30,9 @@ export default function GateLayout() {
     const allowed = here(target) || (signedOut && (here('/language') || here('/closed')));
     if (!allowed) return <Redirect href={target} />;
   }
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <PlaceholderFooter value={footer}>
+      <Stack screenOptions={{ headerShown: false }} />
+    </PlaceholderFooter>
+  );
 }

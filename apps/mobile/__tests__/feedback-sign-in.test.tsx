@@ -1,6 +1,7 @@
 // The signed-out way in (US-FB-13): "Trouble signing in? Tell the team" on the
 // sign-in screen, the visitor's review with its optional reply address, Sent,
 // and an item a visitor could not send offered again from the same link.
+// The link under an account's gate steps (decision 16) is in feedback-gate.test.tsx.
 import {
   createFeedbackStore,
   DEVICE_ID_KEY,
@@ -19,12 +20,27 @@ import { Text } from 'react-native';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 import { deferred, type Deferred } from '../../../tools/jest/deferred';
 
+// Every request for the visitor's device id. The id is kept per storage once
+// made, so the storage alone can't show a later request.
+const mockGetDeviceId = jest.fn();
+jest.mock('@kv/feedback', () => {
+  const actual = jest.requireActual<typeof import('@kv/feedback')>('@kv/feedback');
+  return {
+    ...actual,
+    getDeviceId: (...args: Parameters<typeof actual.getDeviceId>) => {
+      mockGetDeviceId();
+      return actual.getDeviceId(...args);
+    },
+  };
+});
+
 const LINK = 'Trouble signing in? Tell the team';
 const SAVED = 'Send the feedback you saved';
 
 let mockAccount: string | null = null;
+// What a settings read answers, taken when it starts.
 let mockSettings: Result<unknown> = ok([]);
-// While set, the settings read waits for it.
+// While set, a settings read that starts waits for it.
 let mockSettingsGate: Promise<void> | null = null;
 const settingsRow = (enabled = true, visitorEnabled = true) =>
   ok([
@@ -41,15 +57,18 @@ const settingsRow = (enabled = true, visitorEnabled = true) =>
 const mockRpc = jest.fn(async (name: string): Promise<Result<unknown>> => {
   if (name === 'list_sign_in_methods') return ok([{ id: 'email' }]);
   if (name === 'feedback_settings') {
+    const answer = mockSettings;
     if (mockSettingsGate) await mockSettingsGate;
-    return mockSettings;
+    return answer;
   }
   if (name === 'feedback_quota') {
     return ok([{ daily_limit: 5, used: 0, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
   }
   // An account still at the gate: signed in, waiting for approval.
   if (name === 'get_gate') {
-    return ok([{ state: 'pending', rules_version_due: null, ui_language: 'en', purge_at: null }]);
+    return ok([
+      { state: 'pending_approval', rules_version_due: null, ui_language: 'en', purge_at: null },
+    ]);
   }
   return ok([]);
 });
@@ -57,6 +76,14 @@ const mockInvoke = jest.fn(
   async (_name: string, _body: Record<string, unknown>): Promise<Result<unknown>> =>
     ok({ reference: '7KQ-4M2' }),
 );
+// Every session listener, as supabase-js keeps them.
+type Listener = (event: string, session: { user: { id: string } } | null) => void;
+let mockListeners: Listener[] = [];
+const emit = (event: string) =>
+  act(async () => {
+    for (const l of mockListeners) l(event, mockAccount ? { user: { id: mockAccount } } : null);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  });
 const mockClient = {
   rpc: mockRpc,
   invoke: mockInvoke,
@@ -64,7 +91,18 @@ const mockClient = {
     getSession: async () => ({
       data: { session: mockAccount ? { user: { id: mockAccount } } : null },
     }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+    onAuthStateChange: (listener: Listener) => {
+      mockListeners.push(listener);
+      return {
+        data: {
+          subscription: {
+            unsubscribe: () => {
+              mockListeners = mockListeners.filter((l) => l !== listener);
+            },
+          },
+        },
+      };
+    },
   },
 } as unknown as Client;
 jest.mock('@/session', () => ({
@@ -139,6 +177,8 @@ const store = () => createFeedbackStore(mockStorage);
 
 beforeEach(() => {
   mockAccount = null;
+  mockListeners = [];
+  mockGetDeviceId.mockClear();
   mockSettings = settingsRow();
   mockSettingsGate = null;
   mockRpc.mockClear();
@@ -149,15 +189,15 @@ beforeEach(() => {
 });
 
 describe('the link on the sign-in screen', () => {
-  test('rendering it makes no device id: only opening the flow does', async () => {
+  test('rendering it asks for no device id: only opening the flow does', async () => {
     await open();
     await link();
     await settle();
-    // First in the file: the device id is read once per storage, then kept in memory.
-    expect([...mockData.keys()]).toEqual([]);
+    expect(mockGetDeviceId).not.toHaveBeenCalled();
+    expect(mockData.has(DEVICE_ID_KEY)).toBe(false);
     await fireEvent.press(await link());
     await screen.findByLabelText('What happened?');
-    await waitFor(() => expect(mockData.has(DEVICE_ID_KEY)).toBe(true));
+    await waitFor(() => expect(mockGetDeviceId).toHaveBeenCalled());
   });
 
   test('opens the problem form with "Signing in" chosen, and no screenshots', async () => {
@@ -200,14 +240,49 @@ describe('the link on the sign-in screen', () => {
     expect(await link()).toBeTruthy();
   });
 
-  test('a settings read that lands after the screen closed changes nothing', async () => {
+  test('a settings read that lands after the screen closed shows nothing on the next visit', async () => {
     const late = deferred<void>();
+    // The first visit's read would show the link; it waits until the screen has gone.
     mockSettingsGate = late.promise;
     await open();
     await screen.findByRole('button', { name: 'Continue with email' });
     await act(async () => screen.unmount());
+    // The next visit reads feedback off.
+    mockSettingsGate = null;
+    mockSettings = settingsRow(false, true);
+    await open();
+    await expectNoLink();
     await release(late);
     expect(screen.queryByRole('button', { name: LINK })).toBeNull();
+  });
+
+  test('two settings reads that land out of order: the newest wins', async () => {
+    const late = deferred<void>();
+    // The first read, on: it waits.
+    mockSettingsGate = late.promise;
+    await open();
+    await screen.findByRole('button', { name: 'Continue with email' });
+    // Away and back: the second read, off, lands first.
+    await act(() => router.push('/feedback'));
+    await screen.findByText('choose stand-in');
+    mockSettingsGate = null;
+    mockSettings = settingsRow(false, true);
+    await act(() => router.back());
+    await expectNoLink();
+    await release(late);
+    expect(screen.queryByRole('button', { name: LINK })).toBeNull();
+    expect(screen.queryByRole('button', { name: SAVED })).toBeNull();
+  });
+
+  test('a session that starts while it shows: the saved item is no longer offered', async () => {
+    const item = newFeedback({ kind: 'problem', text: "A visitor's" }, () => `id-${++mockIds}`);
+    await store().save(feedbackOwner(null), item, 'later');
+    await open();
+    expect(await link(SAVED)).toBeTruthy();
+    mockAccount = 'a1';
+    await emit('SIGNED_IN');
+    expect(await link()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: SAVED })).toBeNull();
   });
 });
 
@@ -303,6 +378,51 @@ describe('a visitor sends', () => {
     await waitFor(async () => expect(await store().list(null)).toEqual([]));
   });
 
+  // Back on sign-in, the settings are read again; the press doesn't wait on
+  // that read, nor take the item the link offered before.
+  /** A saved item opened from the link, then Cancel; the next settings read waits. */
+  async function openSavedThenCancel(late: Deferred<void>) {
+    const item = newFeedback({ kind: 'problem', text: 'Kept for later' }, () => `id-${++mockIds}`);
+    await store().save(feedbackOwner(null), item, 'later');
+    await open();
+    await fireEvent.press(await link(SAVED));
+    await screen.findByDisplayValue('Kept for later');
+    mockSettingsGate = late.promise;
+    return item;
+  }
+  const anyLink = () => screen.findByRole('button', { name: /Tell the team|feedback you saved/ });
+
+  test('discarded, then the link at once: a new form, not the discarded item', async () => {
+    const late = deferred<void>();
+    await openSavedThenCancel(late);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(async () => expect(await store().list(null)).toEqual([]));
+    await fireEvent.press(await anyLink());
+    expect(await screen.findByLabelText('What happened?')).toBeTruthy();
+    expect(screen.getByLabelText('What happened?').props.value).toBe('');
+    expect(screen.queryByDisplayValue('Kept for later')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Where in the app? (optional), Signing in' }));
+    await release(late);
+  });
+
+  test('changed and kept, then the link at once: the item as kept', async () => {
+    const late = deferred<void>();
+    const item = await openSavedThenCancel(late);
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Changed since');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Keep it' }));
+    await waitFor(async () =>
+      expect(await store().list(null)).toEqual([
+        expect.objectContaining({ id: item.id, text: 'Changed since' }),
+      ]),
+    );
+    await fireEvent.press(await anyLink());
+    expect(await screen.findByDisplayValue('Changed since')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Kept for later')).toBeNull();
+    await release(late);
+  });
+
   test('a visitor has no history: its route goes back to Choose', async () => {
     await open();
     await link();
@@ -311,8 +431,11 @@ describe('a visitor sends', () => {
   });
 });
 
-// Decision 16: an account at the gate with a session is treated as a member.
-test('with a session (an account at the gate), the link opens the member flow', async () => {
+// Defensive: the gate sends a phone with a session away from sign-in (an
+// account at the gate has its own link under its step, feedback-gate.test.tsx),
+// but should the link show with one, as for a moment after signing in, the
+// session makes a member (decision 16) and a visitor's item is not offered.
+test('defensive: with a session, the link opens the member flow', async () => {
   mockAccount = 'a1';
   const saved = newFeedback({ kind: 'problem', text: "A visitor's" }, () => `id-${++mockIds}`);
   await store().save(feedbackOwner(null), saved, 'later');
@@ -336,5 +459,5 @@ test('with a session (an account at the gate), the link opens the member flow', 
     device_id: null,
     reply_email: null,
   });
-  expect(mockData.has(DEVICE_ID_KEY)).toBe(false);
+  expect(mockGetDeviceId).not.toHaveBeenCalled();
 });

@@ -1323,6 +1323,7 @@
     },
     "fromError": "Tell the team what happened",
     "fromSignIn": "Trouble signing in? Tell the team",
-    "fromSignInSaved": "Send the feedback you saved"
+    "fromSignInSaved": "Send the feedback you saved",
+    "fromGate": "Need help? Tell the team"
   }
 }
