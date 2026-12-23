@@ -35,7 +35,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - Writes go through RPCs in the `api` schema that call a module function: `security definer`, `set search_path = ''`, executable by `authenticated` only. The function reads the caller from `auth.uid()` and never takes an account ID from the client.
 - Client code never calls `.insert`, `.update`, `.upsert`, or `.delete` on a table.
 - Thresholds live in `kernel.config` under the owning module's namespace, not in code.
-- Edge Functions exist only where a secret or an outside call is needed. They hold no rules: each calls `api` RPCs for its reads and writes, and the rules stay in the database.
+- Edge Functions exist only where a secret or an outside call is needed. They hold no rules: each calls `api` RPCs for its database reads and writes, and the rules stay in the database.
 - Every cron job and outside sync writes `kernel.job_runs` and gets an `ops.expectations` row (owner and `docs/runbook/` page); every queue gets a backlog row (kind `queue`); all in the same PR. Health-check thresholds live in `ops.expectations`, not `kernel.config`. `api.health_checks()` reads the rows; `docs/runbook/README.md` lists them.
 
 ## Workflow
