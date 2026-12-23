@@ -96,6 +96,37 @@ describe('UI evidence', () => {
     expect(call('checkUiEvidence', noChange, ui, { isAgent: true }).level).toBe('ok');
   });
 
+  test('linked screenshots count, each address once', () => {
+    const linked = (n) =>
+      Array.from({ length: n }, (_, i) => `[shot ${i}](https://example.com/${i}.png)`).join('\n');
+    expect(call('checkUiEvidence', fullBody + '\n' + linked(4), ui, { isAgent: true }).level).toBe(
+      'ok',
+    );
+    expect(call('checkUiEvidence', fullBody + '\n' + linked(3), ui, { isAgent: true }).level).toBe(
+      'error',
+    );
+    // As an agent's link to GitHub rewrites an image tag: "!" dropped, address in backticks.
+    const rewritten = Array.from(
+      { length: 4 },
+      (_, i) => `[shot ${i}](\`\` https://example.com/${i}.png \`\`)`,
+    ).join('\n');
+    expect(call('checkUiEvidence', fullBody + '\n' + rewritten, ui, { isAgent: true }).level).toBe(
+      'ok',
+    );
+    // The same address four times is one screenshot; linked and shown is one too.
+    const same = '[a](https://example.com/a.png)\n'.repeat(3) + '![a](https://example.com/a.png)';
+    expect(call('checkUiEvidence', fullBody + '\n' + same, ui, { isAgent: true }).level).toBe(
+      'error',
+    );
+    // A link that isn't an image file is not a screenshot.
+    const pages = Array.from({ length: 4 }, (_, i) => `[p${i}](https://example.com/${i})`).join(
+      '\n',
+    );
+    expect(call('checkUiEvidence', fullBody + '\n' + pages, ui, { isAgent: true }).level).toBe(
+      'error',
+    );
+  });
+
   test('a line describing screenshots is not screenshots', () => {
     const described = fullBody + '\nUI screenshots: five tabs show their titles in light and dark.';
     expect(call('checkUiEvidence', described, ui, { isAgent: true }).level).toBe('error');
