@@ -5,6 +5,7 @@ import { Pressable } from 'react-native';
 import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { softShadow } from '../tokens';
+import { useOnCard } from './OnCard';
 import { Text } from './Text';
 
 export type ChipProps = {
@@ -19,8 +20,8 @@ export type ChipProps = {
   className?: string;
 };
 
-// A pill toggle for filters and choices. Selected chips are ink with white
-// text; the others are white with a soft shadow.
+// A pill toggle for filters and choices. Selected chips are iris purple with
+// white text; the others are white with a soft shadow, or lavender on a card.
 export function Chip({
   label,
   selected,
@@ -30,6 +31,8 @@ export function Chip({
   testID,
   className,
 }: ChipProps) {
+  // On a white card an unselected chip is lavender, without the shadow.
+  const onCard = useOnCard();
   return (
     <Pressable
       accessibilityRole={role}
@@ -40,11 +43,15 @@ export function Chip({
       testID={testID}
       className={cn(
         'min-h-11 min-w-11 flex-row items-center justify-center rounded-full px-4 py-2 active:scale-[0.97]',
-        selected ? 'bg-selected dark:bg-selected-dark' : 'bg-card dark:bg-card-dark',
+        selected
+          ? 'bg-selected dark:bg-selected-dark'
+          : onCard
+            ? 'bg-muted dark:bg-muted-dark'
+            : 'bg-card dark:bg-card-dark',
         disabled && 'opacity-50',
         className,
       )}
-      style={selected ? undefined : softShadow}
+      style={selected || onCard ? undefined : softShadow}
     >
       <Text
         tone="inherit"

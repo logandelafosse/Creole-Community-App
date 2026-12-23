@@ -71,8 +71,11 @@ Radius: `rounded-card` (26) for cards and coloured rows, `rounded-row` (22)
 for list rows and photo frames, `rounded-sheet` (30) for the top of sheets,
 `rounded-full` for buttons, chips, toggles, inputs' ends and avatars.
 
-Shadow: `shadow-soft` on cards, rows, the tab bar and secondary buttons. Inside
-a card, buttons drop the shadow and use `bg-muted`.
+Shadow: `shadow-soft` on cards, rows, the tab bar and secondary buttons, tinted
+with the navy ink. Inside a card or a sheet, buttons drop the shadow and use
+`bg-muted`: the kit does this itself, so a secondary `Button` or an unselected
+`Chip` placed in a `Card` or `Sheet` turns lavender. The dimmed backdrop behind
+a sheet is the ink at half strength in light mode and the night ground in dark.
 
 Spacing: screens have 16 points of side padding; cards sit 12 from the edge;
 stacks use a gap of 10 to 14.

@@ -29,7 +29,7 @@ export function AppHeader() {
       </View>
       <LanguageButton onPress={() => setChoosing(true)} />
       <Sheet open={choosing} onOpenChange={setChoosing} title={term('language.label')}>
-        <LanguageSwitch onChange={() => setChoosing(false)} />
+        <LanguageSwitch onCard onChange={() => setChoosing(false)} />
         <Button variant="ghost" label={term('language.close')} onPress={() => setChoosing(false)} />
       </Sheet>
       <Pressable

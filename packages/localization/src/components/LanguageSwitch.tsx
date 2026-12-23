@@ -15,6 +15,8 @@ import { Term } from './Term';
 export type LanguageSwitchProps = {
   /** Called after the language changes, for example to save it to the account. */
   onChange?: (lang: UiLanguage) => void;
+  /** On a white card or sheet: the other languages are lavender, without a shadow. */
+  onCard?: boolean;
   className?: string;
 };
 
@@ -24,7 +26,7 @@ const CODES: Record<UiLanguage, string> = { en: 'EN', fr: 'FR', lou: 'KV', es: '
 
 // The same soft shadow as @kv/ui's softShadow. Two L0 packages can't import
 // each other, so it is repeated here (docs/design/README.md).
-const shadow = { boxShadow: '0px 6px 18px rgba(74, 54, 20, 0.10)' } as const;
+const shadow = { boxShadow: '0px 6px 18px rgba(27, 36, 68, 0.10)' } as const;
 
 // Two pills a row, so each name gets about half the width and never breaks
 // mid-word on a 320pt screen.
@@ -34,7 +36,7 @@ const ROWS = [UI_LANGUAGES.slice(0, 2), UI_LANGUAGES.slice(2)];
  * English, French, Kouri-Vini and Spanish as four pills, two a row, with the
  * current one gold. A choice applies at once, without a restart.
  */
-export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
+export function LanguageSwitch({ onChange, onCard = false, className }: LanguageSwitchProps) {
   const current = useUiLanguage();
   const pick = (lang: UiLanguage) => {
     setUiLanguage(lang);
@@ -64,9 +66,11 @@ export function LanguageSwitch({ onChange, className }: LanguageSwitchProps) {
                   // language also gets an edge (#165). The others keep a clear one.
                   (selected
                     ? 'border-foreground bg-accent dark:border-accent-dark dark:bg-accent-dark'
-                    : 'bg-card dark:bg-card-dark border-transparent')
+                    : onCard
+                      ? 'bg-muted dark:bg-muted-dark border-transparent'
+                      : 'bg-card dark:bg-card-dark border-transparent')
                 }
-                style={selected ? undefined : shadow}
+                style={selected || onCard ? undefined : shadow}
               >
                 <Term
                   k={`language.${lang}`}

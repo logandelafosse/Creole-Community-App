@@ -27,6 +27,8 @@ const SCREENS = {
   compose: '/compose',
   notifications: '/notifications',
   settings: '/settings',
+  group: '/group/fake-club',
+  profile: '/actor/fake-member',
 };
 
 // Screens with a text box get a line typed in, so the send button shows enabled.
