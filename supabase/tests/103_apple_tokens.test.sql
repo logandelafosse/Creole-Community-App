@@ -54,6 +54,9 @@ begin
   return n;
 end $$;
 
+-- New functions start closed (0085); these helpers also run under switched roles.
+grant execute on all functions in schema pg_temp to public;
+
 select tests.make_member() as id \gset a_
 select tests.make_member() as id \gset b_
 

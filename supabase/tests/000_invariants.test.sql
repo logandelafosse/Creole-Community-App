@@ -2,7 +2,7 @@
 -- Rules and exemptions: tests.invariant_violations() in _helpers.sql and
 -- supabase/invariant_exemptions.sql (owner-reviewed).
 begin;
-select plan(8);
+select plan(9);
 
 select is(
   array(select object from tests.invariant_violations() where rule = 'rls' order by 1),
@@ -15,6 +15,10 @@ select is(
 select is(
   array(select object from tests.invariant_violations() where rule = 'definer_execute' order by 1),
   '{}'::text[], 'no security definer function is executable by anon or public'
+);
+select is(
+  array(select object from tests.invariant_violations() where rule = 'module_execute' order by 1),
+  '{}'::text[], 'no module function is executable by anon or public'
 );
 select is(
   array(select object from tests.invariant_violations() where rule = 'security_invoker' order by 1),

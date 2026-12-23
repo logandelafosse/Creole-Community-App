@@ -4,6 +4,26 @@
 create schema if not exists tests;
 grant usage on schema tests to anon, authenticated, service_role;
 
+-- Tests call pgTAP under switched roles. On a plain Postgres server pgTAP
+-- belongs to the migration role, whose new functions give PUBLIC no EXECUTE
+-- since 0085, so open them here. (On Supabase, supabase_admin owns pgTAP and
+-- PUBLIC already has EXECUTE.)
+do $$
+declare
+  f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure
+    from pg_depend d
+    join pg_extension e on e.oid = d.refobjid
+    join pg_proc p on p.oid = d.objid
+    where e.extname = 'pgtap' and d.classid = 'pg_proc'::regclass and d.deptype = 'e'
+      and p.proowner = current_user::regrole
+  loop
+    execute format('grant execute on function %s to public', f);
+  end loop;
+end $$;
+
 -- Act as a signed-in member: role authenticated with the given account id.
 -- Sets both the claims object and the older per-claim settings, because
 -- auth.uid() reads one or the other depending on the auth version.
@@ -123,6 +143,18 @@ language sql stable as $$
     union all
     select 'definer_execute', f.object from fns f
     where f.definer and (
+      has_function_privilege('anon', f.oid, 'execute')
+      or exists (
+        select from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        where p.oid = f.oid and a.grantee = 0 and a.privilege_type = 'EXECUTE'
+      )
+    )
+    union all
+    -- 0085: a module function (definer or not) runs for anon only through api,
+    -- and never through PUBLIC. A per-schema default can't take PUBLIC's
+    -- EXECUTE away; revoke by name (docs/agents/sql.md).
+    select 'module_execute', f.object from fns f
+    where f.schema <> 'api' and (
       has_function_privilege('anon', f.oid, 'execute')
       or exists (
         select from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
