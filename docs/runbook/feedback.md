@@ -2,22 +2,114 @@
 
 Check `feedback_unsent`. Owner: Logan. Level: ticket. Warn when an item has waited 10 minutes, fail at 1 hour.
 
-This is a short page for the check; the full feedback runbook (resending by hand, rotating the GitHub App key, turning the flow off, screenshot links and contact addresses, copying a bug to the public repo) comes with FB14.
+This page also covers the feedback flow's other owner tasks: resending or clearing a stuck item, rotating the GitHub App key, turning the flow off, screenshot links and reply addresses, the prune job, and copying a bug to the public repo. Every step on this page is Logan's: it needs the Supabase dashboard, a database URL, function secrets or the private repo, which agents don't touch (`AGENTS.md`, "Things that need a person"). Setting the flow up the first time is in [Turning on feedback](../agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
 
 ## What it means
 
-A member or a visitor sent a problem or an idea. The `send-feedback` function admitted it (a row in `feedback.submissions`, state `pending`, with its reference) but has not filed it as an issue in the private repo. The check reports the age of the oldest pending item and how many are past 10 minutes. An item stays pending when the GitHub call failed or timed out; the app sends it again only when the member presses Send.
+A member or a visitor sent a problem or an idea. The `send-feedback` function admitted it (a row in `feedback.submissions`, state `pending`, with its reference) but has not recorded an issue for it in the private repo. The check reports the age of the oldest pending item and how many are past 10 minutes.
+
+An item stays pending when:
+
+- GitHub refused the call, was down, or timed out. The member saw "It didn't go through". The item is still on their phone: they can press Try again, or Save for later, which keeps it under Your feedback.
+- GitHub made the issue but recording it in the database failed (`feedback_not_recorded` in the logs). The issue exists; the row doesn't know its number yet.
+- The phone went offline or the app closed mid-send.
+
+**The app never sends again on its own.** A waiting item is sent only when the member presses Send to the team or Try again. When items are waiting and the app comes to the foreground online, it asks once ("Send your saved feedback?"); Not now changes nothing. So a stuck item clears only if the member chooses to send it again, or if you clear it here. When they do send it again, the same item key brings back the same row and reference, and the function first looks for an issue already made for that reference, so a resend never makes a second issue. A second send of the same item within 60 seconds of the last is refused as busy, and the app says to try again.
+
+The member's text is not in the database: it exists only on their phone and, once sent, in the private repo. Nothing on the server can resend it.
 
 ## First checks
 
-1. From the SQL editor: `select reference, kind, attempts, created_at from feedback.submissions where state = 'pending' order by created_at limit 20;` Many attempts on one item points at GitHub; many items at once points at the function or its secrets.
-2. The function's logs in the Supabase dashboard (Edge Functions, `send-feedback`): look for the GitHub status codes.
+1. From the SQL editor: `select submission_id, reference, kind, attempts, created_at, attempted_at from feedback.submissions where state = 'pending' order by created_at limit 20;` Many attempts on one item points at GitHub; many items at once points at the function or its secrets.
+2. The function's logs in the Supabase dashboard (Edge Functions, `send-feedback`). Log lines carry IDs and codes only, never text:
+   - `feedback_github_failed` with `provider_config` (logged as an error): GitHub refused the call (401, 403, 404, 410 or 422). The App key, its install, its permission or `KV_FEEDBACK_REPO` is wrong.
+   - `feedback_github_failed` with `provider_unavailable`, `timeout` or `network`: GitHub was down, slow or rate-limited.
+   - `feedback_not_recorded`: the issue was made but its number was not saved.
 3. Is feedback on? `select key, value from kernel.config where key in ('feedback.enabled', 'feedback.visitor_enabled');`
+4. Look in the private repo for the reference: issue titles start `Feedback <reference>`.
 
 ## Fix
 
-- GitHub refused the call (401 or 403): the App key or its install has changed; replace the function's secret (the steps come with FB14; [rotating secrets](rotate-secrets.md) shows how function secrets are set).
-- GitHub was down or slow: nothing to do; the member's next send files it, with the same reference.
-- To stop new items while you fix it: `update kernel.config set value = 'false' where key = 'feedback.enabled';` The app then says feedback is not available. Set it back to `true` after.
+**GitHub refused the call (`provider_config`).** Check that the App is still installed on the private repo with Issues read and write, that `KV_FEEDBACK_REPO` names that repo, and the key ([Rotate the GitHub App key](#rotate-the-github-app-key) below). Until it is fixed, you can stop new items ([Turn the flow off](#turn-the-flow-off-without-a-release)).
 
-Old items are cleaned up each day by `kv-feedback-prune` (`job_feedback_prune`, see [cron job failure](job-failure.md)): reply addresses after `feedback.reply_email_keep_days` (90), IP hashes after 2 days, screenshot lists after `feedback.screenshot_keep_days` (180), and the rows after `feedback.keep_days` (365).
+**GitHub was down or slow.** Nothing to fix on the server. The item waits on the member's phone and goes only when the member presses Send again; you can't send it for them. If it has not come back after a few days, [clear it](#clear-an-item-that-wont-come-back).
+
+**The issue exists but the row is pending (`feedback_not_recorded`).** Find the issue's number in the private repo (its title holds the reference), then record it by hand in the SQL editor:
+
+```sql
+select api.record_feedback_issue('<submission_id>', <issue number>);
+```
+
+The check clears at its next read. If the member sends the item again first, the function finds the issue and records it itself.
+
+### Clear an item that won't come back
+
+A pending item that its member deleted from their phone, or never sends again, keeps the check failing. Once you have decided it won't come (for example after 7 days), delete its row:
+
+```sql
+delete from feedback.submissions where reference = '<reference>' and state = 'pending';
+```
+
+Only a pending row: never delete a sent one, or its reference stops resolving. The row's screenshots become unused and `media-cleanup` removes them after `media.orphan_grace_hours`. If the member sends it later after all, it is a new item with a new reference, counted against that day's limit.
+
+## Turn the flow off without a release
+
+Each switch is a `kernel.config` value that the app reads when its feedback screens and Settings rows load and the function reads on each send; no build is needed. In the SQL editor:
+
+- Everyone: `update kernel.config set value = 'false', updated_at = now() where key = 'feedback.enabled';` The Settings row says "Not available right now", a member's item is kept under Your feedback, and the function answers `feedback_off`.
+- Visitors only (the "Trouble signing in? Tell the team" link): the same with `feedback.visitor_enabled`. The link is hidden and the function refuses visitors.
+- Screenshots only: the same with `feedback.screenshots_enabled`.
+
+Set the value back to `'true'` to turn it on again. Members' waiting items stay on their phones and are offered again, with the usual question first.
+
+## Rotate the GitHub App key
+
+Do this when the key may have leaked, when GitHub refuses it (`provider_config`, reason `bad_key`), and once a year. Values never go in the repo, logs or chat ([Rotating secrets](rotate-secrets.md)).
+
+1. GitHub, Settings, Developer settings, GitHub Apps, the feedback App, Private keys: Generate a private key. It downloads a `.pem` file in PKCS #1 form.
+2. Convert it to PKCS #8, which the function reads: `openssl pkcs8 -topk8 -nocrypt -in <downloaded>.pem -out feedback-key.pem`.
+3. On dev, then prod: `supabase secrets set KV_FEEDBACK_GITHUB_PRIVATE_KEY="$(cat feedback-key.pem)" --project-ref <ref>`. [verify] that the function picks up a changed secret without a redeploy; if the first send afterwards still fails with `bad_key`, run `supabase functions deploy send-feedback --no-verify-jwt`.
+4. Send one item from a dev build and check that its issue appears.
+5. Delete the old key in the App's Private keys list, then delete both `.pem` files from your computer.
+
+The other feedback secrets: `KV_FEEDBACK_GITHUB_APP_ID` and `KV_FEEDBACK_GITHUB_INSTALLATION_ID` change only if the App is made again or reinstalled (the installation ID is the number at the end of the install's settings address). `KV_FEEDBACK_IP_SALT` can be replaced with any new random value (`openssl rand -hex 32`); visitors' per-IP counts then start again for the day.
+
+## Screenshot links
+
+An issue says how many screenshots an item has, never where they are: a Storage path holds the account ID. To see them, on your own computer, in the repo:
+
+```sh
+node scripts/feedback/links.mjs --ref 7KQ-4M2 --env prod
+```
+
+It reads `SUPABASE_PROD_REF` and `SUPABASE_PROD_DB_URL` (as `scripts/db/migrate.mjs` does), `SUPABASE_PROD_URL` (`https://<prod ref>.supabase.co`) and `SUPABASE_PROD_SERVICE_ROLE_KEY` (the project's service role or secret key, from Project settings, API keys) from your shell or the gitignored `.env.prod`. It refuses a database URL or an API URL for another project before sending the key, and never prints the key or a password. It prints one signed link per screenshot. Each lasts `feedback.screenshot_link_seconds`: 600 seconds when unset, kept between 60 and 3600. No migration sets that key; to change it: `insert into kernel.config (key, value) values ('feedback.screenshot_link_seconds', '300') on conflict (key) do update set value = excluded.value, updated_at = now();`
+
+Anyone with a link can open that screenshot until it expires. Open the links yourself; never paste them, or the images, into an issue, a chat or the public repo. A screenshot may show another member.
+
+## Reply address
+
+When a member turned on "Let the team email me", or a visitor gave an address, the issue has the label `email-ok`. To get the address:
+
+```sh
+node scripts/feedback/contact.mjs --ref 7KQ-4M2 --env prod
+```
+
+It prints the address, or `not allowed`. It needs the same database values as the links script, and no Storage key. The app sends no email for this flow: write from your own mailbox, only about that item, and never paste the address into an issue or a chat. A visitor's address is cleared after `feedback.reply_email_keep_days` (90); a member's is the account's email, looked up when you run the script.
+
+## Cleanup each day
+
+`kv-feedback-prune` runs `feedback.prune_tick()` at 09:20 UTC and records its run as `feedback_prune` (check `job_feedback_prune`, see [cron job failure](job-failure.md)). It clears visitors' reply addresses after `feedback.reply_email_keep_days` (90), IP hashes after 2 days, and screenshot lists after `feedback.screenshot_keep_days` (180; the files then become unused and `media-cleanup` removes them that morning), and deletes items after `feedback.keep_days` (365). After that a reference no longer resolves, and the scripts above say no item has it. A length under 1 day counts as 1. Each run's counts are in its `stats`: `select stats from kernel.job_runs where job = 'feedback_prune' order by id desc limit 1;`
+
+A deleted account's member code, items and screenshots go with the account purge (purge step 85, and the `feedback` bucket in `delete-account`). Its text stays in the private repo, with a member code that no longer resolves.
+
+## Copying a bug to the public repo
+
+The private repo holds members' own words. When an item there is a real bug in the app, it gets a public issue so it can be fixed in the open. Whoever copies it (you, or an agent in a session you start) follows the rule in `docs/agents/issue-tracker.md`:
+
+1. Open a new issue in the public code repo, labelled `bug`.
+2. Write the description fresh: what goes wrong, the steps to see it, the app version and platform. Leave out the member's text (not even a quote), the member code, the reference, any screenshot or anything read from one, the private issue's number or link, any email address, and anything about another member.
+3. On the private issue, add a comment with the public issue's link, so the two are joined in one direction only: private to public.
+
+## Setup
+
+What has to exist before the flow works (the private repo, the App, the labels, the secrets, the deploy) is in [Turning on feedback](../agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet). The labels come from `node scripts/feedback/labels.mjs --repo <owner/name>`, run once against the private repo (`--dry-run` lists them and sends nothing).
