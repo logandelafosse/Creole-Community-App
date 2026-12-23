@@ -4,7 +4,7 @@
 -- newest message invisible to the viewer in several ways and gives the viewer
 -- read positions of every kind.
 begin;
-select plan(6);
+select plan(10);
 
 create function pg_temp.ref_list(account uuid, cursor_at timestamptz, cursor_id uuid)
 returns table (
@@ -98,8 +98,8 @@ where text = 'message 3' and conversation_id in (select conv from m where i in (
 -- (1, 2, 9), the newest (13), the viewer's own (14), a held one (28), none for the rest.
 with g as (
   insert into messaging.conversations (kind, title) values ('group_chat', 'Porch') returning conversation_id)
-insert into messaging.participants (conversation_id, actor_id)
-select conversation_id, a from g cross join lateral
+insert into messaging.participants (conversation_id, actor_id, joined_at)
+select conversation_id, a, '2026-11-01Z' from g cross join lateral
   unnest(array[:'va_id'::uuid, (select actor_id from m where i = 1), (select actor_id from m where i = 2)]) a;
 insert into messaging.messages (conversation_id, sender_actor_id, text, created_at)
 select conversation_id, (select actor_id from m where i = 2), 'group message', '2026-12-01 03:00Z'
@@ -109,6 +109,48 @@ select mm.conversation_id, :'va_id', mm.message_id
 from messaging.messages mm join m on m.conv = mm.conversation_id
 where (m.i in (1, 2, 9) and mm.text = 'message 1') or (m.i = 13 and mm.text = 'message 3')
    or (m.i = 14 and mm.text = 'message 2') or (m.i = 28 and mm.text = 'message 3');
+
+-- A hidden message as read position: member 10's first message (conversation 10).
+insert into moderation.hidden_subjects (subject_type, subject_id)
+select 'message', message_id from messaging.messages
+where text = 'message 1' and conversation_id = (select conv from m where i = 10);
+insert into messaging.read_cursors (conversation_id, actor_id, last_read_message_id)
+select conversation_id, :'va_id', message_id from messaging.messages
+where text = 'message 1' and conversation_id = (select conv from m where i = 10);
+-- Tied timestamps inside one conversation: 5 reads up to the lower id of its pair,
+-- 6 up to the higher id.
+insert into messaging.messages (conversation_id, sender_actor_id, text, created_at)
+select m.conv, m.actor_id, 'tie ' || n, case when m.i = 5 then '2026-12-01 06:00Z'::timestamptz
+                                               else '2026-12-01 06:10Z'::timestamptz end
+from m cross join generate_series(1, 2) n where m.i in (5, 6);
+insert into messaging.read_cursors (conversation_id, actor_id, last_read_message_id)
+select mm.conversation_id, :'va_id', (array_agg(mm.message_id order by mm.message_id))[case when m.i = 5 then 1 else 2 end]
+from messaging.messages mm join m on m.conv = mm.conversation_id
+where m.i in (5, 6) and mm.text like 'tie %' group by mm.conversation_id, m.i;
+-- The viewer blocks member 2: in Porch, an earlier message from member 1 is the
+-- newest the viewer can see.
+insert into graph.blocks (blocker_actor_id, blocked_actor_id)
+values (:'va_id', (select actor_id from m where i = 2));
+insert into messaging.messages (conversation_id, sender_actor_id, text, created_at)
+select conversation_id, (select actor_id from m where i = 1), 'earlier message', '2026-12-01 02:00Z'
+from messaging.conversations where title = 'Porch';
+-- Late joiner: the viewer joined 'Late' at 02:30 and has read up to a message sent
+-- before that. 'Early' has only messages from before the join, so it has no row.
+with g as (
+  insert into messaging.conversations (kind, title) values ('group_chat', 'Late'), ('group_chat', 'Early')
+  returning conversation_id, title)
+insert into messaging.participants (conversation_id, actor_id, joined_at)
+select g.conversation_id, a.actor, case when a.actor = :'va_id'::uuid then '2026-12-01 02:30Z'::timestamptz
+                                         else '2026-11-01Z' end
+from g cross join lateral unnest(array[:'va_id'::uuid, (select actor_id from m where i = 3)]) a(actor);
+insert into messaging.messages (conversation_id, sender_actor_id, text, created_at)
+select c.conversation_id, (select actor_id from m where i = 3), x.text, x.at
+from messaging.conversations c
+join (values ('Late', 'before 1', '2026-12-01 01:50Z'::timestamptz), ('Late', 'before 2', '2026-12-01 02:10Z'),
+             ('Late', 'after', '2026-12-01 02:50Z'), ('Early', 'before 3', '2026-12-01 02:20Z')) x(title, text, at)
+  on x.title = c.title;
+insert into messaging.read_cursors (conversation_id, actor_id, last_read_message_id)
+select conversation_id, :'va_id', message_id from messaging.messages where text = 'before 1';
 
 create function pg_temp.page(src text, account uuid, cursor_at timestamptz, cursor_id uuid)
 returns jsonb language plpgsql as $$
@@ -136,6 +178,24 @@ select cmp_ok(jsonb_array_length(pg_temp.page('pg_temp.ref_list', :'v_id', :'at2
   'fixture: there is a second page');
 select is(pg_temp.page('messaging.list_conversations', :'v_id', :'at7', :'id7'),
   pg_temp.page('pg_temp.ref_list', :'v_id', :'at7', :'id7'), 'a cursor in the middle of a page');
+
+-- Fixture: each edge case shows in the row it is meant to change.
+create function pg_temp.row_of(j jsonb, conv uuid) returns jsonb language sql as $$
+  select r from jsonb_array_elements(j) r where (r ->> 'conversation_id')::uuid = conv $$;
+select is(
+  (select array[r ->> 'last_text', r ->> 'unread_count'] from (select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Porch')) r from ref1) x),
+  array['earlier message', '1'], 'fixture: a blocked member''s messages leave a group chat''s last message and count');
+select is(
+  (select array[r ->> 'last_text', r ->> 'unread_count'] from (select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Late')) r from ref1) x),
+  array['after', '1'], 'fixture: a late joiner counts only what they can see after the read position');
+select is((select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Early')) from ref1),
+  null::jsonb, 'fixture: a group chat with only pre-join messages has no row');
+
+select is(
+  (select array[pg_temp.row_of(j, (select conv from m where i = 5)) ->> 'unread_count',
+                pg_temp.row_of(j, (select conv from m where i = 6)) ->> 'unread_count',
+                pg_temp.row_of(j, (select conv from m where i = 10)) ->> 'unread_count'] from (select (select j from ref1) || pg_temp.page('pg_temp.ref_list', :'v_id', :'at20', :'id20') as j) x),
+  array['1', '0', '1'], 'fixture: tied timestamps and a hidden read position count as expected');
 
 select * from finish();
 rollback;
