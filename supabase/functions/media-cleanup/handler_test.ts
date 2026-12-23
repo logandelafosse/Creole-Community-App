@@ -211,22 +211,28 @@ Deno.test('a failed unregistered listing ends the run as failed', async () => {
   assertEquals(g.finished[0]?.[2], 'unrecognised:timeout');
 });
 
-Deno.test('orphans are removed in chunks under the Storage cap, and a failed chunk fails only its own', async () => {
-  const orphans = Array.from({ length: 350 }, (_, i) => orphan(`m${i}`, 'posts'));
-  const f = fake({
-    orphans: ok(orphans),
-    remove: (_bucket, files) => (files[0] === 'acct/m100/thumb.jpg' ? err('storage') : ok(null)),
-  });
-  const out = await handle({}, f);
-  assertEquals(f.removed.length, 4);
-  assertEquals(f.removed.every(([, files]) => files.length <= 300), true);
-  assertEquals(f.removed.flatMap(([, files]) => files).length, 350 * 3);
-  assertEquals(f.forgotten.flat().length, 250);
-  assertEquals(f.forgotten.flat().includes('m100'), false);
-  assertEquals(f.forgotten.flat().includes('m349'), true);
-  assertEquals(out.ok && [out.value.found, out.value.removed, out.value.failed], [350, 250, 100]);
-  assertEquals(f.finished[0]?.[0], 'failed');
-});
+Deno.test(
+  'orphans are removed in chunks under the Storage cap, and a failed chunk fails only its own',
+  async () => {
+    const orphans = Array.from({ length: 350 }, (_, i) => orphan(`m${i}`, 'posts'));
+    const f = fake({
+      orphans: ok(orphans),
+      remove: (_bucket, files) => (files[0] === 'acct/m100/thumb.jpg' ? err('storage') : ok(null)),
+    });
+    const out = await handle({}, f);
+    assertEquals(f.removed.length, 4);
+    assertEquals(
+      f.removed.every(([, files]) => files.length <= 300),
+      true,
+    );
+    assertEquals(f.removed.flatMap(([, files]) => files).length, 350 * 3);
+    assertEquals(f.forgotten.flat().length, 250);
+    assertEquals(f.forgotten.flat().includes('m100'), false);
+    assertEquals(f.forgotten.flat().includes('m349'), true);
+    assertEquals(out.ok && [out.value.found, out.value.removed, out.value.failed], [350, 250, 100]);
+    assertEquals(f.finished[0]?.[0], 'failed');
+  },
+);
 
 Deno.test('the adapter calls the media RPCs and Storage', async () => {
   const calls: Array<[string, Record<string, unknown> | undefined]> = [];
