@@ -260,6 +260,7 @@ Deno.test('the adapter calls the media RPCs and Storage', async () => {
     ],
   );
   assertEquals(calls[0]?.[1], { job: 'media-cleanup' });
+  assertEquals(calls[3]?.[1], { n: 500 });
   assertEquals(calls[2]?.[1], { ids: ['m1', 'm2'] });
   assertEquals(removals, [
     ['media', ['acct/m1/full.jpg']],

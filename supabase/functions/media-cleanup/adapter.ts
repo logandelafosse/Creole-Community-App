@@ -29,7 +29,7 @@ export function makeAdapter(call: RpcCall, remove: RemoveFiles, log: Logger): Cl
       }
     },
     unregistered: async () => {
-      const rows = await callRpc<Upload[] | null>(call, 'media_unregistered_uploads', {});
+      const rows = await callRpc<Upload[] | null>(call, 'media_unregistered_uploads', { n: 500 });
       return rows.ok ? ok(rows.value ?? []) : rows;
     },
     unrecognised: async () => {

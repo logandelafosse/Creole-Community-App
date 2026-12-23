@@ -1,6 +1,6 @@
 -- #170: files uploaded to Storage and never registered are found for removal.
 begin;
-select plan(11);
+select plan(15);
 
 create function pg_temp.put(bucket text, name text, age interval) returns void
 language sql as $$
@@ -59,12 +59,33 @@ select is(
   'the api function returns the same list');
 select is(api.media_unrecognised_uploads(), 2, 'and the same count');
 
+-- A registered folder keeps every file under it, however deep.
+select gen_random_uuid() as id \gset deep_
+insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
+values (:'deep_id', :'a_id', 'post', 'posts', :'a_id' || '/' || :'deep_id', 10, 10, 100);
+select pg_temp.put('posts', :'a_id' || '/' || :'deep_id' || '/' || f, interval '3 days')
+from unnest(array['sub/deep/x.jpg', 'extra.bin']) f;
+select is((select count(*)::int from media.unregistered_uploads(500) where name like '%/' || :'deep_id' || '/%'), 0,
+  'extra and nested files of a registered folder are not listed');
+
+-- The same folder in another bucket than its row is unregistered.
+select pg_temp.put('claims', :'a_id' || '/' || :'deep_id' || '/full.jpg', interval '3 days');
+select is((select array_agg(bucket) from media.unregistered_uploads(500) where name like '%/' || :'deep_id' || '/%'),
+  array['claims'], 'a folder registered in another bucket is listed');
+
+-- Upper-case names are another shape: counted, never listed.
+select pg_temp.put('media', upper(:'a_id') || '/' || upper(:'m_id') || '/full.jpg', interval '3 days');
+select is((select count(*)::int from media.unregistered_uploads(500) where name like upper(:'a_id') || '/%'), 0, 'upper-case names are not listed');
+select is(media.unrecognised_uploads(), 3, 'and they are counted');
+
 select ok(not has_function_privilege('anon', 'api.media_unregistered_uploads(integer)', 'execute')
   and not has_function_privilege('authenticated', 'api.media_unregistered_uploads(integer)', 'execute')
   and has_function_privilege('service_role', 'api.media_unregistered_uploads(integer)', 'execute'),
   'only the server calls the api list');
 select ok(not has_function_privilege('anon', 'media.unregistered_uploads(integer)', 'execute')
   and not has_function_privilege('authenticated', 'media.unregistered_uploads(integer)', 'execute')
+  and not has_function_privilege('anon', 'media.unrecognised_uploads()', 'execute')
+  and not has_function_privilege('anon', 'api.media_unrecognised_uploads()', 'execute')
   and not has_function_privilege('authenticated', 'media.unrecognised_uploads()', 'execute')
   and not has_function_privilege('authenticated', 'api.media_unrecognised_uploads()', 'execute'),
   'visitors and members cannot call any of them');

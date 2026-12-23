@@ -13,8 +13,9 @@
 --   counted, never listed and never deleted.
 -- Both return nothing when this database has no Storage tables, as register_media does.
 --
--- Security summary: two media functions and two thin api wrappers, all
--- security definer with search_path pinned and executable by service_role only.
+-- Security summary: the two media functions are security invoker; the two thin api
+-- wrappers are security definer. All pin search_path to '' and are executable by
+-- service_role only.
 
 create function media.unregistered_uploads(n integer default 100)
 returns table (bucket text, name text)
