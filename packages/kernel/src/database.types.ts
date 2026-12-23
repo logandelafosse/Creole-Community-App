@@ -431,6 +431,11 @@ export type Database = {
               "actor_id": string,"avatar_media_id": string,"blocked_at": string,"kind": string,"name": string
             }[]
                            },
+"next_feedback_erasures":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "erasure_id": number,"issue_number": number,"reference": string,"since": string
+            }[]
+                           },
 "open_direct":
 { Args: { "actor": string }; Returns: string
                            },
@@ -477,6 +482,9 @@ export type Database = {
                            },
 "react":
 { Args: { "kind"?: string,"target_id": string,"target_type": string }; Returns: undefined
+                           },
+"record_feedback_erasure":
+{ Args: { "erasure": number,"error": string,"outcome": string }; Returns: undefined
                            },
 "record_feedback_issue":
 { Args: { "issue_number": number,"submission": string }; Returns: undefined

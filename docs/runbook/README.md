@@ -17,6 +17,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `outbox_lag` | How long the oldest claimable event in `kernel.domain_events` has waited (`lag_seconds`); events waiting out a retry backoff, by age, are a ticket (`retry_lag_seconds`) | 5 min | 10 min | page | [outbox-lag.md](outbox-lag.md) |
 | `job_dispatch_events` | `dispatch-events` runs (each minute) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_*` (daily jobs) | `kernel.job_runs` per job | 25 h without a run | 28 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
+| `job_feedback_erase` | `feedback-erase` runs (09:10 and 21:10 UTC) | 13 h without a run | 16 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_moderation_end_suspensions` | Each 5 minutes | 15 min | 30 min, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_send_push` | `send-push` runs (each minute, and after a delivery) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_screening_sweep` | Screening sweeps (every 15 minutes) | 35 min without a run, or 1 failed sweep | 50 min, or 3 failed sweeps in a row | ticket | [job-failure.md](job-failure.md) |
@@ -25,6 +26,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
 | `moderation_cases` | Open moderation cases | 12 h old | 24 h old | ticket | [moderation-queue.md](moderation-queue.md) |
 | `feedback_unsent` | Feedback items admitted but not yet filed as an issue (`feedback.submissions`, state `pending`) | 10 min old | 1 h old | ticket | [feedback.md](feedback.md) |
+| `feedback_unerased` | A deleted account's feedback issues not yet erased in the private repo (`feedback.erasures`, not done) | 26 h old | 2 days old | ticket | [feedback.md](feedback.md#erasing-feedback-when-an-account-is-deleted) |
 
 A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the never-synced feed as `warn`.
 
