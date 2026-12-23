@@ -74,3 +74,17 @@ export async function pickPhoto(purpose: MediaPurpose): Promise<Result<string | 
     return err('unreadable_image');
   }
 }
+
+/** A part of a photo in its own pixels. */
+export type CropRect = { originX: number; originY: number; width: number; height: number };
+
+/** Crops a photo on the device and saves the part as a new JPEG file: its local address. */
+export async function cropPhoto(uri: string, rect: CropRect): Promise<Result<string>> {
+  try {
+    const image = await ImageManipulator.manipulate(uri).crop(rect).renderAsync();
+    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 1 });
+    return ok(saved.uri);
+  } catch {
+    return err('unreadable_image');
+  }
+}

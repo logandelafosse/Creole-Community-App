@@ -86,3 +86,42 @@ export function fitInto(
     height: Math.max(1, Math.floor(size.height * scale)),
   };
 }
+
+/** A part of a picture, as fractions (0 to 1) of its width and height. */
+export type Box = { x: number; y: number; width: number; height: number };
+
+const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
+
+/**
+ * The box a drag from `from` to `to` draws over a picture shown at `shown`
+ * (points), kept inside it; null when it is too small to mean anything (a tap).
+ */
+export function dragBox(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  shown: { width: number; height: number },
+  min = 12,
+): Box | null {
+  const [ax, bx] = [clamp(from.x, shown.width), clamp(to.x, shown.width)];
+  const [ay, by] = [clamp(from.y, shown.height), clamp(to.y, shown.height)];
+  const [x1, x2, y1, y2] = [Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by)];
+  if (x2 - x1 < min || y2 - y1 < min || shown.width <= 0 || shown.height <= 0) return null;
+  return {
+    x: x1 / shown.width,
+    y: y1 / shown.height,
+    width: (x2 - x1) / shown.width,
+    height: (y2 - y1) / shown.height,
+  };
+}
+
+/** A box in the picture's own pixels, whole and inside it, as the crop tool takes it. */
+export function inPixels(box: Box, size: { width: number; height: number }) {
+  const originX = clamp(Math.floor(box.x * size.width), size.width - 1);
+  const originY = clamp(Math.floor(box.y * size.height), size.height - 1);
+  return {
+    originX,
+    originY,
+    width: Math.max(1, Math.min(size.width - originX, Math.ceil(box.width * size.width))),
+    height: Math.max(1, Math.min(size.height - originY, Math.ceil(box.height * size.height))),
+  };
+}

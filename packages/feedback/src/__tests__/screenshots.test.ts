@@ -2,8 +2,10 @@ import { err, ok, type Result } from '@kv/kernel';
 
 import {
   createFeedbackStore,
+  dragBox,
   feedbackOwner,
   fitInto,
+  inPixels,
   newFeedback,
   submitWithScreenshots,
   uploadScreenshots,
@@ -268,5 +270,39 @@ test('fitInto keeps the shape inside the area', () => {
   expect(fitInto({ width: 0, height: 10 }, { width: 10, height: 10 })).toEqual({
     width: 0,
     height: 0,
+  });
+});
+
+describe('boxes drawn over a picture', () => {
+  const shown = { width: 300, height: 600 };
+
+  test('a drag in any direction gives the same box, as parts of the picture', () => {
+    const box = { x: 0.1, y: 0.1, width: 0.5, height: 0.25 };
+    expect(dragBox({ x: 30, y: 60 }, { x: 180, y: 210 }, shown)).toEqual(box);
+    expect(dragBox({ x: 180, y: 210 }, { x: 30, y: 60 }, shown)).toEqual(box);
+  });
+
+  test('a drag past the edge stops at the edge; a tap is no box', () => {
+    expect(dragBox({ x: -20, y: 300 }, { x: 400, y: 900 }, shown)).toEqual({
+      x: 0,
+      y: 0.5,
+      width: 1,
+      height: 0.5,
+    });
+    expect(dragBox({ x: 10, y: 10 }, { x: 15, y: 40 }, shown)).toBeNull();
+  });
+
+  test("in the picture's own pixels a box covers every pixel it touches, inside the picture", () => {
+    expect(
+      inPixels({ x: 0.1, y: 0.1, width: 0.5, height: 0.25 }, { width: 1080, height: 2400 }),
+    ).toEqual({ originX: 108, originY: 240, width: 540, height: 600 });
+    expect(
+      inPixels({ x: 0.999, y: 0, width: 0.5, height: 1 }, { width: 1000, height: 10 }),
+    ).toEqual({
+      originX: 999,
+      originY: 0,
+      width: 1,
+      height: 10,
+    });
   });
 });

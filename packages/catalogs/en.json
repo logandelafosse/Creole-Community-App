@@ -1224,7 +1224,16 @@
       "image": "Your screenshot",
       "privateTitle": "Look for anything private",
       "privateBody": "A message, another member's name or photo, or your email address. Cover it, or remove the screenshot.",
-      "remove": "Remove"
+      "remove": "Remove",
+      "cover": "Cover a part",
+      "coverLabel": "Cover a part. This needs sight and a drag on the picture. With a screen reader, use Remove instead.",
+      "coverHint": "Drag across each part to cover it.",
+      "coverSave": "Cover these",
+      "crop": "Crop",
+      "cropLabel": "Crop. This needs sight and a drag on the picture. With a screen reader, use Remove instead.",
+      "cropHint": "Drag across the part to keep.",
+      "cropSave": "Crop to this",
+      "cancel": "Cancel"
     },
     "review": {
       "title": "Check before you send",

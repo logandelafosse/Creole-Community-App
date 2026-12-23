@@ -7,7 +7,9 @@ import { makeId, useFeedbackSession } from '@/feedback/env';
 import { getClient } from '@/session';
 
 // "Check your screenshot" (US-FB-04), for screenshot ?n= of the item Write
-// holds. Done or Remove holds the item as changed and goes back to Write.
+// holds. A saved cover or crop is held at once, so leaving by Back or a gesture
+// never keeps the uncovered file; Remove holds the item as changed; both Done
+// and Remove go back to Write.
 export default function CheckScreenshotScreen() {
   const { n } = useLocalSearchParams<{ n?: string }>();
   const session = useFeedbackSession(getClient());
@@ -22,9 +24,10 @@ export default function CheckScreenshotScreen() {
     router.canGoBack()
       ? router.back()
       : router.replace({ pathname: '/feedback/write', params: { kind: held.kind } });
-  const keep = (screenshots: Screenshot[]) => {
-    holdFeedback(account, editFeedback(held, { screenshots }, makeId));
-    back();
+  // Read again at the change: a cover saved earlier on this screen held a new item.
+  const hold = (change: (now: Screenshot[]) => Screenshot[]) => {
+    const now = heldFeedback(account) ?? held;
+    holdFeedback(account, editFeedback(now, { screenshots: change(now.screenshots) }, makeId));
   };
 
   return (
@@ -32,13 +35,16 @@ export default function CheckScreenshotScreen() {
       <CheckScreenshot
         key={`${account ?? 'visitor'}-${index}`}
         uri={shot.uri}
-        onDone={(uri) =>
-          // A covered or cropped screenshot is a new file, not yet uploaded.
-          uri === shot.uri
-            ? back()
-            : keep(held.screenshots.map((s, i) => (i === index ? { uri } : s)))
+        onEdited={(uri) =>
+          // A covered or cropped screenshot is a new file, not yet uploaded: an
+          // id the one before had is dropped, so the new file goes up at send.
+          hold((now) => now.map((s, i) => (i === index ? { uri } : s)))
         }
-        onRemove={() => keep(held.screenshots.filter((_, i) => i !== index))}
+        onDone={back}
+        onRemove={() => {
+          hold((now) => now.filter((_, i) => i !== index));
+          back();
+        }}
       />
     </SafeAreaView>
   );

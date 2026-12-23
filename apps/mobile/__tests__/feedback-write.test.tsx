@@ -7,9 +7,10 @@ import {
   newFeedback,
 } from '@kv/feedback';
 import { ok, type Client } from '@kv/kernel';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { uploadFromDevice } from '@kv/media/native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { PortalHost } from '@kv/ui/native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Image, Text } from 'react-native';
 
@@ -62,6 +63,10 @@ let mockPicked: string[] = [];
 jest.mock('@kv/media/native', () => ({
   pickPhoto: jest.fn(async () => ({ ok: true, value: mockPicked.shift() ?? null })),
   uploadFromDevice: jest.fn(),
+  cropPhoto: jest.fn(async () => ({ ok: true, value: 'file:///cropped.jpg' })),
+}));
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(async () => 'file:///covered.jpg'),
 }));
 const active = [{ state: 'active', rules_version_due: null, ui_language: 'en' }];
 
@@ -79,20 +84,69 @@ function Review() {
   return <Text>review stand-in</Text>;
 }
 
-async function open(url: string) {
+function Sent() {
+  return <Text>sent stand-in</Text>;
+}
+
+/** Opens url; with realReview, Review is the app's own screen, which sends. */
+async function open(url: string, realReview = false) {
   /* eslint-disable @typescript-eslint/no-require-imports */
   await renderRouter(
     {
       _layout: Root,
       'feedback/index': require('../app/feedback/index').default,
       'feedback/write': require('../app/feedback/write').default,
-      'feedback/review': Review,
+      'feedback/review': realReview ? require('../app/feedback/review').default : Review,
       'feedback/screenshot': require('../app/feedback/screenshot').default,
+      'feedback/sent': Sent,
     },
     { initialUrl: url },
   );
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
+
+// A finger dragged over the picture on "Check your screenshot".
+let stamp = 0;
+function touch(x: number, y: number, from: { x: number; y: number }) {
+  stamp += 10;
+  const bank = {
+    touchActive: true,
+    startPageX: from.x,
+    startPageY: from.y,
+    startTimeStamp: 0,
+    currentPageX: x,
+    currentPageY: y,
+    currentTimeStamp: stamp,
+    previousPageX: from.x,
+    previousPageY: from.y,
+    previousTimeStamp: stamp - 10,
+  };
+  return {
+    nativeEvent: {
+      locationX: x,
+      locationY: y,
+      pageX: x,
+      pageY: y,
+      touches: [],
+      changedTouches: [],
+    },
+    touchHistory: {
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: stamp,
+      touchBank: [bank],
+    },
+  };
+}
+async function drag(from: { x: number; y: number }, to: { x: number; y: number }) {
+  const area = screen.getByTestId('screenshot-drawing', { includeHiddenElements: true });
+  await fireEvent(area, 'responderGrant', touch(from.x, from.y, from));
+  await fireEvent(area, 'responderMove', touch(to.x, to.y, from));
+  await fireEvent(area, 'responderRelease', touch(to.x, to.y, from));
+}
+
+const thumbnail = (n: number) =>
+  screen.findByRole('button', { name: `Screenshot ${n}, check it or cover private details` });
 
 beforeEach(() => {
   mockGate = [];
@@ -100,7 +154,9 @@ beforeEach(() => {
   mockPicked = [];
   jest.spyOn(Image, 'getSize').mockImplementation((_uri, done) => done(1080, 2400));
   mockData.clear();
-  mockInvoke.mockClear();
+  mockInvoke.mockReset();
+  mockInvoke.mockResolvedValue(ok({ reference: '7KQ-4M2' }));
+  jest.mocked(uploadFromDevice).mockReset();
   dropHeldFeedback();
 });
 
@@ -240,6 +296,63 @@ describe('screenshots', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByText('Screenshots')).toBeNull());
     expect(heldFeedback('a1')?.screenshots).toEqual([]);
+  });
+
+  test('a cover is kept at once: leaving by Back, then sending, uploads only the covered file', async () => {
+    mockGate = active;
+    mockPicked = ['file:///a.jpg'];
+    jest.mocked(uploadFromDevice).mockResolvedValue(ok('media-covered'));
+    await open('/feedback/write?kind=problem', true);
+    await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Blank feed');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await fireEvent.press(await thumbnail(1));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Cover a part/ }));
+    await drag({ x: 10, y: 10 }, { x: 110, y: 60 });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cover these' }));
+    await waitFor(() =>
+      expect(heldFeedback('a1')?.screenshots).toEqual([{ uri: 'file:///covered.jpg' }]),
+    );
+    // Back, not Done: the covered file is what Write and Review now have.
+    await act(async () => router.back());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Check before sending' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    expect(await screen.findByText('sent stand-in')).toBeTruthy();
+    expect(jest.mocked(uploadFromDevice).mock.calls).toEqual([
+      [mockClient, 'file:///covered.jpg', 'feedback'],
+    ]);
+    expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-covered'] });
+  });
+
+  test('cropping a screenshot already uploaded drops its old id, so the cropped file goes up', async () => {
+    mockGate = active;
+    jest.mocked(uploadFromDevice).mockResolvedValue(ok('media-cropped'));
+    holdFeedback(
+      'a1',
+      newFeedback(
+        {
+          kind: 'problem',
+          text: 'Blank feed',
+          screenshots: [{ uri: 'file:///a.jpg', mediaId: 'media-old' }],
+        },
+        () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
+      ),
+    );
+    await open('/feedback/write?kind=problem', true);
+    await fireEvent.press(await thumbnail(1));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Crop/ }));
+    await drag({ x: 0, y: 100 }, { x: 300, y: 400 });
+    await fireEvent.press(screen.getByRole('button', { name: 'Crop to this' }));
+    await waitFor(() =>
+      expect(heldFeedback('a1')?.screenshots).toEqual([{ uri: 'file:///cropped.jpg' }]),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Check before sending' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    expect(await screen.findByText('sent stand-in')).toBeTruthy();
+    expect(jest.mocked(uploadFromDevice).mock.calls).toEqual([
+      [mockClient, 'file:///cropped.jpg', 'feedback'],
+    ]);
+    expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-cropped'] });
   });
 
   test('the check screen with nothing held goes back to the start', async () => {
