@@ -30,7 +30,16 @@ function rpc(answers: Record<string, { data: unknown; error: { message?: string 
   return { call, calls };
 }
 
+// send-feedback never erases; feedback-erase tests these.
+const noErase = {
+  issuesOn: () => Promise.resolve(err('unknown')),
+  getIssue: () => Promise.resolve(err('unknown')),
+  updateIssue: () => Promise.resolve(err('unknown')),
+  lockIssue: () => Promise.resolve(err('unknown')),
+};
+
 const github: GitHubClient = {
+  ...noErase,
   createIssue: () => Promise.resolve(ok(9)),
   // The number of the first sample issue the matcher takes, plus since's length.
   findIssue: (matches, since) => {
@@ -294,6 +303,7 @@ Deno.test('record, find and create go to the RPC and the GitHub client', async (
 Deno.test('past the run deadline no outside step starts: timeout', async () => {
   let gh = 0;
   const counting: GitHubClient = {
+    ...noErase,
     createIssue: () => (gh++, Promise.resolve(ok(9))),
     findIssue: () => (gh++, Promise.resolve(ok(null))),
   };

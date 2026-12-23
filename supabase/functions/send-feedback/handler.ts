@@ -11,12 +11,14 @@
 // a device id, an IP, the key or the reference.
 
 import type { Caller } from '../_shared/caller.ts';
-import type { IssueDraft } from '../_shared/github.ts';
+import { type IssueDraft, matchesReference, titleStart } from '../_shared/github.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 
 export type { IssueDraft };
+// The reference match lives in _shared/github.ts, since feedback-erase uses it too.
+export { matchesReference, titleStart };
 
 export type Kind = 'problem' | 'idea';
 
@@ -222,24 +224,6 @@ export function parse(body: unknown): Result<FeedbackInput> {
 }
 
 // The issue -------------------------------------------------------------------------------
-
-/** The start every feedback title has for a reference; findIssue matches on it. */
-export const titleStart = (reference: string) => `Feedback ${reference} ·`;
-
-const APP_SECTION = '### Added by the app\n';
-
-/**
- * The item's issue: its title start, or (renamed) the reference line in the
- * section the app added, the last one, so a member's text cannot fake it.
- */
-export const matchesReference =
-  (reference: string) =>
-  ({ title, body }: { title: string; body: string }) =>
-    title.startsWith(titleStart(reference)) ||
-    body
-      .slice(Math.max(0, body.lastIndexOf(APP_SECTION)))
-      .split('\n')
-      .includes(`- Reference: ${reference}`);
 
 export function issueTitle(input: FeedbackInput, reference: string): string {
   return `${titleStart(reference)} ${input.kind}${input.area ? ` · ${input.area}` : ''}`;
