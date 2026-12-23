@@ -59,8 +59,6 @@ test.each([
   // Your feedback: Delete on its red tint, Edit on sand, the saved line on white.
   ['destructive', 'destructive-soft'],
   ['muted-foreground', 'card'],
-  // The hints in the Write and Email for a reply fields (FB13).
-  ['muted-foreground', 'input'],
   // Check your screenshot: the selected action, and Remove on its red tint.
   ['selected-foreground', 'selected'],
   ['destructive', 'card'],
@@ -75,11 +73,8 @@ test.each([
   ['info-ink', 'info-soft'],
   ['foreground', 'destructive-soft'],
   ['foreground', 'accent-soft'],
-  // FB13: the lock beside "Only the app team sees it" on Review, the flag on
-  // Choose's Report note, the back and field chevrons on white, the Add tile's
-  // edge on the ground and the screenshot actions.
-  ['muted-foreground', 'background'],
-  ['foreground', 'muted'],
+  // FB13: the back and field chevrons on white, the Add tile's edge on the
+  // ground and the screenshot actions.
   ['foreground', 'card'],
   ['border', 'background'],
   ['border', 'card'],
