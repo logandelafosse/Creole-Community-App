@@ -12,7 +12,7 @@
 --
 -- The bare database image CI uses has empty realtime and storage schemas, so
 -- test-local.sh adds the stand-ins in scripts/db/storage-realtime-shim.sql
--- before these run (they skip only with KV_ALLOW_STORAGE_SKIP=1). The hosted run is an owner step
+-- before these run (they skip only with KV_ALLOW_TAP_SKIP=1). The hosted run is an owner step
 -- (docs/security/review-2026-12.md).
 begin;
 select plan(44);
