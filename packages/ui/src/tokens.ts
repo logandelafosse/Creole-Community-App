@@ -22,5 +22,9 @@ export const fonts = {
 
 // One soft shadow for cards, rows and secondary controls. NativeWind can't map
 // a CSS box-shadow, so components pass it as a style; React Native draws
-// boxShadow on iOS, Android and web.
-export const softShadow = { boxShadow: '0px 6px 18px rgba(74, 54, 20, 0.10)' } as const;
+// boxShadow on iOS, Android and web. The tint is the navy ink (foreground),
+// so shadows read cool on the lavender and sand of the iris theme.
+export const softShadow = { boxShadow: '0px 6px 18px rgba(27, 36, 68, 0.10)' } as const;
+
+/** The same shadow cast upward, for a bar at the bottom of the screen (the tab bar). */
+export const softShadowUp = { boxShadow: '0px -4px 18px rgba(27, 36, 68, 0.10)' } as const;

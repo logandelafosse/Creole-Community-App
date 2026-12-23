@@ -115,6 +115,16 @@ describe('LanguageSwitch', () => {
     expect(within(chosen).getByText('English').props.className).toContain('font-body-bold');
   });
 
+  test('on a card the other languages are lavender with no shadow; the chosen one stays gold', async () => {
+    await render(<LanguageSwitch onCard />);
+    const other = screen.getByRole('radio', { name: 'Spanish' });
+    expect(String(other.props.className)).toContain('bg-muted dark:bg-muted-dark');
+    expect(other.props.style).toBeUndefined();
+    expect(String(screen.getByRole('radio', { name: 'English' }).props.className)).toContain(
+      'bg-accent ',
+    );
+  });
+
   test('a long name wraps at large text sizes instead of being cut', async () => {
     const { toJSON } = await render(<LanguageSwitch />);
     expect(JSON.stringify(toJSON())).not.toMatch(/numberOfLines/);

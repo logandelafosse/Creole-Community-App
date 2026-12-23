@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { cn } from '../cn';
+import { OnCardProvider } from './OnCard';
 import { Text } from './Text';
 
 export type SheetProps = {
@@ -23,7 +24,9 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="absolute inset-0 justify-end bg-selected/50">
+        {/* The scrim dims with the ink in light mode and the night ground in dark,
+            so it stays neutral whatever the accent colours are. */}
+        <DialogPrimitive.Overlay className="absolute inset-0 justify-end bg-foreground/50 dark:bg-background-dark/70">
           <DialogPrimitive.Content
             accessibilityViewIsModal
             className={cn(
@@ -52,7 +55,9 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
                 </Text>
               </DialogPrimitive.Description>
             ) : null}
-            <View className="gap-3">{children}</View>
+            <OnCardProvider value>
+              <View className="gap-3">{children}</View>
+            </OnCardProvider>
           </DialogPrimitive.Content>
         </DialogPrimitive.Overlay>
       </DialogPrimitive.Portal>
