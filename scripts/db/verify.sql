@@ -7,7 +7,7 @@ with module_schemas as (
   where n.nspname not like 'pg\_%'
     and n.nspname not like '\_%'
     and n.nspname not in (
-      'information_schema', 'public', 'api', 'extensions', 'auth', 'storage', 'realtime',
+      'information_schema', 'public', 'api', 'tests', 'extensions', 'auth', 'storage', 'realtime',
       'graphql', 'graphql_public', 'vault', 'net', 'cron', 'pgsodium', 'pgsodium_masks',
       'supabase_functions', 'supabase_migrations', 'pgbouncer', 'pgtle', 'topology', 'tiger',
       'tiger_data'
@@ -18,7 +18,8 @@ with module_schemas as (
     )
 ),
 fns as (
-  select p.oid, p.oid::regprocedure::text as object, p.prosecdef, p.proconfig, p.proacl, p.proowner
+  select p.oid, p.oid::regprocedure::text as object, p.prosecdef, p.proconfig, p.proacl, p.proowner,
+         n.nspname
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where (n.oid in (select oid from module_schemas) or n.nspname = 'api')
     and not exists (
@@ -37,6 +38,16 @@ where f.prosecdef and not exists (
 union all
 select 'definer_execute', f.object from fns f
 where f.prosecdef and (
+  has_function_privilege('anon', f.oid, 'execute')
+  or exists (
+    select from aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) a
+    where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+  )
+)
+union all
+-- 0085: a module function runs for anon only through api, never through PUBLIC.
+select 'module_execute', f.object from fns f
+where f.nspname <> 'api' and (
   has_function_privilege('anon', f.oid, 'execute')
   or exists (
     select from aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) a

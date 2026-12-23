@@ -117,6 +117,9 @@ begin
   return opened;
 end $$;
 
+-- New functions start closed (0085); these helpers also run under switched roles.
+grant execute on all functions in schema pg_temp to public;
+
 select tests.set_member(:'c_id');
 select is(pg_temp.open_to_caller(array['get_gate', 'list_sign_in_methods', 'feedback_settings']),
   '{}'::text[],

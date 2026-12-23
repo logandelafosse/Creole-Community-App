@@ -16,6 +16,8 @@ select ok(
 );
 
 create function demo.create_thing() returns void language sql security definer as 'select 1';
+-- New functions start closed (0085); open this one to PUBLIC on purpose.
+grant execute on function demo.create_thing() to public;
 select ok(
   ('definer_search_path', 'demo.create_thing()') in (select rule, object from tests.invariant_violations()),
   'a definer function without search_path is a violation'
