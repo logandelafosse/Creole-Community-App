@@ -6,6 +6,7 @@ import { Pressable, type PressableProps } from 'react-native';
 import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { softShadow } from '../tokens';
+import { useOnCard } from './OnCard';
 import { Text } from './Text';
 
 // A pill. Pressed buttons shrink a little (docs/design/README.md).
@@ -52,7 +53,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'disabled'> &
 
 export function Button({
   label: text,
-  variant,
+  variant: asked,
   disabled = false,
   className,
   accessibilityState,
@@ -62,6 +63,9 @@ export function Button({
   // disabled and goes out as aria-* props, which the web reads and React
   // Native turns into the accessibility state.
   const state = { ...accessibilityState, disabled };
+  // On a white card a secondary button is lavender, without the shadow.
+  const onCard = useOnCard();
+  const variant = asked === 'secondary' && onCard ? 'muted' : asked;
   return (
     <Pressable
       accessibilityRole="button"

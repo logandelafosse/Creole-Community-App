@@ -14,7 +14,8 @@ Soft and friendly, not boxy software. Rounded white cards float on a warm sand
 background. Every control is a pill. There are no hard borders, except on text
 inputs. The Creole flag colours (green, gold, red) and the iris purple of the
 app icon appear as small accents, never as large blocks. Headings are friendly and a little bold.
-Photos sit in round or very rounded frames. There are no drawn illustrations.
+Photos sit in round or very rounded frames. The one drawing is the iris from
+the app icon (see The iris below); there are no other illustrations.
 
 ## Tokens
 
@@ -71,11 +72,46 @@ Radius: `rounded-card` (26) for cards and coloured rows, `rounded-row` (22)
 for list rows and photo frames, `rounded-sheet` (30) for the top of sheets,
 `rounded-full` for buttons, chips, toggles, inputs' ends and avatars.
 
-Shadow: `shadow-soft` on cards, rows, the tab bar and secondary buttons. Inside
-a card, buttons drop the shadow and use `bg-muted`.
+Shadow: `shadow-soft` on cards, rows, the tab bar and secondary buttons, tinted
+with the navy ink. Inside a card or a sheet, buttons drop the shadow and use
+`bg-muted`: the kit does this itself, so a secondary `Button` or an unselected
+`Chip` placed in a `Card` or `Sheet` turns lavender. The dimmed backdrop behind
+a sheet is the ink at half strength in light mode and the night ground in dark.
 
 Spacing: screens have 16 points of side padding; cards sit 12 from the edge;
 stacks use a gap of 10 to 14.
+
+## The iris
+
+The iris from the app icon, without its night blue square
+(`apps/mobile/assets/iris-mark.png`, drawn with `IrisMark`), appears in three
+places only, and empty states stay text only:
+
+- The tab header: 28 points, before the app's name, in place of the flag dots.
+- The first steps in (Language and Sign in): 120 points with the app's name
+  under it, above the screen's title (`Placeholder hero`).
+- The splash screen: the iris on the icon's night blue `#0E1B5C`, in light and
+  dark mode (Logan, 2026-12-23), so opening the app looks like the icon. Expo
+  Go shows the app icon instead; a release build shows the real splash.
+
+The picture is hidden from screen readers; the app's name beside or under it
+is read instead.
+
+## Screen tops
+
+Two kinds, and only two:
+
+- Tab screens (Home, News, Community, Library, Messages): the app header with
+  the app's name, the language and Settings, then the screen's large title.
+- Every screen opened from another one: the kit's `ScreenTop`, a round white
+  Back button with a soft shadow, the screen's name as a heading, and an
+  optional text action at the end (Cancel, Leave chat). `Placeholder` draws it
+  for every screen in the app's stack; Back returns to the screen before, or to
+  Home when the screen was opened from a link. Post, chat, Learning, a resource
+  and the feedback screens use it directly; forms that make something (a post,
+  an event, a group, a group chat) show their name with Cancel and no Back.
+
+The gate's steps keep the large title with no Back.
 
 ## Kit components
 

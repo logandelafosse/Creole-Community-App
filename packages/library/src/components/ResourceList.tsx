@@ -5,7 +5,7 @@ import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { softShadow } from '@kv/ui';
-import { Button, Chip, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
+import { Button, Chip, EmptyState, ErrorState, Input, ScreenTop, Text } from '@kv/ui/native';
 import { useEffect, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 
@@ -252,10 +252,9 @@ const LEARNING: ResourceFilter = { kind: 'learning' };
 export function LearningList({ client, onOpenResource, onBack }: LearningListProps) {
   if (!client) return unavailable;
   const header = (
-    <View className="items-start gap-2 px-4 pt-2">
-      <Button variant="ghost" label={term('screens.library.back')} onPress={onBack} />
-      <Title value={LEARN} />
-      <Text tone="muted">
+    <View className="gap-1">
+      <ScreenTop title={LEARN} onBack={onBack} backLabel={term('screens.library.back')} />
+      <Text tone="muted" className="px-4">
         <ShownText value={LEARN_BODY} />
       </Text>
     </View>

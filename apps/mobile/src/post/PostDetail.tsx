@@ -7,7 +7,6 @@
 // An article's post (K76) is the article's preview: the article, with Read
 // article, above the post and its comments. An event's post (K83) is the
 // event's screen: the event, Going and Add to calendar, above the same.
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import { EventDetail } from '@kv/events/native';
 import type { Client } from '@kv/kernel';
@@ -15,16 +14,14 @@ import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { HideSheet, ReportSheet } from '@kv/moderation/native';
 import { ArticlePreview } from '@kv/sources/native';
-import { color, softShadow } from '@kv/ui';
-import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
+import { softShadow } from '@kv/ui';
+import { Button, EmptyState, ErrorState, Input, ScreenTop, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Pressable,
   RefreshControl,
-  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -62,23 +59,13 @@ const TITLES = {
 
 /** The post screen's top bar: Back and the screen's name. */
 export function Header({ onBack, subject }: Pick<Nav, 'onBack'> & { subject: Subject }) {
-  const scheme = useColorScheme();
-  const title = term(TITLES[subject ?? 'post']);
   return (
-    <View className="flex-row items-center gap-1 px-2.5 pb-1.5 pt-2">
-      <Pressable
-        testID="post-back"
-        accessibilityRole="button"
-        accessibilityLabel={t('screens.post.back')}
-        onPress={onBack}
-        className="min-h-11 min-w-11 items-center justify-center rounded-full active:bg-muted dark:active:bg-muted-dark"
-      >
-        <Ionicons name="chevron-back" size={26} color={color('foreground', scheme)} />
-      </Pressable>
-      <Text variant="heading" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
-        <ShownText value={title} />
-      </Text>
-    </View>
+    <ScreenTop
+      title={term(TITLES[subject ?? 'post'])}
+      onBack={onBack}
+      backLabel={term('screens.post.back')}
+      backTestID="post-back"
+    />
   );
 }
 

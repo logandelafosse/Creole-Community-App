@@ -63,7 +63,7 @@ describe('ResourceDetail', () => {
     await waitFor(() =>
       expect(screen.getByText("We couldn't find that. It may have been removed.")).toBeTruthy(),
     );
-    await fireEvent.press(screen.getByText('Back'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
   });
 });

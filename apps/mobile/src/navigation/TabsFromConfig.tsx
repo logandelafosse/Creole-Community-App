@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, t, useUiLanguage } from '@kv/localization';
 import { Term } from '@kv/localization/native';
-import { color, fonts } from '@kv/ui';
+import { color, fonts, softShadowUp } from '@kv/ui';
 import { Tabs } from 'expo-router';
 import { useColorScheme, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,7 +50,7 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
           paddingTop: 8,
-          boxShadow: '0px -4px 18px rgba(74, 54, 20, 0.10)',
+          ...softShadowUp,
           ...(grow > 0 ? { height: BAR + insets.bottom + grow } : {}),
         },
         header: () => <AppHeader />,

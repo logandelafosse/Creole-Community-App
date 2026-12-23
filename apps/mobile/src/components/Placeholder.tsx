@@ -1,11 +1,15 @@
-import { shownLabel, type Shown } from '@kv/localization';
+import { shownLabel, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Text } from '@kv/ui/native';
+import { ScreenTop, Text } from '@kv/ui/native';
+import { router } from 'expo-router';
 import { createContext, useContext, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { IrisHero } from './IrisMark';
+
 const SharedFooter = createContext<ReactNode>(null);
+const WithBack = createContext(false);
 
 /**
  * A footer for every Placeholder below it that passes none of its own: the
@@ -14,27 +18,55 @@ const SharedFooter = createContext<ReactNode>(null);
 export const PlaceholderFooter = SharedFooter.Provider;
 
 /**
- * The generic screen container: safe area, scrolling, and the screen's title as
- * its header, with the screen's content below. A footer stays at the bottom,
- * under the scrolling part.
+ * Whether the Placeholders below it are opened from another screen and get the
+ * round Back button: on for the app's stack, off for the tabs and the gate.
+ */
+export const PlaceholderBack = WithBack.Provider;
+
+/** Back to the screen before, or Home when the screen was opened directly (a link). */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/home');
+}
+
+/**
+ * The generic screen container: safe area, scrolling, and the screen's top,
+ * with the screen's content below. A screen opened from another one gets the
+ * kit's ScreenTop (round Back and the name); a tab or gate screen shows its name
+ * as a large title. A footer stays at the bottom, under the scrolling part.
  */
 export function Placeholder({
   title,
   children,
   footer,
+  hero = false,
 }: {
   title: Shown;
+  /** The large iris and the app's name above the title, on the first steps in. */
+  hero?: boolean;
   children?: ReactNode;
   footer?: ReactNode;
 }) {
   const shared = useContext(SharedFooter);
+  const back = useContext(WithBack);
   const shown = footer ?? shared;
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <ScrollView contentContainerClassName="gap-4 p-6">
-        <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
-          <ShownText value={title} />
-        </Text>
+      {back ? (
+        <ScreenTop
+          title={title}
+          onBack={goBack}
+          backLabel={term('screens.back')}
+          backTestID="screen-back"
+        />
+      ) : null}
+      <ScrollView contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}>
+        {hero ? <IrisHero /> : null}
+        {back ? null : (
+          <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
+            <ShownText value={title} />
+          </Text>
+        )}
         {children}
       </ScrollView>
       {shown ? <View className="px-6 pb-7 pt-2">{shown}</View> : null}

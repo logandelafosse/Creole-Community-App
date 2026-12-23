@@ -16,6 +16,7 @@
     "messages": "Messages"
   },
   "screens": {
+    "back": "Back",
     "home": {
       "greeting": "Good to see you",
       "openEvents": "Events",

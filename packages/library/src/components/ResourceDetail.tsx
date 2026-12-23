@@ -2,7 +2,7 @@
 // Open resource, which opens the link in the phone's own browser.
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
-import { Badge, Button, Card, ErrorState, Text } from '@kv/ui/native';
+import { Badge, Button, Card, ErrorState, ScreenTop, Text } from '@kv/ui/native';
 import { ActivityIndicator, ScrollView } from 'react-native';
 
 import { useResource } from '../index';
@@ -51,11 +51,10 @@ function Detail({ client, resourceId }: { client: Client; resourceId: string }) 
 export function ResourceDetail({ client, resourceId, onBack }: ResourceDetailProps) {
   return (
     <ScrollView contentContainerClassName="gap-3 pb-6 pt-2">
-      <Button
-        variant="ghost"
-        label={term('screens.library.back')}
-        onPress={onBack}
-        className="mx-2 self-start"
+      <ScreenTop
+        title={term('screens.library.title')}
+        onBack={onBack}
+        backLabel={term('screens.library.back')}
       />
       {client ? (
         <Detail client={client} resourceId={resourceId} />

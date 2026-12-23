@@ -227,7 +227,7 @@ describe('LearningList', () => {
     await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(1));
     expect(screen.getByText('Title l1')).toBeTruthy();
     expect(calls.map(([name]) => name)).toEqual(['list_learning_resources']);
-    await fireEvent.press(screen.getByText('Back'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
