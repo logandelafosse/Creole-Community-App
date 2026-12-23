@@ -399,6 +399,14 @@ export type Database = {
               "bucket": string,"media_id": string,"path": string
             }[]
                            },
+"media_unrecognised_uploads":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"media_unregistered_uploads":
+{ Args: { "n"?: number }; Returns: {
+              "bucket": string,"name": string
+            }[]
+                           },
 "mute":
 { Args: { "actor": string }; Returns: undefined
                            },
