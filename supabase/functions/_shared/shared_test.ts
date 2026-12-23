@@ -4,6 +4,7 @@ import { renderMessage } from './catalog.ts';
 import { makeLogger, redact } from './log.ts';
 import { err, ok } from './result.ts';
 import { respond, statusFor, type FunctionSpec } from './serve.ts';
+import type { Caller } from './caller.ts';
 
 // Test-only stand-ins, built at run time so no secret-looking literal is stored.
 const CRON = ['cron', 'test', 'value'].join('-');
@@ -60,6 +61,63 @@ Deno.test('member caller is checked by Auth', async () => {
   assertEquals(await checkCaller(auth('expired'), ['member'], deps), err('unauthenticated'));
   assertEquals(await checkCaller(headers({}), ['member'], deps), err('unauthenticated'));
   assertEquals(await checkCaller(auth(MEMBER_TOKEN), [], deps), err('forbidden'));
+});
+
+// A stand-in for the publishable (anon) key: a JWT that Auth does not accept as a member.
+const ANON_KEY = ['anon', 'key'].join('-');
+
+Deno.test(
+  'visitor: a caller with no valid member token, only where visitor is listed',
+  async () => {
+    const visitor = { kind: 'visitor' };
+    for (const h of [
+      headers({}),
+      auth(ANON_KEY),
+      auth('expired'),
+      headers({ authorization: 'Bearer' }),
+      headers({ authorization: 'Basic abc' }),
+    ]) {
+      assertEquals(await checkCaller(h, ['member', 'visitor'], deps), ok(visitor));
+      assertEquals(await checkCaller(h, ['visitor'], deps), ok(visitor));
+      assertEquals(await checkCaller(h, ['member'], deps), err('unauthenticated'));
+      assertEquals(await checkCaller(h, ['cron', 'service'], deps), err('unauthenticated'));
+    }
+  },
+);
+
+Deno.test('visitor: a valid member token is still a member', async () => {
+  assertEquals(
+    await checkCaller(auth(MEMBER_TOKEN), ['member', 'visitor'], deps),
+    ok({ kind: 'member', accountId: 'acct-1' }),
+  );
+  // Where member is not listed, the token is not checked and gives no member.
+  let checked = 0;
+  const counting: CallerDeps = {
+    ...deps,
+    verifyMember: (t) => {
+      checked++;
+      return deps.verifyMember(t);
+    },
+  };
+  assertEquals(
+    await checkCaller(auth(MEMBER_TOKEN), ['visitor'], counting),
+    ok({ kind: 'visitor' }),
+  );
+  assertEquals(checked, 0);
+});
+
+Deno.test('visitor: cron and service detection come first, as before', async () => {
+  const both = ['member', 'visitor'] as const;
+  assertEquals(await checkCaller(headers({ [CRON_HEADER]: CRON }), both, deps), err('forbidden'));
+  assertEquals(
+    await checkCaller(headers({ [CRON_HEADER]: 'nope' }), ['cron', 'visitor'], deps),
+    err('unauthenticated'),
+  );
+  assertEquals(await checkCaller(auth(SERVICE), both, deps), err('forbidden'));
+  assertEquals(
+    await checkCaller(auth(SERVICE), ['service', 'visitor'], deps),
+    ok({ kind: 'service' }),
+  );
 });
 
 Deno.test('logs are one JSON line with secrets redacted', () => {
@@ -154,4 +212,44 @@ Deno.test('respond maps bad input, domain errors, throws, and methods', async ()
   assertEquals([thrown.status, thrown.body.code], [500, 'unknown']);
   assertEquals(JSON.parse(thrown.lines.at(-1) ?? '{}').event, 'handler_threw');
   assertEquals((await run({ method: 'GET', token: SERVICE })).status, 405);
+});
+
+// Test-only spec that lists visitor; no real function does yet (send-feedback, FB7, will).
+type Seen = { callers: Caller[] };
+
+const open: FunctionSpec<null, { kind: string }, Seen> = {
+  name: 'open',
+  callers: ['member', 'visitor'],
+  parse: () => ok(null),
+  handle: (_input, adapter, caller) => {
+    adapter.callers.push(caller);
+    return Promise.resolve(ok({ kind: caller.kind }));
+  },
+};
+
+async function runOpen(token?: string) {
+  const adapter: Seen = { callers: [] };
+  const lines: string[] = [];
+  const req = new Request('http://local/open', {
+    method: 'POST',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  const res = await respond(req, open, {
+    callers: deps,
+    adapter,
+    log: makeLogger('open', (l) => lines.push(l)),
+  });
+  return { status: res.status, body: await res.json(), adapter, lines };
+}
+
+Deno.test('respond hands a listed visitor to the handler, and a member as a member', async () => {
+  for (const token of [undefined, ANON_KEY, 'expired']) {
+    const r = await runOpen(token);
+    assertEquals([r.status, r.adapter.callers], [200, [{ kind: 'visitor' }]]);
+    assertEquals(JSON.parse(r.lines.at(-1) ?? '{}').caller, 'visitor');
+  }
+  const m = await runOpen(MEMBER_TOKEN);
+  assertEquals([m.status, m.adapter.callers], [200, [{ kind: 'member', accountId: 'acct-1' }]]);
+  const s = await runOpen(SERVICE);
+  assertEquals([s.status, s.body, s.adapter.callers], [403, { ok: false, code: 'forbidden' }, []]);
 });
