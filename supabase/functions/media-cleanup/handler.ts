@@ -2,7 +2,10 @@
 // One run: record the run, list uploads older than the grace period that no
 // profile, post or group refers to, delete their files from Storage, then
 // forget the records whose files are gone. A failed delete leaves the record,
-// so the next run tries again.
+// so the next run tries again. It then removes uploads that were never
+// registered (no media record, older than the grace period) by name; one that
+// fails to delete is listed again next run. Objects of another shape are only
+// counted.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -14,16 +17,31 @@ export interface Orphan {
   path: string;
 }
 
+/** A Storage object nobody registered. */
+export interface Upload {
+  bucket: Orphan['bucket'];
+  name: string;
+}
+
 export interface CleanupStats {
   found: number;
   removed: number;
   failed: number;
+  unregistered_found: number;
+  unregistered_removed: number;
+  /** Old objects that are not <account>/<media id>/...; kept. */
+  unrecognised: number;
 }
+
+/** Names per Storage `remove` call. */
+const REMOVE_BATCH = 100;
 
 export interface CleanupAdapter {
   startRun(): Promise<Result<number>>;
   orphans(): Promise<Result<Orphan[]>>;
   removeFiles(bucket: Orphan['bucket'], files: string[]): Promise<Result<null>>;
+  unregistered(): Promise<Result<Upload[]>>;
+  unrecognised(): Promise<Result<number>>;
   forget(ids: string[]): Promise<Result<number>>;
   finishRun(
     runId: number,
@@ -45,7 +63,9 @@ export function filesOf(orphan: Orphan): string[] {
 }
 
 export function parse(body: unknown): Result<Record<string, never>> {
-  if (body === null || (typeof body === 'object' && !Array.isArray(body))) return ok({});
+  if (body === null || (typeof body === 'object' && !Array.isArray(body))) {
+    return ok({});
+  }
   return err('invalid');
 }
 
@@ -56,7 +76,14 @@ export async function handle(
   const run = await adapter.startRun();
   if (!run.ok) return run;
 
-  const stats: CleanupStats = { found: 0, removed: 0, failed: 0 };
+  const stats: CleanupStats = {
+    found: 0,
+    removed: 0,
+    failed: 0,
+    unregistered_found: 0,
+    unregistered_removed: 0,
+    unrecognised: 0,
+  };
   const found = await adapter.orphans();
   if (!found.ok) {
     await adapter.finishRun(run.value, 'failed', stats, `orphans:${found.code}`);
@@ -87,6 +114,34 @@ export async function handle(
     }
     stats.removed = forgotten.value;
   }
+
+  const lost = await adapter.unregistered();
+  if (!lost.ok) {
+    await adapter.finishRun(run.value, 'failed', stats, `unregistered:${lost.code}`);
+    return lost;
+  }
+  stats.unregistered_found = lost.value.length;
+  for (const bucket of ['media', 'claims', 'posts'] as const) {
+    const names = lost.value.filter((u) => u.bucket === bucket).map((u) => u.name);
+    for (let at = 0; at < names.length; at += REMOVE_BATCH) {
+      const batch = names.slice(at, at + REMOVE_BATCH);
+      let removed: Result<null>;
+      try {
+        removed = await adapter.removeFiles(bucket, batch);
+      } catch {
+        removed = err('unknown');
+      }
+      if (removed.ok) stats.unregistered_removed += batch.length;
+      else stats.failed += batch.length;
+    }
+  }
+
+  const odd = await adapter.unrecognised();
+  if (!odd.ok) {
+    await adapter.finishRun(run.value, 'failed', stats, `unrecognised:${odd.code}`);
+    return odd;
+  }
+  stats.unrecognised = odd.value;
 
   await adapter.finishRun(run.value, stats.failed > 0 ? 'failed' : 'ok', stats);
   return ok(stats);

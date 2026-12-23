@@ -10,7 +10,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | --- | --- | --- | --- | --- |
 | `job_dispatch_events` | `kv-dispatch-events` | `dispatch-events` | each minute | Notifications, screening, push (see [outbox lag](outbox-lag.md)) |
 | `job_identity_cleanup_pending` | `kv-identity-cleanup-pending` | `identity_cleanup_pending` | 09:15 UTC | Unfinished sign-ups are not removed |
-| `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused uploads are not deleted |
+| `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused and never-registered uploads are not deleted |
 | `job_moderation_prune_rate_counters` | `kv-moderation-prune-rate-counters` | `moderation_prune_rate_counters` | 09:30 UTC | Old rate-limit counters pile up |
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
@@ -36,6 +36,7 @@ Run records are kept 90 days (`ops.job_runs_keep_days`) and daily SLO figures 13
 
 - A SQL job that errors: read `return_message`, fix the cause in a new migration, then run the job once by hand from the SQL editor (for example `select moderation.end_suspensions();`).
 - `send-push` or the sweep failing with `provider_unavailable`, `timeout` or `network`: the outside service is down (Expo for pushes, the moderation provider for the sweep). Check its status page; nothing is lost, the next runs take the queue and the backlog. `provider_config` means a key is wrong: a person fixes it (the FCM or APNs keys in EAS, or `KV_SCREENING_API_KEY`).
+- `media-cleanup` with `failed` in its stats: Storage refused a delete. The next run lists the same files again. `unrecognised` is a count of old files outside the `<account>/<media id>/` shape; they are kept, so look at them by hand in Storage if the count grows.
 - A function job: redeploy the function (`supabase functions deploy <name> --no-verify-jwt`), check the Vault secrets and the cron secret ([rotating secrets](rotate-secrets.md)).
 - A stuck run (the process died mid-run): the next finished run clears it; to clear it now, close it: `select kernel.finish_job(<id>, 'failed', '{}', 'closed by hand');`
 - A paused or missing cron job: `select cron.alter_job((select jobid from cron.job where jobname = '<cron job>'), active := true);`. A missing job is restored by re-running the `cron.schedule` line from its migration.
