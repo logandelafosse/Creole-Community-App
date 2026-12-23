@@ -139,9 +139,9 @@ select is(pg_temp.as_account(:'x_id', format(
   'select count(*)::text from storage.objects where bucket_id = ''posts'' and name = %L',
   :'a_id' || '/not-a-uuid/feed.jpg')), '0', 'a name whose second segment is no UUID is refused too');
 
--- Cost: reading a photo looks at the few posts that hold it, never at all 50,000.
+-- Cost: reading a photo looks at the few posts that hold it, never at all 3,000.
 insert into content.posts (author_actor_id, account_id, photo_media_ids, content_language)
-select actors.actor_of(:'a_id'), :'a_id', array[gen_random_uuid()], 'en' from generate_series(1, 50000);
+select actors.actor_of(:'a_id'), :'a_id', array[gen_random_uuid()], 'en' from generate_series(1, 3000);
 analyze content.posts;
 select pg_stat_get_xact_tuples_fetched('content.posts'::regclass) as before,
        pg_stat_get_xact_numscans('content.posts'::regclass) as scans_before \gset

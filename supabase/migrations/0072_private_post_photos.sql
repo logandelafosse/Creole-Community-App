@@ -140,6 +140,8 @@ language sql
 stable
 security definer
 set search_path = ''
+-- The @> estimate under EXISTS lets the planner bet on a seq scan; the photo lookup must stay an index lookup on every Storage read.
+set enable_seqscan = off
 as $$
   select exists (
     select from content.posts p
