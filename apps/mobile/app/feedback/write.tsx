@@ -55,6 +55,10 @@ export default function WriteFeedbackScreen() {
           leave();
         }}
         onDiscard={() => {
+          // A send from Review that did not go through kept the item on the
+          // phone as waiting; Discard removes that copy too.
+          const now = heldFeedback(account);
+          if (now?.kind === kind) void createFeedbackStore(deviceStorage()).remove(owner, now.id);
           dropHeldFeedback();
           leave();
         }}

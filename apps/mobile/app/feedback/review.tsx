@@ -1,9 +1,10 @@
 import { createFeedbackStore, dropHeldFeedback, heldFeedback, holdFeedback } from '@kv/feedback';
 import { ReviewFeedback } from '@kv/feedback/native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { makeId, useFeedbackSession } from '@/feedback/env';
+import { leaveFeedback } from '@/feedback/leave';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
@@ -11,6 +12,7 @@ import { deviceStorage } from '@/storage';
 // Only the press of "Send to the team" sends; Sending is a state of this screen.
 export default function ReviewFeedbackScreen() {
   const client = getClient();
+  const navigation = useNavigation();
   const session = useFeedbackSession(client);
   if (!session) return <SafeAreaView className="flex-1 bg-background dark:bg-background-dark" />;
   const { account, owner, env } = session;
@@ -37,7 +39,12 @@ export default function ReviewFeedbackScreen() {
         onKept={(kept) => holdFeedback(account, kept)}
         onSent={(reference) => {
           dropHeldFeedback();
-          router.replace({ pathname: '/feedback/sent', params: { reference } });
+          // Choose and Write go too: Write still holds the sent text.
+          leaveFeedback(
+            { pathname: '/feedback/sent', params: { reference } },
+            navigation.getState()?.routes,
+            'push',
+          );
         }}
       />
     </SafeAreaView>

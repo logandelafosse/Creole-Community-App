@@ -15,7 +15,9 @@ export async function submitFeedback(
   env: FeedbackEnv,
   timer?: SendTimer,
 ): Promise<SendOutcome> {
-  await store.save(owner, item, item.savedWhy);
+  // Not kept (the storage refused it, or a sign-out came between): nothing
+  // goes out, and the screen offers the press again.
+  if (!(await store.save(owner, item, item.savedWhy))) return { state: 'retry', admitted: false };
   const outcome = await sendFeedback(client, item, env, timer);
   // Recorded even when the screen has closed: the store drops it after a
   // sign-out, and the item stays waiting in every state but sent.

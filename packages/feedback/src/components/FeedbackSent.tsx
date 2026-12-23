@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Button, focusTarget, moveFocus, Text } from '@kv/ui/native';
+import { Button, decorative, focusTarget, moveFocus, Text } from '@kv/ui/native';
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { ScrollView, useColorScheme, View } from 'react-native';
 
@@ -25,7 +25,10 @@ export function FeedbackSent({ reference, signedIn, onDone, onHistory }: Feedbac
       className="bg-background dark:bg-background-dark flex-1"
       contentContainerClassName="grow gap-4 px-6 pb-7 pt-16"
     >
-      <View className="bg-success-soft dark:bg-success-soft-dark h-24 w-24 items-center justify-center rounded-full">
+      <View
+        className="bg-success-soft dark:bg-success-soft-dark h-24 w-24 items-center justify-center rounded-full"
+        {...decorative}
+      >
         <Ionicons name="checkmark" size={48} color={color('success', scheme)} />
       </View>
       <View

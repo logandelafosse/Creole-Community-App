@@ -53,3 +53,20 @@ export function moveFocus(node: unknown): void {
 
 /** On the web, lets moveFocus reach an element that is not a control, without adding a tab stop. */
 export const focusTarget = Platform.OS === 'web' ? ({ tabIndex: -1 } as const) : {};
+
+/**
+ * Says a short status aloud, such as "Keep the app open". iOS has no live
+ * regions, so it hears this; the web and Android hear the status from an
+ * element with accessibilityLiveRegion that stays mounted while its text
+ * changes, so they are not told twice.
+ */
+export function announce(message: string): void {
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+}
+
+/** Hides a decorative part, such as an icon beside words that say the same, on every platform. */
+export const decorative = {
+  'aria-hidden': true,
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;

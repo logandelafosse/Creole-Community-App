@@ -37,3 +37,29 @@ test.each([
     expect.objectContaining({ state: 'waiting', savedWhy: why, text: 'The feed is blank' }),
   ]);
 });
+
+describe('when the item could not be kept on the phone, nothing is sent', () => {
+  test('the storage refuses the write: the press is offered again', async () => {
+    const storage = memoryStorage();
+    storage.setItem = async () => {
+      throw new Error('disk full');
+    };
+    const store = createFeedbackStore(storage);
+    const { client, invoke } = fakeClient();
+    const outcome = await submitFeedback(client, store, feedbackOwner('a1'), item(), memberEnv);
+    expect(outcome).toEqual({ state: 'retry', admitted: false });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  test('a sign-out came between: the old account sends nothing and keeps nothing', async () => {
+    const storage = memoryStorage();
+    const store = createFeedbackStore(storage);
+    const owner = feedbackOwner('a1');
+    await store.forget('a1');
+    const { client, invoke } = fakeClient();
+    const outcome = await submitFeedback(client, store, owner, item(), memberEnv);
+    expect(outcome).toEqual({ state: 'retry', admitted: false });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(await store.list('a1')).toEqual([]);
+  });
+});

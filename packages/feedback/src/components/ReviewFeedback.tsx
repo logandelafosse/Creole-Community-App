@@ -1,10 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRequestGate, type Client } from '@kv/kernel';
-import { t, term } from '@kv/localization';
+import { shownLabel, t, term } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Button, Card, SwitchRow, Text } from '@kv/ui/native';
-import { useRef, useState } from 'react';
+import {
+  announce,
+  Button,
+  Card,
+  decorative,
+  focusTarget,
+  moveFocus,
+  SwitchRow,
+  Text,
+} from '@kv/ui/native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { useColorScheme, View } from 'react-native';
 
 import { editFeedback, type FeedbackEnv, type WaitingItem } from '../item';
@@ -46,18 +55,29 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   // The item as the last send left it (admitted once, admitted for good).
   const item = useRef(props.item);
   const busy = useRef(false);
+  const notSent = useRef<ComponentRef<typeof View>>(null);
   const member = env.signedIn;
   const rows = buildReview(props.item, env).filter(
-    // A visitor's item carries the app version and the phone only (owner's pick).
-    (r) => member || r.row === 'appVersion' || r.row === 'phone',
+    // Every value the phone sends is listed, a visitor's app language too. A
+    // visitor's member-code line in the issue only says "signed out" and
+    // carries nothing about them, so it is not listed.
+    (r) => member || r.row !== 'memberCode',
   );
   const sending = phase === 'sending';
+  // "Not sent yet" takes focus each time it appears, as Sent's heading does.
+  useEffect(() => {
+    if (phase === 'notSent') moveFocus(notSent.current);
+  }, [phase]);
 
   function send() {
     if (!client || busy.current) return;
     busy.current = true;
     setPhase('sending');
+    announce(shownLabel(term('feedback.review.keepOpen')));
     const wanted = member && allowEmail;
+    // Turning the switch after a send the server may have admitted makes a new
+    // key (editFeedback): the server would answer the old key with the item as
+    // first sent, without the new email choice. Never admitted, the key stays.
     const ready =
       wanted === item.current.allowEmail
         ? item.current
@@ -80,11 +100,14 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       top={<FeedbackTop title={term('feedback.review.title')} onBack={onBack} />}
       footer={
         <>
-          {sending ? (
-            <Text variant="caption" tone="muted" accessibilityLiveRegion="polite">
-              <Term k="feedback.review.keepOpen" />
-            </Text>
-          ) : null}
+          {/* Mounted before the send, so the web and Android read the note when it appears. */}
+          <View accessibilityLiveRegion="polite">
+            {sending ? (
+              <Text variant="caption" tone="muted">
+                <Term k="feedback.review.keepOpen" />
+              </Text>
+            ) : null}
+          </View>
           <Button
             label={term(sending ? 'feedback.review.sending' : 'feedback.review.send')}
             disabled={sending || !client}
@@ -143,17 +166,24 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
         </Card>
       ) : null}
       <View className="mx-1 flex-row items-start gap-2">
-        <Ionicons name="lock-closed-outline" size={18} color={color('muted-foreground', scheme)} />
+        <Ionicons
+          name="lock-closed-outline"
+          size={18}
+          color={color('muted-foreground', scheme)}
+          {...decorative}
+        />
         <Text variant="caption" tone="muted" className="flex-1">
           <Term k="feedback.review.who" />
         </Text>
       </View>
       {phase === 'notSent' ? (
         <View
+          ref={notSent}
           accessible
           accessibilityRole="alert"
           accessibilityLiveRegion="assertive"
           className="rounded-row bg-muted dark:bg-muted-dark gap-1 p-4"
+          {...focusTarget}
         >
           <Text variant="label">
             <Term k="feedback.review.notSentTitle" />
