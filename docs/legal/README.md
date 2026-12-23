@@ -40,7 +40,7 @@ Paths are under the repository root.
 | Messages never screened | `0024_moderation_screening.sql` header, `supabase/functions/screen-content/handler.ts` (`SCREENED`) |
 | Posts, comments (and event text through its post) are screened by an outside provider; off without a key | `supabase/functions/screen-content/adapter.ts`, `handler.ts`, `0046_events.sql` (`content.post_screening_text`) |
 | Photos: resized, metadata removed before upload | `packages/media/src/index.ts` (`stripJpegMetadata`) |
-| `media` bucket public by URL; `claims` bucket private | `0011_media.sql` (storage buckets and policies), `0063_security_review_fixes.sql`; issue #169 |
+| `media` bucket (avatars, group photos) public by URL; `claims` private; `posts` private, readable only by people who can see the post, through 15-minute links | `0011_media.sql`, `0063_security_review_fixes.sql`, `0074_private_post_photos.sql` (`kv_posts_select`, `content.post_photo_visible`); `packages/media/src/index.ts` (`POST_PHOTO_LINK_SECONDS`) |
 | Photos unused for 24 hours are removed | `0011_media.sql` (`media.orphan_grace_hours`, `media.cleanup_tick`) |
 | Push token and platform stored; message push names sender only | `0038_notifications.sql` (`push_tokens`), `0040_push.sql`, `supabase/functions/send-push/handler.ts` (header) |
 | Push token removed at sign-out and at deletion request | `apps/mobile/src/signOut.ts`, `0058_identity_deletion.sql` |
@@ -71,7 +71,7 @@ Paths are under the repository root.
 | Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |
 | Directory pages (organizations, shops) and library resources from the Nouzòt import | `0048_nouzot_import.sql`, `0047_directory.sql` |
 | Push token also dropped when Expo reports the device gone | `apps/mobile/src/signOut.ts` |
-| Photo path is the account id plus a random media id (not guessable); deleted/hidden posts keep photos readable until the purge | `0011_media.sql` (header), `packages/media/src/native.ts` (`Crypto.randomUUID`) |
+| Photo path is the account id plus a random media id (not guessable); a deleted post's files stay stored until the purge | `0011_media.sql` (header), `packages/media/src/native.ts` (`Crypto.randomUUID`) |
 | Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |
 
 Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth and the hosting provider keep in their own logs, whether Supabase stores Google profile data, the legal entity, the support email, the governing law and the screening provider's name.

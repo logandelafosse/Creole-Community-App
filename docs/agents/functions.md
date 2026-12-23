@@ -1,6 +1,6 @@
 # Edge Functions
 
-Edge Functions exist only where a secret or an outside call is needed. They hold no rules: a function shapes input and output and may end by calling one RPC. Rules live in the database.
+Edge Functions exist only where a secret or an outside call is needed. They hold no rules: a function shapes input and output and calls `api` RPCs for its reads and writes (media-cleanup, for example, calls several). Rules live in the database.
 
 ## Layout
 

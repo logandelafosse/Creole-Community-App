@@ -25,7 +25,7 @@ We may ask one question to check it is you. [TODO(owner): how requests by email 
 
 | When | What happens |
 | --- | --- |
-| At once | Your profile, posts, comments and messages are hidden from other members. You are signed out. Notifications to your phone stop. **Photos are not hidden:** anyone with a photo's web address can still open it until the erasure. |
+| At once | Your profile, posts, comments and messages are hidden from other members. You are signed out. Notifications to your phone stop. Post photos stop opening for others too. **Your profile photo and group photos are not hidden:** anyone with their web address can still open them until the erasure. |
 | Days 1 to 14 | You can sign in and cancel. Everything comes back, except other signed-in phones and phone notifications, which you turn on again. |
 | After 14 days | A job runs every day at 09:00 UTC and erases your account. It handles at most 100 accounts a day. If you signed in with Apple and Apple does not answer, it can wait up to 3 more days. The last remaining admin is never erased. |
 
