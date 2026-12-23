@@ -1,4 +1,4 @@
--- 0072 private post photos (#169, part 2): post photos move to a private Storage
+-- 0074 private post photos (#169, part 2): post photos move to a private Storage
 -- bucket whose read policy follows post visibility.
 --
 -- Until now post photos sat in the public `media` bucket, so anyone holding a
