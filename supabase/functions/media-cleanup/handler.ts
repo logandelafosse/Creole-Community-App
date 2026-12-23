@@ -33,7 +33,7 @@ export interface CleanupStats {
   unrecognised: number;
 }
 
-/** Names per Storage `remove` call. */
+/** Orphans or names per Storage `remove` call; an orphan has up to 3 files, and Storage caps a call at 1000. */
 const REMOVE_BATCH = 100;
 
 export interface CleanupAdapter {
@@ -93,16 +93,18 @@ export async function handle(
 
   const gone: string[] = [];
   for (const bucket of ['media', 'claims', 'posts'] as const) {
-    const batch = found.value.filter((o) => o.bucket === bucket);
-    if (batch.length === 0) continue;
-    let removed: Result<null>;
-    try {
-      removed = await adapter.removeFiles(bucket, batch.flatMap(filesOf));
-    } catch {
-      removed = err('unknown');
+    const all = found.value.filter((o) => o.bucket === bucket);
+    for (let at = 0; at < all.length; at += REMOVE_BATCH) {
+      const batch = all.slice(at, at + REMOVE_BATCH);
+      let removed: Result<null>;
+      try {
+        removed = await adapter.removeFiles(bucket, batch.flatMap(filesOf));
+      } catch {
+        removed = err('unknown');
+      }
+      if (removed.ok) gone.push(...batch.map((o) => o.media_id));
+      else stats.failed += batch.length;
     }
-    if (removed.ok) gone.push(...batch.map((o) => o.media_id));
-    else stats.failed += batch.length;
   }
 
   if (gone.length > 0) {

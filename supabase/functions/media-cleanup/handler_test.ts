@@ -40,7 +40,7 @@ function fake(opts: {
   orphans?: Result<Orphan[]>;
   unregistered?: Result<Upload[]>;
   unrecognised?: Result<number>;
-  remove?: (bucket: string) => Result<null>;
+  remove?: (bucket: string, files: string[]) => Result<null>;
   forget?: Result<number>;
 }): Fake {
   const f: Fake = {
@@ -53,7 +53,7 @@ function fake(opts: {
     unrecognised: () => Promise.resolve(opts.unrecognised ?? ok(0)),
     removeFiles: (bucket, files) => {
       f.removed.push([bucket, files]);
-      return Promise.resolve(opts.remove ? opts.remove(bucket) : ok(null));
+      return Promise.resolve(opts.remove ? opts.remove(bucket, files) : ok(null));
     },
     forget: (ids) => {
       f.forgotten.push(ids);
@@ -211,6 +211,29 @@ Deno.test('a failed unregistered listing ends the run as failed', async () => {
   assertEquals(g.finished[0]?.[2], 'unrecognised:timeout');
 });
 
+Deno.test(
+  'orphans are removed in chunks under the Storage cap, and a failed chunk fails only its own',
+  async () => {
+    const orphans = Array.from({ length: 350 }, (_, i) => orphan(`m${i}`, 'posts'));
+    const f = fake({
+      orphans: ok(orphans),
+      remove: (_bucket, files) => (files[0] === 'acct/m100/thumb.jpg' ? err('storage') : ok(null)),
+    });
+    const out = await handle({}, f);
+    assertEquals(f.removed.length, 4);
+    assertEquals(
+      f.removed.every(([, files]) => files.length <= 300),
+      true,
+    );
+    assertEquals(f.removed.flatMap(([, files]) => files).length, 350 * 3);
+    assertEquals(f.forgotten.flat().length, 250);
+    assertEquals(f.forgotten.flat().includes('m100'), false);
+    assertEquals(f.forgotten.flat().includes('m349'), true);
+    assertEquals(out.ok && [out.value.found, out.value.removed, out.value.failed], [350, 250, 100]);
+    assertEquals(f.finished[0]?.[0], 'failed');
+  },
+);
+
 Deno.test('the adapter calls the media RPCs and Storage', async () => {
   const calls: Array<[string, Record<string, unknown> | undefined]> = [];
   const replies: Record<string, unknown> = {
@@ -260,6 +283,7 @@ Deno.test('the adapter calls the media RPCs and Storage', async () => {
     ],
   );
   assertEquals(calls[0]?.[1], { job: 'media-cleanup' });
+  assertEquals(calls[1]?.[1], { n: 500 });
   assertEquals(calls[3]?.[1], { n: 500 });
   assertEquals(calls[2]?.[1], { ids: ['m1', 'm2'] });
   assertEquals(removals, [
