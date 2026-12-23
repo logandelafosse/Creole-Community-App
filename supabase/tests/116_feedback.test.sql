@@ -152,7 +152,8 @@ select is(
     "feedback.global_hourly_cap": 60, "feedback.visitor_hourly_cap": 20,
     "feedback.max_text_chars": 2000, "feedback.max_screenshots": 3,
     "feedback.github_timeout_ms": 8000, "feedback.reply_email_keep_days": 90,
-    "feedback.screenshot_keep_days": 180, "feedback.keep_days": 365}'::jsonb,
+    "feedback.screenshot_keep_days": 180, "feedback.keep_days": 365,
+    "feedback.erase_batch": 25, "feedback.erasure_keep_days": 30}'::jsonb,
   'the limits are seeded with their placeholder defaults');
 
 -- Settings, for visitors and members ------------------------------------------------------
