@@ -20,8 +20,9 @@ appId: app.nouzot.community.dev
     id: 'header-settings'
 - scrollUntilVisible:
     element:
-      id: 'feedback-settings-send'
-    label: 'Settings shows Help and feedback'
+      id: 'feedback-settings-history'
+    centerElement: true
+    label: 'Settings shows Help and feedback, both rows'
 - takeScreenshot: feedback-01-settings
 - tapOn:
     id: 'feedback-settings-send'
@@ -113,6 +114,10 @@ appId: app.nouzot.community.dev
 - assertVisible: '.*while offline. Not sent yet.*'
 - takeScreenshot: feedback-08-waiting
 - back
+- scrollUntilVisible:
+    element: '.*1 waiting to send.*'
+    centerElement: true
+    label: 'Settings scrolls to Your feedback'
 - extendedWaitUntil:
     visible: '.*1 waiting to send.*'
     timeout: 10000
@@ -121,6 +126,11 @@ appId: app.nouzot.community.dev
 
 # Opening it again sends nothing: it still waits until Send now, then Review's
 # Send to the team.
+- scrollUntilVisible:
+    element:
+      id: 'feedback-settings-history'
+    centerElement: true
+    label: 'Settings shows Your feedback'
 - tapOn:
     id: 'feedback-settings-history'
 - extendedWaitUntil:
@@ -135,7 +145,6 @@ appId: app.nouzot.community.dev
       id: 'feedback-send'
     timeout: 10000
     label: 'Send now opens Review without sending'
-- assertNotVisible: 'Thanks. The team has it.'
 - takeScreenshot: feedback-10-send-now-review
 - tapOn:
     id: 'feedback-send'

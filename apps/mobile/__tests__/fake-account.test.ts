@@ -49,6 +49,7 @@ import {
 } from '@kv/graph';
 import { report } from '@kv/moderation';
 import {
+  editFeedback,
   getFeedbackQuota,
   feedbackRequest,
   getFeedbackSettings,
@@ -852,6 +853,40 @@ describe('fake account client', () => {
       });
     });
 
+    test('an offline item edited after its first try (a new key) is offline once again', async () => {
+      const client = await activeClient();
+      const offline = item(`Saved while offline ${FAKE_OFFLINE_MARKER}`);
+      const first = await sendFeedback(client, offline, memberEnv);
+      expect(first).toEqual({ state: 'offline', admitted: true });
+      // The screen keeps admitted once set, so an edit makes a new key.
+      const edited = editFeedback(
+        { ...offline, admitted: true },
+        { text: `Edited while offline ${FAKE_OFFLINE_MARKER}` },
+        makeId,
+      );
+      expect(edited.key).not.toBe(offline.key);
+      expect(await sendFeedback(client, edited, memberEnv)).toEqual({
+        state: 'offline',
+        admitted: true,
+      });
+      expect(await sendFeedback(client, edited, memberEnv)).toEqual({
+        state: 'sent',
+        reference: '7KQ-4M2',
+        admitted: true,
+      });
+    });
+
+    test('text is measured as the function measures it: trimmed, in code points', async () => {
+      const client = await activeClient();
+      const body = feedbackRequest(item('Measured'), memberEnv);
+      // 2,000 emoji are 4,000 UTF-16 units but 2,000 characters to the function.
+      const send = (text: string) =>
+        client.invoke('send-feedback', { ...body, idempotency_key: makeId(), text });
+      expect((await send(`  ${'\u{1F600}'.repeat(2000)}  `)).ok).toBe(true);
+      expect(await send('\u{1F600}'.repeat(2001))).toEqual({ ok: false, code: 'invalid' });
+      expect(await send('   ')).toEqual({ ok: false, code: 'invalid' });
+    });
+
     test('after the daily limit a member is rate limited; a crash item gets two more', async () => {
       const client = await activeClient();
       for (let i = 0; i < 5; i++) {
@@ -871,8 +906,12 @@ describe('fake account client', () => {
       const client = createFakeAccountClient(NOW);
       expect(await getFeedbackQuota(client)).toEqual({ ok: false, code: 'unauthenticated' });
       expect((await sendFeedback(client, item('Cannot sign in'), visitorEnv)).state).toBe('sent');
-      expect((await sendFeedback(client, item('Still cannot'), visitorEnv)).state).toBe('sent');
+      const second = item('Still cannot');
+      const sent = await sendFeedback(client, second, visitorEnv);
+      expect(sent).toEqual({ state: 'sent', reference: '7KQ-4M3', admitted: true });
       expect((await sendFeedback(client, item('Third'), visitorEnv)).state).toBe('limit');
+      // At the limit, the same item sent again (its answer was lost) gets its reference.
+      expect(await sendFeedback(client, second, visitorEnv)).toEqual(sent);
       // A screenshot or no device id is refused, as the function refuses it.
       const body = feedbackRequest(item('Refused'), visitorEnv);
       expect(await client.invoke('send-feedback', { ...body, device_id: null })).toEqual({

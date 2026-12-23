@@ -2,6 +2,7 @@
 // and walks one account through the gate in memory, so the Maestro flow runs
 // without Supabase, Google or Apple. Only a build made with
 // EXPO_PUBLIC_FAKE_ACCOUNT=1 includes it; the export scan fails on its marker.
+import { SEND_FUNCTION } from '@kv/feedback';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
 /** Kept in the client object so the export scan can find this file in a bundle. */
@@ -287,7 +288,8 @@ function feedbackBody(body: Args) {
     (kind === 'problem' || kind === 'idea') &&
     typeof text === 'string' &&
     text.trim().length > 0 &&
-    text.length <= FEEDBACK_DEFAULTS.max_text_chars &&
+    // Counted as the function counts it: trimmed, in code points.
+    [...text.trim()].length <= FEEDBACK_DEFAULTS.max_text_chars &&
     typeof crash === 'boolean' &&
     !(crash && kind === 'idea') &&
     typeof app === 'object' &&
@@ -1131,7 +1133,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     // Feedback is answered here (FB13). No link previews on device tests: the
     // post goes without one.
     invoke: async (name: string, body: Args) =>
-      name === 'send-feedback' ? sendFeedbackHere(body) : err('unreachable'),
+      name === SEND_FUNCTION ? sendFeedbackHere(body) : err('unreachable'),
     // Photos are taken and dropped; their links lead nowhere.
     storage: {
       upload: async () => (session ? ok(null) : err('unauthenticated')),

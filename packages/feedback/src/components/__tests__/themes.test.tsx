@@ -5,7 +5,7 @@
 // token. The token pairs themselves are measured in packages/ui's contrast test.
 import { color } from '@kv/ui';
 import { PortalHost } from '@kv/ui/native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Image, StyleSheet } from 'react-native';
 import type { ReactElement } from 'react';
 import type { JsonElement } from 'test-renderer';
@@ -51,8 +51,13 @@ const ICON_TOKENS = [
   'selected-foreground',
 ];
 
+/** Image.getSize's callbacks; a case calls them to show the picture at its size. */
+let sizes: ((width: number, height: number) => void)[] = [];
 beforeEach(() => {
-  jest.spyOn(Image, 'getSize').mockImplementation(() => undefined);
+  sizes = [];
+  jest.spyOn(Image, 'getSize').mockImplementation(((_uri: string, done) => {
+    sizes.push(done);
+  }) as typeof Image.getSize);
 });
 
 const noop = () => undefined;
@@ -93,67 +98,134 @@ const review = (env = memberEnv, answer?: ReturnType<typeof err>) => (
   />
 );
 
-const screens: Record<string, () => ReactElement> = {
-  Choose: () => <ChooseFeedback onChoose={noop} onBack={noop} />,
-  'Choose at the daily limit': () => <ChooseFeedback onChoose={noop} onBack={noop} limit={5} />,
-  'Write a problem': () => (
-    <FeedbackForm
-      kind="problem"
-      initial={null}
-      maxTextChars={2000}
-      onCheck={noop}
-      onKeep={noop}
-      onDiscard={noop}
-    />
-  ),
-  'Write an idea': () => (
-    <FeedbackForm
-      kind="idea"
-      initial={idea()}
-      maxTextChars={2000}
-      onCheck={noop}
-      onKeep={noop}
-      onDiscard={noop}
-    />
-  ),
-  'Check your screenshot': () => (
+type Case = {
+  render: () => ReactElement;
+  /** What is pressed after the screen shows, to reach the state checked. */
+  then?: () => Promise<void>;
+  /** The screen draws no icon (the rest must draw at least one, so the icon check bites). */
+  noIcons?: true;
+};
+
+/** Review after Send to the team got `code`: the alert that state shows, by its heading. */
+const reviewState = (env: typeof memberEnv, code: string, heading: string | RegExp): Case => ({
+  render: () => review(env, err(code)),
+  then: async () => {
+    await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
+    const alert = await screen.findByRole('alert');
+    expect(String(alert.props.accessibilityLabel)).toMatch(heading);
+  },
+});
+
+/** The screenshot once its size is known, with Cover a part or Crop pressed. */
+const editing = (tool: RegExp, hint: string): Case => ({
+  render: () => (
     <CheckScreenshot uri="file:///shot.jpg" onDone={noop} onRemove={noop} onEdited={noop} />
   ),
-  'Review, a member': () => review(),
-  'Review, a visitor': () => review(visitorEnv),
-  'Review, offline': () => review(memberEnv, err('network')),
-  "Review, didn't send": () => review(memberEnv, err('unknown')),
-  'Review, daily limit': () => review(memberEnv, err('rate_limited')),
-  'Review, signed out while sending': () => review(memberEnv, err('unauthenticated')),
-  'Review, offline as a visitor': () => review(visitorEnv, err('network')),
-  'Sent, a member': () => (
-    <FeedbackSent reference="7KQ-4M2" signedIn onDone={noop} onHistory={noop} />
+  then: async () => {
+    await act(async () => sizes.forEach((done) => done(1080, 2400)));
+    await fireEvent.press(screen.getByRole('button', { name: tool }));
+    expect(screen.getByText(hint)).toBeTruthy();
+  },
+});
+
+const screens: Record<string, Case> = {
+  Choose: { render: () => <ChooseFeedback onChoose={noop} onBack={noop} /> },
+  'Choose at the daily limit': {
+    render: () => <ChooseFeedback onChoose={noop} onBack={noop} limit={5} />,
+  },
+  'Write a problem': {
+    render: () => (
+      <FeedbackForm
+        kind="problem"
+        initial={null}
+        maxTextChars={2000}
+        onCheck={noop}
+        onKeep={noop}
+        onDiscard={noop}
+      />
+    ),
+  },
+  'Write an idea': {
+    // No area to pick, so no chevron.
+    noIcons: true,
+    render: () => (
+      <FeedbackForm
+        kind="idea"
+        initial={idea()}
+        maxTextChars={2000}
+        onCheck={noop}
+        onKeep={noop}
+        onDiscard={noop}
+      />
+    ),
+  },
+  'Check your screenshot': {
+    render: () => (
+      <CheckScreenshot uri="file:///shot.jpg" onDone={noop} onRemove={noop} onEdited={noop} />
+    ),
+  },
+  'Check your screenshot, Cover a part': editing(
+    /^Cover a part/,
+    'Drag across each part to cover it.',
   ),
-  'Sent, a visitor': () => <FeedbackSent reference="7KQ-4M2" signedIn={false} onDone={noop} />,
-  'Your feedback': () => (
-    <FeedbackHistory
-      items={[waiting, sentItem]}
-      onSendNow={noop}
-      onEdit={noop}
-      onDelete={noop}
-      onNew={noop}
-      onBack={noop}
-    />
+  'Check your screenshot, Crop': editing(/^Crop/, 'Drag across the part to keep.'),
+  'Review, a member': { render: () => review() },
+  'Review, a visitor': { render: () => review(visitorEnv) },
+  'Review, offline': reviewState(memberEnv, 'network', /^You're offline\. Your feedback is saved/),
+  "Review, didn't send": reviewState(memberEnv, 'unknown', /^It didn't go through/),
+  'Review, daily limit': reviewState(memberEnv, 'rate_limited', /^You've (reached|sent)/),
+  'Review, signed out while sending': reviewState(
+    memberEnv,
+    'unauthenticated',
+    /^Please sign in again/,
   ),
-  'Your feedback, empty': () => (
-    <FeedbackHistory
-      items={[]}
-      onSendNow={noop}
-      onEdit={noop}
-      onDelete={noop}
-      onNew={noop}
-      onBack={noop}
-    />
+  'Review, refused': reviewState(memberEnv, 'invalid', /^This feedback can't be sent/),
+  'Review, turned off': reviewState(
+    memberEnv,
+    'feedback_off',
+    /^The team isn't taking feedback right now/,
   ),
-  'Settings rows': () => <FeedbackSettingsRows waiting={1} onSend={noop} onHistory={noop} />,
-  'Settings rows, off': () => (
-    <FeedbackSettingsRows waiting={0} off onSend={noop} onHistory={noop} />
+  'Review, offline as a visitor': reviewState(
+    visitorEnv,
+    'network',
+    /^You're offline\. Nothing was sent/,
   ),
+  'Sent, a member': {
+    render: () => <FeedbackSent reference="7KQ-4M2" signedIn onDone={noop} onHistory={noop} />,
+  },
+  'Sent, a visitor': {
+    render: () => <FeedbackSent reference="7KQ-4M2" signedIn={false} onDone={noop} />,
+  },
+  'Your feedback': {
+    render: () => (
+      <FeedbackHistory
+        items={[waiting, sentItem]}
+        onSendNow={noop}
+        onEdit={noop}
+        onDelete={noop}
+        onNew={noop}
+        onBack={noop}
+      />
+    ),
+  },
+  'Your feedback, empty': {
+    render: () => (
+      <FeedbackHistory
+        items={[]}
+        onSendNow={noop}
+        onEdit={noop}
+        onDelete={noop}
+        onNew={noop}
+        onBack={noop}
+      />
+    ),
+  },
+  'Settings rows': {
+    render: () => <FeedbackSettingsRows waiting={1} onSend={noop} onHistory={noop} />,
+  },
+  'Settings rows, off': {
+    render: () => <FeedbackSettingsRows waiting={0} off onSend={noop} onHistory={noop} />,
+  },
 };
 
 /** Token classes (bg-, text-, border-) drawn, and those with no dark twin in the same element. */
@@ -188,22 +260,22 @@ describe.each(['light', 'dark'] as const)('feedback screens in %s', (scheme) => 
 
   test.each(Object.keys(screens))('%s', async (name) => {
     mockScheme = scheme;
+    const { render: draw, then, noIcons } = screens[name]!;
     const view = await render(
       <>
-        {screens[name]!()}
+        {draw()}
         <PortalHost />
       </>,
     );
-    // The states after a send show once Send to the team was pressed.
-    if (name.startsWith('Review, ') && !name.endsWith('member') && !name.endsWith('visitor')) {
-      await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
-      await screen.findByRole('alert');
-    }
+    await then?.();
     const tree = view.toJSON() as JsonElement | JsonElement[] | null;
     expectAccessible(tree as never);
     const classes = untwinned(tree);
     expect(classes.seen).toBeGreaterThan(0);
     expect(classes.missing).toEqual([]);
-    expect(iconColors(tree).filter((c) => !theme.includes(c.toUpperCase()))).toEqual([]);
+    const icons = iconColors(tree);
+    if (noIcons) expect(icons).toEqual([]);
+    else expect(icons.length).toBeGreaterThan(0);
+    expect(icons.filter((c) => !theme.includes(c.toUpperCase()))).toEqual([]);
   });
 });
