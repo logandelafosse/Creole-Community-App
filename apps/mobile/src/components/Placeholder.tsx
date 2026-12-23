@@ -6,6 +6,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { IrisHero } from './IrisMark';
+
 const SharedFooter = createContext<ReactNode>(null);
 const WithBack = createContext(false);
 
@@ -37,8 +39,11 @@ export function Placeholder({
   title,
   children,
   footer,
+  hero = false,
 }: {
   title: Shown;
+  /** The large iris and the app's name above the title, on the first steps in. */
+  hero?: boolean;
   children?: ReactNode;
   footer?: ReactNode;
 }) {
@@ -56,6 +61,7 @@ export function Placeholder({
         />
       ) : null}
       <ScrollView contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}>
+        {hero ? <IrisHero /> : null}
         {back ? null : (
           <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
             <ShownText value={title} />

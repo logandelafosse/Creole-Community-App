@@ -80,7 +80,7 @@ export function SignIn({ client, adapter, onSignedIn, footer }: Props) {
   }
 
   return (
-    <Placeholder title={term('screens.gate.signIn.title')} footer={footer}>
+    <Placeholder hero title={term('screens.gate.signIn.title')} footer={footer}>
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
       ) : loadError ? (

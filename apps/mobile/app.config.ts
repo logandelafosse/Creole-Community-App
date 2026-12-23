@@ -27,6 +27,14 @@ export const VARIANTS = {
 
 export type Variant = keyof typeof VARIANTS;
 
+// The night blue behind the app icon's iris. The splash uses it in light and
+// dark mode (Logan, 2026-12-23), so opening the app looks like the icon it was
+// opened from. Not a theme token: no screen draws on it.
+// The app config is read by Node at build time and can't load the kit's tokens,
+// and the splash isn't a screen, so the colour is written here once.
+// eslint-disable-next-line no-restricted-syntax
+export const NIGHT_BLUE = '#0E1B5C';
+
 // The app icon (Logan, 2026-12-22): a purple Louisiana iris with gold signals
 // on deep blue. iOS swaps to the sand version in dark mode; Android has no dark
 // icon, so its adaptive icon keeps the blue, which its background image holds.
@@ -108,6 +116,18 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
           writeOnlyCalendarPermission:
             'Nouzòt adds an event to your calendar only when you tap Add to calendar.',
           remindersPermission: 'Nouzòt does not read or change your reminders.',
+        },
+      ],
+      // The iris on night blue while the app starts. Expo Go shows the app icon
+      // instead; check it on a release build (docs.expo.dev, SplashScreen).
+      [
+        'expo-splash-screen',
+        {
+          image: './assets/splash-icon.png',
+          imageWidth: 200,
+          resizeMode: 'contain',
+          backgroundColor: NIGHT_BLUE,
+          dark: { image: './assets/splash-icon.png', backgroundColor: NIGHT_BLUE },
         },
       ],
       // Photos are picked with the system picker; no camera or microphone.
