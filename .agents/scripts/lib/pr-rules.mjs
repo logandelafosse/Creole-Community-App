@@ -97,14 +97,17 @@ export function checkTemplate(body) {
     : { level: 'ok', message: 'Template headings present.' };
 }
 
-const EVIDENCE = [
-  /!\[[^\]]*\]\([^)]+\)/, // markdown image
-  /<img\s/i,
-  /https?:\/\/\S+\.(png|jpe?g|gif|webp|mp4|mov|webm)\b/i,
-  /https?:\/\/github\.com\/user-attachments\/\S+/i,
-  /^no ui change:\s*\S/im,
-  // The agent downloaded the CI `ui-screenshots` artifact and says what it saw.
-  /^ui screenshots:\s*\S/im,
+// Screenshots in a PR description: markdown images and <img> tags.
+const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s/gi;
+
+// Before and after, in light and dark (AGENTS.md, Design).
+export const MIN_UI_SCREENSHOTS = 4;
+
+// Files that change how every screen looks: "No UI change" never applies to them.
+const ALWAYS_VISIBLE = [
+  /^packages\/ui\/tailwind\.config\.js$/,
+  /^apps\/[^/]+\/(global\.css|tailwind\.config\.js)$/,
+  /^apps\/[^/]+\/assets\//,
 ];
 
 // A UI PR names the part of docs/design/README.md it follows (AGENTS.md, Design).
@@ -125,16 +128,20 @@ export function checkDesignLine(body, files, { isAgent }) {
 export function checkUiEvidence(body, files, { isAgent }) {
   const ui = files.filter((f) => isUiPath(f.path));
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No UI evidence needed.' };
-  const verification = sections(body).get('verification')?.join('\n') ?? '';
-  if (EVIDENCE.some((re) => re.test(stripComments(verification)))) {
-    return { level: 'ok', message: 'UI evidence present.' };
+  const verification = stripComments(sections(body).get('verification')?.join('\n') ?? '');
+  const visible = ui.some((f) => ALWAYS_VISIBLE.some((re) => re.test(f.path)));
+  if (!visible && /^no ui change:\s*\S/im.test(verification)) {
+    return { level: 'ok', message: 'No UI change, with a reason.' };
   }
+  const shots = (verification.match(IMAGE) || []).length;
+  if (shots >= MIN_UI_SCREENSHOTS) return { level: 'ok', message: 'UI screenshots present.' };
   return {
     level: 'error',
     message:
-      `UI files changed (${ui.map((f) => f.path).join(', ')}). Add a screenshot or recording ` +
-      'under "## Verification", a line "UI screenshots: <what the CI screenshots show>" ' +
-      'after reviewing the ui-screenshots artifact, or a line "No UI change: <reason>".',
+      `UI files changed (${ui.map((f) => f.path).join(', ')}). Show what members will see: ` +
+      `at least ${MIN_UI_SCREENSHOTS} screenshots under "## Verification", before and after ` +
+      'in light and dark (tools/ui-evidence/compare.js; AGENTS.md, Design), found ' +
+      `${shots}. Only when nothing a member sees changes, a line "No UI change: <reason>".`,
   };
 }
 

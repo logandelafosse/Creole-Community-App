@@ -22,4 +22,4 @@
 
 ## Verification
 
-<!-- Commands you ran and their results. Agent PRs that change UI add a screenshot or recording, a line "UI screenshots: <what the CI ui-screenshots artifact shows>" after reviewing it, or a line "No UI change: <reason>". -->
+<!-- Commands you ran and their results. A PR that changes what members see (screens, components, theme tokens, styles, app config, icons, images) shows before and after screenshots here, in light and dark: tools/ui-evidence/compare.js, then the pr-screenshots branch (AGENTS.md, Design). "No UI change: <reason>" only when no member can see the change, and never for theme, style or image files. -->
