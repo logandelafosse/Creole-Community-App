@@ -25,9 +25,23 @@ describe('app variants', () => {
 
   test('every icon a variant names exists', () => {
     for (const v of Object.values(VARIANTS)) {
-      expect(fs.existsSync(path.join(appDir, v.icon))).toBe(true);
+      for (const icon of [v.icon, v.iconDark, v.iconTinted]) {
+        expect(fs.existsSync(path.join(appDir, icon))).toBe(true);
+      }
       expect(fs.existsSync(path.join(appDir, v.androidForeground))).toBe(true);
     }
+  });
+
+  test('iOS has light, dark and tinted icons for each variant', () => {
+    for (const variant of ['development', 'production'] as const) {
+      const v = VARIANTS[variant];
+      expect(makeConfig(variant).ios?.icon).toEqual({
+        light: v.icon,
+        dark: v.iconDark,
+        tinted: v.iconTinted,
+      });
+    }
+    expect(VARIANTS.development.iconDark).not.toBe(VARIANTS.production.iconDark);
   });
 
   test('the EAS project id is only set when given', () => {

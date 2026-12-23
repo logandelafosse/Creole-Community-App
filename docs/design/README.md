@@ -119,6 +119,16 @@ look needs to change.
   frames. With no photo, show a sand placeholder, never a drawing.
 - Toasts: an ink pill above the tab bar with a small gold dot.
 
+## App icon
+
+A purple Louisiana iris with gold signals and a gold sparkle, on deep blue
+`#0E1B5C`, chosen by Logan on 2026-12-22. iOS shows the same iris on sand
+(`background`) in dark mode and a grayscale version when tinted; Android has
+no dark icon, so its adaptive icon stays blue, with the iris inside the safe
+circle and a one-colour outline for themed icons. Dev builds add a red band.
+The SVG sources are in `docs/design/app-icon/`; the PNGs in `apps/mobile/assets/`
+are exported from them.
+
 ## Motion
 
 Small and optional: content rises 8 points as it appears, sheets slide up,
