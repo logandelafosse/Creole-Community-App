@@ -205,7 +205,7 @@ select is(
 -- The allowed path -------------------------------------------------------------------------
 
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
-select x.id, x.owner, 'post', 'posts', x.owner::text || '/' || x.id::text, 10, 10, 100
+select x.id, x.owner, 'feedback', 'feedback', x.owner::text || '/' || x.id::text, 10, 10, 100
 from (values (gen_random_uuid(), :'a_id'::uuid), (gen_random_uuid(), :'a_id'::uuid),
              (gen_random_uuid(), :'b_id'::uuid)) as x (id, owner);
 select array_agg(media_id order by media_id) as ids from media.media

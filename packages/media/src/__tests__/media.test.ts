@@ -8,6 +8,7 @@ import {
   getMediaMany,
   mediaUrl,
   POST_PHOTO_LINK_SECONDS,
+  sizesFor,
   signedPhotoUrls,
   stripJpegMetadata,
   uploadPhoto,
@@ -166,6 +167,21 @@ describe('uploadPhoto', () => {
     expect(upload.mock.calls.map((c) => [c[0], c[1]])).toEqual([['claims', 'acct/c1/full.jpg']]);
   });
 
+  it('sends a feedback screenshot to the private feedback bucket at full size only', async () => {
+    const { client, upload, rpc } = fakeClient();
+    expect(await uploadPhoto(client, 'feedback', { full: photo.full }, () => 'f1')).toEqual(
+      ok('f1'),
+    );
+    expect(upload.mock.calls.map((c) => [c[0], c[1]])).toEqual([['feedback', 'acct/f1/full.jpg']]);
+    for (const call of upload.mock.calls) {
+      expect(has(call[2], 'GPS')).toBe(false);
+    }
+    expect(rpc).toHaveBeenCalledWith(
+      'register_media',
+      expect.objectContaining({ purpose: 'feedback' }),
+    );
+  });
+
   it('returns a code instead of throwing', async () => {
     expect(
       await uploadPhoto(fakeClient({ session: null }).client, 'post', photo, () => 'x'),
@@ -203,8 +219,60 @@ describe('links and reads', () => {
 
   it('puts each purpose in its own bucket', () => {
     expect(
-      (['avatar', 'post', 'group', 'claim'] as const).map((purpose) => bucketFor(purpose)),
-    ).toEqual(['media', 'posts', 'media', 'claims']);
+      (['avatar', 'post', 'group', 'claim', 'feedback'] as const).map((purpose) =>
+        bucketFor(purpose),
+      ),
+    ).toEqual(['media', 'posts', 'media', 'claims', 'feedback']);
+  });
+
+  it('stores claim proof and feedback screenshots at full size only', () => {
+    expect(
+      (['avatar', 'post', 'group', 'claim', 'feedback'] as const).map((purpose) =>
+        sizesFor(purpose),
+      ),
+    ).toEqual([
+      ['thumb', 'feed', 'full'],
+      ['thumb', 'feed', 'full'],
+      ['thumb', 'feed', 'full'],
+      ['full'],
+      ['full'],
+    ]);
+  });
+
+  it('has no public link to a feedback screenshot', () => {
+    const { client } = fakeClient();
+    expect(
+      mediaUrl(client, { ...ref, bucket: 'feedback', purpose: 'feedback' }, 'full'),
+    ).toBeNull();
+  });
+
+  it("reads a feedback screenshot's details with its own bucket", async () => {
+    const row = {
+      media_id: 'f1',
+      purpose: 'feedback',
+      bucket: 'feedback',
+      path: 'acct/f1',
+      width: 1170,
+      height: 2532,
+    };
+    const query = { eq: jest.fn(), limit: jest.fn() };
+    query.eq.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
+    const view = jest.fn(async (_n: string, build: (q: typeof query) => unknown) => {
+      build(query);
+      return ok([row]);
+    });
+    const client = { view } as unknown as Client;
+    expect(await getMedia(client, 'f1')).toEqual(
+      ok({
+        id: 'f1',
+        purpose: 'feedback',
+        bucket: 'feedback',
+        path: 'acct/f1',
+        width: 1170,
+        height: 2532,
+      }),
+    );
   });
 
   it('reads photo details by id', async () => {

@@ -1,18 +1,18 @@
 // media-cleanup: removes photos that nothing uses. Cron calls it once a day.
 // One run: record the run, list uploads older than the grace period that no
-// profile, post or group refers to, delete their files from Storage, then
-// forget the records whose files are gone. A failed delete leaves the record,
-// so the next run tries again. It then removes uploads that were never
-// registered (no media record, older than the grace period) by name; one that
-// fails to delete is listed again next run. Objects of another shape are only
-// counted.
+// profile, post, group or feedback item refers to, delete their files from
+// Storage, then forget the records whose files are gone. A failed delete
+// leaves the record, so the next run tries again. It then removes uploads that
+// were never registered (no media record, older than the grace period) by
+// name; one that fails to delete is listed again next run. Objects of another
+// shape are only counted.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 
 export interface Orphan {
   media_id: string;
-  bucket: 'media' | 'claims' | 'posts';
+  bucket: 'media' | 'claims' | 'posts' | 'feedback';
   /** Folder of the files: <account>/<media id>. */
   path: string;
 }
@@ -56,6 +56,7 @@ export const FILES: Readonly<Record<Orphan['bucket'], readonly string[]>> = {
   media: ['thumb.jpg', 'feed.jpg', 'full.jpg'],
   claims: ['full.jpg'],
   posts: ['thumb.jpg', 'feed.jpg', 'full.jpg'],
+  feedback: ['full.jpg'],
 };
 
 export function filesOf(orphan: Orphan): string[] {
@@ -92,7 +93,7 @@ export async function handle(
   stats.found = found.value.length;
 
   const gone: string[] = [];
-  for (const bucket of ['media', 'claims', 'posts'] as const) {
+  for (const bucket of ['media', 'claims', 'posts', 'feedback'] as const) {
     const all = found.value.filter((o) => o.bucket === bucket);
     for (let at = 0; at < all.length; at += REMOVE_BATCH) {
       const batch = all.slice(at, at + REMOVE_BATCH);
@@ -123,7 +124,7 @@ export async function handle(
     return lost;
   }
   stats.unregistered_found = lost.value.length;
-  for (const bucket of ['media', 'claims', 'posts'] as const) {
+  for (const bucket of ['media', 'claims', 'posts', 'feedback'] as const) {
     const names = lost.value.filter((u) => u.bucket === bucket).map((u) => u.name);
     for (let at = 0; at < names.length; at += REMOVE_BATCH) {
       const batch = names.slice(at, at + REMOVE_BATCH);

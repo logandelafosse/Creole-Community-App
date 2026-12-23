@@ -1,7 +1,7 @@
 -- #169 follow-up: photos of a post its author deleted become orphans after the grace
 -- period, unless moderation evidence snapshots the post or another row still uses them.
 begin;
-select plan(15);
+select plan(14);
 
 select tests.make_member() as id \gset a_
 
@@ -73,13 +73,12 @@ update content.posts set state = 'deleted', deleted_at = now() where post_id = :
 select ok(not pg_temp.orphan(:'cm_id'),
   'a reported comment on a deleted post keeps the post''s photos');
 
--- The cleanup runs as service_role: the view must be readable by it, or the posts referrer
--- drops out of media.orphans' join and every live photo looks unused.
+-- The cleanup runs as service_role, through api.media_orphans. media.orphans runs as its
+-- caller, and since 0081 one referrer (feedback.submissions) is unreadable to service_role,
+-- so a direct call is refused rather than answered with a list that leaves it out.
 set local role service_role;
-select ok(not exists (select from media.orphans(500) o where o.media_id = :'pub_id'),
-  'service_role: media.orphans keeps a published post''s photo');
-select ok(exists (select from media.orphans(500) o where o.media_id = :'del_id'),
-  'service_role: media.orphans lists a deleted post''s photo');
+select throws_ok($$ select * from media.orphans(500) $$, '42501', null,
+  'service_role: a direct media.orphans call is refused, not answered short');
 select ok(not exists (select from api.media_orphans(500) o where o.media_id = :'pub_id'),
   'service_role: api.media_orphans keeps a published post''s photo');
 select ok(exists (select from api.media_orphans(500) o where o.media_id = :'del_id'),
