@@ -1,6 +1,7 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 
+import { PlaceholderBack } from '@/components/Placeholder';
 import { AskToSendFeedback } from '@/feedback/ask';
 import { TellTheTeamAction } from '@/feedback/entries';
 import { appGate, useGateDecision } from '@/gate/appGate';
@@ -29,7 +30,11 @@ export default function AppLayout() {
             gate error are for accounts not yet through, whose way in is the
             sign-in link (PRD decision 16). */}
         <TellTheTeamAction member={decision.kind === 'app'}>
-          <Stack screenOptions={{ headerShown: false }} />
+          {/* Screens opened from another one get the round Back button; the
+              tabs turn it off for their own screens. */}
+          <PlaceholderBack value>
+            <Stack screenOptions={{ headerShown: false }} />
+          </PlaceholderBack>
         </TellTheTeamAction>
       </>
     );
