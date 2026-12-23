@@ -27,22 +27,25 @@ a selected chip, an icon on its button) are tested for 3:1 in `nonTextPairs`.
 
 | Role | Class | Light | Used for |
 | --- | --- | --- | --- |
-| Ground | `bg-background` | warm sand `#FBF3E2` | screen background |
+| Ground | `bg-background` | warm sand `#FAF1DE` | screen background |
 | Ink | `text-foreground` | `#1B2444` | body text, headings |
 | Card | `bg-card` | white | cards, rows, sheets, tab bar, inputs |
-| Sand | `bg-muted` | `#F3E7CD` | segmented controls, notes, buttons inside cards |
-| Soft text | `text-muted-foreground` | `#4A5064` | meta lines, captions |
+| Lavender | `bg-muted` | `#E9DEF9` | segmented controls, avatars, notes, buttons inside cards |
+| Soft text | `text-muted-foreground` | `#474C62` | meta lines, captions |
 | Iris purple | `bg-primary` | `#6A35B8` | the main action on a screen, my chat bubbles, links |
 | Gold | `bg-accent` | `#F7C233` | active tab, selected language, the compose button |
-| Gold tint | `bg-accent-soft` | `#FDECB4` | Jou Jòrdi badge, Kouri-Vini notes, event dates |
+| Gold tint | `bg-accent-soft` | `#FCE7A4` | Jou Jòrdi badge, Kouri-Vini notes, event dates |
 | Green | `bg-success`, `bg-success-soft` | `#2E7D4F`, `#DBEEDF` | on toggles, Nouzòt badge, language pills |
-| Purple tint | `bg-info-soft` | `#EDE4FB` | language tags on posts |
+| Purple tint | `bg-info-soft` | `#E3D4FA` | language tags on posts |
 | Red | `text-destructive`, `bg-destructive-soft` | `#A8201A`, `#FBE1DA` | liked heart, report, block, delete |
-| Selected | `bg-selected` | ink | selected chip, selected header language |
+| Selected | `bg-selected` | iris purple `#5A2AA5` | selected chip, selected header language |
 
 In December 2026 the blue became the iris purple of the app icon (the
 "Garden" scheme): main actions, links and language tags are purple, and the
-sand, ink, gold and red are unchanged.
+sand, ink, gold and red are unchanged. Light mode then moved to "Iris led":
+the sand tint became a lavender tint (segment tracks, avatars, buttons inside
+cards) and selected chips became iris purple, so purple carries the selected
+and tinted states. Dark mode did not change.
 
 Dark mode: the design was drawn in light only. The `-dark` values are ours,
 made to keep the same feel (deep navy ground, raised cards, the same gold) and
@@ -89,14 +92,14 @@ look needs to change.
 - `Card`: white, `rounded-card`, soft shadow, no border, 16 padding.
 - `ListRow`: plain inside a card; use `variant="card"` for a free-standing
   white row in a list.
-- `Input`: white, fully rounded, a 1.5 point sand-brown border (the one border
+- `Input`: white, fully rounded, a 1.5 point muted purple-grey border (the one border
   the design keeps, so fields read as fields).
-- `Tabs`: a sand pill track with the selected tab as a white pill. A selected
+- `Tabs`: a lavender pill track with the selected tab as a white pill. A selected
   pill that is under 3:1 against its surroundings (this one, the current tab,
   the chosen language) also has a `foreground` edge; others keep a transparent
   edge of the same width, so nothing shifts.
 - `Sheet`: white, `rounded-sheet` top corners, a small grab handle.
-- `Avatar`: round. With no photo it shows initials on sand.
+- `Avatar`: round. With no photo it shows initials on lavender.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
 
 ## Screen patterns
@@ -116,7 +119,7 @@ look needs to change.
   Jou Jòrdi, green for Nouzòt).
 - Messages: other people's bubbles are white with a shadow; mine are purple.
 - Photos: show members' and groups' photos in round frames or `rounded-row`
-  frames. With no photo, show a sand placeholder, never a drawing.
+  frames. With no photo, show a lavender (`bg-muted`) placeholder, never a drawing.
 - Toasts: an ink pill above the tab bar with a small gold dot.
 
 ## App icon
@@ -140,7 +143,7 @@ the phone's Reduce Motion setting is on.
 The design was drawn as a web page. These parts change in the app:
 
 - The striped, dashed photo placeholders use a CSS gradient React Native can't
-  draw. The app uses a plain sand fill with a dashed border instead.
+  draw. The app uses a plain lavender (`bg-muted`) fill with a dashed border instead.
 - The mockup's shadow is two layered CSS shadows. The app uses one soft shadow
   (`boxShadow`, which React Native draws on iOS, Android and web with the new
   architecture). Older Android shadows may look flatter.
