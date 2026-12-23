@@ -7,7 +7,7 @@ To try the app on your own phone with no build at all, see [Run it in Expo Go](#
 
 ## What you need
 
-- Node 22 (`.nvmrc`) and a clone of this repo with `npm ci` run once.
+- Node 22.13+, 24.3+ or 26 (CI uses 22, from `.nvmrc`) and a clone of this repo with `npm ci` run once.
 - Docker Desktop (or another Docker engine), running.
 
 The scripts download the Supabase CLI version that CI uses (`npx supabase@2.122.1`),
@@ -60,7 +60,7 @@ a stand-in account that keeps sample data in memory.
    app runs one SDK, the newest; this project is on SDK 58. If Expo Go says
    the project is incompatible, the store app has moved on and the project
    needs an SDK upgrade first.
-2. On your computer: Node 22 (`.nvmrc`), then clone and install once:
+2. On your computer: Node 22.13+, 24.3+ or 26 (CI uses 22), then clone and install once:
 
    ```sh
    git clone https://github.com/logandelafosse/Creole-Community-App.git
