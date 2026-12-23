@@ -19,6 +19,17 @@ describe('gate controller', () => {
     expect(gate.decision()).toEqual({ kind: 'open' });
   });
 
+  test('the screen to open after the gate is kept until cleared', () => {
+    const gate = createGateController({ client: null, languageStore: memoryLanguageStore().store });
+    expect(gate.resume()).toBeNull();
+    gate.rememberResume('/post/123');
+    expect(gate.resume()).toBe('/post/123');
+    gate.rememberResume('/post/456');
+    expect(gate.resume()).toBe('/post/456');
+    gate.clearResume();
+    expect(gate.resume()).toBeNull();
+  });
+
   test('a first visit starts with the language, then sign-in', async () => {
     const fake = fakeAccountClient({ signedIn: false });
     const lang = memoryLanguageStore();
