@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { pickPhoto, preparePhoto, uploadFromDevice } from '../native';
+import { cropPhoto, pickPhoto, preparePhoto, uploadFromDevice } from '../native';
 
 const mockManipulate = jest.fn();
 jest.mock('expo-image-manipulator', () => ({
@@ -117,5 +117,35 @@ describe('pickPhoto', () => {
   it('reports a picker failure as an unreadable image', async () => {
     mockLaunch.mockRejectedValue(new Error('boom'));
     await expect(pickPhoto('avatar')).resolves.toEqual(err('unreadable_image'));
+  });
+});
+
+describe('cropPhoto', () => {
+  test('crops to the pixels given and saves a new JPEG file', async () => {
+    const crop = jest.fn();
+    const saveAsync = jest.fn(async () => ({
+      uri: 'file:///cropped.jpg',
+      width: 540,
+      height: 600,
+    }));
+    const ctx = {
+      crop: crop.mockImplementation(() => ctx),
+      renderAsync: async () => ({ saveAsync }),
+    };
+    mockManipulate.mockReturnValueOnce(ctx);
+    const rect = { originX: 108, originY: 240, width: 540, height: 600 };
+    expect(await cropPhoto('file:///shot.jpg', rect)).toEqual(ok('file:///cropped.jpg'));
+    expect(mockManipulate).toHaveBeenCalledWith('file:///shot.jpg');
+    expect(crop).toHaveBeenCalledWith(rect);
+    expect(saveAsync).toHaveBeenCalledWith(expect.objectContaining({ format: 'jpeg' }));
+  });
+
+  test('a picture that cannot be read is unreadable_image', async () => {
+    mockManipulate.mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    expect(
+      await cropPhoto('file:///gone.jpg', { originX: 0, originY: 0, width: 1, height: 1 }),
+    ).toEqual(err('unreadable_image'));
   });
 });

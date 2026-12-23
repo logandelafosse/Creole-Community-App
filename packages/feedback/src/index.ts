@@ -38,8 +38,8 @@ export {
 export type { SendOutcome, SendState, SendTimer } from './send';
 export { submitFeedback, submitWithScreenshots } from './submit';
 export type { Submitted } from './submit';
-export { fitInto, forgetUploads, uploadScreenshots } from './screenshots';
-export type { ScreenshotUpload, Uploaded } from './screenshots';
+export { dragBox, fitInto, forgetUploads, inPixels, uploadScreenshots } from './screenshots';
+export type { Box, ScreenshotUpload, Uploaded } from './screenshots';
 export { dropHeldFeedback, heldFeedback, holdFeedback } from './hold';
 export { buildReview } from './review';
 export type { ReviewRow } from './review';

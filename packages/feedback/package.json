@@ -16,6 +16,7 @@
     "@kv/kernel": "*",
     "@kv/localization": "*",
     "@kv/media": "*",
-    "@kv/ui": "*"
+    "@kv/ui": "*",
+    "react-native-view-shot": "6.1.1"
   }
 }

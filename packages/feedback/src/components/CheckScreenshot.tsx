@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRequestGate } from '@kv/kernel';
-import { shownLabel, t, term, type Shown } from '@kv/localization';
+import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
 import { ShownText, Term } from '@kv/localization/native';
 import { cn, color, softShadow } from '@kv/ui';
-import { ariaState, decorative, Text } from '@kv/ui/native';
-import { useEffect, useState, type ComponentProps } from 'react';
+import { ariaState, Button, decorative, Text } from '@kv/ui/native';
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
 import { Image, Pressable, useColorScheme, useWindowDimensions, View } from 'react-native';
 
 import { fitInto } from '../screenshots';
+import { useScreenshotEdit } from './EditScreenshot';
 import { FeedbackLayout, FeedbackTop } from './FeedbackLayout';
 
 export type CheckScreenshotProps = {
@@ -43,23 +44,33 @@ function useImageSize(uri: string): Size | null {
 
 /**
  * "Check your screenshot" (US-FB-04): the picture full size, what to look
- * for, and Remove. Remove and Done work with a screen reader and a keyboard.
+ * for, Cover a part, Crop and Remove. Covering and cropping need sight and a
+ * drag, which their buttons say to a screen reader; Remove and Done work with
+ * a screen reader and a keyboard.
  */
 export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps) {
   const scheme = useColorScheme();
   const window = useWindowDimensions();
-  const size = useImageSize(uri);
+  // A covered or cropped picture is a new file; the one before is not kept.
+  const [current, setCurrent] = useState(uri);
+  const size = useImageSize(current);
   // The page's side padding, and room for the note and the actions below.
   const shown = size
     ? fitInto(size, { width: window.width - 32, height: Math.max(240, window.height * 0.5) })
     : null;
+  const picture = useRef<ComponentRef<typeof View>>(null);
+  const edit = useScreenshotEdit(picture, current, size, shown, setCurrent);
 
   return (
     <FeedbackLayout
       top={
         <FeedbackTop
           title={term('feedback.check.title')}
-          action={{ label: term('feedback.check.done'), onPress: () => onDone(uri) }}
+          action={{
+            label: term('feedback.check.done'),
+            onPress: () => onDone(current),
+            disabled: edit.mode !== null,
+          }}
         />
       }
     >
@@ -68,17 +79,29 @@ export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps)
           className="rounded-row border-border dark:border-border-dark bg-muted dark:bg-muted-dark overflow-hidden border"
           style={shown ?? { width: 160, height: 284 }}
         >
-          <Image
-            source={{ uri }}
-            resizeMode="contain"
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={t('feedback.check.image')}
-            accessibilityIgnoresInvertColors
-            className="h-full w-full"
-          />
+          {/* What a cover captures: the picture and its covers, nothing else. */}
+          <View ref={picture} collapsable={false} className="h-full w-full">
+            <Image
+              source={{ uri: current }}
+              resizeMode="contain"
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={t('feedback.check.image')}
+              accessibilityIgnoresInvertColors
+              className="h-full w-full"
+            />
+            {edit.covers}
+          </View>
+          {edit.overlay}
         </View>
       </View>
+      {edit.mode ? (
+        <Text variant="caption" tone="muted" accessibilityLiveRegion="polite">
+          <Term
+            k={edit.mode === 'cover' ? 'feedback.check.coverHint' : 'feedback.check.cropHint'}
+          />
+        </Text>
+      ) : null}
       <View className="rounded-row bg-accent-soft dark:bg-accent-soft-dark flex-row gap-3 p-4">
         <Ionicons
           name="eye-outline"
@@ -95,7 +118,28 @@ export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps)
           </Text>
         </View>
       </View>
+      {edit.error ? (
+        <Text variant="caption" tone="destructive" accessibilityRole="alert">
+          {errorText(edit.error)}
+        </Text>
+      ) : null}
       <View className="flex-row gap-2.5">
+        <Tool
+          icon="square"
+          label={term('feedback.check.cover')}
+          a11yLabel={t('feedback.check.coverLabel')}
+          tone={edit.mode === 'cover' ? 'on' : 'plain'}
+          disabled={!shown || edit.working}
+          onPress={() => edit.start('cover')}
+        />
+        <Tool
+          icon="crop-outline"
+          label={term('feedback.check.crop')}
+          a11yLabel={t('feedback.check.cropLabel')}
+          tone={edit.mode === 'crop' ? 'on' : 'plain'}
+          disabled={!shown || edit.working}
+          onPress={() => edit.start('crop')}
+        />
         <Tool
           icon="trash-outline"
           label={term('feedback.check.remove')}
@@ -103,6 +147,25 @@ export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps)
           onPress={onRemove}
         />
       </View>
+      {edit.mode ? (
+        <View className="flex-row gap-2.5">
+          <Button
+            variant="secondary"
+            label={term('feedback.check.cancel')}
+            disabled={edit.working}
+            onPress={() => edit.start(null)}
+            className="flex-1"
+          />
+          <Button
+            label={term(
+              edit.mode === 'cover' ? 'feedback.check.coverSave' : 'feedback.check.cropSave',
+            )}
+            disabled={edit.working || !edit.ready}
+            onPress={edit.save}
+            className="flex-1"
+          />
+        </View>
+      ) : null}
     </FeedbackLayout>
   );
 }
