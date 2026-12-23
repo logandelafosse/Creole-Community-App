@@ -80,6 +80,20 @@ a sheet is the ink at half strength in light mode and the night ground in dark.
 Spacing: screens have 16 points of side padding; cards sit 12 from the edge;
 stacks use a gap of 10 to 14.
 
+## Screen tops
+
+Two kinds, and only two:
+
+- Tab screens (Home, News, Community, Library, Messages): the app header with
+  the app's name, the language and Settings, then the screen's large title.
+- Every screen opened from another one: the kit's `ScreenTop`, a round white
+  Back button with a soft shadow, the screen's name as a heading, and an
+  optional text action at the end (Cancel, Leave chat). `Placeholder` draws it
+  for every screen in the app's stack; Back returns to the screen before, or to
+  Home when the screen was opened from a link.
+
+The gate's steps keep the large title with no Back.
+
 ## Kit components
 
 Use `@kv/ui/native` for every control. Restyle the kit, not a screen, when the
