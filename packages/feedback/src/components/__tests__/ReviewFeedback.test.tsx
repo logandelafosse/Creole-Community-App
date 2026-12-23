@@ -3,7 +3,7 @@ import path from 'node:path';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { t } from '@kv/localization';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, TextInput } from 'react-native';
 import type { JsonElement, JsonNode } from 'test-renderer';
 
 import { expectAccessible, hostElements } from '../../../../../tools/jest/a11y-helpers';
@@ -53,6 +53,7 @@ function show(
     onDone: jest.fn(),
     onHistory: jest.fn(),
     onSignIn: jest.fn(),
+    onChange: jest.fn(),
   };
   const view = render(<ReviewFeedback {...props} />);
   return { view, props, store, storage, invoke: fake.invoke };
@@ -392,6 +393,93 @@ describe('ReviewFeedback, a send that did not go through', () => {
     await fireEvent.press(sendButton());
     await waitFor(() => expect(onKept).toHaveBeenCalledTimes(1));
     expect(onKept.mock.calls[0]?.[0]).toMatchObject({ id: item.id, key: item.key, admitted: true });
+  });
+});
+
+// US-FB-13: a visitor may leave an address for a reply. It is checked for
+// shape only, sent only as reply_email, and kept with the item for Edit.
+describe("ReviewFeedback, a visitor's email for a reply", () => {
+  const asVisitor = (item?: WaitingItem, client?: Client) =>
+    show({ env: visitorEnv, owner: feedbackOwner(null), item, client });
+  const field = () => screen.getByLabelText('Email for a reply (optional)');
+
+  test('a visitor gets the optional field and its note; a member does not', async () => {
+    const { view } = asVisitor();
+    await view;
+    expect(field()).toBeTruthy();
+    expect(field().props.keyboardType).toBe('email-address');
+    expect(
+      screen.getByText("Only used to answer this. You're not signed in, so no account is added."),
+    ).toBeTruthy();
+    expectAccessible((await view).toJSON() as never);
+    await (await view).unmount();
+
+    await show().view;
+    expect(screen.queryByLabelText('Email for a reply (optional)')).toBeNull();
+    expect(screen.queryByText(/no account is added/)).toBeNull();
+  });
+
+  test('left empty: sent with no reply address', async () => {
+    const { view, invoke } = asVisitor();
+    await view;
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ reply_email: null, allow_email: false });
+  });
+
+  test('an address not in the shape of one: the alert at the field, focus there, nothing sent', async () => {
+    const focus = jest.spyOn(TextInput.prototype, 'focus').mockImplementation(() => undefined);
+    const { view, invoke } = asVisitor();
+    await view;
+    await fireEvent.changeText(field(), 'sam at example');
+    await fireEvent.press(sendButton());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      "This doesn't look like an email address. Check it, or leave it empty.",
+    );
+    expect(focus).toHaveBeenCalled();
+    await act(async () => undefined);
+    expect(invoke).not.toHaveBeenCalled();
+    // Writing in the field clears its alert; a good address then goes, trimmed.
+    await fireEvent.changeText(field(), ' sam@example.com ');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ reply_email: 'sam@example.com' });
+    focus.mockRestore();
+  });
+
+  test('what is typed is handed on with the item, so Edit keeps it', async () => {
+    const { view, props } = asVisitor();
+    await view;
+    await fireEvent.changeText(field(), 'sam@example.com');
+    expect(props.onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: props.item.id, replyEmail: 'sam@example.com' }),
+    );
+    await fireEvent.changeText(field(), '  ');
+    expect(props.onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: props.item.id, replyEmail: null }),
+    );
+  });
+
+  test('an item coming back with an address shows it in the field', async () => {
+    const item = { ...problem(), replyEmail: 'sam@example.com' };
+    await asVisitor(item).view;
+    expect(field().props.value).toBe('sam@example.com');
+  });
+
+  test.each([
+    ['unchanged keeps its key', null, false],
+    ['a new address makes a new key, as the email switch does', 'sam@example.com', true],
+  ])('an item the server may already have: %s', async (_name, typed, renewed) => {
+    const item = { ...problem(), admitted: true };
+    const { view, invoke } = asVisitor(item);
+    await view;
+    if (typed) await fireEvent.changeText(field(), typed);
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    expect(invoke.mock.calls[0]?.[1].idempotency_key !== item.key).toBe(renewed);
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ reply_email: typed });
   });
 });
 

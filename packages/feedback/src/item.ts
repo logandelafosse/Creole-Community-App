@@ -227,6 +227,12 @@ export const charsLeft = (text: string, max: number) => max - length(text);
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+/** A visitor's "Email for a reply", checked for shape only: empty, or one address of at most 254. */
+export function isReplyEmail(value: string | null | undefined): boolean {
+  const reply = value?.trim();
+  return !reply || (reply.length <= 254 && EMAIL.test(reply));
+}
+
 /** What stops a draft from going to review, field by field; empty when it can go. */
 export function validateFeedback(
   draft: FeedbackDraft,
@@ -242,8 +248,6 @@ export function validateFeedback(
   if (detail?.includes('\u0000')) problems.push({ field: 'detail', code: 'invalid' });
   else if (detail && charsLeft(detail, settings.maxTextChars) < 0)
     problems.push({ field: 'detail', code: 'too_long' });
-  const reply = draft.replyEmail?.trim();
-  if (reply && (reply.length > 254 || !EMAIL.test(reply)))
-    problems.push({ field: 'replyEmail', code: 'invalid' });
+  if (!isReplyEmail(draft.replyEmail)) problems.push({ field: 'replyEmail', code: 'invalid' });
   return problems;
 }

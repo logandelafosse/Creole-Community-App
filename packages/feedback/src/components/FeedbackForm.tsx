@@ -40,6 +40,8 @@ export type FeedbackFormProps = {
   onDiscard: () => void;
   /** Null hides the block: a visitor, an account that can't post, or screenshots off. */
   screenshots?: ScreenshotsOption | null;
+  /** A visitor keeps an item for the sign-in link, not for Settings (US-FB-13). */
+  visitor?: boolean;
 };
 
 /** Shown from this many characters left. */
@@ -72,6 +74,7 @@ export function FeedbackForm({
   onKeep,
   onDiscard,
   screenshots = null,
+  visitor = false,
 }: FeedbackFormProps) {
   const idea = kind === 'idea';
   const [text, setText] = useState(initial?.text ?? '');
@@ -181,7 +184,7 @@ export function FeedbackForm({
         open={asking}
         onOpenChange={setAsking}
         title={term('feedback.write.keepTitle')}
-        description={term('feedback.write.keepBody')}
+        description={term(visitor ? 'feedback.write.keepBodyVisitor' : 'feedback.write.keepBody')}
       >
         <Button
           label={term('feedback.write.keep')}

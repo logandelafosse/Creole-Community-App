@@ -1193,6 +1193,7 @@
       "check": "Check before sending",
       "keepTitle": "Keep what you wrote?",
       "keepBody": "Nothing is sent. If you keep it, it waits under Your feedback in Settings.",
+      "keepBodyVisitor": "Nothing is sent. If you keep it, it stays on this phone, and the link on the sign-in screen opens it again.",
       "keep": "Keep it",
       "discard": "Discard",
       "keepWriting": "Keep writing"
@@ -1251,6 +1252,10 @@
       "codeNote": "The code lets the team look into the problem. Your name, posts and messages aren't included.",
       "email": "Let the team email me",
       "emailNote": "Your email isn't in the feedback. If on, the team can write to your account's email, only about this.",
+      "replyEmail": "Email for a reply (optional)",
+      "replyPlaceholder": "you@example.com",
+      "replyNote": "Only used to answer this. You're not signed in, so no account is added.",
+      "replyInvalid": "This doesn't look like an email address. Check it, or leave it empty.",
       "who": "Only the app team sees it. Automated tools help sort it.",
       "send": "Send to the team",
       "sending": "Sending…",
@@ -1316,6 +1321,8 @@
       "waiting": "{{count}} waiting to send",
       "off": "Not available right now"
     },
-    "fromError": "Tell the team what happened"
+    "fromError": "Tell the team what happened",
+    "fromSignIn": "Trouble signing in? Tell the team",
+    "fromSignInSaved": "Send the feedback you saved"
   }
 }

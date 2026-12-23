@@ -3,12 +3,28 @@ import { useRequestGate, type Client } from '@kv/kernel';
 import { shownLabel, t, term } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { announce, Button, Card, decorative, moveFocus, SwitchRow, Text } from '@kv/ui/native';
+import {
+  announce,
+  Button,
+  Card,
+  decorative,
+  Input,
+  moveFocus,
+  SwitchRow,
+  Text,
+} from '@kv/ui/native';
 import { uploadFromDevice } from '@kv/media/native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, useColorScheme, View } from 'react-native';
+import { Image, useColorScheme, View, type TextInput } from 'react-native';
 
-import { editFeedback, type FeedbackEnv, type Screenshot, type WaitingItem } from '../item';
+import {
+  editFeedback,
+  isReplyEmail,
+  type FeedbackDraft,
+  type FeedbackEnv,
+  type Screenshot,
+  type WaitingItem,
+} from '../item';
 import { buildReview, type ReviewRow } from '../review';
 import type { ScreenshotUpload } from '../screenshots';
 import { afterSend, type SendTimer } from '../send';
@@ -31,6 +47,8 @@ export type ReviewFeedbackProps = {
   onSent: (reference: string) => void;
   /** The item as a send that did not finish left it (kept waiting), for Edit. */
   onKept?: (item: WaitingItem) => void;
+  /** The item with a visitor's reply address as typed, so Edit and Check keep it. */
+  onChange?: (item: WaitingItem) => void;
   /** Okay or Save for later: back where the member came from; the item stays saved. */
   onDone: () => void;
   /** "See your feedback" (members). */
@@ -65,6 +83,10 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   // Feedback sent today, for the daily limit; null until read.
   const [used, setUsed] = useState<number | null>(null);
   const [allowEmail, setAllowEmail] = useState(props.item.allowEmail);
+  // A visitor's "Email for a reply" (US-FB-13), and whether its shape failed the check.
+  const [replyEmail, setReplyEmail] = useState(props.item.replyEmail ?? '');
+  const [replyBad, setReplyBad] = useState(false);
+  const replyRef = useRef<ComponentRef<typeof TextInput>>(null);
   // What a send left of the screenshots: a file that has gone is taken out.
   const [shots, setShots] = useState<Screenshot[]>(props.item.screenshots);
   // Taken out before: by a send, or by the stored copy (a web page reloaded).
@@ -87,24 +109,35 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
 
   function send() {
     if (!client || busy.current) return;
+    // Shape only; nothing goes out until it is an address or empty.
+    if (!member && !isReplyEmail(replyEmail)) {
+      setReplyBad(true);
+      replyRef.current?.focus();
+      return;
+    }
     busy.current = true;
     props.onSendStart?.();
     setSending(true);
     setGone(false);
     announce(shownLabel(term('feedback.review.keepOpen')));
     const wanted = member && allowEmail;
+    const reply = member ? null : replyEmail.trim() || null;
     // The member has seen the note on screenshots taken out; the item drops it.
     if (item.current.lostScreenshots !== undefined) {
       const { lostScreenshots: _seen, ...seen } = item.current;
       item.current = seen;
     }
-    // Turning the switch after a send the server may have admitted makes a new
-    // key (editFeedback): the server would answer the old key with the item as
-    // first sent, without the new email choice. Never admitted, the key stays.
+    // Turning the switch, or a new reply address, after a send the server may
+    // have admitted makes a new key (editFeedback): the server would answer the
+    // old key with the item as first sent, without the change. Never admitted,
+    // the key stays.
+    const changes: Partial<FeedbackDraft> = {};
+    if (wanted !== item.current.allowEmail) changes.allowEmail = wanted;
+    if (reply !== item.current.replyEmail) changes.replyEmail = reply;
     const ready =
-      wanted === item.current.allowEmail
+      Object.keys(changes).length === 0
         ? item.current
-        : editFeedback(item.current, { allowEmail: wanted }, makeId);
+        : editFeedback(item.current, changes, makeId);
     const done = ({ outcome, item: kept, gone: dropped }: Submitted) => {
       busy.current = false;
       setSending(false);
@@ -200,6 +233,31 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
           </Text>
         ) : null}
       </Card>
+      {member ? null : (
+        <View className="gap-2">
+          <Input
+            ref={replyRef}
+            label={term('feedback.review.replyEmail')}
+            placeholder={t('feedback.review.replyPlaceholder')}
+            value={replyEmail}
+            onChangeText={(v) => {
+              setReplyEmail(v);
+              setReplyBad(false);
+              props.onChange?.({ ...item.current, replyEmail: v.trim() || null });
+            }}
+            editable={!sending}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            error={replyBad ? term('feedback.review.replyInvalid') : undefined}
+          />
+          <Text variant="caption" tone="muted" className="mx-1">
+            <Term k="feedback.review.replyNote" />
+          </Text>
+        </View>
+      )}
       {member ? (
         <Card className="gap-1 py-3">
           <SwitchRow

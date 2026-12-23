@@ -1,13 +1,16 @@
 // Ways into feedback from the rest of the app (FB12): the "Help and feedback"
-// rows on Settings, and the second action under an error state.
+// rows on Settings, the second action under an error state, and the link on
+// the sign-in screen.
 import {
   areaForPath,
   createFeedbackStore,
   dropHeldFeedback,
   getFeedbackQuota,
   getFeedbackSettings,
+  holdFeedback,
   useFeedbackItems,
   useFeedbackSettings,
+  type WaitingItem,
 } from '@kv/feedback';
 import { FeedbackSettingsRows } from '@kv/feedback/native';
 import { signedInAccount, watchSession } from '@kv/identity';
@@ -124,6 +127,63 @@ function TellTheTeam({ offer, check }: { offer: boolean | null; check: () => voi
           pathname: '/feedback/write',
           params: area ? { kind: 'problem', area } : { kind: 'problem' },
         });
+      }}
+    />
+  );
+}
+
+/** Whether the sign-in link shows, and a visitor's item still to send (newest saved). */
+async function readSignInOffer(
+  client: Client,
+): Promise<{ offer: boolean; saved: WaitingItem | null }> {
+  const [settings, account] = await Promise.all([
+    getFeedbackSettings(client),
+    signedInAccount(client),
+  ]);
+  // A read that failed offers it, as on error states; the server refuses a visitor while off.
+  const offer = !settings.ok || (settings.value.enabled && settings.value.visitorEnabled);
+  // An account still at the gate is a member (decision 16): a visitor's item is not offered to it.
+  if (!offer || account) return { offer, saved: null };
+  const items = await createFeedbackStore(deviceStorage()).list(null);
+  return { offer, saved: items.find((i) => i.state === 'waiting') ?? null };
+}
+
+/**
+ * "Trouble signing in? Tell the team" on the sign-in screen (US-FB-13): the
+ * problem form, with "Where in the app?" set to Signing in. Hidden while
+ * feedback or signed-out feedback is off, and until the first read lands. An
+ * item a visitor could not send is offered again: the link opens it in the
+ * form, to send, change or discard. It reads only the settings and this
+ * phone's list; the visitor's device id is made by the feedback screens, once
+ * they open.
+ */
+export function FeedbackFromSignIn() {
+  const client = getClient();
+  const gate = useRequestGate();
+  const [read, setRead] = useState<{ offer: boolean; saved: WaitingItem | null } | null>(null);
+  // Read again each time the screen comes back into view (an item sent or kept meanwhile).
+  const [focus, setFocus] = useState(0);
+  useFocusEffect(useCallback(() => setFocus((n) => n + 1), []));
+  useEffect(() => {
+    if (!client || focus === 0) return;
+    void gate.latest('offer', () => readSignInOffer(client), setRead);
+  }, [client, gate, focus]);
+  if (!client || !read?.offer) return null;
+  const { saved } = read;
+  return (
+    <Button
+      variant="ghost"
+      label={term(saved ? 'feedback.fromSignInSaved' : 'feedback.fromSignIn')}
+      onPress={() => {
+        if (saved) {
+          // The kept item, in the form, as Edit from "Your feedback" opens it.
+          holdFeedback(null, saved);
+          router.push({ pathname: '/feedback/write', params: { kind: saved.kind } });
+          return;
+        }
+        // A new item, as from Choose.
+        dropHeldFeedback();
+        router.push({ pathname: '/feedback/write', params: { kind: 'problem', area: 'sign_in' } });
       }}
     />
   );
