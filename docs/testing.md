@@ -108,7 +108,7 @@ Three root `package.json` `overrides` replace deprecated packages that only the 
 - `babel-plugin-istanbul`: `@react-native/jest-preset` brings `babel-jest` 29, which asks for version 6 (glob 7 and `inflight`). Jest 30 already uses version 8.
 - `jsdom` under `jest-environment-jsdom`: Jest 30 asks for jsdom 26, which uses the deprecated `whatwg-encoding`.
 
-`allowScripts` refuses the install script of `@parcel/watcher` (from Jest), which only builds from source when asked to; npm 11.20 warns until the choice is written down.
+`allowScripts` refuses the install scripts of `@parcel/watcher` (from Jest) and `fsevents` (macOS only). Both packages ship a ready-built binary, so neither needs its script; npm 11.20 warns until the choice is written down.
 
 ESLint stays on 9, which npm reports as unsupported: `eslint-config-expo` 58 loads `eslint-plugin-react` 7.37, which crashes on ESLint 10, and `eslint-config-expo` 59 still asks for ESLint below 10.
 
