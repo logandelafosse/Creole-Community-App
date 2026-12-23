@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 function show(uri = 'file:///shot.jpg') {
-  const props = { uri, onDone: jest.fn(), onRemove: jest.fn() };
+  const props = { uri, onDone: jest.fn(), onRemove: jest.fn(), onEdited: jest.fn() };
   const view = render(<CheckScreenshot {...props} />);
   return { view, props };
 }
@@ -140,8 +140,10 @@ describe('Cover a part', () => {
     });
     expectAccessible(screen.toJSON() as never);
     await fireEvent.press(screen.getByRole('button', { name: 'Cover these' }));
-    // The picture with its covers is captured to a new file.
+    // The picture with its covers is captured to a new file, handed on at once:
+    // leaving without Done must not keep the uncovered one.
     expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(props.onEdited).toHaveBeenCalledWith('file:///covered.jpg');
     await act(async () => sizes.find((s) => s.uri === 'file:///covered.jpg')?.done(1080, 2400));
     expect(screen.queryByTestId('screenshot-cover-0')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
@@ -198,9 +200,69 @@ describe('Crop', () => {
     const box = dragBox({ x: 0, y: 100 }, { x: 300, y: 400 }, SHOWN);
     expect(mockCrop).toHaveBeenCalledWith('file:///shot.jpg', inPixels(box!, SIZE));
     expect(mockCrop.mock.calls[0]?.[1]).toMatchObject({ originX: 0, width: 1080 });
+    expect(props.onEdited).toHaveBeenCalledWith('file:///cropped.jpg');
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(props.onDone).toHaveBeenCalledWith('file:///cropped.jpg');
   });
+
+  test('a crop that fails says so and keeps the picture as it was', async () => {
+    mockCrop.mockResolvedValueOnce({ ok: false, code: 'unreadable_image' } as never);
+    const { props } = await shownAt();
+    await fireEvent.press(screen.getByRole('button', { name: /^Crop/ }));
+    await drag({ x: 0, y: 100 }, { x: 300, y: 400 });
+    await fireEvent.press(screen.getByRole('button', { name: 'Crop to this' }));
+    expect(await screen.findByText("That photo couldn't be read. Try another one.")).toBeTruthy();
+    expect(props.onEdited).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Crop to this' })).toBeEnabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(props.onDone).toHaveBeenCalledWith('file:///shot.jpg');
+  });
+
+  test('a crop that finishes after the screen closed changes nothing', async () => {
+    const later = deferred<{ ok: true; value: string }>();
+    mockCrop.mockReturnValueOnce(later.promise);
+    const { view, props } = await shownAt();
+    await fireEvent.press(screen.getByRole('button', { name: /^Crop/ }));
+    await drag({ x: 0, y: 100 }, { x: 300, y: 400 });
+    await fireEvent.press(screen.getByRole('button', { name: 'Crop to this' }));
+    await (await view).unmount();
+    await act(() => later.resolve({ ok: true, value: 'file:///late.jpg' }));
+    expect(props.onEdited).not.toHaveBeenCalled();
+    expect(props.onDone).not.toHaveBeenCalled();
+  });
+
+  test('a second press on Save while it works crops once', async () => {
+    const later = deferred<{ ok: true; value: string }>();
+    mockCrop.mockReturnValueOnce(later.promise);
+    const { props } = await shownAt();
+    await fireEvent.press(screen.getByRole('button', { name: /^Crop/ }));
+    await drag({ x: 0, y: 100 }, { x: 300, y: 400 });
+    const save = screen.getByRole('button', { name: 'Crop to this' });
+    // Two presses before the screen draws again.
+    const click = save.props.onClick as (e: unknown) => void;
+    await act(async () => {
+      click({ nativeEvent: {} });
+      click({ nativeEvent: {} });
+    });
+    await act(() => later.resolve({ ok: true, value: 'file:///cropped.jpg' }));
+    expect(mockCrop).toHaveBeenCalledTimes(1);
+    expect(props.onEdited).toHaveBeenCalledTimes(1);
+  });
+});
+
+test('the capture and the boxes use one size: the border sits outside the captured view', async () => {
+  await shownAt();
+  await fireEvent.press(screen.getByRole('button', { name: /^Cover a part/ }));
+  // The area the boxes are drawn in is the picture as shown, with no border of its own.
+  const area = screen.getByTestId('screenshot-area', { includeHiddenElements: true });
+  expect(area.props.style).toMatchObject(SHOWN);
+  const flat = [area.props.style].flat(Infinity) as Record<string, unknown>[];
+  expect(flat.some((s) => s && 'borderWidth' in s)).toBe(false);
+  await drag({ x: 10, y: 10 }, { x: 110, y: 60 });
+  await fireEvent.press(screen.getByRole('button', { name: 'Cover these' }));
+  // What is captured is the View inside that area: the picture and its covers.
+  expect(mockCapture.mock.calls[0]?.[0]).toBeTruthy();
 });
 
 test('Cover and Crop tell a screen reader they need a drag, and that Remove is the other way', async () => {

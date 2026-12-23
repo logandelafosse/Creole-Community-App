@@ -5,7 +5,7 @@ import { useRequestGate } from '@kv/kernel';
 import { cropPhoto } from '@kv/media/native';
 import { color } from '@kv/ui';
 import { decorative } from '@kv/ui/native';
-import { useMemo, useState, type ComponentRef, type RefObject } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import {
   PanResponder,
   View,
@@ -44,6 +44,8 @@ export function useScreenshotEdit(
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [drawing, setDrawing] = useState<Box | null>(null);
   const [working, setWorking] = useState(false);
+  // Two presses before the screen draws again would both see working false.
+  const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // One responder for as long as the picture's shown size and the mode stay:
   // a new one would lose the drag in progress.
@@ -75,7 +77,8 @@ export function useScreenshotEdit(
 
   function save() {
     const [first] = boxes;
-    if (!size || !first || working) return;
+    if (!size || !first || busy.current) return;
+    busy.current = true;
     setWorking(true);
     const made =
       mode === 'cover'
@@ -86,6 +89,7 @@ export function useScreenshotEdit(
         'edit',
         () => made,
         (res) => {
+          busy.current = false;
           setWorking(false);
           if (!res.ok) return setError(res.code);
           start(null);
@@ -93,6 +97,7 @@ export function useScreenshotEdit(
         },
       )
       .catch(() => {
+        busy.current = false;
         setWorking(false);
         setError('unreadable_image');
       });

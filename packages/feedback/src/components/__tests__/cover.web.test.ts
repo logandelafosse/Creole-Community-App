@@ -71,3 +71,23 @@ test('a picture that cannot be read is unreadable_image', async () => {
     await coverPicture({ view: null, uri: 'blob:gone', size: { width: 1, height: 1 }, boxes: [] }),
   ).toEqual(err('unreadable_image'));
 });
+
+test('a cover of a cover frees the address it replaces, never one it did not make', async () => {
+  fakeBrowser();
+  jest
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValueOnce('blob:first')
+    .mockReturnValueOnce('blob:second');
+  const revoke = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const size = { width: 1080, height: 2400 };
+  const boxes = [{ x: 0.1, y: 0.1, width: 0.5, height: 0.25 }];
+  expect(await coverPicture({ view: null, uri: 'blob:picked', size, boxes })).toEqual(
+    ok('blob:first'),
+  );
+  // The picked picture is not this module's to free.
+  expect(revoke).not.toHaveBeenCalled();
+  expect(await coverPicture({ view: null, uri: 'blob:first', size, boxes })).toEqual(
+    ok('blob:second'),
+  );
+  expect(revoke.mock.calls).toEqual([['blob:first']]);
+});

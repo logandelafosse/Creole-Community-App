@@ -7,6 +7,12 @@ import { color } from '@kv/ui';
 import { inPixels } from '../screenshots';
 import type { CoverTarget } from './cover';
 
+/**
+ * The object URLs made here. Covering one of them again replaces it, so it is
+ * freed then; the picked picture, or a crop, is not this module's to free.
+ */
+const made = new Set<string>();
+
 export async function coverPicture({ uri, boxes }: CoverTarget): Promise<Result<string>> {
   try {
     const image = new Image();
@@ -25,7 +31,11 @@ export async function coverPicture({ uri, boxes }: CoverTarget): Promise<Result<
       pen.fillRect(p.originX, p.originY, p.width, p.height);
     }
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
-    return blob ? ok(URL.createObjectURL(blob)) : err('unreadable_image');
+    if (!blob) return err('unreadable_image');
+    const next = URL.createObjectURL(blob);
+    made.add(next);
+    if (made.delete(uri)) URL.revokeObjectURL(uri);
+    return ok(next);
   } catch {
     return err('unreadable_image');
   }

@@ -17,6 +17,11 @@ export type CheckScreenshotProps = {
   /** Done: the screenshot as it now is (a new file once covered or cropped). */
   onDone: (uri: string) => void;
   onRemove: () => void;
+  /**
+   * A cover or crop was saved: the new file, at once, so the screen keeps it
+   * even when the member leaves without Done (by Back or a gesture).
+   */
+  onEdited?: (uri: string) => void;
 };
 
 type Size = { width: number; height: number };
@@ -48,7 +53,7 @@ function useImageSize(uri: string): Size | null {
  * drag, which their buttons say to a screen reader; Remove and Done work with
  * a screen reader and a keyboard.
  */
-export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps) {
+export function CheckScreenshot({ uri, onDone, onRemove, onEdited }: CheckScreenshotProps) {
   const scheme = useColorScheme();
   const window = useWindowDimensions();
   // A covered or cropped picture is a new file; the one before is not kept.
@@ -59,7 +64,10 @@ export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps)
     ? fitInto(size, { width: window.width - 32, height: Math.max(240, window.height * 0.5) })
     : null;
   const picture = useRef<ComponentRef<typeof View>>(null);
-  const edit = useScreenshotEdit(picture, current, size, shown, setCurrent);
+  const edit = useScreenshotEdit(picture, current, size, shown, (next) => {
+    setCurrent(next);
+    onEdited?.(next);
+  });
 
   return (
     <FeedbackLayout
@@ -75,24 +83,25 @@ export function CheckScreenshot({ uri, onDone, onRemove }: CheckScreenshotProps)
       }
     >
       <View className="items-center">
-        <View
-          className="rounded-row border-border dark:border-border-dark bg-muted dark:bg-muted-dark overflow-hidden border"
-          style={shown ?? { width: 160, height: 284 }}
-        >
-          {/* What a cover captures: the picture and its covers, nothing else. */}
-          <View ref={picture} collapsable={false} className="h-full w-full">
-            <Image
-              source={{ uri: current }}
-              resizeMode="contain"
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={t('feedback.check.image')}
-              accessibilityIgnoresInvertColors
-              className="h-full w-full"
-            />
-            {edit.covers}
+        <View className="rounded-row border-border dark:border-border-dark bg-muted dark:bg-muted-dark overflow-hidden border">
+          {/* The picture as shown, inside the border: the boxes are drawn over it
+              and the capture is made at this same size. */}
+          <View testID="screenshot-area" style={shown ?? { width: 160, height: 284 }}>
+            {/* What a cover captures: the picture and its covers, nothing else. */}
+            <View ref={picture} collapsable={false} className="h-full w-full">
+              <Image
+                source={{ uri: current }}
+                resizeMode="contain"
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={t('feedback.check.image')}
+                accessibilityIgnoresInvertColors
+                className="h-full w-full"
+              />
+              {edit.covers}
+            </View>
+            {edit.overlay}
           </View>
-          {edit.overlay}
         </View>
       </View>
       {edit.mode ? (
