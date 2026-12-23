@@ -130,8 +130,10 @@ describe('Directory', () => {
     let fail = true;
     const { client } = fakeClient(() => (fail ? err('network') : ok([])));
     await render(<Directory client={client} onOpenPage={jest.fn()} />);
+    // The first read starts from a timer; wait for its failure before the server recovers.
+    const retry = await screen.findByText('Try again');
     fail = false;
-    await fireEvent.press(await screen.findByText('Try again'));
+    await fireEvent.press(retry);
     expect(await screen.findByText('No organizations yet.')).toBeTruthy();
   });
 });
