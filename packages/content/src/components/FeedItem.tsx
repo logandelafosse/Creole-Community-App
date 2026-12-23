@@ -6,7 +6,6 @@ import {
   t,
   term,
   type Shown,
-  type TKey,
 } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
