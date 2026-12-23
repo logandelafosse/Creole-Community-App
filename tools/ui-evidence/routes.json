@@ -24,6 +24,9 @@
     "/closed",
     "/invite",
     "/approval",
-    "/rules"
+    "/rules",
+    "/feedback",
+    "/feedback/write?kind=problem",
+    "/feedback/write?kind=idea"
   ]
 }

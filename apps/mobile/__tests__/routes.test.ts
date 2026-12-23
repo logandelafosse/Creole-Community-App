@@ -63,6 +63,8 @@ test.each(ROUTES)('route %s exists', (route) => {
 // keeps every other screen from showing until the account is allowed in.
 // +native-intent is not a screen: it turns incoming links into routes (K61).
 // +not-found shows nothing: it sends an unknown address to the entry point (K104).
+// feedback/ is open to members, visitors and accounts at the gate (PRD 3.2):
+// it shows no member content and reads nothing behind the gate.
 test('every screen outside the gate is inside the guarded (app) group', () => {
   const top = fs.readdirSync(app).sort();
   expect(top).toEqual([
@@ -71,6 +73,7 @@ test('every screen outside the gate is inside the guarded (app) group', () => {
     '+native-intent.tsx',
     '+not-found.tsx',
     '_layout.tsx',
+    'feedback',
     'index.tsx',
   ]);
 });
