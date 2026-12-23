@@ -37,6 +37,10 @@ export type ReviewFeedbackProps = {
   onHistory: () => void;
   /** "Sign in", after the session ended while sending. */
   onSignIn: () => void;
+  /** A send starts: the screen's owner must stay until it ends (the session may end first). */
+  onSendStart?: () => void;
+  /** A send ended any way but Sent (onSent covers Sent). */
+  onSendEnd?: (state: Failed) => void;
   /** Tests pass their own. */
   timer?: SendTimer;
   /** Uploads a screenshot at send time; tests pass their own. */
@@ -84,6 +88,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   function send() {
     if (!client || busy.current) return;
     busy.current = true;
+    props.onSendStart?.();
     setSending(true);
     setGone(false);
     announce(shownLabel(term('feedback.review.keepOpen')));
@@ -104,6 +109,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       busy.current = false;
       setSending(false);
       if (outcome.state === 'sent') return onSent(outcome.reference);
+      props.onSendEnd?.(outcome.state);
       item.current = afterSend(kept, outcome);
       onKept?.(item.current);
       setShots(kept.screenshots);
