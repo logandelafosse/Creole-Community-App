@@ -130,3 +130,20 @@ describe('eas.json', () => {
     }
   });
 });
+
+describe('splash screen', () => {
+  // Logan picked the icon's night blue for light and dark (2026-12-23).
+  test('the iris on night blue, in light and dark', () => {
+    for (const variant of ['development', 'production'] as const) {
+      const plugin = makeConfig(variant).plugins?.find(
+        (p) => Array.isArray(p) && p[0] === 'expo-splash-screen',
+      ) as [string, Record<string, any>] | undefined;
+      expect(plugin?.[1]).toMatchObject({
+        image: './assets/splash-icon.png',
+        backgroundColor: '#0E1B5C',
+        dark: { image: './assets/splash-icon.png', backgroundColor: '#0E1B5C' },
+      });
+      expect(fs.existsSync(path.join(appDir, plugin![1].image))).toBe(true);
+    }
+  });
+});

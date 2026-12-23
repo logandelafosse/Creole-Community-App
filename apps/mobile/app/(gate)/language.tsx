@@ -9,7 +9,7 @@ import { appGate } from '@/gate/appGate';
 // The first screen: the language applies at once, and Continue keeps it.
 export default function LanguageScreen() {
   return (
-    <Placeholder title={term('screens.gate.language.title')}>
+    <Placeholder hero title={term('screens.gate.language.title')}>
       <LanguageSwitch />
       <Button
         label={term('screens.gate.language.continue')}
