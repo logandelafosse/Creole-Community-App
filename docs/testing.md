@@ -100,6 +100,16 @@ The app must run in Expo Go (how to: [Run it in Expo Go](setup/local.md#run-it-i
 - The root `package.json` `overrides` pin `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` to Expo Go's versions, because npm otherwise installs newer copies for other packages' peer ranges. Move them with the SDK on an upgrade (`npx expo install --fix`, then the overrides).
 - In Jest, `isRunningInExpoGo()` from `expo` returns false (`tools/jest/setup.js`); a test of Expo Go behaviour sets it to true. App code asks `inExpoGo()` from `@kv/kernel/native`.
 
+## Test tool overrides
+
+Three root `package.json` `overrides` replace deprecated packages that only the test tools use. Remove each once its parent asks for a supported version itself:
+
+- `glob`: Jest 30 asks for glob 13 and `test-exclude` 7 for glob 10; every glob below 14 is deprecated.
+- `babel-plugin-istanbul`: `@react-native/jest-preset` brings `babel-jest` 29, which asks for version 6 (glob 7 and `inflight`). Jest 30 already uses version 8.
+- `jsdom` under `jest-environment-jsdom`: Jest 30 asks for jsdom 26, which uses the deprecated `whatwg-encoding`.
+
+ESLint stays on 9, which npm reports as unsupported: `eslint-config-expo` 58 loads `eslint-plugin-react` 7.37, which crashes on ESLint 10, and `eslint-config-expo` 59 still asks for ESLint below 10.
+
 ## Device tests
 
 The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow, the six core journeys (K101) and the feedback journey (FB13). It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.

@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=22.12.0 <23"
+    "node": "^22.13.0 || ^24.3.0 || ^26.0.0"
   },
   "scripts": {
     "lint": "eslint . && npm run lint:cycles && npm run lint:db",
@@ -53,6 +53,11 @@
     "typescript": "~6.0.3"
   },
   "overrides": {
+    "babel-plugin-istanbul": "^8.0.0",
+    "glob": "^15.0.10",
+    "jest-environment-jsdom": {
+      "jsdom": "^29.1.1"
+    },
     "eslint-plugin-react-native-a11y": {
       "eslint": "$eslint"
     },
