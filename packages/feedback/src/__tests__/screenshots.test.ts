@@ -175,6 +175,73 @@ describe('sending feedback with screenshots', () => {
     expect(await store.list('a1')).toEqual([]);
   });
 
+  test('a send answered not_found forgets the uploads; the next press uploads again and sends', async () => {
+    // The uploads were removed by media cleanup while the item waited.
+    const store = createFeedbackStore(memoryStorage());
+    const { client, invoke } = fakeClient();
+    invoke.mockResolvedValueOnce(err('not_found'));
+    const owner = feedbackOwner('a1');
+    const upload = uploader();
+    const item = withShots([{ uri: 'file:///a.jpg', mediaId: 'old-1' }]);
+    const first = await submitWithScreenshots(client, store, owner, item, memberEnv, upload);
+    expect(first).toMatchObject({ outcome: { state: 'retry', reupload: true }, gone: 0 });
+    expect(first.item.screenshots).toEqual([{ uri: 'file:///a.jpg' }]);
+    expect(await store.list('a1')).toEqual([
+      expect.objectContaining({ state: 'waiting', screenshots: [{ uri: 'file:///a.jpg' }] }),
+    ]);
+    expect(upload).not.toHaveBeenCalled();
+
+    const second = await submitWithScreenshots(client, store, owner, first.item, memberEnv, upload);
+    expect(second.outcome.state).toBe('sent');
+    expect(upload.mock.calls).toEqual([['file:///a.jpg']]);
+    expect(invoke.mock.calls[1]?.[1]).toMatchObject({
+      idempotency_key: item.key,
+      screenshots: ['media-1'],
+    });
+  });
+
+  test('not_found for a screenshot with no file left drops it with the notice', async () => {
+    // A web page reloaded since: the blob: address is gone, only the old id was kept.
+    const store = createFeedbackStore(memoryStorage());
+    const { client, invoke } = fakeClient(err('not_found'));
+    const item = withShots([
+      { uri: null, mediaId: 'old-1' },
+      { uri: 'file:///b.jpg', mediaId: 'old-2' },
+    ]);
+    const done = await submitWithScreenshots(
+      client,
+      store,
+      feedbackOwner('a1'),
+      item,
+      memberEnv,
+      uploader(),
+    );
+    expect(done.gone).toBe(1);
+    expect(done.item.screenshots).toEqual([{ uri: 'file:///b.jpg' }]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  test('when the phone refuses to keep the item, nothing is uploaded or sent', async () => {
+    const storage = memoryStorage();
+    storage.setItem = async () => {
+      throw new Error('full');
+    };
+    const store = createFeedbackStore(storage);
+    const { client, invoke } = fakeClient();
+    const upload = uploader();
+    const done = await submitWithScreenshots(
+      client,
+      store,
+      feedbackOwner('a1'),
+      withShots([{ uri: 'file:///a.jpg' }]),
+      memberEnv,
+      upload,
+    );
+    expect(done.outcome).toEqual({ state: 'retry', admitted: false });
+    expect(upload).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   test('without screenshots it sends as before, with no upload', async () => {
     const store = createFeedbackStore(memoryStorage());
     const { client, invoke } = fakeClient();

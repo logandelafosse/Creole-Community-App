@@ -60,6 +60,20 @@ export async function uploadScreenshots(
   return { item: { ...item, screenshots: kept }, gone, failed };
 }
 
+/**
+ * The item with its uploads forgotten, after the server said it no longer has
+ * them (SendOutcome.reupload): each screenshot keeps its file, so the next
+ * press uploads it again; one with no file left (a web page reloaded) is
+ * dropped, and counted for the notice.
+ */
+export function forgetUploads(item: WaitingItem): { item: WaitingItem; gone: number } {
+  const kept = item.screenshots.flatMap((s): Screenshot[] => (s.uri ? [{ uri: s.uri }] : []));
+  return {
+    item: { ...item, screenshots: kept },
+    gone: item.screenshots.length - kept.length,
+  };
+}
+
 /** Width and height that fit inside the area, keeping the shape. */
 export function fitInto(
   size: { width: number; height: number },

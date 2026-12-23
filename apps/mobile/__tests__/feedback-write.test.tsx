@@ -3,6 +3,8 @@ import {
   dropHeldFeedback,
   feedbackItemsKey,
   heldFeedback,
+  holdFeedback,
+  newFeedback,
 } from '@kv/feedback';
 import { ok, type Client } from '@kv/kernel';
 import { fireEvent, waitFor } from '@testing-library/react-native';
@@ -217,6 +219,27 @@ describe('screenshots', () => {
     expect(await screen.findByLabelText('What happened?')).toBeTruthy();
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('get_gate', {}));
     expect(screen.queryByText('Screenshots')).toBeNull();
+  });
+
+  test('an account that may not attach still sees the screenshots on its item, to remove them', async () => {
+    mockGate = [{ state: 'pending_rules', rules_version_due: 1, ui_language: 'en' }];
+    holdFeedback(
+      'a1',
+      newFeedback(
+        { kind: 'problem', text: 'Blank feed', screenshots: [{ uri: 'file:///a.jpg' }] },
+        () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
+      ),
+    );
+    await open('/feedback/write?kind=problem');
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('get_gate', {}));
+    const thumb = await screen.findByRole('button', {
+      name: 'Screenshot 1, check it or cover private details',
+    });
+    expect(screen.queryByRole('button', { name: 'Add a screenshot' })).toBeNull();
+    await fireEvent.press(thumb);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByText('Screenshots')).toBeNull());
+    expect(heldFeedback('a1')?.screenshots).toEqual([]);
   });
 
   test('the check screen with nothing held goes back to the start', async () => {

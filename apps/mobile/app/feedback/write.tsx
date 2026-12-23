@@ -29,16 +29,19 @@ export default function WriteFeedbackScreen() {
   const session = useFeedbackSession(client);
   const settings = useFeedbackSettings(client, session?.account);
   const account = session?.account ?? null;
-  const mayAttach = useMayAttach(client, account);
   // The screenshots on the form; back from "Check your screenshot" (or Review),
   // which hold the item as changed, they are read again from the held item.
   const [shots, setShots] = useState<Screenshot[]>([]);
+  // Counts the times this screen came into view: a gate read that failed is made again.
+  const [focus, setFocus] = useState(0);
   useFocusEffect(
     useCallback(() => {
       const now = heldFeedback(account);
       setShots(now?.kind === kind ? now.screenshots : []);
+      setFocus((n) => n + 1);
     }, [account, kind]),
   );
+  const mayAttach = useMayAttach(client, account, focus);
   if (!session) return <SafeAreaView className="flex-1 bg-background dark:bg-background-dark" />;
 
   const { owner } = session;
@@ -51,6 +54,7 @@ export default function WriteFeedbackScreen() {
     return now?.kind === kind ? editFeedback(now, draft, makeId) : newFeedback(draft, makeId);
   };
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/feedback'));
+  const attach = mayAttach && settings?.screenshotsEnabled && settings.maxScreenshots > 0;
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -61,10 +65,12 @@ export default function WriteFeedbackScreen() {
         maxTextChars={settings?.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS}
         screenshots={
           // An active member only, while the team takes screenshots (US-FB-04).
-          mayAttach && settings?.screenshotsEnabled && settings.maxScreenshots > 0
+          // Screenshots already on the item stay in view, with no Add, so they
+          // can be checked or removed rather than sent unseen.
+          attach || shots.length > 0
             ? {
                 list: shots,
-                max: settings.maxScreenshots,
+                max: attach ? settings.maxScreenshots : 0,
                 pick: () => pickPhoto('feedback'),
                 onChange: setShots,
                 onOpen: (index, draft) => {

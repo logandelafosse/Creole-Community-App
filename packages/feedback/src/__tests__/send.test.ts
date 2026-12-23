@@ -111,6 +111,18 @@ describe('sendFeedback', () => {
     await expect(sendFeedback(client, problem(), memberEnv)).resolves.toEqual({ state, admitted });
   });
 
+  it('not_found for an item with uploaded screenshots is a retry that uploads them again', async () => {
+    // Media cleanup removes an upload never sent after a day: the server then
+    // answers not_found, and the same media ids would fail every time.
+    const { client } = fakeClient(err('not_found'));
+    const item = problem({ screenshots: [{ uri: 'file:///a.jpg', mediaId: 'm-1' }] });
+    await expect(sendFeedback(client, item, memberEnv)).resolves.toEqual({
+      state: 'retry',
+      admitted: true,
+      reupload: true,
+    });
+  });
+
   it('an ok answer without a reference is a retry', async () => {
     const { client } = fakeClient(ok({}));
     await expect(sendFeedback(client, problem(), memberEnv)).resolves.toEqual({

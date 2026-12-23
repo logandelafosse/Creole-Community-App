@@ -53,6 +53,12 @@ export type WaitingItem = Common & {
   /** Ideas only: "What would it help you do?" */
   detail: string | null;
   screenshots: Screenshot[];
+  /**
+   * Screenshots the stored copy could not keep (a web page's blob: address,
+   * not yet uploaded): Review says they were taken out before the send.
+   * Absent when none.
+   */
+  lostScreenshots?: number;
   /** Members only: "Let the team email me". */
   allowEmail: boolean;
   /** Visitors only: "Email for a reply". */

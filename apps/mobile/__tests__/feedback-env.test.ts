@@ -1,4 +1,4 @@
-import { ok, type Client, type Result } from '@kv/kernel';
+import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, renderHook } from '@testing-library/react-native';
 import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
@@ -168,6 +168,29 @@ describe('useMayAttach', () => {
     const other = await renderHook(() => useMayAttach(suspended, 'a2'));
     await act(async () => undefined);
     expect(other.result.current).toBe(false);
+  });
+
+  test('a read that failed is made again when the screen comes back into view', async () => {
+    const rpc = jest
+      .fn()
+      .mockResolvedValueOnce(err('network'))
+      .mockResolvedValue(gateRow('active'));
+    const client = gateClient(rpc);
+    const hook = await renderHook(
+      ({ focus }: { focus: number }) => useMayAttach(client, 'a1', focus),
+      { initialProps: { focus: 1 } },
+    );
+    await act(async () => undefined);
+    expect(hook.result.current).toBe(false);
+    await hook.rerender({ focus: 2 });
+    await act(async () => undefined);
+    expect(hook.result.current).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    // Allowed once, it is not read again on the next focus.
+    await hook.rerender({ focus: 3 });
+    await act(async () => undefined);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toBe(true);
   });
 
   test('a read for an account that signed out says nothing about the next one', async () => {

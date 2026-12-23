@@ -4,7 +4,7 @@
 import type { Client } from '@kv/kernel';
 
 import type { FeedbackEnv, WaitingItem } from './item';
-import { uploadScreenshots, type ScreenshotUpload } from './screenshots';
+import { forgetUploads, uploadScreenshots, type ScreenshotUpload } from './screenshots';
 import { sendFeedback, type SendOutcome, type SendTimer } from './send';
 import { feedbackOwner, type FeedbackOwner, type FeedbackStore } from './store';
 
@@ -67,5 +67,8 @@ export async function submitWithScreenshots(
     item = up.item;
   }
   const outcome = await submitFeedback(client, store, owner, item, env, timer);
+  // The uploads were removed while the item waited: the store forgot their
+  // ids, and the next press uploads the files again.
+  if (outcome.reupload) return { outcome, ...forgetUploads(item) };
   return { outcome, item, gone: 0 };
 }

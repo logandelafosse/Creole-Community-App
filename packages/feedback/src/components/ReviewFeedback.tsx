@@ -60,7 +60,8 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   const [allowEmail, setAllowEmail] = useState(props.item.allowEmail);
   // What a send left of the screenshots: a file that has gone is taken out.
   const [shots, setShots] = useState<Screenshot[]>(props.item.screenshots);
-  const [gone, setGone] = useState(false);
+  // Taken out before: by a send, or by the stored copy (a web page reloaded).
+  const [gone, setGone] = useState((props.item.lostScreenshots ?? 0) > 0);
   // The item as the last send left it (admitted once, admitted for good).
   const item = useRef(props.item);
   const busy = useRef(false);
@@ -85,6 +86,11 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
     setGone(false);
     announce(shownLabel(term('feedback.review.keepOpen')));
     const wanted = member && allowEmail;
+    // The member has seen the note on screenshots taken out; the item drops it.
+    if (item.current.lostScreenshots !== undefined) {
+      const { lostScreenshots: _seen, ...seen } = item.current;
+      item.current = seen;
+    }
     // Turning the switch after a send the server may have admitted makes a new
     // key (editFeedback): the server would answer the old key with the item as
     // first sent, without the new email choice. Never admitted, the key stays.
