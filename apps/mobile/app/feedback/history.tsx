@@ -5,11 +5,13 @@ import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useFeedbackSession } from '@/feedback/env';
+import { deleteFeedback } from '@/feedback/files';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
 // "Your feedback" (US-FB-12): the list on this phone. Send now and Edit hold
-// the item for Review and Write; nothing here sends. Visitors have no history.
+// the item for Review and Write; nothing here sends. Delete takes the item and
+// its screenshot files off the phone. Visitors have no history.
 export default function FeedbackHistoryScreen() {
   const session = useFeedbackSession(getClient());
   const store = createFeedbackStore(deviceStorage());
@@ -35,7 +37,9 @@ export default function FeedbackHistoryScreen() {
           holdFeedback(account, item);
           router.push({ pathname: '/feedback/write', params: { kind: item.kind } });
         }}
-        onDelete={(item) => void store.remove(owner, item.id).then(() => setVersion((n) => n + 1))}
+        onDelete={(item) =>
+          void deleteFeedback(store, owner, item.id).then(() => setVersion((n) => n + 1))
+        }
         onNew={() => router.push('/feedback')}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
       />

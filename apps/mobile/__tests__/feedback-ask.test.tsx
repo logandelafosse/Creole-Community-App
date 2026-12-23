@@ -17,6 +17,16 @@ const mockRpc = jest.fn(async (_name: string, _args?: unknown): Promise<Result<u
   quota(0),
 );
 const mockInvoke = jest.fn(async () => ok({ reference: '7KQ-4M2' }));
+// Session changes, as supabase-js reports them to onAuthStateChange.
+type AuthListener = (event: string, session: { user: { id: string } } | null) => void;
+let mockAuthListeners: AuthListener[] = [];
+const switchAccount = (account: string | null) =>
+  act(async () => {
+    mockAccount = account;
+    for (const l of mockAuthListeners) {
+      l(account ? 'SIGNED_IN' : 'SIGNED_OUT', account ? { user: { id: account } } : null);
+    }
+  });
 const mockClient = {
   rpc: mockRpc,
   invoke: mockInvoke,
@@ -24,7 +34,18 @@ const mockClient = {
     getSession: async () => ({
       data: { session: mockAccount ? { user: { id: mockAccount } } : null },
     }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+    onAuthStateChange: (listener: AuthListener) => {
+      mockAuthListeners.push(listener);
+      return {
+        data: {
+          subscription: {
+            unsubscribe: () => {
+              mockAuthListeners = mockAuthListeners.filter((l) => l !== listener);
+            },
+          },
+        },
+      };
+    },
   },
 } as unknown as Client;
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
@@ -79,6 +100,13 @@ async function saveWaiting(account = 'a1') {
   await createFeedbackStore(mockStorage).save(feedbackOwner(account), item, 'offline');
 }
 
+// The router's test renderer runs fake timers: settle an answer without one.
+const settle = <T,>(late: { resolve: (v: T) => Promise<void> }, value: T) =>
+  act(async () => {
+    void late.resolve(value);
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+
 const askTitle = () => screen.queryByRole('header', { name: 'Send your saved feedback?' });
 const quotaReads = () => mockRpc.mock.calls.filter((c) => c[0] === 'feedback_quota').length;
 
@@ -90,6 +118,7 @@ beforeEach(() => {
   mockRpc.mockImplementation(async () => quota(0));
   mockInvoke.mockClear();
   changeListeners = [];
+  mockAuthListeners = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     changeListeners.push(listener as (s: AppStateStatus) => void);
     return {
@@ -182,13 +211,79 @@ test('a read that finishes after the shell closed changes nothing', async () => 
   mockRpc.mockImplementation(() => late.promise);
   await open();
   await act(async () => rendered.unmount());
-  // The router's test renderer runs fake timers: settle the answer without one.
-  await act(async () => {
-    void late.resolve(quota(0));
-    for (let i = 0; i < 5; i += 1) await Promise.resolve();
-  });
+  await settle(late, quota(0));
   expect(askTitle()).toBeNull();
   expect(mockInvoke).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['another account signed in', 'a2'],
+  ['the account signed out', null],
+])('a read that finishes after %s asks nothing', async (_case, next) => {
+  await saveWaiting('a1');
+  const late = deferred<Result<unknown>>();
+  mockRpc.mockImplementation(() => late.promise);
+  await open();
+  expect(quotaReads()).toBe(1);
+  await switchAccount(next);
+  await settle(late, quota(0));
+  expect(askTitle()).toBeNull();
+  // The new account has nothing waiting: no read of its own, and nothing sent.
+  expect(quotaReads()).toBe(1);
+  expect(mockInvoke).not.toHaveBeenCalled();
+});
+
+test("another account's own waiting items ask with its own read, once", async () => {
+  await saveWaiting('a1');
+  await saveWaiting('a2');
+  const late = deferred<Result<unknown>>();
+  mockRpc.mockImplementationOnce(() => late.promise);
+  await open();
+  await switchAccount('a2');
+  expect(quotaReads()).toBe(2);
+  expect(askTitle()).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+  // a1's answer, late: it doesn't ask again.
+  await settle(late, quota(0));
+  expect(askTitle()).toBeNull();
+});
+
+test('two foregrounds in quick succession: one read, and it asks once, for the newest', async () => {
+  await saveWaiting();
+  const late = deferred<Result<unknown>>();
+  mockRpc.mockImplementation(() => late.promise);
+  await open();
+  await goTo('background');
+  await goTo('active');
+  expect(quotaReads()).toBe(1);
+  await settle(late, quota(0));
+  expect(askTitle()).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+  // The answer was the newest foreground's: no second question on it.
+  await act(async () => undefined);
+  expect(askTitle()).toBeNull();
+  // The next foreground reads again.
+  mockRpc.mockImplementation(async () => quota(0));
+  await goTo('background');
+  await goTo('active');
+  expect(quotaReads()).toBe(2);
+  expect(askTitle()).toBeTruthy();
+});
+
+test('an inactive spell (Control Center, Face ID, a permission dialog) is not a new foreground', async () => {
+  await saveWaiting();
+  await open();
+  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+  await goTo('inactive');
+  await goTo('active');
+  expect(askTitle()).toBeNull();
+  expect(quotaReads()).toBe(1);
+  // On the way to the background iOS passes through inactive: that one counts.
+  await goTo('inactive');
+  await goTo('background');
+  await goTo('active');
+  expect(askTitle()).toBeTruthy();
+  expect(quotaReads()).toBe(2);
 });
 
 test('on the feedback screens it does not ask over them', async () => {

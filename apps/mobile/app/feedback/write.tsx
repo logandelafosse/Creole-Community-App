@@ -17,6 +17,7 @@ import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { makeId, useFeedbackSession, useMayAttach } from '@/feedback/env';
+import { deleteFeedback, discardScreenshots } from '@/feedback/files';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
@@ -91,9 +92,13 @@ export default function WriteFeedbackScreen() {
         }}
         onDiscard={() => {
           // A send from Review that did not go through kept the item on the
-          // phone as waiting; Discard removes that copy too.
+          // phone as waiting; Discard removes that copy too. The screenshot
+          // files go with it: the form's, the held item's and the stored copy's.
           const now = heldFeedback(account);
-          if (now?.kind === kind) void createFeedbackStore(deviceStorage()).remove(owner, now.id);
+          if (now?.kind === kind) {
+            const all = [...now.screenshots, ...shots];
+            void deleteFeedback(createFeedbackStore(deviceStorage()), owner, now.id, all);
+          } else discardScreenshots(shots);
           dropHeldFeedback();
           leave();
         }}

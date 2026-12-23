@@ -7,6 +7,7 @@ import {
   type WaitingItem,
 } from '@kv/feedback';
 import { ok, type Client } from '@kv/kernel';
+import { discardPhotoFiles } from '@kv/media/native';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router, Stack } from 'expo-router';
@@ -44,6 +45,12 @@ jest.mock('expo-crypto', () => ({
   randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
 }));
 
+jest.mock('@kv/media/native', () => ({
+  ...jest.requireActual('@kv/media/native'),
+  discardPhotoFiles: jest.fn(),
+}));
+const discarded = () => jest.mocked(discardPhotoFiles).mock.calls.flatMap(([uris]) => uris);
+
 function Root() {
   return (
     <>
@@ -76,8 +83,14 @@ async function open(url: string) {
 
 const store = () => createFeedbackStore(mockStorage);
 
-async function saveWaiting(text: string): Promise<WaitingItem> {
-  const item = newFeedback({ kind: 'problem', text, area: 'messages' }, () => `id-${++mockIds}`);
+async function saveWaiting(
+  text: string,
+  screenshots: WaitingItem['screenshots'] = [],
+): Promise<WaitingItem> {
+  const item = newFeedback(
+    { kind: 'problem', text, area: 'messages', screenshots },
+    () => `id-${++mockIds}`,
+  );
   await store().save(feedbackOwner('a1'), item, 'offline');
   return item;
 }
@@ -86,6 +99,7 @@ beforeEach(() => {
   mockAccount = 'a1';
   mockData.clear();
   mockInvoke.mockClear();
+  jest.mocked(discardPhotoFiles).mockClear();
   dropHeldFeedback();
 });
 
@@ -133,17 +147,52 @@ test('Edit opens the form with the saved text, as the same item', async () => {
   });
 });
 
-test('Delete asks first, then removes the item from the phone', async () => {
-  await saveWaiting('Photos load slowly');
+test('Delete asks first, then removes the item and its screenshot files from the phone', async () => {
+  await saveWaiting('Photos load slowly', [
+    { uri: 'file:///cache/ImagePicker/a.jpg' },
+    { uri: 'file:///cache/ImageManipulator/b.jpg', mediaId: 'm1' },
+  ]);
   await open('/feedback/history');
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete' }));
   expect(await screen.findByRole('header', { name: 'Delete this feedback?' })).toBeTruthy();
   expect(mockData.get(feedbackItemsKey('a1'))).toContain('Photos load slowly');
+  expect(discardPhotoFiles).not.toHaveBeenCalled();
   const buttons = screen.getAllByRole('button', { name: 'Delete' });
   await fireEvent.press(buttons[buttons.length - 1]!);
   expect(await screen.findByRole('header', { name: 'Nothing here yet' })).toBeTruthy();
   await waitFor(() => expect(mockData.get(feedbackItemsKey('a1'))).not.toContain('Photos'));
+  await waitFor(() =>
+    expect(discarded()).toEqual([
+      'file:///cache/ImagePicker/a.jpg',
+      'file:///cache/ImageManipulator/b.jpg',
+    ]),
+  );
   expect(mockInvoke).not.toHaveBeenCalled();
+});
+
+test("a sent item's screenshot files are deleted once the team has it", async () => {
+  await saveWaiting('Photos load slowly', [
+    { uri: 'file:///cache/ImagePicker/a.jpg', mediaId: 'm1' },
+  ]);
+  await open('/feedback/history');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send now' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  expect(await screen.findByRole('header', { name: 'Thanks. The team has it.' })).toBeTruthy();
+  expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['m1'] });
+  expect(discarded()).toEqual(['file:///cache/ImagePicker/a.jpg']);
+});
+
+test('a send that did not go through keeps the screenshot files', async () => {
+  mockInvoke.mockResolvedValueOnce({ ok: false, code: 'network' });
+  await saveWaiting('Photos load slowly', [
+    { uri: 'file:///cache/ImagePicker/a.jpg', mediaId: 'm1' },
+  ]);
+  await open('/feedback/history');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send now' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await act(async () => undefined);
+  await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(1));
+  expect(discardPhotoFiles).not.toHaveBeenCalled();
 });
 
 test("another account's list is not shown", async () => {

@@ -55,6 +55,22 @@ describe('the feedback store', () => {
     expect(list[0]).toMatchObject({ text: 'Edited' });
   });
 
+  it('keeps the day an item was first saved when it is saved or answered again', async () => {
+    const { store, item } = setup();
+    const owner = feedbackOwner(A);
+    const one = item();
+    await store.save(owner, one, 'later');
+    await store.save(owner, { ...one, text: 'Edited' }, 'later');
+    await store.record(owner, one, { state: 'offline', admitted: false });
+    const [got] = await store.list(A);
+    expect(got).toMatchObject({ text: 'The feed is blank', savedWhy: 'offline' });
+    expect(got?.savedAt).toBe('2026-12-23T10:00:01.000Z');
+    // Deleted, then saved again: a new first save.
+    await store.remove(owner, one.id);
+    await store.save(owner, one, 'later');
+    expect((await store.list(A))[0]?.savedAt).not.toBe('2026-12-23T10:00:01.000Z');
+  });
+
   it('lists waiting items, newest first, then sent items, newest first', async () => {
     const { store, item } = setup();
     const owner = feedbackOwner(A);

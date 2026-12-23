@@ -4,6 +4,7 @@ import { Redirect, router, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { makeId, useFeedbackSession } from '@/feedback/env';
+import { discardScreenshots } from '@/feedback/files';
 import { leaveFeedback } from '@/feedback/leave';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
@@ -38,6 +39,8 @@ export default function ReviewFeedbackScreen() {
         onBack={back}
         onKept={(kept) => holdFeedback(account, kept)}
         onSent={(reference) => {
+          // The team has it: the phone keeps only the reference, not the files.
+          discardScreenshots(heldFeedback(account)?.screenshots ?? item.screenshots);
           dropHeldFeedback();
           // Choose and Write go too: Write still holds the sent text.
           leaveFeedback(

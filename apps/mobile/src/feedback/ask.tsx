@@ -16,15 +16,22 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
-/** Counts the times the app came to the foreground; mounting counts as the first. */
+/**
+ * Counts the times the app came back from the background; mounting counts as
+ * the first. iOS reports inactive for Control Center, Face ID and system
+ * dialogs: back to active from there is the same foreground.
+ */
 function useForegrounds(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
-    // Mounted in the foreground, so the first change to active is a new one.
-    let last: AppStateStatus = AppState.currentState === 'background' ? 'background' : 'active';
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active' && last !== 'active') setCount((n) => n + 1);
-      last = next;
+    // Mounted in the background, the first change to active is a new foreground.
+    let away = AppState.currentState === 'background';
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (next === 'background') away = true;
+      else if (next === 'active' && away) {
+        away = false;
+        setCount((n) => n + 1);
+      }
     });
     return () => sub.remove();
   }, []);
@@ -67,14 +74,17 @@ export function AskToSendFeedback({ member }: { member: boolean }) {
     if (!client || !account) return;
     const round = `${account}:${foreground}`;
     if (asked.current === round) return;
+    // A foreground that comes while a read is out shares it (one read), and
+    // only the newest foreground's call applies the answer.
     void gate.latest(
       'ask',
-      async () => {
-        const items = await createFeedbackStore(deviceStorage()).list(account);
-        if (!items.some((i) => i.state === 'waiting')) return false;
-        const quota = await getFeedbackQuota(client);
-        return quota.ok && !quota.value.atLimit;
-      },
+      () =>
+        gate.shared('read', async () => {
+          const items = await createFeedbackStore(deviceStorage()).list(account);
+          if (!items.some((i) => i.state === 'waiting')) return false;
+          const quota = await getFeedbackQuota(client);
+          return quota.ok && !quota.value.atLimit;
+        }),
       (ask) => {
         if (!ask || onFeedback.current || asked.current === round) return;
         asked.current = round;
