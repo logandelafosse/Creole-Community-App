@@ -1265,6 +1265,29 @@
       "back": "Back to settings",
       "backToSignIn": "Back to sign-in",
       "history": "See your feedback"
+    },
+    "history": {
+      "title": "Your feedback",
+      "waiting": "Waiting to send",
+      "sent": "Sent",
+      "savedOffline": "Saved {{date}} while offline. Not sent yet.",
+      "saved": "Saved {{date}}. Not sent yet.",
+      "sendNow": "Send now",
+      "delete": "Delete",
+      "kindArea": "{{kind}} · {{area}}",
+      "sentLine": "Sent {{date}} · Reference {{reference}}",
+      "kept": "This list is kept on this phone.",
+      "new": "Send new feedback",
+      "emptyTitle": "Nothing here yet",
+      "emptyBody": "Feedback you save or send from this phone is listed here.",
+      "deleteTitle": "Delete this feedback?",
+      "deleteBody": "It's removed from this phone and isn't sent."
+    },
+    "ask": {
+      "title": "Send your saved feedback?",
+      "body": "Feedback you saved on this phone is waiting to send. You'll check it before it goes.",
+      "review": "Review",
+      "notNow": "Not now"
     }
   }
 }

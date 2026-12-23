@@ -17,6 +17,8 @@ import {
   type PreparedPhoto,
 } from './index';
 
+export { discardPhotoFiles } from './files';
+
 const QUALITY = 0.82;
 
 async function render(uri: string, width: number, height: number): Promise<PreparedImage> {

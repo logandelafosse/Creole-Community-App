@@ -56,6 +56,9 @@ test.each([
   ['foreground', 'muted'],
   ['muted-foreground', 'muted'],
   ['foreground', 'accent-soft'],
+  // Your feedback: Delete on its red tint, Edit on sand, the saved line on white.
+  ['destructive', 'destructive-soft'],
+  ['muted-foreground', 'card'],
 ])('feedback text %s on %s is in the tested text pairs', (fg, bg) => {
   expect(contrastPairs).toContainEqual([fg, bg]);
 });

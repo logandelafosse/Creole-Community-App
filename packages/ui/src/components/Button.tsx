@@ -16,6 +16,8 @@ const button = cva(
       variant: {
         primary: 'bg-primary dark:bg-primary-dark',
         secondary: 'bg-card dark:bg-card-dark',
+        // On a white card, where a secondary button would not show.
+        muted: 'bg-muted dark:bg-muted-dark',
         accent: 'bg-accent dark:bg-accent-dark',
         destructive: 'bg-destructive-soft dark:bg-destructive-soft-dark',
         ghost: 'bg-transparent',
@@ -31,6 +33,7 @@ const label = cva('text-center font-body-bold text-label', {
     variant: {
       primary: 'text-primary-foreground dark:text-primary-foreground-dark',
       secondary: 'text-foreground dark:text-foreground-dark',
+      muted: 'text-foreground dark:text-foreground-dark',
       accent: 'text-accent-foreground dark:text-accent-foreground-dark',
       destructive: 'text-destructive dark:text-destructive-dark',
       ghost: 'text-primary dark:text-primary-dark',

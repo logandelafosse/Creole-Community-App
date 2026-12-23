@@ -175,7 +175,13 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
     ...items.filter((i) => i.id !== item.id),
     item,
   ];
-  const waiting = (item: WaitingItem, why: SavedWhy, admitted: boolean): WaitingItem => {
+  /** `kept`: the stored copy, whose first save day stays ("Saved <day>" in the history). */
+  const waiting = (
+    item: WaitingItem,
+    why: SavedWhy,
+    admitted: boolean,
+    kept: FeedbackItem | undefined,
+  ): WaitingItem => {
     const screenshots = keptScreenshots(item.screenshots, true);
     // A web page's blob: screenshot not yet uploaded can't be kept: counted,
     // so Review says it was taken out rather than dropping it unseen.
@@ -185,7 +191,7 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
       ...rest,
       admitted,
       savedWhy: why,
-      savedAt: clock().toISOString(),
+      savedAt: kept?.savedAt ?? clock().toISOString(),
       screenshots,
       ...(lost > 0 ? { lostScreenshots: lost } : {}),
     };
@@ -199,7 +205,7 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
     save: (owner, item, why) =>
       change(owner, (items) => {
         const kept = items.find((i) => i.id === item.id);
-        return put(items, waiting(item, why, stillAdmitted(kept, item)));
+        return put(items, waiting(item, why, stillAdmitted(kept, item), kept));
       }),
     remove: (owner, id) => change(owner, (items) => items.filter((i) => i.id !== id)),
     record: (owner, item, outcome) =>
@@ -225,7 +231,7 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
         if (outcome.state === 'invalid') return put(items, { ...kept, admitted });
         // The server no longer has the uploads: the next press uploads the files again.
         const left = outcome.reupload ? forgetUploads(item).item : item;
-        return put(items, waiting(left, WHY[outcome.state] ?? left.savedWhy, admitted));
+        return put(items, waiting(left, WHY[outcome.state] ?? left.savedWhy, admitted, kept));
       }),
     forget: (account) => {
       forgets += 1;

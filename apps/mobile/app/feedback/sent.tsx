@@ -1,13 +1,13 @@
 import { FeedbackSent } from '@kv/feedback/native';
-import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useFeedbackSession } from '@/feedback/env';
 import { leaveFeedback } from '@/feedback/leave';
 import { getClient } from '@/session';
 
-// "Thanks. The team has it." (US-FB-07). "See your feedback" comes with the
-// history (FB11).
+// "Thanks. The team has it." (US-FB-07). Sent sits on Settings alone, so
+// "See your feedback" takes its place and Back from the history goes there.
 export default function SentFeedbackScreen() {
   const { reference } = useLocalSearchParams<{ reference?: string }>();
   const navigation = useNavigation();
@@ -23,6 +23,7 @@ export default function SentFeedbackScreen() {
         onDone={() =>
           leaveFeedback(signedIn ? '/settings' : '/', navigation.getState()?.routes, 'replace')
         }
+        onHistory={signedIn ? () => router.replace('/feedback/history') : undefined}
       />
     </SafeAreaView>
   );

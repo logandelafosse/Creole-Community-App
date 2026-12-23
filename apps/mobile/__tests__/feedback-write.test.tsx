@@ -2,12 +2,13 @@ import {
   createFeedbackStore,
   dropHeldFeedback,
   feedbackItemsKey,
+  feedbackOwner,
   heldFeedback,
   holdFeedback,
   newFeedback,
 } from '@kv/feedback';
 import { ok, type Client } from '@kv/kernel';
-import { uploadFromDevice } from '@kv/media/native';
+import { discardPhotoFiles, uploadFromDevice } from '@kv/media/native';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { PortalHost } from '@kv/ui/native';
 import { router, Stack } from 'expo-router';
@@ -64,7 +65,13 @@ jest.mock('@kv/media/native', () => ({
   pickPhoto: jest.fn(async () => ({ ok: true, value: mockPicked.shift() ?? null })),
   uploadFromDevice: jest.fn(),
   cropPhoto: jest.fn(async () => ({ ok: true, value: 'file:///cropped.jpg' })),
+  discardPhotoFiles: jest.fn(),
 }));
+const discarded = () =>
+  jest
+    .mocked(discardPhotoFiles)
+    .mock.calls.flatMap(([uris]) => uris)
+    .sort();
 jest.mock('react-native-view-shot', () => ({
   captureRef: jest.fn(async () => 'file:///covered.jpg'),
 }));
@@ -157,6 +164,7 @@ beforeEach(() => {
   mockInvoke.mockReset();
   mockInvoke.mockResolvedValue(ok({ reference: '7KQ-4M2' }));
   jest.mocked(uploadFromDevice).mockReset();
+  jest.mocked(discardPhotoFiles).mockClear();
   dropHeldFeedback();
 });
 
@@ -200,6 +208,64 @@ test('Cancel, then Keep it, saves the item as waiting for later on this phone', 
 });
 
 describe('screenshots', () => {
+  test('Cancel, then Discard, deletes the screenshot files it picked', async () => {
+    mockGate = active;
+    mockPicked = ['file:///a.jpg', 'file:///b.jpg'];
+    await open('/feedback/write?kind=problem');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await thumbnail(2);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(discarded()).toEqual(['file:///a.jpg', 'file:///b.jpg']));
+    expect(mockData.size).toBe(0);
+  });
+
+  test('Discard on a saved item deletes its files, those taken off it in this edit too', async () => {
+    mockGate = active;
+    const makeId = () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`;
+    const saved = newFeedback(
+      {
+        kind: 'problem',
+        text: 'Blank feed',
+        screenshots: [{ uri: 'file:///s1.jpg' }, { uri: 'file:///s2.jpg', mediaId: 'm2' }],
+      },
+      makeId,
+    );
+    await createFeedbackStore(mockStorage).save(feedbackOwner('a1'), saved, 'later');
+    // Edit from the history, with the first screenshot already removed.
+    holdFeedback('a1', { ...saved, screenshots: [{ uri: 'file:///s2.jpg', mediaId: 'm2' }] });
+    mockPicked = ['file:///n1.jpg'];
+    await open('/feedback/write?kind=problem');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await thumbnail(2);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() =>
+      expect([...new Set(discarded())]).toEqual([
+        'file:///n1.jpg',
+        'file:///s1.jpg',
+        'file:///s2.jpg',
+      ]),
+    );
+    expect(await createFeedbackStore(mockStorage).list('a1')).toEqual([]);
+  });
+
+  test('Keep it deletes no screenshot file', async () => {
+    mockGate = active;
+    mockPicked = ['file:///a.jpg'];
+    await open('/feedback/write?kind=problem');
+    await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Blank feed');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await thumbnail(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep it' }));
+    await waitFor(async () =>
+      expect(await createFeedbackStore(mockStorage).list('a1')).toHaveLength(1),
+    );
+    expect(discardPhotoFiles).not.toHaveBeenCalled();
+  });
+
   test('an active member adds screenshots up to the most, checks one, and Review gets them', async () => {
     mockGate = active;
     mockPicked = ['file:///a.jpg', 'file:///b.jpg'];
