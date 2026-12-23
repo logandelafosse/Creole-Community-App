@@ -1,12 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
 
-// The design's colour tokens (docs/design/README.md). The config runs in Node,
-// outside the app's bundler, so it reads the Tailwind config file directly.
-// eslint-disable-next-line @typescript-eslint/no-require-imports, layers/imports
-const { colors } = require('../../packages/ui/tailwind.config.js') as {
-  colors: Record<string, string>;
-};
-
 // Which app this build is. EAS build profiles set APP_VARIANT (see eas.json);
 // local runs default to development. App name and bundle identifiers are
 // Logan's (2026-12-19, docs/agents/session-facts.md); a bundle identifier
@@ -17,6 +10,8 @@ export const VARIANTS = {
     bundleId: 'app.nouzot.community.dev',
     scheme: 'nouzot-dev',
     icon: './assets/icon-dev.png',
+    iconDark: './assets/icon-dark-dev.png',
+    iconTinted: './assets/icon-tinted-dev.png',
     androidForeground: './assets/android-icon-foreground-dev.png',
   },
   production: {
@@ -24,11 +19,17 @@ export const VARIANTS = {
     bundleId: 'app.nouzot.community',
     scheme: 'nouzot',
     icon: './assets/icon.png',
+    iconDark: './assets/icon-dark.png',
+    iconTinted: './assets/icon-tinted.png',
     androidForeground: './assets/android-icon-foreground.png',
   },
 } as const;
 
 export type Variant = keyof typeof VARIANTS;
+
+// The app icon (Logan, 2026-12-22): a purple Louisiana iris with gold signals
+// on deep blue. iOS swaps to the sand version in dark mode; Android has no dark
+// icon, so its adaptive icon keeps the blue, which its background image holds.
 
 export function variantOf(value: string | undefined): Variant {
   const v = value ?? 'development';
@@ -60,6 +61,7 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
     icon: v.icon,
     userInterfaceStyle: 'automatic',
     ios: {
+      icon: { light: v.icon, dark: v.iconDark, tinted: v.iconTinted },
       supportsTablet: true,
       bundleIdentifier: v.bundleId,
       // Sign in with Apple uses the system sheet on iOS (K27).
@@ -70,7 +72,6 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
     android: {
       package: v.bundleId,
       adaptiveIcon: {
-        backgroundColor: colors.background,
         foregroundImage: v.androidForeground,
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',
