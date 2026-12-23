@@ -34,6 +34,11 @@ export function isUiPath(file) {
   return (
     /^apps\/[^/]+\/app\/.*\.(tsx|jsx)$/.test(file) ||
     /^packages\/ui\/src\/.*\.(tsx|ts)$/.test(file) ||
-    /^packages\/[^/]+\/src\/components\/.*\.(tsx|jsx)$/.test(file)
+    /^packages\/[^/]+\/src\/components\/.*\.(tsx|jsx)$/.test(file) ||
+    // Theme tokens, styles, app config, icons and images change every screen.
+    /^packages\/ui\/tailwind\.config\.js$/.test(file) ||
+    /^apps\/[^/]+\/src\/.*\.(tsx|jsx)$/.test(file) ||
+    /^apps\/[^/]+\/(global\.css|tailwind\.config\.js|app\.config\.ts|app\.json)$/.test(file) ||
+    /^apps\/[^/]+\/assets\//.test(file)
   );
 }

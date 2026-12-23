@@ -80,16 +80,54 @@ describe('template headings', () => {
 describe('UI evidence', () => {
   const ui = [{ path: 'apps/mobile/app/index.tsx', added: 3, deleted: 1 }];
 
-  test('agent PRs that change UI need evidence', () => {
+  const shots = (n) =>
+    Array.from({ length: n }, (_, i) => `![shot ${i}](https://example.com/${i}.png)`).join('\n');
+
+  test('agent PRs that change UI need before and after screenshots in light and dark', () => {
     expect(call('checkUiEvidence', fullBody, ui, { isAgent: true }).level).toBe('error');
-    const withShot = fullBody + '\n![home](https://example.com/home.png)';
-    expect(call('checkUiEvidence', withShot, ui, { isAgent: true }).level).toBe('ok');
+    const one = fullBody + '\n![home](https://example.com/home.png)';
+    expect(call('checkUiEvidence', one, ui, { isAgent: true }).level).toBe('error');
+    expect(call('checkUiEvidence', fullBody + '\n' + shots(4), ui, { isAgent: true }).level).toBe(
+      'ok',
+    );
+    const tags = fullBody + '\n' + '<img src="a.png">'.repeat(4);
+    expect(call('checkUiEvidence', tags, ui, { isAgent: true }).level).toBe('ok');
     const noChange = fullBody + '\nNo UI change: only a test id was added.';
     expect(call('checkUiEvidence', noChange, ui, { isAgent: true }).level).toBe('ok');
-    const reviewed = fullBody + '\nUI screenshots: five tabs show their titles in light and dark.';
-    expect(call('checkUiEvidence', reviewed, ui, { isAgent: true }).level).toBe('ok');
-    const empty = fullBody + '\nUI screenshots:';
-    expect(call('checkUiEvidence', empty, ui, { isAgent: true }).level).toBe('error');
+  });
+
+  test('a line describing screenshots is not screenshots', () => {
+    const described = fullBody + '\nUI screenshots: five tabs show their titles in light and dark.';
+    expect(call('checkUiEvidence', described, ui, { isAgent: true }).level).toBe('error');
+  });
+
+  test('screenshots outside Verification or in a comment do not count', () => {
+    const outside = fullBody.replace('## Why', `## Why\n${shots(4)}`);
+    expect(call('checkUiEvidence', outside, ui, { isAgent: true }).level).toBe('error');
+    const hidden = `${fullBody}\n<!-- ${shots(4)} -->`;
+    expect(call('checkUiEvidence', hidden, ui, { isAgent: true }).level).toBe('error');
+  });
+
+  test('theme, style and image files always need screenshots', () => {
+    const noChange = fullBody + '\nNo UI change: token values only.';
+    for (const file of [
+      'packages/ui/tailwind.config.js',
+      'apps/mobile/global.css',
+      'apps/mobile/assets/icon.png',
+    ]) {
+      const files = [{ path: file, added: 1, deleted: 1 }];
+      expect(call('checkUiEvidence', noChange, files, { isAgent: true }).level).toBe('error');
+      expect(
+        call('checkUiEvidence', fullBody + '\n' + shots(4), files, { isAgent: true }).level,
+      ).toBe('ok');
+    }
+  });
+
+  test('app config and app source count as UI', () => {
+    for (const file of ['apps/mobile/app.config.ts', 'apps/mobile/src/feed/PostCard.tsx']) {
+      const files = [{ path: file, added: 1, deleted: 0 }];
+      expect(call('checkUiEvidence', fullBody, files, { isAgent: true }).level).toBe('error');
+    }
   });
 
   test('human PRs and non-UI changes need none', () => {

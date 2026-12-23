@@ -46,7 +46,7 @@ How a change is reviewed, by a person or an agent.
 
 ## Proof
 
-A claim in a PR is backed by a test, a command output, or a screenshot. "Works on my machine" is not proof. UI changes by agents include a screenshot or a test that renders the screen.
+A claim in a PR is backed by a test, a command output, or a screenshot. "Works on my machine" is not proof. UI changes by agents show before and after screenshots, in light and dark, in the PR description, including changes to theme tokens, styles, icons and images (AGENTS.md, Design).
 
 ## Paths that need a person
 
