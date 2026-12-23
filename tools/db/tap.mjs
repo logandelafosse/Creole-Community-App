@@ -13,6 +13,9 @@ export function checkTap(output) {
     const line = raw.trim();
     const plan = /^1\.\.(\d+)/.exec(line);
     if (plan) planned = Number(plan[1]);
+    // A skip_all plan ("1..0 # Skip reason") skips the whole file.
+    const skipAll = /^1\.\.0\s*#\s*skip\S*\s*(.*)$/i.exec(line);
+    if (skipAll) skips.push(skipAll[1] || 'whole file skipped');
     if (/^not ok\b/.test(line) && !/#\s*todo\b/i.test(line)) problems.push(line);
     if (/^(not )?ok\b/.test(line)) ran += 1;
     const skip = /^ok\b.*#\s*skip\S*\s*(.*)$/i.exec(line);

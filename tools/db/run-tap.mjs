@@ -9,7 +9,7 @@ import { checkTap } from './tap.mjs';
 // covers a path the image cannot reach. Anything else fails the run. file is
 // the path suffix; reason is the exact text the test gives skip().
 const ALLOWED_SKIPS = [
-  // The image's auth schema is real and 103 tests the no-Vault fallback only on stand-in databases.
+  // The image ships Vault, and 103 tests the no-Vault fallback only on stand-in databases.
   {
     file: '103_apple_tokens.test.sql',
     reason: 'Vault exists here; the fallback is simulated on the stand-in database',

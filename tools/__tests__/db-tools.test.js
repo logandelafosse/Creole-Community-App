@@ -53,6 +53,14 @@ describe('checkTap', () => {
     expect(r).toMatchObject({ ok: true, ran: 2, skips: ['no storage here'] });
     expect(tap('1..1\nok 1 - a\n').skips).toEqual([]);
   });
+
+  it('lists a skip_all plan as a skip', () => {
+    expect(tap('1..0 # Skip no vault here\n')).toMatchObject({
+      ok: true,
+      planned: 0,
+      skips: ['no vault here'],
+    });
+  });
 });
 
 describe('run-tap.mjs', () => {
