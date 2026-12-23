@@ -778,6 +778,15 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       });
       return ok([{ post_id: id, state: 'published', reason: null }]);
     },
+    edit_post: (args) => {
+      if (state !== 'active') return err('not_active');
+      const row = mine.find((p) => p.post_id === args.post && p.author_actor_id === me);
+      if (!row) return err('not_found');
+      row.text = args.text ?? row.text;
+      row.content_language = args.content_language ?? row.content_language;
+      row.edited_at = now().toISOString();
+      return ok([{ post_id: row.post_id, state: 'published', reason: null }]);
+    },
     react: () => (state === 'active' ? ok(null) : err('not_active')),
     get_post: (args) => {
       if (state !== 'active') return err('not_active');

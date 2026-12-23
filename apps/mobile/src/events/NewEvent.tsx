@@ -4,6 +4,7 @@
 // choices are the groups I may post in, as in the composer. A refusal keeps
 // the form with the reason in plain words; a held event says why it waits.
 import {
+  CONTENT_LANGUAGE_KEYS,
   CONTENT_LANGUAGES,
   contentStatusKey,
   heldReasonKey,
@@ -39,7 +40,6 @@ type Props = {
   onCancel: () => void;
 };
 
-const LANGUAGE_KEYS = { en: 'language.en', fr: 'language.fr', lou: 'language.lou' } as const;
 const MODE_KEYS = {
   in_person: 'screens.events.inPerson',
   online: 'screens.events.online',
@@ -330,7 +330,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
             key={code}
             role="radio"
             disabled={busy}
-            label={term(LANGUAGE_KEYS[code])}
+            label={term(CONTENT_LANGUAGE_KEYS[code])}
             selected={language === code}
             onPress={() => setLanguage(code)}
           />

@@ -77,6 +77,18 @@ describe('NewEvent', () => {
     ]);
   });
 
+  test('an event can be announced in Spanish', async () => {
+    const { client, rpc } = fakeClient();
+    const { onOpen } = await show(client);
+    await fill();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Spanish' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('p1'));
+    expect(createCalls(rpc)).toEqual([
+      ['create_event', { input: expect.objectContaining({ content_language: 'es' }) }],
+    ]);
+  });
+
   test('the group choices are Everyone and the groups I may post in', async () => {
     const { client, rpc } = fakeClient();
     await show(client);

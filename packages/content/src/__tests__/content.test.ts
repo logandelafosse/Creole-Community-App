@@ -1,8 +1,10 @@
 import { err, ok, type Client } from '@kv/kernel';
+import { t } from '@kv/localization';
 
 import {
   addComment,
   contentStatusKey,
+  CONTENT_LANGUAGE_KEYS,
   CONTENT_LANGUAGES,
   heldReasonKey,
   isContentLanguage,
@@ -586,13 +588,23 @@ describe('validatePost', () => {
 
 describe('content languages', () => {
   it('lists the tags a post may carry', () => {
-    expect(CONTENT_LANGUAGES).toEqual(['en', 'fr', 'lou']);
-    expect(['en', 'fr', 'lou', 'es', null].map(isContentLanguage)).toEqual([
+    expect(CONTENT_LANGUAGES).toEqual(['en', 'fr', 'lou', 'es']);
+    expect(['en', 'fr', 'lou', 'es', 'xx', null].map(isContentLanguage)).toEqual([
+      true,
       true,
       true,
       true,
       false,
       false,
+    ]);
+  });
+
+  it('names every one of them', () => {
+    expect(CONTENT_LANGUAGES.map((code) => t(CONTENT_LANGUAGE_KEYS[code]))).toEqual([
+      'English',
+      'French',
+      'Kouri-Vini',
+      'Spanish',
     ]);
   });
 });
