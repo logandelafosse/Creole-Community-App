@@ -15,7 +15,7 @@ export function makeAdapter(call: RpcCall, remove: RemoveFiles, log: Logger): Cl
   return {
     startRun: () => callRpc<number>(call, 'job_start', { job: 'media-cleanup' }),
     orphans: async () => {
-      const rows = await callRpc<Orphan[] | null>(call, 'media_orphans', {});
+      const rows = await callRpc<Orphan[] | null>(call, 'media_orphans', { n: 500 });
       return rows.ok ? ok(rows.value ?? []) : rows;
     },
     removeFiles: async (bucket, files) => {
