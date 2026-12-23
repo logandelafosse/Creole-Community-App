@@ -67,6 +67,7 @@ export default function WriteFeedbackScreen() {
         initial={initial}
         area={isArea(area) ? area : null}
         maxTextChars={settings?.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS}
+        visitor={account === null}
         screenshots={
           // An active member only, while the team takes screenshots (US-FB-04).
           // Screenshots already on the item stay in view, with no Add, so they

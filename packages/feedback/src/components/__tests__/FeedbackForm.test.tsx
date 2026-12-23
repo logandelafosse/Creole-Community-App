@@ -131,6 +131,42 @@ describe('FeedbackForm, something is not working', () => {
     expect(onKeep).not.toHaveBeenCalled();
   });
 
+  test('Keep it says where the kept item waits: Settings, or the sign-in link for a visitor', async () => {
+    const { view } = show('problem');
+    await view;
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'The feed is blank');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.getByText(
+        'Nothing is sent. If you keep it, it waits under Your feedback in Settings.',
+      ),
+    ).toBeTruthy();
+    await (await view).unmount();
+
+    await render(
+      <>
+        <FeedbackForm
+          kind="problem"
+          initial={null}
+          maxTextChars={2000}
+          visitor
+          onCheck={jest.fn()}
+          onKeep={jest.fn()}
+          onDiscard={jest.fn()}
+        />
+        <PortalHost />
+      </>,
+    );
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'The feed is blank');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.getByText(
+        'Nothing is sent. If you keep it, it stays on this phone, and the link on the sign-in screen opens it again.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/in Settings/)).toBeNull();
+  });
+
   test('Edit comes back with everything as it was', async () => {
     const item = newFeedback({ kind: 'problem', text: 'Blank tab', area: 'news' }, idMaker());
     const { view, onCheck } = show('problem', item);

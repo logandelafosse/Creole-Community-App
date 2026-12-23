@@ -6,6 +6,7 @@ export {
   charsLeft,
   editFeedback,
   isArea,
+  isReplyEmail,
   newFeedback,
   validateFeedback,
 } from './item';

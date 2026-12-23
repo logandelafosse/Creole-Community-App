@@ -60,6 +60,7 @@ export default function ReviewFeedbackScreen() {
         onEdit={back}
         onBack={back}
         onKept={(kept) => holdFeedback(account, kept)}
+        onChange={(changed) => holdFeedback(account, changed)}
         onDone={() => leave(env.signedIn ? '/settings' : '/', 'replace')}
         onHistory={() => leave('/feedback/history', 'push')}
         onSendStart={() => setPinned({ session, item: heldFeedback(account) ?? item })}

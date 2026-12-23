@@ -9,7 +9,7 @@ import {
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, ErrorState, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
@@ -32,13 +32,15 @@ type Props = {
   adapter: ProviderAdapter | null;
   /** Called once a session exists; the gate decides where to go next. */
   onSignedIn: () => void;
+  /** At the bottom of the screen, such as the feedback link (US-FB-13). */
+  footer?: ReactNode;
 };
 
 /**
  * The sign-in methods the database lists and this build supports, one button
  * each. Email opens the two-step code form in place of the buttons.
  */
-export function SignIn({ client, adapter, onSignedIn }: Props) {
+export function SignIn({ client, adapter, onSignedIn, footer }: Props) {
   const [methods, setMethods] = useState<Listed | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export function SignIn({ client, adapter, onSignedIn }: Props) {
   }
 
   return (
-    <Placeholder title={term('screens.gate.signIn.title')}>
+    <Placeholder title={term('screens.gate.signIn.title')} footer={footer}>
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
       ) : loadError ? (
