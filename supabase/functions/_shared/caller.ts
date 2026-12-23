@@ -7,16 +7,29 @@
 // - cron:    the `x-kv-cron-secret` header equals the KV_CRON_SECRET function secret.
 // - service: the bearer token equals the service-role key.
 // - member:  the bearer token is a signed-in member's JWT (checked by Supabase Auth).
+// - visitor: only where a function lists it, any caller that is not one of the
+//            above: no token, the publishable (anon) key, or a token Auth does not
+//            take as a member (malformed, expired, not a user). A visitor proves
+//            nothing about who is calling; the publishable key is public. The
+//            function's own limits are the gate. A valid member JWT is still a
+//            member where member is listed too. Where member is not listed, the
+//            token is never checked and the caller is a visitor. A cron header or
+//            the service key is judged first, exactly as where visitor is not
+//            listed, and never falls through to visitor.
 
 import { err, ok, type Result } from './result.ts';
 
-export type CallerKind = 'cron' | 'service' | 'member';
+export type CallerKind = 'cron' | 'service' | 'member' | 'visitor';
 
-export const CALLER_KINDS: readonly CallerKind[] = ['cron', 'service', 'member'];
+export const CALLER_KINDS: readonly CallerKind[] = ['cron', 'service', 'member', 'visitor'];
 
 export const CRON_HEADER = 'x-kv-cron-secret';
 
-export type Caller = { kind: 'cron' } | { kind: 'service' } | { kind: 'member'; accountId: string };
+export type Caller =
+  | { kind: 'cron' }
+  | { kind: 'service' }
+  | { kind: 'member'; accountId: string }
+  | { kind: 'visitor' };
 
 export interface CallerDeps {
   cronSecret: string | undefined;
@@ -54,7 +67,10 @@ export async function checkCaller(
   }
 
   const token = bearer(headers);
-  if (token === null) return err('unauthenticated');
+  const fallback: Result<Caller> = allowed.includes('visitor')
+    ? ok({ kind: 'visitor' })
+    : err('unauthenticated');
+  if (token === null) return fallback;
 
   if (deps.serviceKey && sameSecret(token, deps.serviceKey)) {
     return allowed.includes('service') ? ok({ kind: 'service' }) : err('forbidden');
@@ -64,5 +80,5 @@ export async function checkCaller(
     const accountId = await deps.verifyMember(token);
     if (accountId) return ok({ kind: 'member', accountId });
   }
-  return err('unauthenticated');
+  return fallback;
 }
