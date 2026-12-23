@@ -1,4 +1,6 @@
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -44,6 +46,63 @@ describe('checkTap', () => {
 
   it('fails when there is no plan', () => {
     expect(tap('ok 1 - a\n').ok).toBe(false);
+  });
+
+  it('lists skip reasons and still counts skips as run', () => {
+    const r = tap('1..2\nok 1 - a\nok 2 # SKIP no storage here\n');
+    expect(r).toMatchObject({ ok: true, ran: 2, skips: ['no storage here'] });
+    expect(tap('1..1\nok 1 - a\n').skips).toEqual([]);
+  });
+
+  it('lists a skip_all plan as a skip', () => {
+    expect(tap('1..0 # Skip no vault here\n')).toMatchObject({
+      ok: true,
+      planned: 0,
+      skips: ['no vault here'],
+    });
+  });
+});
+
+describe('run-tap.mjs', () => {
+  // A fake psql on PATH prints the TAP held in $FAKE_TAP, so no database is needed.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-psql-'));
+  fs.writeFileSync(path.join(bin, 'psql'), '#!/bin/sh\nprintf "%s\\n" "$FAKE_TAP"\n', {
+    mode: 0o755,
+  });
+  afterAll(() => fs.rmSync(bin, { recursive: true, force: true }));
+
+  const run = (file, tapText, env = {}) =>
+    spawnSync(process.execPath, [path.join(root, 'tools/db/run-tap.mjs'), 'url', file], {
+      encoding: 'utf8',
+      env: { ...process.env, ...env, PATH: `${bin}:${process.env.PATH}`, FAKE_TAP: tapText },
+    });
+  const skipped = '1..2\nok 1 - a\nok 2 # SKIP no Storage tables';
+
+  it('prints the skip count and fails on an unexpected skip', () => {
+    const r = run('supabase/tests/031_media.test.sql', skipped);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('(2 tests, 1 skipped)');
+    expect(r.stderr).toContain('031_media.test.sql: no Storage tables');
+  });
+
+  it('passes when KV_ALLOW_TAP_SKIP=1', () => {
+    expect(
+      run('supabase/tests/031_media.test.sql', skipped, { KV_ALLOW_TAP_SKIP: '1' }).status,
+    ).toBe(0);
+  });
+
+  it('passes a listed skip, but only with its exact reason', () => {
+    const reason = 'this database has no auth.sessions table';
+    const file = 'supabase/tests/095_account_deletion.test.sql';
+    expect(run(file, `1..1\nok 1 # SKIP ${reason}`).status).toBe(0);
+    expect(run(file, '1..1\nok 1 # SKIP something else').status).toBe(1);
+    expect(run('supabase/tests/031_media.test.sql', `1..1\nok 1 # SKIP ${reason}`).status).toBe(1);
+  });
+
+  it('passes a file with no skips', () => {
+    const r = run('supabase/tests/031_media.test.sql', '1..1\nok 1 - a');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('(1 tests)');
   });
 });
 

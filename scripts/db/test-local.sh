@@ -6,8 +6,11 @@
 #   DATABASE_URL=... npm run db:test   # no Docker: use a server you already run
 #                                      # (a fresh database is created on it)
 #   DB_TYPES_CHECK=1 npm run db:test   # also regenerate api types and fail on drift
-#   KV_ALLOW_STORAGE_SKIP=1            # Docker run: continue when the Storage and Realtime
-#                                      # stand-ins cannot be applied (their tests then skip)
+#   KV_ALLOW_TAP_SKIP=1                # allow pgTAP `# SKIP` tests (run-tap.mjs fails on them
+#                                      # otherwise, except the two listed there for the CI image);
+#                                      # also lets the Docker run start when the Storage and
+#                                      # Realtime tables are missing. Needed with DATABASE_URL
+#                                      # only if a test skips on your server.
 #   DB_TYPES_OUT=path                  # with DB_TYPES_CHECK, also write the generated file
 #                                      # there (CI uploads it; `npm run types:pull` fetches it)
 #
@@ -61,10 +64,10 @@ else
     psql "$URL" -X -q -v ON_ERROR_STOP=1 -f scripts/db/storage-realtime-shim.sql >/dev/null
   fi
   if [ "$(psql "$URL" -X -q -t -A -c "select to_regclass('storage.objects') is not null and to_regclass('realtime.messages') is not null")" != "t" ]; then
-    if [ "${KV_ALLOW_STORAGE_SKIP:-0}" = "1" ]; then
-      echo "Warning: Storage/Realtime tables are missing; their pgTAP checks will skip."
+    if [ "${KV_ALLOW_TAP_SKIP:-0}" = "1" ]; then
+      echo "Warning: Storage/Realtime tables are missing; their pgTAP checks will skip (allowed by KV_ALLOW_TAP_SKIP=1)."
     else
-      echo "Storage/Realtime tables are missing, so the 031, 074 and 101 policy checks would skip. Set KV_ALLOW_STORAGE_SKIP=1 to allow that." >&2
+      echo "Storage/Realtime tables are missing, so the 031, 074 and 101 policy checks would skip. Set KV_ALLOW_TAP_SKIP=1 to allow that." >&2
       exit 1
     fi
   fi
