@@ -162,6 +162,48 @@ describe('the feedback store', () => {
     expect(got?.state === 'waiting' && got.screenshots).toEqual([]);
   });
 
+  it('counts a blob: screenshot dropped from the stored copy, so Review can say so', async () => {
+    const { store, item } = setup();
+    const one = item('x', {
+      screenshots: [{ uri: 'blob:http://localhost/1' }, { uri: 'file:///kept.jpg' }],
+    });
+    await store.save(feedbackOwner(A), one, 'later');
+    const [got] = await store.list(A);
+    expect(got).toMatchObject({ screenshots: [{ uri: 'file:///kept.jpg' }], lostScreenshots: 1 });
+    // Saved again from the same page, the count is not added twice.
+    await store.save(feedbackOwner(A), one, 'later');
+    expect(await store.list(A)).toEqual([expect.objectContaining({ lostScreenshots: 1 })]);
+  });
+
+  it('keeps the count of a stored item, and adds none when nothing was dropped', async () => {
+    const { store, item } = setup();
+    await store.save(feedbackOwner(A), item('x', { lostScreenshots: 2 }), 'later');
+    expect(await store.list(A)).toEqual([expect.objectContaining({ lostScreenshots: 2 })]);
+    await store.save(
+      feedbackOwner(B),
+      item('y', { screenshots: [{ uri: 'file:///b.jpg' }] }),
+      'later',
+    );
+    const [got] = await store.list(B);
+    expect(got).not.toHaveProperty('lostScreenshots');
+  });
+
+  it('a retry that asks for new uploads forgets the media ids, keeping the files', async () => {
+    const { store, item } = setup();
+    const owner = feedbackOwner(A);
+    const one = item('x', {
+      screenshots: [
+        { uri: 'file:///a.jpg', mediaId: 'm-1' },
+        { uri: null, mediaId: 'm-2' },
+      ],
+    });
+    await store.save(owner, one, 'later');
+    await store.record(owner, one, { state: 'retry', admitted: true, reupload: true });
+    expect(await store.list(A)).toEqual([
+      expect.objectContaining({ screenshots: [{ uri: 'file:///a.jpg' }] }),
+    ]);
+  });
+
   it('reads nothing from a broken or foreign value', async () => {
     const { store, storage } = setup();
     storage.data.set(feedbackItemsKey(A), 'not json');

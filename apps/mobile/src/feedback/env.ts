@@ -3,14 +3,14 @@
 // model and system. The member code has no member-callable read yet, so it is
 // null here and the server adds it to the issue.
 import { feedbackOwner, getDeviceId, type FeedbackEnv, type FeedbackOwner } from '@kv/feedback';
-import { signedInAccount, watchSession } from '@kv/identity';
+import { getGate, isParticipant, signedInAccount, watchSession } from '@kv/identity';
 import { useRequestGate, type Client } from '@kv/kernel';
 import { inExpoGo } from '@kv/kernel/native';
 import { useUiLanguage, type UiLanguage } from '@kv/localization';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { deviceStorage } from '@/storage';
@@ -95,4 +95,30 @@ export function useFeedbackSession(client: Client | null): FeedbackSession | nul
       },
     [who, lang],
   );
+}
+
+/**
+ * Whether this account may attach screenshots: uploads need an active account
+ * with the rules accepted (PRD 3.4, US-FB-04). False for a visitor, and until read.
+ * `focus` changes each time the screen comes back into view: a read that failed,
+ * or said no, is made again then; one that said yes is kept.
+ */
+export function useMayAttach(client: Client | null, account: string | null, focus = 0): boolean {
+  const gate = useRequestGate(account);
+  const [read, setRead] = useState<{ account: string; may: boolean } | null>(null);
+  // The account the last answer allowed: nothing to read again for it.
+  const allowed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!client || !account || allowed.current === account) return;
+    void gate.latest(
+      'gate',
+      () => getGate(client),
+      (res) => {
+        const may = res.ok && isParticipant(res.value);
+        allowed.current = may ? account : null;
+        setRead({ account, may });
+      },
+    );
+  }, [client, account, gate, focus]);
+  return account !== null && read?.account === account && read.may;
 }

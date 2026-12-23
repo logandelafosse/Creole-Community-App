@@ -13,14 +13,16 @@ import {
   SwitchRow,
   Text,
 } from '@kv/ui/native';
+import { uploadFromDevice } from '@kv/media/native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Image, useColorScheme, View } from 'react-native';
 
-import { editFeedback, type FeedbackEnv, type WaitingItem } from '../item';
+import { editFeedback, type FeedbackEnv, type Screenshot, type WaitingItem } from '../item';
 import { buildReview, type ReviewRow } from '../review';
-import { afterSend, type SendOutcome, type SendTimer } from '../send';
+import type { ScreenshotUpload } from '../screenshots';
+import { afterSend, type SendTimer } from '../send';
 import type { FeedbackOwner, FeedbackStore } from '../store';
-import { submitFeedback } from '../submit';
+import { submitWithScreenshots, type Submitted } from '../submit';
 import { FeedbackLayout, FeedbackTop } from './FeedbackLayout';
 
 export type ReviewFeedbackProps = {
@@ -38,6 +40,8 @@ export type ReviewFeedbackProps = {
   onKept?: (item: WaitingItem) => void;
   /** Tests pass their own. */
   timer?: SendTimer;
+  /** Uploads a screenshot at send time; tests pass their own. */
+  upload?: ScreenshotUpload;
 };
 
 type Phase = 'ready' | 'sending' | 'notSent';
@@ -48,10 +52,16 @@ type Phase = 'ready' | 'sending' | 'notSent';
  */
 export function ReviewFeedback(props: ReviewFeedbackProps) {
   const { client, store, owner, env, makeId, onEdit, onBack, onSent, onKept, timer } = props;
+  const upload =
+    props.upload ?? ((uri: string) => uploadFromDevice(client as Client, uri, 'feedback'));
   const scheme = useColorScheme();
   const gate = useRequestGate(owner.account);
   const [phase, setPhase] = useState<Phase>('ready');
   const [allowEmail, setAllowEmail] = useState(props.item.allowEmail);
+  // What a send left of the screenshots: a file that has gone is taken out.
+  const [shots, setShots] = useState<Screenshot[]>(props.item.screenshots);
+  // Taken out before: by a send, or by the stored copy (a web page reloaded).
+  const [gone, setGone] = useState((props.item.lostScreenshots ?? 0) > 0);
   // The item as the last send left it (admitted once, admitted for good).
   const item = useRef(props.item);
   const busy = useRef(false);
@@ -73,8 +83,14 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
     if (!client || busy.current) return;
     busy.current = true;
     setPhase('sending');
+    setGone(false);
     announce(shownLabel(term('feedback.review.keepOpen')));
     const wanted = member && allowEmail;
+    // The member has seen the note on screenshots taken out; the item drops it.
+    if (item.current.lostScreenshots !== undefined) {
+      const { lostScreenshots: _seen, ...seen } = item.current;
+      item.current = seen;
+    }
     // Turning the switch after a send the server may have admitted makes a new
     // key (editFeedback): the server would answer the old key with the item as
     // first sent, without the new email choice. Never admitted, the key stays.
@@ -82,17 +98,23 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       wanted === item.current.allowEmail
         ? item.current
         : editFeedback(item.current, { allowEmail: wanted }, makeId);
-    const done = (outcome: SendOutcome) => {
+    const done = ({ outcome, item: kept, gone: dropped }: Submitted) => {
       busy.current = false;
       if (outcome.state === 'sent') return onSent(outcome.reference);
-      item.current = afterSend(ready, outcome);
+      item.current = afterSend(kept, outcome);
       onKept?.(item.current);
-      setPhase('notSent');
+      setShots(kept.screenshots);
+      setGone(dropped > 0);
+      setPhase(dropped > 0 ? 'ready' : 'notSent');
     };
     // FB11 shows each state that is not sent; until then one note says it was kept.
     void gate
-      .serial('send', () => submitFeedback(client, store, owner, ready, env, timer), done)
-      .catch(() => done({ state: 'retry', admitted: false }));
+      .serial(
+        'send',
+        () => submitWithScreenshots(client, store, owner, ready, env, upload, timer),
+        done,
+      )
+      .catch(() => done({ outcome: { state: 'retry', admitted: false }, item: ready, gone: 0 }));
   }
 
   return (
@@ -136,6 +158,33 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
         </View>
         <Text>{props.item.text}</Text>
         {props.item.detail ? <Text tone="muted">{props.item.detail}</Text> : null}
+        {shots.length > 0 ? (
+          <View className="flex-row flex-wrap gap-2 pt-1">
+            {shots.map((shot, i) => (
+              <View
+                key={`${i}-${shot.uri ?? shot.mediaId}`}
+                className="rounded-row border-border dark:border-border-dark bg-muted dark:bg-muted-dark h-24 w-14 overflow-hidden border"
+              >
+                {shot.uri ? (
+                  <Image
+                    source={{ uri: shot.uri }}
+                    resizeMode="cover"
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={t('feedback.screenshots.item', { n: i + 1 })}
+                    accessibilityIgnoresInvertColors
+                    className="h-full w-full"
+                  />
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {gone ? (
+          <Text variant="caption" tone="destructive" accessibilityRole="alert">
+            <Term k="feedback.screenshots.gone" />
+          </Text>
+        ) : null}
       </Card>
       <Card className="gap-2.5">
         <Text variant="title" accessibilityRole="header">

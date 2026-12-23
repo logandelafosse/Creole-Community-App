@@ -211,6 +211,7 @@ How each check is made:
 | `app/(gate)/deletion.tsx` | Deletion pending | audit, render, device | audit, render | tokens | lint, audit, render, device |  DeletionPending |
 | `app/feedback/index.tsx` | Help and feedback: choose a problem or an idea | audit, render | audit, render | tokens | lint, audit, render | ChooseFeedback, feedback-write |
 | `app/feedback/write.tsx` | Write a problem or an idea | audit, render | audit, render | tokens | lint, audit, render | FeedbackForm, feedback-write |
+| `app/feedback/screenshot.tsx` | Check your screenshot: Remove and Done; cover and crop need a drag | audit, render | audit, render | tokens | lint, audit, render | CheckScreenshot, feedback-write |
 | `app/feedback/review.tsx` | Check before you send, and Sending | audit, render | audit, render | tokens | lint, audit, render | ReviewFeedback, feedback-review |
 | `app/feedback/sent.tsx` | Thanks, with the reference | audit, render | audit, render | tokens | lint, audit, render | FeedbackSent, feedback-review |
 | `app/(app)/(tabs)/home.tsx` | Home feed | audit, render, device | audit, render | tokens | lint, audit, render, device |  home-feed |

@@ -12,6 +12,7 @@ import {
   type SentItem,
   type WaitingItem,
 } from './item';
+import { forgetUploads } from './screenshots';
 import type { SendOutcome } from './send';
 
 /** The most sent items kept; the oldest drop off. */
@@ -61,6 +62,7 @@ const WHY: Partial<Record<SendOutcome['state'], SavedWhy>> = {
 const SAVED_WHY: readonly SavedWhy[] = ['offline', 'later', 'limit', 'session'];
 const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const strOrNull = (v: unknown) => (typeof v === 'string' ? v : null);
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
 /** One stored item, or null when it is not one this version wrote. */
 function readItem(v: unknown): FeedbackItem | null {
@@ -81,6 +83,10 @@ function readItem(v: unknown): FeedbackItem | null {
       : null;
   }
   if (o.state !== 'waiting' || !isStr(o.key) || typeof o.text !== 'string') return null;
+  const raw = Array.isArray(o.screenshots) ? o.screenshots : [];
+  const screenshots = keptScreenshots(raw, true);
+  const lost =
+    (isCount(o.lostScreenshots) ? o.lostScreenshots : 0) + raw.length - screenshots.length;
   return {
     ...common,
     state: 'waiting',
@@ -88,9 +94,10 @@ function readItem(v: unknown): FeedbackItem | null {
     admitted: o.admitted === true,
     text: o.text,
     detail: strOrNull(o.detail),
-    screenshots: keptScreenshots(Array.isArray(o.screenshots) ? o.screenshots : [], true),
+    screenshots,
     allowEmail: o.allowEmail === true,
     replyEmail: strOrNull(o.replyEmail),
+    ...(lost > 0 ? { lostScreenshots: lost } : {}),
   };
 }
 
@@ -168,13 +175,21 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
     ...items.filter((i) => i.id !== item.id),
     item,
   ];
-  const waiting = (item: WaitingItem, why: SavedWhy, admitted: boolean): WaitingItem => ({
-    ...item,
-    admitted,
-    savedWhy: why,
-    savedAt: clock().toISOString(),
-    screenshots: keptScreenshots(item.screenshots, true),
-  });
+  const waiting = (item: WaitingItem, why: SavedWhy, admitted: boolean): WaitingItem => {
+    const screenshots = keptScreenshots(item.screenshots, true);
+    // A web page's blob: screenshot not yet uploaded can't be kept: counted,
+    // so Review says it was taken out rather than dropping it unseen.
+    const lost = (item.lostScreenshots ?? 0) + item.screenshots.length - screenshots.length;
+    const { lostScreenshots: _counted, ...rest } = item;
+    return {
+      ...rest,
+      admitted,
+      savedWhy: why,
+      savedAt: clock().toISOString(),
+      screenshots,
+      ...(lost > 0 ? { lostScreenshots: lost } : {}),
+    };
+  };
   /** Admitted once, admitted for good: a stale copy can't clear the stored mark. */
   const stillAdmitted = (kept: FeedbackItem | undefined, item: WaitingItem) =>
     item.admitted || (kept?.state === 'waiting' && kept.admitted);
@@ -208,7 +223,9 @@ function makeStore(storage: StorageAdapter, clock: () => Date): FeedbackStore {
         // Deleted during the send (or a sent item): leave the list as it is.
         if (kept?.state !== 'waiting') return null;
         if (outcome.state === 'invalid') return put(items, { ...kept, admitted });
-        return put(items, waiting(item, WHY[outcome.state] ?? item.savedWhy, admitted));
+        // The server no longer has the uploads: the next press uploads the files again.
+        const left = outcome.reupload ? forgetUploads(item).item : item;
+        return put(items, waiting(left, WHY[outcome.state] ?? left.savedWhy, admitted));
       }),
     forget: (account) => {
       forgets += 1;

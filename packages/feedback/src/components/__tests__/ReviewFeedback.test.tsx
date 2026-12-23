@@ -392,3 +392,182 @@ describe('ReviewFeedback, a send that did not go through', () => {
     expect(onKept.mock.calls[0]?.[0]).toMatchObject({ id: item.id, key: item.key, admitted: true });
   });
 });
+
+describe('ReviewFeedback, screenshots', () => {
+  const withShots = () =>
+    newFeedback(
+      {
+        kind: 'problem',
+        text: 'The Messages tab stays blank',
+        screenshots: [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }],
+      },
+      idMaker(),
+    );
+
+  function showShots(upload: jest.Mock) {
+    const store = createFeedbackStore(memoryStorage());
+    const fake = fakeClient();
+    const props = {
+      client: fake.client,
+      store,
+      item: withShots(),
+      env: memberEnv,
+      owner: feedbackOwner('a1'),
+      makeId: idMaker(),
+      onEdit: jest.fn(),
+      onBack: jest.fn(),
+      onSent: jest.fn(),
+      onKept: jest.fn(),
+      upload,
+    };
+    const view = render(<ReviewFeedback {...props} />);
+    return { view, props, store, invoke: fake.invoke };
+  }
+
+  test('shows each screenshot as a thumbnail with its number', async () => {
+    const { view } = showShots(jest.fn());
+    await view;
+    expect(screen.getByRole('image', { name: 'Screenshot 1' })).toBeTruthy();
+    expect(screen.getByRole('image', { name: 'Screenshot 2' })).toBeTruthy();
+    expectAccessible((await view).toJSON() as never);
+  });
+
+  test('the press uploads each screenshot for feedback, then sends their ids', async () => {
+    let n = 0;
+    const upload = jest.fn(async () => ok(`media-${++n}`));
+    const { view, props, invoke } = showShots(upload);
+    await view;
+    expect(upload).not.toHaveBeenCalled();
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(props.onSent).toHaveBeenCalledWith('7KQ-4M2'));
+    expect(upload.mock.calls).toEqual([['file:///a.jpg'], ['file:///b.jpg']]);
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-1', 'media-2'] });
+  });
+
+  test('a failed upload sends nothing, shows "Not sent yet" and keeps the ids it got', async () => {
+    const upload = jest
+      .fn()
+      .mockResolvedValueOnce(ok('media-1'))
+      .mockResolvedValueOnce(err('upload_failed'));
+    const { view, props, invoke } = showShots(upload);
+    await view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText('Not sent yet')).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(props.onKept).toHaveBeenCalledWith(
+      expect.objectContaining({
+        screenshots: [{ uri: 'file:///a.jpg', mediaId: 'media-1' }, { uri: 'file:///b.jpg' }],
+      }),
+    );
+    // The next press uploads only what is left.
+    upload.mockResolvedValueOnce(ok('media-2'));
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(props.onSent).toHaveBeenCalled());
+    expect(upload).toHaveBeenLastCalledWith('file:///b.jpg');
+    expect(upload).toHaveBeenCalledTimes(3);
+  });
+
+  test('a screenshot whose file has gone is taken out with a notice, before anything is sent', async () => {
+    const upload = jest
+      .fn()
+      .mockResolvedValueOnce(err('unreadable_image'))
+      .mockResolvedValueOnce(ok('media-1'));
+    const { view, props, invoke } = showShots(upload);
+    await view;
+    await fireEvent.press(sendButton());
+    expect(
+      await screen.findByText(
+        'A screenshot was no longer on this phone, so it was taken out. Check your feedback, then send it again.',
+      ),
+    ).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(screen.queryByRole('image', { name: 'Screenshot 2' })).toBeNull();
+    expect(screen.getByRole('image', { name: 'Screenshot 1' })).toBeTruthy();
+    expect(props.onKept).toHaveBeenCalledWith(
+      expect.objectContaining({ screenshots: [{ uri: 'file:///b.jpg', mediaId: 'media-1' }] }),
+    );
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-1'] });
+  });
+
+  test('a second press while the screenshots upload uploads each once and sends once', async () => {
+    const first = deferred<Result<string>>();
+    let n = 0;
+    const upload = jest
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockImplementation(async () => ok(`media-${++n + 1}`));
+    const { view, props, invoke } = showShots(upload);
+    await view;
+    await fireEvent.press(sendButton());
+    await fireEvent.press(screen.getByRole('button', { name: 'Sending…' }));
+    await act(() => first.resolve(ok('media-1')));
+    await waitFor(() => expect(props.onSent).toHaveBeenCalledTimes(1));
+    expect(upload.mock.calls).toEqual([['file:///a.jpg'], ['file:///b.jpg']]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-1', 'media-2'] });
+  });
+
+  test('uploads the server no longer has are uploaded again on the next press', async () => {
+    let n = 0;
+    const upload = jest.fn(async () => ok(`media-${++n}`));
+    const { view, props, invoke } = showShots(upload);
+    invoke.mockResolvedValueOnce(err('not_found') as never);
+    await view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText('Not sent yet')).toBeTruthy();
+    expect(props.onKept).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        screenshots: [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }],
+      }),
+    );
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(props.onSent).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledTimes(4);
+    expect(invoke.mock.calls[1]?.[1]).toMatchObject({ screenshots: ['media-3', 'media-4'] });
+  });
+
+  test('screenshots the stored copy lost (a web reload) are named before the send', async () => {
+    const store = createFeedbackStore(memoryStorage());
+    const fake = fakeClient();
+    const item = { ...withShots(), screenshots: [{ uri: 'file:///b.jpg' }], lostScreenshots: 1 };
+    const onSent = jest.fn();
+    const view = render(
+      <ReviewFeedback
+        client={fake.client}
+        store={store}
+        item={item}
+        env={memberEnv}
+        owner={feedbackOwner('a1')}
+        makeId={idMaker()}
+        onEdit={jest.fn()}
+        onBack={jest.fn()}
+        onSent={onSent}
+        upload={jest.fn(async () => ok('media-1'))}
+      />,
+    );
+    await view;
+    expect(
+      screen.getByText(
+        'A screenshot was no longer on this phone, so it was taken out. Check your feedback, then send it again.',
+      ),
+    ).toBeTruthy();
+    expect(fake.invoke).not.toHaveBeenCalled();
+    await fireEvent.press(sendButton());
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(fake.invoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['media-1'] });
+  });
+
+  test('an upload that ends after the screen closed changes nothing on screen', async () => {
+    const later = deferred<Result<string>>();
+    const upload = jest.fn(() => later.promise);
+    const { view, props, invoke } = showShots(upload);
+    await view;
+    await fireEvent.press(sendButton());
+    await (await view).unmount();
+    await act(() => later.resolve(err('upload_failed')));
+    expect(props.onKept).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

@@ -1208,6 +1208,24 @@
       "sign_in": "Signing in",
       "other": "Something else"
     },
+    "screenshots": {
+      "title": "Screenshots",
+      "add": "Add",
+      "addLabel": "Add a screenshot",
+      "none": "Only if it helps show the problem.",
+      "some": "Tap a screenshot to check it or cover private details.",
+      "open": "Screenshot {{n}}, check it or cover private details",
+      "item": "Screenshot {{n}}",
+      "gone": "A screenshot was no longer on this phone, so it was taken out. Check your feedback, then send it again."
+    },
+    "check": {
+      "title": "Check your screenshot",
+      "done": "Done",
+      "image": "Your screenshot",
+      "privateTitle": "Look for anything private",
+      "privateBody": "A message, another member's name or photo, or your email address. Cover it, or remove the screenshot.",
+      "remove": "Remove"
+    },
     "review": {
       "title": "Check before you send",
       "yours": "Your feedback",

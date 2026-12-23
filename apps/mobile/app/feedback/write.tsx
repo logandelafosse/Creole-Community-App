@@ -8,12 +8,15 @@ import {
   newFeedback,
   useFeedbackSettings,
   type FeedbackDraft,
+  type Screenshot,
 } from '@kv/feedback';
 import { FeedbackForm } from '@kv/feedback/native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { pickPhoto } from '@kv/media/native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { makeId, useFeedbackSession } from '@/feedback/env';
+import { makeId, useFeedbackSession, useMayAttach } from '@/feedback/env';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
@@ -25,9 +28,23 @@ export default function WriteFeedbackScreen() {
   const client = getClient();
   const session = useFeedbackSession(client);
   const settings = useFeedbackSettings(client, session?.account);
+  const account = session?.account ?? null;
+  // The screenshots on the form; back from "Check your screenshot" (or Review),
+  // which hold the item as changed, they are read again from the held item.
+  const [shots, setShots] = useState<Screenshot[]>([]);
+  // Counts the times this screen came into view: a gate read that failed is made again.
+  const [focus, setFocus] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      const now = heldFeedback(account);
+      setShots(now?.kind === kind ? now.screenshots : []);
+      setFocus((n) => n + 1);
+    }, [account, kind]),
+  );
+  const mayAttach = useMayAttach(client, account, focus);
   if (!session) return <SafeAreaView className="flex-1 bg-background dark:bg-background-dark" />;
 
-  const { account, owner } = session;
+  const { owner } = session;
   // Edit from Review brings back the same item, with its id and key.
   const held = heldFeedback(account);
   const initial = held?.kind === kind ? held : null;
@@ -37,6 +54,7 @@ export default function WriteFeedbackScreen() {
     return now?.kind === kind ? editFeedback(now, draft, makeId) : newFeedback(draft, makeId);
   };
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/feedback'));
+  const attach = mayAttach && settings?.screenshotsEnabled && settings.maxScreenshots > 0;
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -45,6 +63,23 @@ export default function WriteFeedbackScreen() {
         kind={kind}
         initial={initial}
         maxTextChars={settings?.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS}
+        screenshots={
+          // An active member only, while the team takes screenshots (US-FB-04).
+          // Screenshots already on the item stay in view, with no Add, so they
+          // can be checked or removed rather than sent unseen.
+          attach || shots.length > 0
+            ? {
+                list: shots,
+                max: attach ? settings.maxScreenshots : 0,
+                pick: () => pickPhoto('feedback'),
+                onChange: setShots,
+                onOpen: (index, draft) => {
+                  holdFeedback(account, item(draft));
+                  router.push({ pathname: '/feedback/screenshot', params: { n: String(index) } });
+                },
+              }
+            : null
+        }
         onCheck={(draft) => {
           holdFeedback(account, item(draft));
           router.push('/feedback/review');

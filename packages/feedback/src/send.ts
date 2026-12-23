@@ -34,7 +34,15 @@ export type SendState =
   /** Feedback is turned off. */
   | { state: 'off' };
 
-export type SendOutcome = SendState & { admitted: boolean };
+export type SendOutcome = SendState & {
+  admitted: boolean;
+  /**
+   * The server no longer has the item's screenshot uploads (not_found: media
+   * cleanup removes an upload never sent after a day). The next press uploads
+   * each again (forgetUploads), so this is a retry, not a refusal.
+   */
+  reupload?: true;
+};
 
 type Failed = Exclude<SendState['state'], 'sent'>;
 
@@ -142,7 +150,11 @@ export async function sendFeedback(
   } finally {
     stop();
   }
-  return { state: stateForCode(code), admitted: code !== NOT_ADMITTED } as SendOutcome;
+  const admitted = code !== NOT_ADMITTED;
+  if (code === 'not_found' && item.screenshots.length > 0) {
+    return { state: 'retry', admitted, reupload: true };
+  }
+  return { state: stateForCode(code), admitted } as SendOutcome;
 }
 
 /** The item as it stands after a send that did not finish: admitted stays once set. */

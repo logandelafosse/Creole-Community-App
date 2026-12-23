@@ -1,8 +1,10 @@
+import { err, ok, type Result } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { TextInput } from 'react-native';
 
 import { expectAccessible } from '../../../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../../../tools/jest/deferred';
 import { newFeedback, type Kind, type WaitingItem } from '../../index';
 import { FeedbackForm } from '../../native';
 import { idMaker } from '../../__tests__/fakes';
@@ -26,7 +28,7 @@ describe('FeedbackForm, something is not working', () => {
     await view;
     expect(screen.getByRole('header', { name: "Something isn't working" })).toBeTruthy();
     expect(screen.getByText('Write in whatever language is easiest for you.')).toBeTruthy();
-    // Screenshots come with FB10.
+    // No screenshots option: a visitor, or an account that cannot attach them.
     expect(screen.queryByText('Screenshots')).toBeNull();
     expectAccessible((await view).toJSON() as never);
 
@@ -140,5 +142,103 @@ describe('FeedbackForm, an idea', () => {
       area: null,
       detail: 'Read later',
     });
+  });
+});
+
+describe('FeedbackForm, screenshots', () => {
+  function withShots(list: { uri: string }[], max = 3, pick = jest.fn()) {
+    const screenshots = { list, max, pick, onChange: jest.fn(), onOpen: jest.fn() };
+    const props = { onCheck: jest.fn(), onKeep: jest.fn(), onDiscard: jest.fn() };
+    const view = render(
+      <FeedbackForm
+        kind="problem"
+        initial={null}
+        maxTextChars={2000}
+        screenshots={screenshots}
+        {...props}
+      />,
+    );
+    return { view, screenshots, ...props };
+  }
+
+  test('with none it says to add one only if it helps, and Add opens the picker', async () => {
+    const pick = jest.fn(async () => ok('file:///shot.jpg'));
+    const { view, screenshots } = withShots([], 3, pick);
+    await view;
+    expect(screen.getByText('Only if it helps show the problem.')).toBeTruthy();
+    expectAccessible((await view).toJSON() as never);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(screenshots.onChange).toHaveBeenCalledWith([{ uri: 'file:///shot.jpg' }]);
+  });
+
+  test('a closed picker adds nothing; a picker error is said at the block', async () => {
+    const pick = jest
+      .fn()
+      .mockResolvedValueOnce(ok(null))
+      .mockResolvedValueOnce(err('unreadable_image'));
+    const { view, screenshots } = withShots([], 3, pick);
+    await view;
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    expect(screenshots.onChange).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    expect(screen.getByText("That photo couldn't be read. Try another one.")).toBeTruthy();
+    expect(screenshots.onChange).not.toHaveBeenCalled();
+  });
+
+  test('a picker that answers after the form closed changes nothing', async () => {
+    const later = deferred<Result<string | null>>();
+    const { view, screenshots } = withShots(
+      [],
+      3,
+      jest.fn(() => later.promise),
+    );
+    await view;
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    // A second press while the picker is open opens nothing more.
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    await (await view).unmount();
+    await act(() => later.resolve(ok('file:///late.jpg')));
+    expect(screenshots.onChange).not.toHaveBeenCalled();
+    expect(screenshots.pick).toHaveBeenCalledTimes(1);
+  });
+
+  test('with some it says to tap one to check it; at the most there is no Add', async () => {
+    const { view, screenshots } = withShots(
+      [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }],
+      2,
+    );
+    await view;
+    expect(screen.getByText('Tap a screenshot to check it or cover private details.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add a screenshot' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Blank feed');
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Screenshot 2, check it or cover private details',
+      }),
+    );
+    expect(screenshots.onOpen).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        text: 'Blank feed',
+        screenshots: [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }],
+      }),
+    );
+  });
+
+  test('the checked draft carries the screenshots', async () => {
+    const { view, onCheck } = withShots([{ uri: 'file:///a.jpg' }]);
+    await view;
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Blank feed');
+    await fireEvent.press(checkButton());
+    expect(onCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ screenshots: [{ uri: 'file:///a.jpg' }] }),
+    );
+  });
+
+  test('without the option there is no Screenshots block', async () => {
+    const { view } = show('idea');
+    await view;
+    expect(screen.queryByText('Screenshots')).toBeNull();
   });
 });

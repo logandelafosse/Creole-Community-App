@@ -106,6 +106,11 @@ const nonTextPairs = [
   ['destructive', 'destructive-soft'],
   // The check on "Thanks. The team has it." (feedback).
   ['success', 'success-soft'],
+  // Feedback screenshots: the Add icon on the ground, the eye on "Look for
+  // anything private", and the selected Cover or Crop action.
+  ['foreground', 'background'],
+  ['foreground', 'accent-soft'],
+  ['selected-foreground', 'selected'],
 ];
 
 // Each weight is its own font file, so a family name picks the weight.
