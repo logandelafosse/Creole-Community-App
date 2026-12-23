@@ -44,6 +44,7 @@ export function ChooseFeedback({ onChoose, onBack, limit = null }: ChooseFeedbac
         return (
           <Pressable
             key={kind}
+            testID={`feedback-kind-${kind}`}
             accessibilityRole="button"
             accessibilityLabel={`${t(`feedback.kinds.${kind}`)}, ${t(off ? 'feedback.choose.tomorrow' : line)}`}
             accessibilityState={{ disabled: off }}

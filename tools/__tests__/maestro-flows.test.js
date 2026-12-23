@@ -44,6 +44,7 @@ const JOURNEYS = [
   'report-and-block',
   'event-rsvp',
   'account-deletion',
+  'feedback',
 ];
 
 /** A flow file: its header (appId) and its commands. */

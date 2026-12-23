@@ -102,11 +102,11 @@ The app must run in Expo Go (how to: [Run it in Expo Go](setup/local.md#run-it-i
 
 ## Device tests
 
-The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow and the six core journeys (K101). It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.
+The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow, the six core journeys (K101) and the feedback journey (FB13). It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.
 
 A failed nightly run opens a GitHub issue labelled `bug` (or comments on the open one) that names each failed flow, its failed step (the step's label from the flow) and Maestro's message, and lists the failure screenshots. `tools/smoke/report.js` writes that text from the run's output.
 
-- The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps its seeded data in memory, so the flows need no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle. Its seeded data is the database the flows run against: sample posts and comments, groups (one public and open to join, `Sample Open Group`), conversations, one event (`Sample dance for device tests`, 12 going), and a second account, `member@example.com`, that signs in as Sample Member, already through the gate. The K99 seed (`supabase/seed.sql`) is not used here: the flows don't start the local Supabase stack.
+- The fake account client (`apps/mobile/src/fakeAccount.ts`) replaces Supabase when the app is built with `EXPO_PUBLIC_FAKE_ACCOUNT=1`. It signs in by email with the code `000000`, accepts the invite code `TEST-INVITE`, and keeps its seeded data in memory, so the flows need no hosted project, Google or Apple. Without the flag the bundler drops it, and the `build` job fails if its marker reaches a bundle. Its seeded data is the database the flows run against: sample posts and comments, groups (one public and open to join, `Sample Open Group`), conversations, one event (`Sample dance for device tests`, 12 going), and a second account, `member@example.com`, that signs in as Sample Member, already through the gate. It answers `send-feedback` (references numbered from `7KQ-4M2`, the same reference for the same item, the daily limits) and the feedback settings and quota reads; feedback whose text holds `[offline once]` gets the answer `network` the first time its item is sent (`FAKE_OFFLINE_MARKER`). The K99 seed (`supabase/seed.sql`) is not used here: the flows don't start the local Supabase stack.
 - Each flow starts from a fresh install and signs up through `.maestro/common/sign-up.yaml`; `common/sign-in.yaml` and `common/sign-out.yaml` are shared too. Every wait has a label, which is what a failure names, and screenshots carry the flow's name, since all flows write to one folder.
 - `tools/__tests__/maestro-flows.test.js` checks the flows without an emulator: each parses, uses only known commands, labels its waits, takes uniquely named screenshots, and uses only `testID`s that exist in the app.
 
@@ -119,6 +119,7 @@ A failed nightly run opens a GitHub issue labelled `bug` (or comments on the ope
 | `.maestro/report-and-block.yaml` | From a comment, open Sample Member's profile, report it, block them, find them under Blocked in Settings |
 | `.maestro/event-rsvp.yaml` | Open the sample event from Events and say I'm going |
 | `.maestro/account-deletion.yaml` | Ask to delete the account (signs out), sign in again to the pending deletion and cancel it |
+| `.maestro/feedback.yaml` | From Settings, send a problem, see its reference and find it under Your feedback; send a second with no connection, see it waiting (and counted in Settings), and send it with Send now |
 
 - Run them locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro` (or one file, such as `maestro test .maestro/event-rsvp.yaml`) from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
@@ -177,6 +178,15 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 2. Read what happens (hidden at once, erased after 14 days, signed out), press Delete my account. You are signed out.
 3. Sign in again with `tester@example.com` and `000000`. You see Your account is being deleted, with the erase date.
 4. Press Cancel the deletion. You are back on the tabs.
+
+**Send feedback** (`.maestro/feedback.yaml`)
+
+1. Sign up. Open Settings from the header and press Send feedback under Help and feedback.
+2. Press Something isn't working, write a sentence, press Check before sending, then Send to the team. You see "Thanks. The team has it." with the reference `7KQ-4M2`.
+3. Press See your feedback: the item is under Sent with that reference.
+4. Press Send new feedback, Something isn't working, and write a sentence that ends with `[offline once]` (the fake answers as if there were no connection, once per item). Press Check before sending, then Send to the team. You see You're offline.
+5. Press See your feedback: the item waits, saved while offline. Go back: Settings shows 1 waiting to send.
+6. Open Your feedback, press Send now: Review opens and nothing is sent. Press Send to the team: the thanks shows `7KQ-4M3`, and Your feedback lists both as sent.
 
 **Every journey**
 

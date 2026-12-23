@@ -86,6 +86,8 @@ const contrastPairs = [
   ['input-foreground', 'input'],
   ['foreground', 'card'],
   ['foreground', 'destructive-soft'],
+  // A field's hint (placeholder), as on feedback's Write and Email for a reply.
+  ['muted-foreground', 'input'],
 ];
 
 // Non-text pairs that must meet 3:1 (WCAG 1.4.11), in both themes: a text
@@ -115,6 +117,10 @@ const nonTextPairs = [
   // blue, "It didn't go through" on red (feedback).
   ['info-ink', 'info-soft'],
   ['foreground', 'destructive-soft'],
+  // Feedback (FB13): the lock on Review's "Only the app team sees it" and the
+  // flag on Choose's Report note.
+  ['muted-foreground', 'background'],
+  ['foreground', 'muted'],
 ];
 
 // Each weight is its own font file, so a family name picks the weight.

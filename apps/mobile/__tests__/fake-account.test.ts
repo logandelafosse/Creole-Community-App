@@ -49,6 +49,15 @@ import {
 } from '@kv/graph';
 import { report } from '@kv/moderation';
 import {
+  getFeedbackQuota,
+  feedbackRequest,
+  getFeedbackSettings,
+  newFeedback,
+  sendFeedback,
+  type FeedbackEnv,
+  type WaitingItem,
+} from '@kv/feedback';
+import {
   canMessage,
   createGroupChat,
   getGroupChatMax,
@@ -73,6 +82,7 @@ import {
   FAKE_ACCOUNT_CLIENT_MARKER,
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
+  FAKE_OFFLINE_MARKER,
   FAKE_POST_IDS,
   FAKE_SECOND_EMAIL,
 } from '@/fakeAccount';
@@ -776,6 +786,133 @@ describe('fake account client', () => {
     expect(await canMessage(client, 'fake-member')).toEqual({ ok: true, value: false });
   });
 
+  describe('feedback (FB13)', () => {
+    const memberEnv: FeedbackEnv = {
+      app: { version: '1.0.0', build: '1', variant: 'dev', platform: 'android', uiLanguage: 'en' },
+      device: { model: 'Pixel 8', os: 'Android 15' },
+      signedIn: true,
+      deviceId: null,
+      memberCode: null,
+    };
+    const visitorEnv: FeedbackEnv = {
+      ...memberEnv,
+      signedIn: false,
+      deviceId: '11111111-2222-4333-8444-555555555555',
+    };
+    let n = 0;
+    const makeId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+    const item = (text: string, more: Partial<WaitingItem> = {}): WaitingItem => ({
+      ...newFeedback({ kind: 'problem', text, area: 'settings' }, makeId, NOW()),
+      ...more,
+    });
+
+    test('the settings are the server defaults, for visitors too', async () => {
+      const settings = {
+        ok: true,
+        value: {
+          enabled: true,
+          visitorEnabled: true,
+          attachMemberCode: true,
+          screenshotsEnabled: true,
+          maxTextChars: 2000,
+          maxScreenshots: 3,
+          crashException: true,
+        },
+      };
+      expect(await getFeedbackSettings(createFakeAccountClient(NOW))).toEqual(settings);
+      expect(await getFeedbackSettings(await activeClient())).toEqual(settings);
+    });
+
+    test('a member sends: a reference like the real one, the same for the same key', async () => {
+      const client = await activeClient();
+      const first = item('The feed does not load.');
+      const sent = await sendFeedback(client, first, memberEnv);
+      expect(sent).toEqual({ state: 'sent', reference: '7KQ-4M2', admitted: true });
+      // A retry of the same item (the answer was lost) gets the same reference.
+      expect(await sendFeedback(client, first, memberEnv)).toEqual(sent);
+      const second = await sendFeedback(client, item('Another one.'), memberEnv);
+      expect(second).toEqual({ state: 'sent', reference: '7KQ-4M3', admitted: true });
+      const quota = await getFeedbackQuota(client);
+      expect(quota.ok && quota.value).toMatchObject({ dailyLimit: 5, used: 2, crashLeft: 2 });
+    });
+
+    test('the offline marker answers network once per item; pressed again, it sends', async () => {
+      const client = await activeClient();
+      const offline = item(`Saved while offline ${FAKE_OFFLINE_MARKER}`);
+      expect(await sendFeedback(client, offline, memberEnv)).toEqual({
+        state: 'offline',
+        admitted: true,
+      });
+      const quota = await getFeedbackQuota(client);
+      expect(quota.ok && quota.value.used).toBe(0);
+      expect(await sendFeedback(client, offline, memberEnv)).toEqual({
+        state: 'sent',
+        reference: '7KQ-4M2',
+        admitted: true,
+      });
+    });
+
+    test('after the daily limit a member is rate limited; a crash item gets two more', async () => {
+      const client = await activeClient();
+      for (let i = 0; i < 5; i++) {
+        expect((await sendFeedback(client, item(`Item ${i}`), memberEnv)).state).toBe('sent');
+      }
+      expect(await sendFeedback(client, item('Sixth'), memberEnv)).toEqual({
+        state: 'limit',
+        admitted: true,
+      });
+      const quota = await getFeedbackQuota(client);
+      expect(quota.ok && quota.value).toMatchObject({ used: 5, atLimit: true, crashLeft: 2 });
+      const crash = item('It closes', { crash: true });
+      expect((await sendFeedback(client, crash, memberEnv)).state).toBe('sent');
+    });
+
+    test('a visitor sends without screenshots, two a day per device', async () => {
+      const client = createFakeAccountClient(NOW);
+      expect(await getFeedbackQuota(client)).toEqual({ ok: false, code: 'unauthenticated' });
+      expect((await sendFeedback(client, item('Cannot sign in'), visitorEnv)).state).toBe('sent');
+      expect((await sendFeedback(client, item('Still cannot'), visitorEnv)).state).toBe('sent');
+      expect((await sendFeedback(client, item('Third'), visitorEnv)).state).toBe('limit');
+      // A screenshot or no device id is refused, as the function refuses it.
+      const body = feedbackRequest(item('Refused'), visitorEnv);
+      expect(await client.invoke('send-feedback', { ...body, device_id: null })).toEqual({
+        ok: false,
+        code: 'invalid',
+      });
+      expect(
+        await client.invoke('send-feedback', {
+          ...body,
+          device_id: visitorEnv.deviceId,
+          screenshots: [makeId()],
+        }),
+      ).toEqual({ ok: false, code: 'invalid' });
+    });
+
+    test('a send that says it is signed in, with no session, is unauthenticated', async () => {
+      const client = createFakeAccountClient(NOW);
+      expect(await sendFeedback(client, item('Lost session'), memberEnv)).toEqual({
+        state: 'signedOut',
+        admitted: true,
+      });
+    });
+
+    test('a key sent by another account is forbidden; other functions answer as before', async () => {
+      const client = await activeClient();
+      const mine = item('Mine');
+      await sendFeedback(client, mine, memberEnv);
+      await signOut(client);
+      await signIn(client, FAKE_SECOND_EMAIL);
+      expect(await sendFeedback(client, mine, memberEnv)).toEqual({
+        state: 'invalid',
+        admitted: true,
+      });
+      expect(await client.invoke('unfurl', { url: 'https://example.com' })).toEqual({
+        ok: false,
+        code: 'unreachable',
+      });
+    });
+  });
+
   test('every call the fake answers is a database function with those argument names', () => {
     // Read both files' syntax trees: the fake's handlers and the args each
     // reads, and the generated Functions with their Args.
@@ -835,6 +972,51 @@ describe('fake account client', () => {
         : [...args].filter((a) => !db.get(name)?.has(a)).map((a) => `${name}: no argument ${a}`),
     );
     expect(wrong).toEqual([]);
+  });
+
+  test('the feedback reads return the columns database.types.ts names (FB13)', async () => {
+    // The screens read these rows by column; a renamed column in a migration
+    // would leave the device flow reading undefined.
+    const file = path.join(__dirname, '..', '..', '..', 'packages', 'kernel', 'src');
+    const source = ts.createSourceFile(
+      'database.types.ts',
+      fs.readFileSync(path.join(file, 'database.types.ts'), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const columns = new Map<string, string[]>();
+    const walk = (node: ts.Node) => {
+      if (
+        ts.isPropertySignature(node) &&
+        ts.isStringLiteral(node.name) &&
+        node.type &&
+        ts.isTypeLiteralNode(node.type)
+      ) {
+        const returns = node.type.members.find(
+          (m): m is ts.PropertySignature =>
+            ts.isPropertySignature(m) && m.name.getText() === 'Returns',
+        );
+        const row =
+          returns?.type && ts.isArrayTypeNode(returns.type) ? returns.type.elementType : null;
+        if (row && ts.isTypeLiteralNode(row))
+          columns.set(
+            node.name.text,
+            row.members.map((m) => (m.name as ts.StringLiteral).text).sort(),
+          );
+      }
+      node.forEachChild(walk);
+    };
+    walk(source);
+    const client = await activeClient();
+    for (const name of ['feedback_settings', 'feedback_quota'] as const) {
+      const rows = await client.rpc(name, {});
+      expect(rows.ok).toBe(true);
+      const [row] = rows.ok ? (rows.value as Record<string, unknown>[]) : [];
+      expect({ name, keys: Object.keys(row ?? {}).sort() }).toEqual({
+        name,
+        keys: columns.get(name),
+      });
+    }
   });
 
   test('refuses account calls before sign-in', async () => {
