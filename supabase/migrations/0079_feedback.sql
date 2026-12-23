@@ -37,6 +37,16 @@
 -- higher cap for items marked as a crash, not a check: a member may send
 -- daily_limit items a day, or up to daily_limit + daily_limit_crash_extra when
 -- the extra ones are crash items.
+--
+-- A visitor's per-IP count is per local day in identity.day_time_zone too
+-- (created_at >= midnight there). The function that makes ip_hash (FB7) must
+-- change its daily salt at that same local midnight, not at UTC midnight;
+-- otherwise one IP gets two hashes in one counting day and twice its limit.
+--
+-- Admissions are serialised: every new item takes one transaction-level
+-- advisory lock (feedback.admit), shared by all senders, before it counts the
+-- limits, so parallel sends cannot both pass a shared limit (per IP, per hour).
+-- Volume is low (global_hourly_cap), so the wait is short.
 
 insert into kernel.config (key, value) values
   ('feedback.enabled', 'true'),
@@ -61,8 +71,11 @@ create schema if not exists feedback;
 revoke all on schema feedback from public, anon, authenticated;
 grant usage on schema feedback to service_role;
 
-alter default privileges in schema feedback revoke execute on functions from public;
-alter default privileges in schema feedback revoke execute on functions from anon, authenticated;
+-- No `alter default privileges in schema feedback revoke ...`: a per-schema
+-- default can only add to the global one, so it would not take away PUBLIC's
+-- execute on a new function. Each function below is revoked by name, and
+-- every later migration that adds one to this schema must do the same
+-- (116_feedback.test.sql checks every feedback function).
 
 -- Tables ---------------------------------------------------------------------------------
 
@@ -218,11 +231,13 @@ begin
     raise exception 'kv:invalid';
   end if;
 
-  -- One admission per sender at a time, so two sends cannot both pass a limit.
-  perform pg_advisory_xact_lock(hashtextextended(
-    'feedback.admit:' || coalesce(admit_feedback.account::text, admit_feedback.device), 0));
+  -- One admission at a time, for every sender: the per-IP and hourly limits
+  -- are shared, so a lock per sender would let parallel sends from two devices
+  -- (or many senders) both count before either commits. Held to commit; under
+  -- read committed, each count below then sees every earlier admission.
+  perform pg_advisory_xact_lock(hashtextextended('feedback.admit', 0));
 
-  -- Twice at most: a concurrent send with the same key from another sender can
+  -- Twice at most: a send with the same key that commits outside this lock can
   -- win the insert below; the second round then finds its row.
   for turn in 1..2 loop
     select s.* into existing from feedback.submissions s
@@ -405,7 +420,13 @@ revoke all on feedback.public_settings from public, anon, authenticated, service
 grant usage on schema feedback to anon, authenticated;
 grant select on feedback.public_settings to anon, authenticated, service_role;
 
-revoke execute on all functions in schema feedback from public, anon, authenticated, service_role;
+-- Only the api functions below (owned by the migration role) call these.
+revoke all on function
+  feedback.flag(jsonb, boolean), feedback.midnight(integer), feedback.new_reference(),
+  feedback.answer(feedback.submissions, boolean),
+  feedback.admit_feedback(uuid, uuid, text, text, text, text, boolean, boolean, text, uuid[]),
+  feedback.record_feedback_issue(uuid, integer), feedback.feedback_quota(uuid)
+from public, anon, authenticated, service_role;
 
 -- api ------------------------------------------------------------------------------------
 

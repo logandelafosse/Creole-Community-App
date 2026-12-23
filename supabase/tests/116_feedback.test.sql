@@ -4,7 +4,7 @@
 -- back through api.feedback_quota (members) and api.feedback_settings (anyone).
 -- The member's text never reaches the database: no column holds it.
 begin;
-select plan(79);
+select plan(83);
 
 -- Runs api.admit_feedback as service_role; the result, or {"error": message}.
 create function pg_temp.admit(
@@ -130,6 +130,17 @@ select is(
 select matches(pg_temp.as_role(:'a_id', 'select count(*)::text from feedback.submissions'),
   '^42501', 'a member cannot read the table directly');
 
+-- A function created in schema feedback is executable by PUBLIC unless its
+-- migration revokes it (a per-schema default privilege cannot take that away),
+-- so this checks every feedback function, FB4's and later ones included.
+select is(
+  array(select p.oid::regprocedure::text || ' by ' || r.role
+        from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r(role)
+        where p.pronamespace = 'feedback'::regnamespace
+          and has_function_privilege(r.role, p.oid, 'execute')
+        order by 1),
+  '{}'::text[], 'no feedback function is executable by anon, authenticated or service_role');
+
 -- Config ---------------------------------------------------------------------------------
 
 select is(
@@ -159,6 +170,37 @@ select is(pg_temp.as_role(:'a_id',
   'a member reads them too; a crash extra of 0 turns the crash exception off');
 update kernel.config set value = '2' where key = 'feedback.daily_limit_crash_extra';
 update kernel.config set value = 'true' where key = 'feedback.screenshots_enabled';
+
+-- One admission at a time ------------------------------------------------------------------
+
+-- Every new admission takes one transaction-level advisory lock, the same for
+-- every member and visitor, so parallel sends cannot both pass a shared limit
+-- (per IP, per hour). The advisory locks this transaction holds, as key text.
+create function pg_temp.advisory_locks() returns text[]
+language sql as $$
+  select coalesce(array_agg(l.classid::text || ':' || l.objid::text order by 1), '{}')
+  from pg_locks l
+  where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.granted
+$$;
+select tests.make_member() as id \gset lock_
+select pg_temp.advisory_locks() as held \gset before_
+select ok(pg_temp.admit(gen_random_uuid(), :'lock_id') ? 'reference'
+      and pg_temp.admit(gen_random_uuid(), null, pg_temp.hash('device-lock-1'),
+                        pg_temp.hash('ip-lock')) ? 'reference'
+      and pg_temp.admit(gen_random_uuid(), null, pg_temp.hash('device-lock-2'),
+                        pg_temp.hash('ip-lock')) ? 'reference',
+  'a member and two devices on one IP are admitted');
+select is(
+  array(select unnest(pg_temp.advisory_locks()) except select unnest(:'before_held'::text[])),
+  array(select ((k >> 32) & 4294967295)::text || ':' || (k & 4294967295)::text
+        from (select hashtextextended('feedback.admit', 0) as k) x),
+  'all three took the one feedback.admit lock, and no lock per sender');
+select is(
+  (select count(*)::integer from pg_locks l
+   where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.mode = 'ExclusiveLock'
+     and l.classid = ((hashtextextended('feedback.admit', 0) >> 32) & 4294967295)::text::oid
+     and l.objid = (hashtextextended('feedback.admit', 0) & 4294967295)::text::oid),
+  1, 'held exclusively to the end of the transaction');
 
 -- The allowed path -------------------------------------------------------------------------
 
