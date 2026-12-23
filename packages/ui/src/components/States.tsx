@@ -43,6 +43,11 @@ export type ErrorStateProps = {
   body?: Shown;
   retryLabel: Shown;
   onRetry: () => void;
+  /**
+   * A part of a screen (a section, a card), not the screen itself: the second
+   * action a layout gives is left off, as it is about the screen.
+   */
+  inline?: boolean;
   className?: string;
 };
 
@@ -59,7 +64,14 @@ export function ErrorStateAction({ action, children }: ErrorStateActionProps) {
   return <SecondAction.Provider value={action}>{children}</SecondAction.Provider>;
 }
 
-export function ErrorState({ title, body, retryLabel, onRetry, className }: ErrorStateProps) {
+export function ErrorState({
+  title,
+  body,
+  retryLabel,
+  onRetry,
+  inline = false,
+  className,
+}: ErrorStateProps) {
   const second = useContext(SecondAction);
   return (
     <View className={cn('items-center gap-2 px-6 py-10', className)}>
@@ -77,7 +89,7 @@ export function ErrorState({ title, body, retryLabel, onRetry, className }: Erro
         </Text>
       ) : null}
       <Button className="mt-2" label={retryLabel} onPress={onRetry} />
-      {second}
+      {inline ? null : second}
     </View>
   );
 }

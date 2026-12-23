@@ -63,6 +63,7 @@ export {
   signedInAccount,
   signIn,
   signOut,
+  storedAccount,
 } from './signIn';
 export type {
   Provider,

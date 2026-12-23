@@ -133,6 +133,34 @@ export async function signedInAccount(client: Client): Promise<string | null> {
 }
 
 /**
+ * The account whose session this phone keeps, read without needing a refresh:
+ * an expired session read offline still names its account (getSession can't
+ * refresh it, so signedInAccount says null). For a sign-out, which has to know
+ * whose data on this phone to forget. Null when no session is stored.
+ */
+export async function storedAccount(client: Client): Promise<string | null> {
+  const live = await signedInAccount(client);
+  if (live) return live;
+  // auth-js keeps the session as JSON under its storage key (its own key-value
+  // store on this phone, not Supabase Storage).
+  const { storage: kept, storageKey: key } = client.auth as unknown as {
+    storage?: { getItem(key: string): unknown };
+    storageKey?: string;
+  };
+  try {
+    if (!kept || !key) return null;
+    const raw = await kept.getItem(key);
+    const stored = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
+      user?: { id?: unknown };
+    } | null;
+    const id = stored?.user?.id;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Ends the session on this phone only ('local'; other phones stay signed in),
  * or on every phone ('global', after a deletion request).
  */

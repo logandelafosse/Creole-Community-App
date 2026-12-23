@@ -181,6 +181,7 @@ export function Moderators({ client, myActorId = null, onLostAdmin }: Moderators
       ) : null}
       {staff.kind === 'error' ? (
         <ErrorState
+          inline
           title={errorText(staff.code)}
           retryLabel={term('app.error.retry')}
           onRetry={() => {

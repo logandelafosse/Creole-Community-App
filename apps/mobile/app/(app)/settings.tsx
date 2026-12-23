@@ -38,6 +38,10 @@ export default function SettingsScreen() {
           onPress={() => router.push('/delete-account')}
         />
       </SettingsSection>
+      {/* Right after Account, as the design has it (US-FB-01). */}
+      <SettingsSection title={term('feedback.title')}>
+        <FeedbackInSettings client={client} />
+      </SettingsSection>
       <SettingsSection title={term('language.label')}>
         <LanguageSwitch />
       </SettingsSection>
@@ -49,9 +53,6 @@ export default function SettingsScreen() {
       </SettingsSection>
       <SettingsSection title={term('screens.settings.sections.notifications')}>
         <NotificationToggles client={client} />
-      </SettingsSection>
-      <SettingsSection title={term('feedback.title')}>
-        <FeedbackInSettings client={client} />
       </SettingsSection>
       <StaffOnly client={client}>
         <SettingsSection title={term('screens.settings.sections.staff')}>

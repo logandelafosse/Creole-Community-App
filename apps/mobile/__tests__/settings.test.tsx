@@ -108,6 +108,11 @@ test('Settings holds every preference, in sections', async () => {
   ]) {
     expect(await screen.findByRole('header', { name })).toBeTruthy();
   }
+  // Help and feedback comes right after Account, as the design has it.
+  const headers = screen.getAllByRole('header');
+  const at = (name: string) => headers.indexOf(screen.getByRole('header', { name }));
+  expect(at('Help and feedback')).toBe(at('Account') + 1);
+  expect(at('App language')).toBe(at('Help and feedback') + 1);
   for (const name of ['Edit profile', 'Community rules', 'English', 'Sign out', 'Delete account']) {
     expect(screen.getByRole(name === 'English' ? 'radio' : 'button', { name })).toBeTruthy();
   }
@@ -266,7 +271,8 @@ describe('Help and feedback', () => {
   test('with feedback turned off, Send feedback says it is not available', async () => {
     mockFeedbackOn = false;
     await open();
-    expect(await screen.findByLabelText('Send feedback, Not available right now')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Send feedback/ })).toBeNull();
+    expect(
+      await screen.findByRole('button', { name: 'Send feedback, Not available right now' }),
+    ).toBeDisabled();
   });
 });

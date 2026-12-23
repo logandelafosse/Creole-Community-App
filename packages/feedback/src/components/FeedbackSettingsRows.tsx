@@ -53,7 +53,8 @@ export function FeedbackSettingsRows({
           'foreground',
         )}
         trailing={off ? null : chevron}
-        onPress={off ? undefined : onSend}
+        onPress={onSend}
+        disabled={off}
         className="px-0"
       />
       <View className="bg-muted dark:bg-muted-dark h-px" />

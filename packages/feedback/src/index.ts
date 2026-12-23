@@ -29,6 +29,7 @@ export {
   feedbackOwner,
   forgetFeedback,
   MAX_SENT,
+  retireFeedbackOwners,
 } from './store';
 export type { FeedbackOwner, FeedbackStore } from './store';
 export { DEVICE_ID_KEY, getDeviceId } from './device';

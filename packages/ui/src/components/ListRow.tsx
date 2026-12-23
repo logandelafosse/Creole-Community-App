@@ -3,6 +3,7 @@ import { ShownText } from '@kv/localization/native';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { ariaState } from '../a11y';
 import { cn } from '../cn';
 import { softShadow } from '../tokens';
 import { Text } from './Text';
@@ -13,6 +14,8 @@ export type ListRowProps = {
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
+  /** A row that is a control but can't be used now: still a button to a screen reader, marked disabled, and not pressable. */
+  disabled?: boolean;
   /** plain inside a card (default); card for a free-standing white row in a list. */
   variant?: 'plain' | 'card';
   /** Overrides the accessible name; defaults to title and subtitle. */
@@ -27,6 +30,7 @@ export function ListRow({
   leading,
   trailing,
   onPress,
+  disabled = false,
   variant = 'plain',
   accessibilityLabel,
   className,
@@ -61,6 +65,21 @@ export function ListRow({
       .filter((part): part is Shown => Boolean(part))
       .map(shownLabel)
       .join(', ');
+  if (disabled) {
+    return (
+      <Pressable
+        testID={testID}
+        disabled
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        {...ariaState({ disabled: true })}
+        style={style}
+        className={classes}
+      >
+        {body}
+      </Pressable>
+    );
+  }
   if (!onPress) {
     return (
       <View testID={testID} className={classes} style={style} accessible accessibilityLabel={name}>

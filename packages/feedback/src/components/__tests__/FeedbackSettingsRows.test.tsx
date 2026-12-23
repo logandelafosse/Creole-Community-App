@@ -40,8 +40,9 @@ test('items waiting on this phone show as a line and a count badge on Your feedb
 test('with feedback turned off, Send feedback says it is not available and opens nothing', async () => {
   const { view, onSend } = show(1, true);
   expectAccessible((await view).toJSON() as never);
-  expect(screen.queryByRole('button', { name: /^Send feedback/ })).toBeNull();
-  const row = screen.getByLabelText('Send feedback, Not available right now');
+  // Still a button to a screen reader, marked as not available now.
+  const row = screen.getByRole('button', { name: 'Send feedback, Not available right now' });
+  expect(row).toBeDisabled();
   await fireEvent.press(row);
   expect(onSend).not.toHaveBeenCalled();
   // What waits on the phone can still be seen, edited or deleted.

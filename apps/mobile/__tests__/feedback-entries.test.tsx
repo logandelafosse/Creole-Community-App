@@ -19,8 +19,11 @@ jest.mock('@/feedback/ask', () => ({ AskToSendFeedback: () => null }));
 
 let mockEnabled = true;
 let mockUsed: number | 'fail' = 0;
+// While set, the quota read waits for it.
+let mockQuotaGate: Promise<void> | null = null;
 const mockRpc = jest.fn(async (name: string) => {
   if (name === 'feedback_quota') {
+    if (mockQuotaGate) await mockQuotaGate;
     return mockUsed === 'fail'
       ? err('network')
       : ok([{ daily_limit: 5, used: mockUsed, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
@@ -84,6 +87,22 @@ function Failed() {
   );
 }
 
+// Two error states on one screen, and a section's own (inline) one.
+function FailedTwice() {
+  return (
+    <>
+      <Failed />
+      <Failed />
+      <ErrorState
+        title="A section failed"
+        retryLabel="Try the section again"
+        onRetry={() => undefined}
+        inline
+      />
+    </>
+  );
+}
+
 async function open(url: string) {
   /* eslint-disable @typescript-eslint/no-require-imports */
   await renderRouter(
@@ -92,6 +111,7 @@ async function open(url: string) {
       '(app)/_layout': AppLayout,
       '(app)/event/[id]': Failed,
       '(app)/post/[id]': Failed,
+      '(app)/news': FailedTwice,
       'feedback/write': require('../app/feedback/write').default,
       'feedback/review': () => <Text>review stand-in</Text>,
     },
@@ -114,14 +134,16 @@ beforeEach(() => {
   mockDecision = { kind: 'app' };
   mockEnabled = true;
   mockUsed = 0;
+  mockQuotaGate = null;
   mockRpc.mockClear();
   mockData.clear();
 });
 
 test('an error screen offers to tell the team, with where in the app set from the screen', async () => {
+  // A problem held for Review from another part of the app: the screen's part wins.
   holdFeedback(
     'a1',
-    newFeedback({ kind: 'idea', text: 'An older idea' }, () => 'x'),
+    newFeedback({ kind: 'problem', text: 'An older problem', area: 'messages' }, () => 'x'),
   );
   await open('/event/e1');
   const button = await tell();
@@ -134,6 +156,13 @@ test('an error screen offers to tell the team, with where in the app set from th
   expect(heldFeedback('a1')).toBeNull();
   // Nothing hidden goes with it: the path is not on the form or in what Review gets.
   expect(screen.queryByText(/event\/e1/)).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('What happened?'), 'The event did not load');
+  await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
+  await screen.findByText('review stand-in');
+  const held = heldFeedback('a1');
+  expect(held).toMatchObject({ kind: 'problem', text: 'The event did not load', area: 'events' });
+  // Only what the member wrote and the part: no route path, id or error code.
+  expect(JSON.stringify(held)).not.toMatch(/event\/|e1"|network|didn't load/);
 });
 
 test('a screen that belongs to no known part leaves where in the app unset', async () => {
@@ -168,6 +197,48 @@ test('a visitor on an open screen gets no second action', async () => {
   mockDecision = { kind: 'open' };
   await open('/post/p1');
   await screen.findByRole('button', { name: 'Try again' });
+  await act(async () => undefined);
+  expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
+});
+
+test('every error state on a screen shares one read of the settings and the quota', async () => {
+  await open('/news');
+  await waitFor(() =>
+    expect(screen.getAllByRole('button', { name: 'Tell the team what happened' })).toHaveLength(2),
+  );
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'feedback_settings')).toHaveLength(1);
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'feedback_quota')).toHaveLength(1);
+});
+
+test("a section's own error state (inline) has no second action", async () => {
+  await open('/news');
+  await screen.findByRole('button', { name: 'Try the section again' });
+  await waitFor(() =>
+    expect(screen.getAllByRole('button', { name: 'Tell the team what happened' })).toHaveLength(2),
+  );
+});
+
+test('hidden while the quota is read; a read that fails then offers it', async () => {
+  let release = () => undefined as void;
+  mockQuotaGate = new Promise<void>((r) => (release = r));
+  mockUsed = 'fail';
+  await open('/event/e1');
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('feedback_quota', {}));
+  await act(async () => undefined);
+  expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
+  await act(async () => release());
+  expect(await tell()).toBeTruthy();
+});
+
+test('at the limit it never shows, not even while the quota is read', async () => {
+  let release = () => undefined as void;
+  mockQuotaGate = new Promise<void>((r) => (release = r));
+  mockUsed = 5;
+  await open('/event/e1');
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('feedback_quota', {}));
+  await act(async () => undefined);
+  expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
+  await act(async () => release());
   await act(async () => undefined);
   expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
 });

@@ -5,6 +5,7 @@
 // directories (on the web it revokes blob: URLs).
 import {
   dropHeldFeedback,
+  heldFeedback,
   type FeedbackOwner,
   type FeedbackStore,
   type Screenshot,
@@ -13,7 +14,8 @@ import { discardPhotoFiles } from '@kv/media/native';
 
 /** Deletes the files of these screenshots. */
 export function discardScreenshots(...lists: (readonly Screenshot[] | undefined)[]): void {
-  const uris = lists.flatMap((list) => (list ?? []).map((s) => s.uri));
+  // Once each: the held item and its stored copy share files.
+  const uris = [...new Set(lists.flatMap((list) => (list ?? []).map((s) => s.uri)))];
   if (uris.some(Boolean)) discardPhotoFiles(uris);
 }
 
@@ -36,15 +38,23 @@ export async function deleteFeedback(
 
 /**
  * Forgets the account's list on this phone, the item held for Review, and the
- * screenshot files of its waiting items (a deliberate sign-out). The list is
- * read in the same queue just before it goes; forget() drops the writes still
- * to come, so nothing comes back after.
+ * screenshot files of both (a deliberate sign-out). The list is read in the
+ * same queue just before it goes; forget() drops the writes still to come, so
+ * nothing comes back after. `retired`: see retireFeedbackOwners.
  */
-export async function forgetAccountFeedback(store: FeedbackStore, account: string): Promise<void> {
+export async function forgetAccountFeedback(
+  store: FeedbackStore,
+  account: string,
+  opts?: { retired?: boolean },
+): Promise<void> {
+  const held = heldFeedback(account);
   dropHeldFeedback();
   const listed = store.list(account);
-  const forgot = store.forget(account);
+  const forgot = store.forget(account, opts);
   const items = await listed;
   await forgot;
-  discardScreenshots(...items.map((i) => (i.state === 'waiting' ? i.screenshots : [])));
+  discardScreenshots(
+    held?.screenshots,
+    ...items.map((i) => (i.state === 'waiting' ? i.screenshots : [])),
+  );
 }

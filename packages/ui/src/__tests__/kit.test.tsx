@@ -40,6 +40,7 @@ const kit = {
   'Avatar xl': <Avatar name="Ada Lovelace" size="xl" />,
   ListRow: <ListRow title="Notifications" subtitle="On" onPress={() => {}} />,
   'ListRow card': <ListRow variant="card" title="Notifications" subtitle="On" onPress={() => {}} />,
+  'ListRow disabled': <ListRow title="Notifications" subtitle="Off" disabled onPress={() => {}} />,
   Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
   'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
   Badge: <Badge label="New" />,
@@ -136,6 +137,25 @@ describe('queries by role and label', () => {
       </ErrorStateAction>,
     );
     expect(screen.queryByRole('button', { name: 'Tell someone' })).toBeNull();
+  });
+
+  test("an inline ErrorState (a section or a card) leaves the layout's second action off", async () => {
+    await render(
+      <ErrorStateAction action={<SecondAction />}>
+        <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={() => {}} inline />
+      </ErrorStateAction>,
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tell someone' })).toBeNull();
+  });
+
+  test('a disabled ListRow is still a named button, says it is disabled, and ignores presses', async () => {
+    const onPress = jest.fn();
+    await render(<ListRow title="Send" subtitle="Not now" disabled onPress={onPress} />);
+    const row = screen.getByRole('button', { name: 'Send, Not now' });
+    expect(row).toBeDisabled();
+    fireEvent.press(row);
+    expect(onPress).not.toHaveBeenCalled();
   });
 
   test('Button is a named button and fires onPress', async () => {

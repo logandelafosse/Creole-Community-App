@@ -29,6 +29,7 @@ const PATH_AREAS = new Map<string, Area>([
   ['library', 'library'],
   ['resource', 'library'],
   ['community', 'community'],
+  ['community-rules', 'community'],
   ['group', 'community'],
   ['directory', 'community'],
   ['messages', 'messages'],
@@ -37,6 +38,7 @@ const PATH_AREAS = new Map<string, Area>([
   ['actor', 'profile'],
   ['edit-profile', 'profile'],
   ['settings', 'settings'],
+  ['delete-account', 'settings'],
   ['sign-in', 'sign_in'],
 ]);
 

@@ -68,6 +68,7 @@ export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventD
   if (ev.load.kind === 'error') {
     return (
       <ErrorState
+        inline
         title={errorText(ev.load.code)}
         retryLabel={term('app.error.retry')}
         onRetry={ev.retry}
