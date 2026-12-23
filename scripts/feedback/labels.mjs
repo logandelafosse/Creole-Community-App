@@ -8,12 +8,18 @@
 // ... --force` for each label in LABELS (tools/feedback/feedback-lib.mjs), so a
 // second run updates them instead of failing. Needs the GitHub CLI signed in
 // as an account that can write to that repo. The repo has no default and is
-// never written into this repo; the script refuses this checkout's own repo.
+// never written into this repo; the script refuses the public code repo, any
+// repo a remote of this checkout points at (any host), and runs nothing when
+// it can't read the remotes.
 // --dry-run prints the commands and runs none.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isCodeRepo, labelCommands, parseLabelsArgs } from '../../tools/feedback/feedback-lib.mjs';
+import {
+  codeRepoRefusal,
+  labelCommands,
+  parseLabelsArgs,
+} from '../../tools/feedback/feedback-lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -25,9 +31,10 @@ function main() {
     console.error(opts.error);
     process.exit(1);
   }
-  const origin = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
-  if (isCodeRepo(opts.repo, origin.stdout?.trim())) {
-    console.error('That is the public code repo. Give the private feedback repo.');
+  const remotes = spawnSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8' });
+  const refusal = codeRepoRefusal(opts.repo, remotes.status === 0 ? remotes.stdout : '');
+  if (refusal) {
+    console.error(refusal);
     process.exit(1);
   }
   const commands = labelCommands(opts.repo);

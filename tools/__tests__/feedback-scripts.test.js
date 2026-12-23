@@ -42,6 +42,8 @@ describe('links.mjs and contact.mjs arguments', () => {
   it('reads a reference and an environment', () => {
     expect(parse('--ref', '7KQ-4M2', '--env', 'prod')).toEqual({ ref: '7KQ-4M2', env: 'prod' });
     expect(parse('--env', 'dev', '--ref', '7kq-4m2')).toEqual({ ref: '7KQ-4M2', env: 'dev' });
+    // Like scripts/db/bootstrap.mjs: local is a database on this machine.
+    expect(parse('--ref', '7KQ-4M2', '--env', 'local')).toEqual({ ref: '7KQ-4M2', env: 'local' });
   });
 
   it('needs both, once each, and nothing else', () => {
@@ -81,12 +83,47 @@ describe('labels.mjs arguments', () => {
     expect(parse('--repo', 'a/b', '--color', 'red').error).toMatch(/Unknown argument: --color/);
   });
 
-  it('refuses the public code repo, whatever the case', () => {
-    const remote = 'git@github.com:Owner/Code-Repo.git';
-    expect(lib('isCodeRepo', 'owner/code-repo', remote)).toBe(true);
-    expect(lib('isCodeRepo', 'owner/code-repo', 'https://github.com/Owner/Code-Repo')).toBe(true);
-    expect(lib('isCodeRepo', 'owner/other', remote)).toBe(false);
-    expect(lib('isCodeRepo', 'owner/code-repo', '')).toBe(false);
+  it('reads owner/name from a remote on any host', () => {
+    expect(lib('remoteRepo', 'git@github.com:Owner/Code-Repo.git')).toBe('owner/code-repo');
+    expect(lib('remoteRepo', 'https://github.com/Owner/Code-Repo/')).toBe('owner/code-repo');
+    expect(lib('remoteRepo', 'http://proxy@127.0.0.1:41011/git/Owner/Code-Repo')).toBe(
+      'owner/code-repo',
+    );
+    expect(lib('remoteRepo', 'ssh://git@git.example.org:2222/owner/code-repo.git')).toBe(
+      'owner/code-repo',
+    );
+    expect(lib('remoteRepo', '')).toBeNull();
+    expect(lib('remoteRepo', 'nothing')).toBeNull();
+  });
+
+  it('refuses any repo a remote points at, whatever the host or case', () => {
+    const v = (...urls) =>
+      urls.flatMap((u, i) => [`r${i}\t${u} (fetch)`, `r${i}\t${u} (push)`]).join('\n');
+    const refusal = (repo, remotes) => lib('codeRepoRefusal', repo, remotes);
+    expect(refusal('owner/code-repo', v('git@github.com:Owner/Code-Repo.git'))).toMatch(
+      /public code repo/,
+    );
+    // A proxy remote on another host, and a second remote that isn't origin.
+    const proxied = v(
+      'https://example.org/someone/else',
+      'http://local_proxy@127.0.0.1:41011/git/owner/code-repo',
+    );
+    expect(refusal('Owner/Code-Repo', proxied)).toMatch(/public code repo/);
+    expect(refusal('owner/other', proxied)).toBeNull();
+  });
+
+  it('refuses the known public repo even when the remotes say otherwise', () => {
+    const remotes = 'origin\thttps://example.org/someone/else (fetch)';
+    expect(lib('codeRepoRefusal', lib('PUBLIC_CODE_REPO'), remotes)).toMatch(/public code repo/);
+    expect(lib('codeRepoRefusal', lib('PUBLIC_CODE_REPO').toUpperCase(), remotes)).toMatch(
+      /public code repo/,
+    );
+  });
+
+  it('refuses when no remote can be read', () => {
+    for (const remotes of ['', null, 'origin\t(fetch)', 'origin\tnot-a-url (fetch)']) {
+      expect(lib('codeRepoRefusal', 'owner/other', remotes)).toMatch(/remotes/);
+    }
   });
 
   it('makes one gh label create --force per label, on the given repo only', () => {
@@ -159,6 +196,11 @@ describe('Storage links', () => {
     expect(
       lib('checkApi', 'dev', REF, `https://${REF}.supabase.co.evil.example`, 'k'),
     ).toHaveLength(1);
+    // Only the default port: a port could reach something other than Supabase's API.
+    expect(lib('checkApi', 'dev', REF, `https://${REF}.supabase.co:8443`, 'k')[0]).toMatch(
+      /SUPABASE_DEV_URL must be/,
+    );
+    expect(lib('checkApi', 'dev', REF, `https://${REF}.supabase.co:443`, 'k')).toEqual([]);
     expect(lib('checkApi', 'local', null, 'http://127.0.0.1:54321', 'k')).toEqual([]);
     expect(lib('checkApi', 'local', null, `https://${REF}.supabase.co`, 'k')).toHaveLength(1);
   });
@@ -247,6 +289,17 @@ describe('the scripts', () => {
       expect(res.status).toBe(1);
       expect(res.stderr).toMatch(/points at project/);
       expect(res.stdout + res.stderr).not.toContain('s3cret');
+    }
+  });
+
+  it("labels.mjs refuses this checkout's own repo, even with --dry-run", () => {
+    const remotes = spawnSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8' }).stdout;
+    const own = lib('remoteRepo', remotes.split('\n')[0].split(/\s+/)[1]);
+    expect(own).toMatch(/^[^/]+\/[^/]+$/);
+    for (const repo of [own, lib('PUBLIC_CODE_REPO')]) {
+      const res = run('labels.mjs', ['--dry-run', '--repo', repo]);
+      expect([repo, res.status, res.stdout]).toEqual([repo, 1, '']);
+      expect(res.stderr).toMatch(/public code repo/);
     }
   });
 

@@ -11,10 +11,10 @@ A member or a visitor sent a problem or an idea. The `send-feedback` function ad
 An item stays pending when:
 
 - GitHub refused the call, was down, or timed out. The member saw "It didn't go through". The item is still on their phone: they can press Try again, or Save for later, which keeps it under Your feedback.
-- GitHub made the issue but recording it in the database failed (`feedback_not_recorded` in the logs). The issue exists; the row doesn't know its number yet.
+- GitHub made the issue but recording it in the database failed (`feedback_not_recorded` in the logs). The issue exists; the row doesn't know its number yet. The function still answered the app with the reference, so the member's phone shows the item as sent and won't offer it again: only recording it by hand clears it.
 - The phone went offline or the app closed mid-send.
 
-**The app never sends again on its own.** A waiting item is sent only when the member presses Send to the team or Try again. When items are waiting and the app comes to the foreground online, it asks once ("Send your saved feedback?"); Not now changes nothing. So a stuck item clears only if the member chooses to send it again, or if you clear it here. When they do send it again, the same item key brings back the same row and reference, and the function first looks for an issue already made for that reference, so a resend never makes a second issue. A second send of the same item within 60 seconds of the last is refused as busy, and the app says to try again.
+**The app never sends again on its own.** A waiting item is sent only when the member presses Send to the team or Try again. When items are waiting and the app comes to the foreground online, it asks once each time it comes back to the foreground ("Send your saved feedback?"); Not now changes nothing until the next time. So a stuck item clears only if the member chooses to send it again, or if you clear it here. When they send it again unchanged, the same item key brings back the same row and reference, and the function first looks for an issue already made for that reference, so a resend never makes a second issue. That holds only while the item is unchanged: if the member edits it after a send got past admission, the app gives it a new key, so the next send is a new item with a new reference, and the old pending row stays and keeps `feedback_unsent` failing until you [clear it](#clear-an-item-that-wont-come-back). A second send of the same item within 60 seconds of the last is refused as busy, and the app says to try again.
 
 The member's text is not in the database: it exists only on their phone and, once sent, in the private repo. Nothing on the server can resend it.
 
@@ -40,7 +40,7 @@ The member's text is not in the database: it exists only on their phone and, onc
 select api.record_feedback_issue('<submission_id>', <issue number>);
 ```
 
-The check clears at its next read. If the member sends the item again first, the function finds the issue and records it itself.
+The check clears at its next read. The member won't send it again: the function answered their phone with the reference, so the app shows it as sent. Recording it by hand is how this row clears.
 
 ### Clear an item that won't come back
 
@@ -50,7 +50,7 @@ A pending item that its member deleted from their phone, or never sends again, k
 delete from feedback.submissions where reference = '<reference>' and state = 'pending';
 ```
 
-Only a pending row: never delete a sent one, or its reference stops resolving. The row's screenshots become unused and `media-cleanup` removes them after `media.orphan_grace_hours`. If the member sends it later after all, it is a new item with a new reference, counted against that day's limit.
+Only a pending row: never delete a sent one, or its reference stops resolving. The row's screenshots become unused and `media-cleanup` removes them at its next daily run (09:30 UTC): `media.orphan_grace_hours` (24) counts from when they were uploaded, not from the delete, so for an item cleared after days it has long passed. If the member sends it later after all, it is a new item with a new reference, counted against that day's limit.
 
 ## Turn the flow off without a release
 
@@ -64,13 +64,16 @@ Set the value back to `'true'` to turn it on again. Members' waiting items stay 
 
 ## Rotate the GitHub App key
 
-Do this when the key may have leaked, when GitHub refuses it (`provider_config`, reason `bad_key`), and once a year. Values never go in the repo, logs or chat ([Rotating secrets](rotate-secrets.md)).
+Do this when the key may have leaked, when GitHub refuses it, and once a year. Values never go in the repo, logs or chat ([Rotating secrets](rotate-secrets.md)).
+
+Which log line means what: a key GitHub refuses shows as `feedback_github_failed` with `provider_config`, status 401, step `token`. Reason `bad_key` is different: the function could not read the secret as a PKCS #8 key at all, usually because the conversion in step 2 was skipped or the value was cut off; set it again from the converted file.
 
 1. GitHub, Settings, Developer settings, GitHub Apps, the feedback App, Private keys: Generate a private key. It downloads a `.pem` file in PKCS #1 form.
 2. Convert it to PKCS #8, which the function reads: `openssl pkcs8 -topk8 -nocrypt -in <downloaded>.pem -out feedback-key.pem`.
-3. On dev, then prod: `supabase secrets set KV_FEEDBACK_GITHUB_PRIVATE_KEY="$(cat feedback-key.pem)" --project-ref <ref>`. [verify] that the function picks up a changed secret without a redeploy; if the first send afterwards still fails with `bad_key`, run `supabase functions deploy send-feedback --no-verify-jwt`.
-4. Send one item from a dev build and check that its issue appears.
-5. Delete the old key in the App's Private keys list, then delete both `.pem` files from your computer.
+3. On dev, then prod: `supabase secrets set KV_FEEDBACK_GITHUB_PRIVATE_KEY="$(cat feedback-key.pem)" --project-ref <ref>`.
+4. Delete the old key in the App's Private keys list. From here only the new key works, so the test in step 5 shows which key the function holds. Sends fail until it has the new one; members' items wait on their phones.
+5. Send one item from a dev build and check that its issue appears; on prod, check that `feedback_unsent` stays passing as items come in. A 401 at step `token` means that project's function still holds the old key: redeploy it, `supabase functions deploy send-feedback --no-verify-jwt --project-ref <ref>`, and send again. [verify] whether a changed secret reaches the function without a redeploy. `bad_key` means the value isn't PKCS #8: redo steps 2 and 3.
+6. Delete both `.pem` files from your computer.
 
 The other feedback secrets: `KV_FEEDBACK_GITHUB_APP_ID` and `KV_FEEDBACK_GITHUB_INSTALLATION_ID` change only if the App is made again or reinstalled (the installation ID is the number at the end of the install's settings address). `KV_FEEDBACK_IP_SALT` can be replaced with any new random value (`openssl rand -hex 32`); visitors' per-IP counts then start again for the day.
 
@@ -82,7 +85,7 @@ An issue says how many screenshots an item has, never where they are: a Storage 
 node scripts/feedback/links.mjs --ref 7KQ-4M2 --env prod
 ```
 
-It reads `SUPABASE_PROD_REF` and `SUPABASE_PROD_DB_URL` (as `scripts/db/migrate.mjs` does), `SUPABASE_PROD_URL` (`https://<prod ref>.supabase.co`) and `SUPABASE_PROD_SERVICE_ROLE_KEY` (the project's service role or secret key, from Project settings, API keys) from your shell or the gitignored `.env.prod`. It refuses a database URL or an API URL for another project before sending the key, and never prints the key or a password. It prints one signed link per screenshot. Each lasts `feedback.screenshot_link_seconds`: 600 seconds when unset, kept between 60 and 3600. No migration sets that key; to change it: `insert into kernel.config (key, value) values ('feedback.screenshot_link_seconds', '300') on conflict (key) do update set value = excluded.value, updated_at = now();`
+`--env` is `dev`, `prod` or `local` (a database on this machine, as `scripts/db/bootstrap.mjs` takes it). It reads `SUPABASE_PROD_REF` and `SUPABASE_PROD_DB_URL` (as `scripts/db/migrate.mjs` does), `SUPABASE_PROD_URL` (`https://<prod ref>.supabase.co`, no port) and `SUPABASE_PROD_SERVICE_ROLE_KEY` (the project's service role or secret key, from Project settings, API keys) from your shell or the gitignored `.env.prod`. It refuses a database URL or an API URL for another project before sending the key, and never prints the key or a password. It prints one signed link per screenshot. Each lasts `feedback.screenshot_link_seconds`: 600 seconds when unset, kept between 60 and 3600. No migration sets that key; to change it: `insert into kernel.config (key, value) values ('feedback.screenshot_link_seconds', '300') on conflict (key) do update set value = excluded.value, updated_at = now();`
 
 Anyone with a link can open that screenshot until it expires. Open the links yourself; never paste them, or the images, into an issue, a chat or the public repo. A screenshot may show another member.
 

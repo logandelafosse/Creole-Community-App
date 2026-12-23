@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The address to answer one feedback item at (FB14; PRD 3.8).
 //
-//   node scripts/feedback/contact.mjs --ref <reference> --env dev|prod
+//   node scripts/feedback/contact.mjs --ref <reference> --env dev|prod|local
 //
 // Calls feedback.contact_for(reference) over the environment's database URL
 // (as scripts/db/bootstrap.mjs connects) and prints the address, or "not

@@ -34,8 +34,8 @@ function readFlags(argv, allowed, switches = []) {
 
 export const LOOKUP_USAGE = [
   'Usage:',
-  '  node scripts/feedback/links.mjs --ref <reference> --env dev|prod',
-  '  node scripts/feedback/contact.mjs --ref <reference> --env dev|prod',
+  '  node scripts/feedback/links.mjs --ref <reference> --env dev|prod|local',
+  '  node scripts/feedback/contact.mjs --ref <reference> --env dev|prod|local',
 ].join('\n');
 
 /** links.mjs and contact.mjs: { ref, env } or { error }. */
@@ -46,7 +46,7 @@ export function parseLookupArgs(argv) {
   const ref = normalizeReference(raw['--ref']);
   if (!ref) return { error: 'Give --ref, the reference in the issue title (like 7KQ-4M2).' };
   const env = raw['--env'];
-  if (!ENVS.includes(env)) return { error: 'Give --env dev or --env prod.' };
+  if (!ENVS.includes(env)) return { error: 'Give --env dev, --env prod or --env local.' };
   return { ref, env };
 }
 
@@ -64,10 +64,35 @@ export function parseLabelsArgs(argv) {
   return { repo, dryRun: raw['--dry-run'] === true };
 }
 
-/** True when `repo` is the repo this checkout came from (its origin remote). */
-export function isCodeRepo(repo, remoteUrl) {
-  const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(String(remoteUrl ?? ''));
-  return Boolean(m) && `${m[1]}/${m[2]}`.toLowerCase() === repo.toLowerCase();
+/** The public code repo, refused whatever this checkout's remotes say. */
+export const PUBLIC_CODE_REPO = 'logandelafosse/Creole-Community-App';
+
+/**
+ * owner/name at the end of a remote URL on any host (https, ssh, the scp form
+ * git@host:owner/name, or a proxy path), lower-cased; null when it has none.
+ */
+export function remoteRepo(url) {
+  const m = /[:/]([^/:\s]+)\/([^/\s]+?)(?:\.git)?\/*$/.exec(String(url ?? '').trim());
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+}
+
+/**
+ * Why labels.mjs must not write to `repo`, or null when it may. `remotes` is
+ * the output of `git remote -v`. Refuses the public code repo, any repo a
+ * remote of this checkout points at, and any repo when no remote can be read.
+ */
+export function codeRepoRefusal(repo, remotes) {
+  const target = repo.toLowerCase();
+  const refused = 'That is the public code repo. Give the private feedback repo.';
+  if (target === PUBLIC_CODE_REPO.toLowerCase()) return refused;
+  const repos = String(remotes ?? '')
+    .split('\n')
+    .map((line) => remoteRepo(line.trim().split(/\s+/)[1]))
+    .filter(Boolean);
+  if (repos.length === 0) {
+    return "Could not read this checkout's git remotes, so the public code repo can't be ruled out. Run it from a clone of the code repo.";
+  }
+  return repos.includes(target) ? refused : null;
 }
 
 // The "Where in the app?" codes: AREAS in packages/feedback/src/item.ts and
@@ -147,7 +172,7 @@ export function checkApi(env, expectedRef, apiUrl, key) {
       : [`${urlName} must point at this machine for --env local.`];
   }
   const m = /^([a-z0-9]{20})\.supabase\.co$/.exec(u.hostname);
-  if (u.protocol !== 'https:' || !m)
+  if (u.protocol !== 'https:' || !m || u.port !== '')
     return [`${urlName} must be https://<project ref>.supabase.co.`];
   if (m[1] !== expectedRef) {
     return [

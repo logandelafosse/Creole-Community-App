@@ -35,9 +35,9 @@ Anything is useful: something that broke, something confusing, a word that reads
 
 1. Choose "Something isn't working" or "An idea".
 2. Write what happened, or your idea, in whatever language is easiest for you. You can say where in the app it happened.
-3. You can add a few screenshots. Before one is sent, you check it: cover anything private (a message, another member's name or photo, your email address), crop it, or remove it.
-4. The next screen shows everything that will be sent, including what the app adds for you: the app version and, for a problem, your phone's model. Your name, email and posts are not included. You can let the team email you about it, if you'd like an answer.
-5. Press Send to the team. You get a short reference, like 7KQ-4M2. Only the app team sees what you send.
+3. You can add a few screenshots. Checking one is up to you: tap a screenshot to cover anything private (a message, another member's name or photo, your email address), crop it, or remove it.
+4. The next screen shows everything that will be sent, including what the app adds for you: the app version and, for a problem, your phone's model, the app's language and a member code (added when you send) that lets the team look into the problem. Your name, email, posts and messages are not included. You can let the team email you about it, if you'd like an answer.
+5. Press Send to the team. You get a short reference, like 7KQ-4M2. Only the app team sees what you send. Automated tools help sort it.
 
 Settings, Your feedback lists what you have sent from this phone, with each reference.
 

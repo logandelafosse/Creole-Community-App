@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Short-lived links to one feedback item's screenshots (FB14; PRD 3.5).
 //
-//   node scripts/feedback/links.mjs --ref <reference> --env dev|prod
+//   node scripts/feedback/links.mjs --ref <reference> --env dev|prod|local
 //
 // Calls feedback.screenshots_for(reference) over the environment's database
 // URL (as scripts/db/bootstrap.mjs connects), reads how long a link lasts
 // (feedback.screenshot_link_seconds in kernel.config, 600 when unset, kept
 // between 60 and 3600), then asks Storage for one signed link per screenshot
-// and prints them. Storage needs SUPABASE_<ENV>_URL (https://<ref>.supabase.co,
-// checked against SUPABASE_<ENV>_REF before the key is sent) and
+// and prints them. Storage needs SUPABASE_<ENV>_URL (https://<ref>.supabase.co
+// with no port, checked against SUPABASE_<ENV>_REF before the key is sent; for
+// --env local, an address on this machine) and
 // SUPABASE_<ENV>_SERVICE_ROLE_KEY (the project's service role or secret key),
 // from the shell or the gitignored .env.<env>. Never prints the key or a
 // password. Anyone with a link can open that screenshot until it expires: open
