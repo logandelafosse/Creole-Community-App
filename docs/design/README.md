@@ -90,7 +90,9 @@ Two kinds, and only two:
   Back button with a soft shadow, the screen's name as a heading, and an
   optional text action at the end (Cancel, Leave chat). `Placeholder` draws it
   for every screen in the app's stack; Back returns to the screen before, or to
-  Home when the screen was opened from a link.
+  Home when the screen was opened from a link. Post, chat, Learning, a resource
+  and the feedback screens use it directly; forms that make something (a post,
+  an event, a group, a group chat) show their name with Cancel and no Back.
 
 The gate's steps keep the large title with no Back.
 

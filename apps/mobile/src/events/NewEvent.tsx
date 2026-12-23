@@ -25,7 +25,7 @@ import { listPostableGroups, type PostableGroup } from '@kv/groups';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Chip, Input, Text } from '@kv/ui/native';
+import { Button, Chip, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -356,17 +356,15 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
 export function NewEvent({ client, onCancel, ...props }: Props) {
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
+      <ScreenTop
+        title={term('screens.eventNew.title')}
+        action={{ label: term('screens.eventNew.cancel'), onPress: onCancel }}
+      />
       <ScrollView
-        contentContainerClassName="gap-5 p-4 pb-10"
+        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <View className="flex-row items-center gap-2">
-          <Text variant="display" accessibilityRole="header" className="flex-1">
-            <ShownText value={term('screens.eventNew.title')} />
-          </Text>
-          <Button variant="ghost" label={term('screens.eventNew.cancel')} onPress={onCancel} />
-        </View>
         {client ? (
           <Form client={client} {...props} />
         ) : (

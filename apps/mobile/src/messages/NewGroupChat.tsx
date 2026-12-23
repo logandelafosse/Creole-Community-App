@@ -14,7 +14,7 @@ import {
   GROUP_TITLE_MAX,
   sharedConversations,
 } from '@kv/messaging';
-import { Button, Chip, ErrorState, Input, Text } from '@kv/ui/native';
+import { Button, Chip, ErrorState, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -224,22 +224,15 @@ export function NewGroupChat({ client, onCreated, onCancel }: Props) {
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
+      <ScreenTop
+        title={term('screens.groupChatNew.title')}
+        action={{ label: term('screens.groupChatNew.cancel'), onPress: onCancel, disabled: busy }}
+      />
       <ScrollView
-        contentContainerClassName="gap-5 p-4 pb-10"
+        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <View className="flex-row items-center gap-2">
-          <Text variant="display" accessibilityRole="header" className="flex-1">
-            <ShownText value={term('screens.groupChatNew.title')} />
-          </Text>
-          <Button
-            variant="ghost"
-            label={term('screens.groupChatNew.cancel')}
-            disabled={busy}
-            onPress={onCancel}
-          />
-        </View>
         {body}
       </ScrollView>
     </SafeAreaView>
