@@ -89,7 +89,8 @@ select ok(
   'a visitor cannot submit an age check');
 
 -- An ineligible account can call nothing in the api except reading its gate
--- (to show the closing screen) and the sign-in methods (public anyway).
+-- (to show the closing screen), the sign-in methods and the feedback settings
+-- (both public anyway).
 -- Every other api function is called with null arguments and must refuse.
 create function pg_temp.open_to_caller(allowed text[]) returns text[]
 language plpgsql as $$
@@ -117,7 +118,8 @@ begin
 end $$;
 
 select tests.set_member(:'c_id');
-select is(pg_temp.open_to_caller(array['get_gate', 'list_sign_in_methods']), '{}'::text[],
+select is(pg_temp.open_to_caller(array['get_gate', 'list_sign_in_methods', 'feedback_settings']),
+  '{}'::text[],
   'an ineligible account is refused by every other api function');
 select tests.reset_role();
 select tests.make_member() as id \gset g_

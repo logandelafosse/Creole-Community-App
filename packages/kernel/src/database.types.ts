@@ -99,6 +99,9 @@ export type Database = {
 "admit_apple_token":
 { Args: { "account": string }; Returns: boolean
                            },
+"admit_feedback":
+{ Args: { "account": string,"allow_email": boolean,"area": string,"crash": boolean,"device": string,"ip_hash": string,"key": string,"kind": string,"reply_email": string,"screenshots": (string)[] }; Returns: Json
+                           },
 "apple_refresh_token":
 { Args: { "account": string }; Returns: {
               "give_up": boolean,"refresh_token": string
@@ -169,6 +172,16 @@ export type Database = {
 "edit_post":
 { Args: { "content_language"?: string,"post": string,"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
+            }[]
+                           },
+"feedback_quota":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "crash_left": number,"daily_limit": number,"resets_at": string,"used": number
+            }[]
+                           },
+"feedback_settings":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "attach_member_code": boolean,"crash_exception": boolean,"enabled": boolean,"max_screenshots": number,"max_text_chars": number,"screenshots_enabled": boolean,"visitor_enabled": boolean
             }[]
                            },
 "finish_suggestions":
@@ -461,6 +474,9 @@ export type Database = {
                            },
 "react":
 { Args: { "kind"?: string,"target_id": string,"target_type": string }; Returns: undefined
+                           },
+"record_feedback_issue":
+{ Args: { "issue_number": number,"submission": string }; Returns: undefined
                            },
 "record_receipts":
 { Args: { "receipts": Json }; Returns: number

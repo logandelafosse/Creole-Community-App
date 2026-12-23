@@ -251,9 +251,10 @@ select is(
   (select count(*)::integer from pg_proc p where p.pronamespace = 'api'::regnamespace and p.prokind <> 'f'),
   0, 'api routines are functions');
 select is(
-  (select array_agg(p.oid::regprocedure::text) from pg_proc p
+  (select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
    where p.pronamespace = 'api'::regnamespace and has_function_privilege('anon', p.oid, 'execute')),
-  array['api.list_sign_in_methods()'], 'visitors call only list_sign_in_methods');
+  array['api.feedback_settings()', 'api.list_sign_in_methods()'],
+  'visitors call only list_sign_in_methods and feedback_settings (0079: switches, no data)');
 select is(
   (select count(*)::integer from pg_proc p
    where p.pronamespace = 'api'::regnamespace
@@ -267,12 +268,13 @@ select is(
      and p.prosrc not like '%auth.uid()%' and p.prosrc not like '%require_admin%'),
   0, 'every definer function members call reads the caller from the session');
 select is(
-  (select array_agg(format('%I.%I', n.nspname, c.relname) order by 1) from pg_class c
+  (select array_agg(format('%I.%I', n.nspname, c.relname) order by n.nspname, c.relname) from pg_class c
    join pg_namespace n on n.oid = c.relnamespace
    where c.relkind in ('r', 'p', 'v', 'm', 'f')
      and n.nspname in (select tests.module_schemas())
      and has_table_privilege('anon', c.oid, 'select')),
-  array['identity.sign_in_methods'], 'visitors read one table: the sign-in methods, through RLS');
+  array['feedback.public_settings', 'identity.sign_in_methods'],
+  'visitors read the sign-in methods, through RLS, and the seven feedback switches and sizes');
 select is(
   (select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where c.relkind in ('r', 'p', 'v', 'm', 'f')
