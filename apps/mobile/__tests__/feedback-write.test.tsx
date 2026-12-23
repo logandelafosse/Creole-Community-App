@@ -9,25 +9,30 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { PortalHost } from '@kv/ui/native';
 import { Stack } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Image, Text } from 'react-native';
 
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
-// A signed-in member; the settings read gives the server's limit.
+// A signed-in member; the settings read gives the server's limit. The gate
+// read is empty (no access state) unless a test sets one.
+let mockGate: Record<string, unknown>[] = [];
+let mockShotsOn = true;
 const mockRpc = jest.fn(async (name: string) =>
-  name === 'feedback_settings'
-    ? ok([
-        {
-          enabled: true,
-          visitor_enabled: true,
-          attach_member_code: true,
-          screenshots_enabled: true,
-          max_text_chars: 2000,
-          max_screenshots: 3,
-          crash_exception: true,
-        },
-      ])
-    : ok([]),
+  name === 'get_gate'
+    ? ok(mockGate)
+    : name === 'feedback_settings'
+      ? ok([
+          {
+            enabled: true,
+            visitor_enabled: true,
+            attach_member_code: true,
+            screenshots_enabled: mockShotsOn,
+            max_text_chars: 2000,
+            max_screenshots: 2,
+            crash_exception: true,
+          },
+        ])
+      : ok([]),
 );
 const mockInvoke = jest.fn();
 const mockClient = {
@@ -51,6 +56,12 @@ let mockIds = 0;
 jest.mock('expo-crypto', () => ({
   randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
 }));
+let mockPicked: string[] = [];
+jest.mock('@kv/media/native', () => ({
+  pickPhoto: jest.fn(async () => ({ ok: true, value: mockPicked.shift() ?? null })),
+  uploadFromDevice: jest.fn(),
+}));
+const active = [{ state: 'active', rules_version_due: null, ui_language: 'en' }];
 
 // The root layout's stack and portal, without its start-up work.
 function Root() {
@@ -74,6 +85,7 @@ async function open(url: string) {
       'feedback/index': require('../app/feedback/index').default,
       'feedback/write': require('../app/feedback/write').default,
       'feedback/review': Review,
+      'feedback/screenshot': require('../app/feedback/screenshot').default,
     },
     { initialUrl: url },
   );
@@ -81,6 +93,10 @@ async function open(url: string) {
 }
 
 beforeEach(() => {
+  mockGate = [];
+  mockShotsOn = true;
+  mockPicked = [];
+  jest.spyOn(Image, 'getSize').mockImplementation((_uri, done) => done(1080, 2400));
   mockData.clear();
   mockInvoke.mockClear();
   dropHeldFeedback();
@@ -123,4 +139,92 @@ test('Cancel, then Keep it, saves the item as waiting for later on this phone', 
   );
   expect(mockData.has(feedbackItemsKey('a1'))).toBe(true);
   expect(mockInvoke).not.toHaveBeenCalled();
+});
+
+describe('screenshots', () => {
+  test('an active member adds screenshots up to the most, checks one, and Review gets them', async () => {
+    mockGate = active;
+    mockPicked = ['file:///a.jpg', 'file:///b.jpg'];
+    await open('/feedback/write?kind=problem');
+    expect(await screen.findByText('Only if it helps show the problem.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a screenshot' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    // Two is the most here: Add is gone.
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Add a screenshot' })).toBeNull(),
+    );
+    expect(screen.getByText('Tap a screenshot to check it or cover private details.')).toBeTruthy();
+    expectAccessible(screen.toJSON() as never);
+
+    await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Blank feed');
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Screenshot 1, check it or cover private details' }),
+    );
+    expect(await screen.findByRole('header', { name: 'Check your screenshot' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
+
+    // Back on the form, with what was written and the other screenshot.
+    expect(await screen.findByDisplayValue('Blank feed')).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Screenshot 2, check it or cover private details' }),
+      ).toBeNull(),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(await screen.findByText('review stand-in')).toBeTruthy();
+    expect(heldFeedback('a1')).toMatchObject({
+      text: 'Blank feed',
+      screenshots: [{ uri: 'file:///b.jpg' }],
+    });
+    // Nothing is uploaded or sent before the press on Review.
+    expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  test('Done on the check screen keeps the screenshot as it was', async () => {
+    mockGate = active;
+    mockPicked = ['file:///a.jpg'];
+    await open('/feedback/write?kind=idea');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add a screenshot' }));
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'Screenshot 1, check it or cover private details',
+      }),
+    );
+    await fireEvent.press(await screen.findByRole('button', { name: 'Done' }));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Screenshot 1, check it or cover private details',
+      }),
+    ).toBeTruthy();
+  });
+
+  test.each([
+    [
+      'an account at the gate',
+      [{ state: 'pending_rules', rules_version_due: 1, ui_language: 'en' }],
+      true,
+    ],
+    [
+      'a suspended account',
+      [{ state: 'suspended', rules_version_due: null, ui_language: 'en' }],
+      true,
+    ],
+    ['an active member, with screenshots off', active, false],
+  ])('%s gets the form without the Screenshots block', async (_who, gate, on) => {
+    mockGate = gate;
+    mockShotsOn = on;
+    await open('/feedback/write?kind=problem');
+    expect(await screen.findByLabelText('What happened?')).toBeTruthy();
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('get_gate', {}));
+    expect(screen.queryByText('Screenshots')).toBeNull();
+  });
+
+  test('the check screen with nothing held goes back to the start', async () => {
+    await open('/feedback/screenshot?n=0');
+    expect(
+      await screen.findByRole('button', {
+        name: "Something isn't working, A crash, an error, or a screen that looks wrong",
+      }),
+    ).toBeTruthy();
+  });
 });

@@ -1,10 +1,12 @@
-import type { Client } from '@kv/kernel';
+import { ok, type Client, type Result } from '@kv/kernel';
 import { act, renderHook } from '@testing-library/react-native';
 import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
 
 import { phoneDetails as browserDetails } from '@/feedback/device.web';
-import { appDetails, feedbackEnv, useFeedbackSession } from '@/feedback/env';
+import { appDetails, feedbackEnv, useFeedbackSession, useMayAttach } from '@/feedback/env';
+
+import { deferred } from '../../../tools/jest/deferred';
 
 const mockData = new Map<string, string>();
 jest.mock('@/storage', () => ({
@@ -146,5 +148,41 @@ describe('the browser on web, from its user agent', () => {
   test('an agent it does not know gives nothing rather than a guess', () => {
     expect(browserDetails('curl/8.0')).toBeNull();
     expect(browserDetails('')).toBeNull();
+  });
+});
+
+describe('useMayAttach', () => {
+  const gateRow = (state: string) => ok([{ state, rules_version_due: null, ui_language: 'en' }]);
+  const gateClient = (rpc: jest.Mock) => ({ rpc }) as unknown as Client;
+
+  test('an active member may attach; a visitor and an account not active may not', async () => {
+    const client = gateClient(jest.fn(async () => gateRow('active')));
+    const member = await renderHook(() => useMayAttach(client, 'a1'));
+    await act(async () => undefined);
+    expect(member.result.current).toBe(true);
+
+    const visitor = await renderHook(() => useMayAttach(client, null));
+    expect(visitor.result.current).toBe(false);
+
+    const suspended = gateClient(jest.fn(async () => gateRow('suspended')));
+    const other = await renderHook(() => useMayAttach(suspended, 'a2'));
+    await act(async () => undefined);
+    expect(other.result.current).toBe(false);
+  });
+
+  test('a read for an account that signed out says nothing about the next one', async () => {
+    const first = deferred<Result<unknown[]>>();
+    const rpc = jest
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(gateRow('pending_rules'));
+    const client = gateClient(rpc);
+    const hook = await renderHook(
+      ({ account }: { account: string | null }) => useMayAttach(client, account),
+      { initialProps: { account: 'a1' } },
+    );
+    await hook.rerender({ account: 'a2' });
+    await act(() => first.resolve(gateRow('active')));
+    expect(hook.result.current).toBe(false);
   });
 });

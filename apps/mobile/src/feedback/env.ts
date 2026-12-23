@@ -3,7 +3,7 @@
 // model and system. The member code has no member-callable read yet, so it is
 // null here and the server adds it to the issue.
 import { feedbackOwner, getDeviceId, type FeedbackEnv, type FeedbackOwner } from '@kv/feedback';
-import { signedInAccount, watchSession } from '@kv/identity';
+import { getGate, isParticipant, signedInAccount, watchSession } from '@kv/identity';
 import { useRequestGate, type Client } from '@kv/kernel';
 import { inExpoGo } from '@kv/kernel/native';
 import { useUiLanguage, type UiLanguage } from '@kv/localization';
@@ -95,4 +95,22 @@ export function useFeedbackSession(client: Client | null): FeedbackSession | nul
       },
     [who, lang],
   );
+}
+
+/**
+ * Whether this account may attach screenshots: uploads need an active account
+ * with the rules accepted (PRD 3.4, US-FB-04). False for a visitor, and until read.
+ */
+export function useMayAttach(client: Client | null, account: string | null): boolean {
+  const gate = useRequestGate(account);
+  const [read, setRead] = useState<{ account: string; may: boolean } | null>(null);
+  useEffect(() => {
+    if (!client || !account) return;
+    void gate.latest(
+      'gate',
+      () => getGate(client),
+      (res) => setRead({ account, may: res.ok && isParticipant(res.value) }),
+    );
+  }, [client, account, gate]);
+  return account !== null && read?.account === account && read.may;
 }

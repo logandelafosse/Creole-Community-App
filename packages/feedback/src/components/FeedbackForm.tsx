@@ -17,6 +17,13 @@ import {
   type WaitingItem,
 } from '../item';
 import { FeedbackLayout, FeedbackTop } from './FeedbackLayout';
+import { ScreenshotsField, type ScreenshotsFieldProps } from './ScreenshotsField';
+
+/** The Screenshots block, for an account that may attach them (US-FB-04). */
+export type ScreenshotsOption = Omit<ScreenshotsFieldProps, 'onOpen'> & {
+  /** A tap on a thumbnail, with the draft as it stands. */
+  onOpen: (index: number, draft: FeedbackDraft) => void;
+};
 
 export type FeedbackFormProps = {
   kind: Kind;
@@ -29,6 +36,8 @@ export type FeedbackFormProps = {
   onKeep: (draft: FeedbackDraft) => void;
   /** Cancel with nothing written, or "Discard". */
   onDiscard: () => void;
+  /** Null hides the block: a visitor, an account that can't post, or screenshots off. */
+  screenshots?: ScreenshotsOption | null;
 };
 
 /** Shown from this many characters left. */
@@ -59,6 +68,7 @@ export function FeedbackForm({
   onCheck,
   onKeep,
   onDiscard,
+  screenshots = null,
 }: FeedbackFormProps) {
   const idea = kind === 'idea';
   const [text, setText] = useState(initial?.text ?? '');
@@ -75,6 +85,7 @@ export function FeedbackForm({
     text,
     area: idea ? null : area,
     detail: idea && detail.trim() !== '' ? detail : null,
+    ...(screenshots ? { screenshots: screenshots.list } : {}),
   });
   const textNote = fieldNote(
     text,
@@ -99,7 +110,7 @@ export function FeedbackForm({
   }
 
   function cancel() {
-    if (text.trim() === '' && detail.trim() === '') return onDiscard();
+    if (text.trim() === '' && detail.trim() === '' && !screenshots?.list.length) return onDiscard();
     setAsking(true);
   }
 
@@ -155,6 +166,9 @@ export function FeedbackForm({
       ) : (
         <AreaField value={area} onChange={setArea} />
       )}
+      {screenshots ? (
+        <ScreenshotsField {...screenshots} onOpen={(i) => screenshots.onOpen(i, draft())} />
+      ) : null}
       {idea ? (
         <Text variant="caption" tone="muted" className="mx-1">
           <Term k="feedback.write.ideaNote" />
