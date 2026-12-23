@@ -1,6 +1,6 @@
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { useId } from 'react';
+import { useId, type ComponentRef, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
 import { cn } from '../cn';
@@ -12,6 +12,8 @@ export type InputProps = Omit<TextInputProps, 'allowFontScaling' | 'maxFontSizeM
   /** Error message: term('key') or errorText(code). Announced to screen readers. */
   error?: Shown;
   className?: string;
+  /** The field itself, to move focus to it (an error the screen found). */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
 export function Input({ label, error, className, ...props }: InputProps) {

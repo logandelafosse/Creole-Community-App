@@ -257,6 +257,10 @@ describe('a signed-out visitor', () => {
           .join('/'),
     )
     .concat(['/_sitemap', '/no-such-page', '/post/3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21/extra']);
+  // Help and feedback sits outside both groups on purpose (PRD 3.2): visitors
+  // and accounts at the gate can tell the team about a problem. It shows no
+  // member content and reads nothing behind the gate.
+  const isFeedback = (url: string) => url === '/feedback' || url.startsWith('/feedback/');
 
   test('the app has every route this test expects to find', () => {
     expect(urls).toEqual(
@@ -269,21 +273,36 @@ describe('a signed-out visitor', () => {
         '/admin',
       ]),
     );
-    expect(keys.every((k) => k === '_layout' || k === 'index' || /^\((app|gate)\)\//.test(k))).toBe(
-      true,
-    );
+    expect(
+      keys.every((k) => k === '_layout' || k === 'index' || /^(\((app|gate)\)|feedback)\//.test(k)),
+    ).toBe(true);
   });
 
-  test.each(urls.map((u) => [u]))('opening %s shows only language or sign-in', async (url) => {
+  test.each(urls.filter((u) => !isFeedback(u)).map((u) => [u]))(
+    'opening %s shows only language or sign-in',
+    async (url) => {
+      mockGate = createGateController({
+        client: fakeAccountClient({ signedIn: false }).client,
+        languageStore: memoryLanguageStore('en').store,
+      });
+      mockGate.start();
+      await renderRouter(realRoutes, { initialUrl: url });
+      const shown = url === '/language' || url === '/closed' ? url : '/sign-in';
+      expect(await screen.findByText(`(gate)${shown} screen`)).toBeTruthy();
+      expect(screen).toHavePathname(shown);
+      expect(screen.queryByText(/^\(app\)/)).toBeNull();
+    },
+  );
+
+  test.each(urls.filter(isFeedback).map((u) => [u]))('%s opens for a visitor', async (url) => {
     mockGate = createGateController({
       client: fakeAccountClient({ signedIn: false }).client,
       languageStore: memoryLanguageStore('en').store,
     });
     mockGate.start();
     await renderRouter(realRoutes, { initialUrl: url });
-    const shown = url === '/language' || url === '/closed' ? url : '/sign-in';
-    expect(await screen.findByText(`(gate)${shown} screen`)).toBeTruthy();
-    expect(screen).toHavePathname(shown);
+    expect(await screen.findByText(/^feedback\//)).toBeTruthy();
+    expect(screen).toHavePathname(url);
     expect(screen.queryByText(/^\(app\)/)).toBeNull();
   });
 });

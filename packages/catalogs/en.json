@@ -1155,5 +1155,58 @@
       "too_many": "Too many links. A page can have up to ten.",
       "invalid": "This doesn't look right. Check it and try again."
     }
+  },
+  "feedback": {
+    "title": "Help and feedback",
+    "back": "Back",
+    "optional": "(optional)",
+    "kinds": {
+      "problem": "Something isn't working",
+      "idea": "An idea"
+    },
+    "choose": {
+      "heading": "What would you like to tell the team?",
+      "problemLine": "A crash, an error, or a screen that looks wrong",
+      "ideaLine": "Something you'd like the app to do",
+      "reportTitle": "About a post, message or member?",
+      "reportBody": "Use Report on that post or profile instead. It goes to the community's moderators, who can act on it.",
+      "seeFirst": "You'll see exactly what gets sent before it goes."
+    },
+    "write": {
+      "cancel": "Cancel",
+      "what": "What happened?",
+      "whatPlaceholder": "For example: what you tapped, and what you saw",
+      "whatEmpty": "Write a few words about what happened.",
+      "idea": "What's your idea?",
+      "ideaEmpty": "Write a few words about your idea.",
+      "detail": "What would it help you do? (optional)",
+      "hint": "Write in whatever language is easiest for you.",
+      "invalid": "This has a character the app can't send. Remove it and try again.",
+      "charsLeft": "{{count}} characters left",
+      "charsOver": "{{count}} characters too many. Make it shorter to continue.",
+      "where": "Where in the app?",
+      "whereUnset": "Choose a part of the app",
+      "whereButton": "Where in the app? (optional), {{value}}",
+      "whereClose": "Close",
+      "ideaNote": "For ideas, only the app version is added. Your phone details aren't.",
+      "check": "Check before sending",
+      "keepTitle": "Keep what you wrote?",
+      "keepBody": "Nothing is sent. If you keep it, it waits under Your feedback in Settings.",
+      "keep": "Keep it",
+      "discard": "Discard",
+      "keepWriting": "Keep writing"
+    },
+    "areas": {
+      "home": "Home",
+      "news": "News",
+      "events": "Events",
+      "library": "Library",
+      "community": "Community",
+      "messages": "Messages",
+      "profile": "Profile",
+      "settings": "Settings",
+      "sign_in": "Signing in",
+      "other": "Something else"
+    }
   }
 }
