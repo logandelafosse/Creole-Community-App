@@ -49,6 +49,24 @@ test.each([
   expect(contrastPairs).toContainEqual([fg, bg]);
 });
 
+// What the feedback screens draw: the kind and area pills on Review, the
+// reference box and notes on sand, and the icons on Choose and Sent.
+test.each([
+  ['info-ink', 'info-soft'],
+  ['foreground', 'muted'],
+  ['muted-foreground', 'muted'],
+  ['foreground', 'accent-soft'],
+])('feedback text %s on %s is in the tested text pairs', (fg, bg) => {
+  expect(contrastPairs).toContainEqual([fg, bg]);
+});
+test.each([
+  ['success', 'success-soft'],
+  ['muted-foreground', 'card'],
+  ['primary', 'card'],
+])('feedback non-text %s against %s is in the tested pairs', (fg, bg) => {
+  expect(nonTextPairs).toContainEqual([fg, bg]);
+});
+
 // Selected states (the current tab pill, the chosen language, the selected
 // segment in Tabs) are a fill the design chose, which is under 3:1 against what
 // is around it in places. Each also draws an edge (issue #165), so the state

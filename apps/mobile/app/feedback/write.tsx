@@ -31,8 +31,11 @@ export default function WriteFeedbackScreen() {
   // Edit from Review brings back the same item, with its id and key.
   const held = heldFeedback(account);
   const initial = held?.kind === kind ? held : null;
-  const item = (draft: FeedbackDraft) =>
-    initial ? editFeedback(initial, draft, makeId) : newFeedback(draft, makeId);
+  // Read again at the press: a send from Review may have changed the held item.
+  const item = (draft: FeedbackDraft) => {
+    const now = heldFeedback(account);
+    return now?.kind === kind ? editFeedback(now, draft, makeId) : newFeedback(draft, makeId);
+  };
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/feedback'));
 
   return (

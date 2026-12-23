@@ -36,6 +36,7 @@ export {
   stateForCode,
 } from './send';
 export type { SendOutcome, SendState, SendTimer } from './send';
+export { submitFeedback } from './submit';
 export { dropHeldFeedback, heldFeedback, holdFeedback } from './hold';
 export { buildReview } from './review';
 export type { ReviewRow } from './review';
