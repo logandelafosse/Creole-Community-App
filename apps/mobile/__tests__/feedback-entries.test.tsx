@@ -1,0 +1,173 @@
+import { heldFeedback, holdFeedback, newFeedback } from '@kv/feedback';
+import { err, ok, type Client } from '@kv/kernel';
+import { ErrorState, PortalHost } from '@kv/ui/native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { Stack } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
+import { Text } from 'react-native';
+
+import { expectAccessible } from '../../../tools/jest/a11y-helpers';
+
+// A signed-in member past the gate (or a visitor on an open screen).
+let mockDecision: { kind: string } = { kind: 'app' };
+jest.mock('@/gate/appGate', () => ({
+  appGate: { clearResume: jest.fn(), rememberResume: jest.fn(), refresh: jest.fn() },
+  useGateDecision: () => mockDecision,
+}));
+jest.mock('@/push', () => ({ PushSetup: () => null }));
+jest.mock('@/feedback/ask', () => ({ AskToSendFeedback: () => null }));
+
+let mockEnabled = true;
+let mockUsed: number | 'fail' = 0;
+const mockRpc = jest.fn(async (name: string) => {
+  if (name === 'feedback_quota') {
+    return mockUsed === 'fail'
+      ? err('network')
+      : ok([{ daily_limit: 5, used: mockUsed, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
+  }
+  if (name === 'feedback_settings') {
+    return ok([
+      {
+        enabled: mockEnabled,
+        visitor_enabled: true,
+        attach_member_code: true,
+        screenshots_enabled: false,
+        max_text_chars: 2000,
+        max_screenshots: 0,
+        crash_exception: true,
+      },
+    ]);
+  }
+  return ok([]);
+});
+const mockClient = {
+  rpc: mockRpc,
+  auth: {
+    getSession: async () => ({ data: { session: { user: { id: 'a1' } } } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+  },
+} as unknown as Client;
+jest.mock('@/session', () => ({ getClient: () => mockClient }));
+const mockData = new Map<string, string>();
+const mockStorage = {
+  getItem: async (k: string) => mockData.get(k) ?? null,
+  setItem: async (k: string, v: string) => void mockData.set(k, v),
+  removeItem: async (k: string) => void mockData.delete(k),
+};
+jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
+let mockIds = 0;
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
+}));
+
+/* eslint-disable import/first -- the layout loads after the mocks above */
+import AppLayout from '../app/(app)/_layout';
+/* eslint-enable import/first */
+
+function Root() {
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false }} />
+      <PortalHost />
+    </>
+  );
+}
+
+function Failed() {
+  return (
+    <ErrorState
+      title="This screen didn't load"
+      body="Check your connection, then try again."
+      retryLabel="Try again"
+      onRetry={() => undefined}
+    />
+  );
+}
+
+async function open(url: string) {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  await renderRouter(
+    {
+      _layout: Root,
+      '(app)/_layout': AppLayout,
+      '(app)/event/[id]': Failed,
+      '(app)/post/[id]': Failed,
+      'feedback/write': require('../app/feedback/write').default,
+      'feedback/review': () => <Text>review stand-in</Text>,
+    },
+    { initialUrl: url },
+  );
+  /* eslint-enable @typescript-eslint/no-require-imports */
+}
+
+const tell = () => screen.findByRole('button', { name: 'Tell the team what happened' });
+
+/** Waits for the settings and quota reads to land, then expects no second action. */
+async function expectNoAction() {
+  await screen.findByRole('button', { name: 'Try again' });
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledWith('feedback_quota', {}));
+  await act(async () => undefined);
+  expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
+}
+
+beforeEach(() => {
+  mockDecision = { kind: 'app' };
+  mockEnabled = true;
+  mockUsed = 0;
+  mockRpc.mockClear();
+  mockData.clear();
+});
+
+test('an error screen offers to tell the team, with where in the app set from the screen', async () => {
+  holdFeedback(
+    'a1',
+    newFeedback({ kind: 'idea', text: 'An older idea' }, () => 'x'),
+  );
+  await open('/event/e1');
+  const button = await tell();
+  expectAccessible(screen.toJSON() as never);
+  await fireEvent.press(button);
+  expect(await screen.findByRole('header', { name: "Something isn't working" })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Where in the app? (optional), Events' })).toBeTruthy();
+  // A new item: what was held before is not brought back.
+  expect(screen.getByLabelText('What happened?').props.value).toBe('');
+  expect(heldFeedback('a1')).toBeNull();
+  // Nothing hidden goes with it: the path is not on the form or in what Review gets.
+  expect(screen.queryByText(/event\/e1/)).toBeNull();
+});
+
+test('a screen that belongs to no known part leaves where in the app unset', async () => {
+  await open('/post/p1');
+  await fireEvent.press(await tell());
+  expect(
+    await screen.findByRole('button', {
+      name: 'Where in the app? (optional), Choose a part of the app',
+    }),
+  ).toBeTruthy();
+});
+
+test('with feedback turned off there is no second action', async () => {
+  mockEnabled = false;
+  await open('/event/e1');
+  await expectNoAction();
+});
+
+test("at today's limit there is no second action", async () => {
+  mockUsed = 5;
+  await open('/event/e1');
+  await expectNoAction();
+});
+
+test('a quota that cannot be read still offers it, as Choose does', async () => {
+  mockUsed = 'fail';
+  await open('/event/e1');
+  expect(await tell()).toBeTruthy();
+});
+
+test('a visitor on an open screen gets no second action', async () => {
+  mockDecision = { kind: 'open' };
+  await open('/post/p1');
+  await screen.findByRole('button', { name: 'Try again' });
+  await act(async () => undefined);
+  expect(screen.queryByRole('button', { name: 'Tell the team what happened' })).toBeNull();
+});

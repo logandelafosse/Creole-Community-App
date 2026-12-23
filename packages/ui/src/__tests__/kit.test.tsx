@@ -10,6 +10,7 @@ import {
   Chip,
   EmptyState,
   ErrorState,
+  ErrorStateAction,
   initials,
   Input,
   ListRow,
@@ -42,6 +43,7 @@ const kit = {
   Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
   'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
   Badge: <Badge label="New" />,
+  'Badge strong': <Badge label="2" tone="strong" />,
   SwitchRow: <SwitchRow label="New followers" value onValueChange={() => {}} />,
   Tabs: (
     <Tabs
@@ -65,7 +67,16 @@ const kit = {
     />
   ),
   ErrorState: <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={() => {}} />,
+  'ErrorState with a second action': (
+    <ErrorStateAction action={<SecondAction />}>
+      <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={() => {}} />
+    </ErrorStateAction>
+  ),
 };
+
+function SecondAction() {
+  return <Button variant="ghost" label="Tell someone" onPress={() => {}} />;
+}
 
 describe.each(Object.entries(kit))('%s', (_name, element) => {
   test('every control has a label', async () => {
@@ -85,6 +96,48 @@ describe.each(Object.entries(kit))('%s', (_name, element) => {
 });
 
 describe('queries by role and label', () => {
+  test('a strong Badge is an accent pill whose number reads on it', async () => {
+    await render(<Badge label="3" tone="strong" />);
+    const text = screen.getByText('3');
+    expect(text.props.className).toContain('text-accent-foreground');
+    expect(screen.toJSON()).toMatchObject({
+      props: { className: expect.stringContaining('bg-accent ') },
+    });
+  });
+
+  test('ErrorState shows only its retry without a second action', async () => {
+    const onRetry = jest.fn();
+    await render(
+      <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={onRetry} />,
+    );
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test('ErrorState shows the second action a provider above it gives, under the retry', async () => {
+    await render(
+      <ErrorStateAction action={<SecondAction />}>
+        <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={() => {}} />
+      </ErrorStateAction>,
+    );
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Try again',
+      'Tell someone',
+    ]);
+  });
+
+  test('a provider with no action turns off one set further up', async () => {
+    await render(
+      <ErrorStateAction action={<SecondAction />}>
+        <ErrorStateAction action={null}>
+          <ErrorState title="Something went wrong" retryLabel="Try again" onRetry={() => {}} />
+        </ErrorStateAction>
+      </ErrorStateAction>,
+    );
+    expect(screen.queryByRole('button', { name: 'Tell someone' })).toBeNull();
+  });
+
   test('Button is a named button and fires onPress', async () => {
     const onPress = jest.fn();
     await render(<Button label="Save" onPress={onPress} />);

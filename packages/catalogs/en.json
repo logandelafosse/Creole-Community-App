@@ -1309,6 +1309,13 @@
       "body": "Feedback you saved on this phone is waiting to send. You'll check it before it goes.",
       "review": "Review",
       "notNow": "Not now"
-    }
+    },
+    "settings": {
+      "send": "Send feedback",
+      "sendLine": "Something isn't working, or an idea",
+      "waiting": "{{count}} waiting to send",
+      "off": "Not available right now"
+    },
+    "fromError": "Tell the team what happened"
   }
 }

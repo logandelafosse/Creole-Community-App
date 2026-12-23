@@ -1,7 +1,9 @@
+import { ErrorStateAction } from '@kv/ui/native';
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 
 import { AskToSendFeedback } from '@/feedback/ask';
+import { TellTheTeam } from '@/feedback/entries';
 import { appGate, useGateDecision } from '@/gate/appGate';
 import { GateError, GateWait } from '@/gate/GateViews';
 import { PushSetup } from '@/push';
@@ -23,7 +25,13 @@ export default function AppLayout() {
       <>
         <PushSetup member={decision.kind === 'app'} />
         <AskToSendFeedback member={decision.kind === 'app'} />
-        <Stack screenOptions={{ headerShown: false }} />
+        {/* Members' error states offer "Tell the team what happened" (US-FB-14).
+            Set here, not at the root: the gate's screens and this layout's own
+            gate error are for accounts not yet through, whose way in is the
+            sign-in link (PRD decision 16). */}
+        <ErrorStateAction action={decision.kind === 'app' ? <TellTheTeam /> : null}>
+          <Stack screenOptions={{ headerShown: false }} />
+        </ErrorStateAction>
       </>
     );
   }

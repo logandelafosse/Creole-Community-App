@@ -1,6 +1,14 @@
 // Feedback: platform-neutral entry (types, validation, the store on this phone,
 // the device id, the server reads and the one send). No react-native imports here.
-export { AREAS, charsLeft, editFeedback, isArea, newFeedback, validateFeedback } from './item';
+export {
+  areaForPath,
+  AREAS,
+  charsLeft,
+  editFeedback,
+  isArea,
+  newFeedback,
+  validateFeedback,
+} from './item';
 export type {
   Area,
   FeedbackDraft,

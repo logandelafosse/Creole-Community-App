@@ -7,6 +7,7 @@ import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { FeedbackInSettings } from '@/feedback/entries';
 import { getClient } from '@/session';
 import { BlockedView } from '@/settings/BlockedView';
 import { SettingsSection } from '@/settings/SettingsSection';
@@ -48,6 +49,9 @@ export default function SettingsScreen() {
       </SettingsSection>
       <SettingsSection title={term('screens.settings.sections.notifications')}>
         <NotificationToggles client={client} />
+      </SettingsSection>
+      <SettingsSection title={term('feedback.title')}>
+        <FeedbackInSettings client={client} />
       </SettingsSection>
       <StaffOnly client={client}>
         <SettingsSection title={term('screens.settings.sections.staff')}>

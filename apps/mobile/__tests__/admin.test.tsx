@@ -21,9 +21,20 @@ const mockClient = {
     return err('not_found');
   },
   view: async () => ok([]),
+  // Settings' feedback rows read the account and this phone's list.
+  auth: {
+    getSession: async () => ({ data: { session: { user: { id: 'a1' } } } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+  },
 } as unknown as Client;
 
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
+const mockStorage = {
+  getItem: async () => null,
+  setItem: async () => undefined,
+  removeItem: async () => undefined,
+};
+jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
 
 async function open(url: string) {
   /* eslint-disable @typescript-eslint/no-require-imports */
