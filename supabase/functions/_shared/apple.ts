@@ -7,6 +7,7 @@
 // status and Apple's own error name (a fixed word such as invalid_grant),
 // never a code, token or key.
 
+import { b64url, b64urlJson, pemBody } from './jwt.ts';
 import { err, ok, type Result } from './result.ts';
 
 export const APPLE_AUDIENCE = 'https://appleid.apple.com';
@@ -42,23 +43,6 @@ export function appleConfig(env: { get(name: string): string | undefined }): App
 }
 
 const encoder = new TextEncoder();
-
-function b64url(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-const b64urlJson = (value: unknown) => b64url(encoder.encode(JSON.stringify(value)));
-
-/** The DER bytes of a PEM key; a secret pasted with literal `\n`s works too. */
-function pemBody(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem
-    .replace(/\\n/g, '\n')
-    .replace(/-----[A-Z ]+-----/g, '')
-    .replace(/\s+/g, '');
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-}
 
 /** The client secret JWT: ES256, kid = Key ID; iss = Team ID, sub = client id, aud = Apple. */
 export async function clientSecret(config: AppleConfig, nowSeconds: number): Promise<string> {
