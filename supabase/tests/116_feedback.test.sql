@@ -217,8 +217,8 @@ select pg_temp.admit(:'k1_k', :'a_id', area => 'events', shots => :'a_media_ids'
 select ok(:'first_r'::jsonb ?& array['submission_id', 'reference', 'state', 'first_try', 'member_code',
                                      'created_at'],
   'admit_feedback returns the row''s id, reference, state, first try, member code and time');
-select ok(:'first_r'::jsonb @> '{"state": "pending", "first_try": true, "member_code": null}',
-  'a new item is pending, on its first try, with no member code yet (FB4)');
+select ok(:'first_r'::jsonb @> '{"state": "pending", "first_try": true}',
+  'a new item is pending, on its first try (its member code: 117_feedback_codes_purge)');
 select matches(:'first_r'::jsonb ->> 'reference', '^[23456789A-HJKMNP-Z]{3}-[23456789A-HJKMNP-Z]{3}$',
   'the reference is XXX-XXX from the alphabet without 0, 1, I, L or O');
 select is(

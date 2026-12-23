@@ -15,6 +15,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
 | `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
+| `job_feedback_prune` | `kv-feedback-prune` | `feedback_prune` | 09:20 UTC | Old feedback reply addresses, IP hashes, screenshot lists and items are kept past their retention (see [feedback](feedback.md)) |
 | `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records and daily SLO figures pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |

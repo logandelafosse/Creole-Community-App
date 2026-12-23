@@ -24,6 +24,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 3 intervals (90 min) | no good run in 6 intervals (3 h) after a failure (feeds: no good run in 6 intervals) | ticket | [sync-failure.md](sync-failure.md) |
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
 | `moderation_cases` | Open moderation cases | 12 h old | 24 h old | ticket | [moderation-queue.md](moderation-queue.md) |
+| `feedback_unsent` | Feedback items admitted but not yet filed as an issue (`feedback.submissions`, state `pending`) | 10 min old | 1 h old | ticket | [feedback.md](feedback.md) |
 
 A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the never-synced feed as `warn`.
 
@@ -52,6 +53,7 @@ Alerts:
 - [Sync or import failure](sync-failure.md)
 - [Purge failure](purge-failure.md)
 - [Moderation queue too old](moderation-queue.md)
+- [Feedback not sent](feedback.md)
 
 Tasks:
 
