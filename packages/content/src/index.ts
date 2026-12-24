@@ -93,6 +93,8 @@ export type Post = {
   text: string | null;
   photoMediaIds: string[];
   linkUrl: string | null;
+  /** The linked page's title, when the server has it. */
+  linkTitle: string | null;
   groupId: string | null;
   contentLanguage: string;
   state: 'published' | 'held';
@@ -184,6 +186,7 @@ export type PostRow = {
   text: string | null;
   photo_media_ids: string[] | null;
   link_url: string | null;
+  link_title?: string | null;
   group_id: string | null;
   content_language: string | null;
   state: string | null;
@@ -290,6 +293,7 @@ export function postFromRow(row: PostRow): Post | null {
     text: row.text,
     photoMediaIds: row.photo_media_ids ?? [],
     linkUrl: row.link_url,
+    linkTitle: row.link_title ?? null,
     groupId: row.group_id,
     contentLanguage: row.content_language ?? 'en',
     state: state(row.state),

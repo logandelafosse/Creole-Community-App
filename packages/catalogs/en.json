@@ -994,6 +994,7 @@
       "summarySubject": "{{subject}}.",
       "summaryPhotos": "Photos: {{count}}.",
       "summaryLink": "Link to {{host}}.",
+      "summaryLinkTitle": "Link to {{title}}, {{host}}.",
       "summaryCounts": "Likes: {{likes}}. Comments: {{comments}}.",
       "noText": "Photo or link post.",
       "more": "More options",

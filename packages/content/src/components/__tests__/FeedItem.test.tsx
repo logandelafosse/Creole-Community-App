@@ -23,6 +23,7 @@ const post: Post = {
   text: 'Gumbo night at the hall on Friday.',
   photoMediaIds: [],
   linkUrl: null,
+  linkTitle: null,
   groupId: null,
   contentLanguage: 'lou',
   state: 'published',
@@ -231,6 +232,28 @@ describe('FeedItem', () => {
     expect(screen.getByTestId('link-preview')).toBeTruthy();
     expect(screen.getByText('www.example.org')).toBeTruthy();
     expect(screen.queryByText('Remove link preview')).toBeNull();
+  });
+
+  test("shows the linked page's title over its host, and reads both", async () => {
+    await show({
+      post: { ...post, linkUrl: 'https://www.example.org/zydeco', linkTitle: 'Zydeco this week' },
+    });
+    expect(screen.getByText('Zydeco this week')).toBeTruthy();
+    expect(screen.getByText('www.example.org')).toBeTruthy();
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toContain(
+      'Link to Zydeco this week, www.example.org.',
+    );
+  });
+
+  test("a long title is cut in a feed and whole on the post's own screen", async () => {
+    const linked = { ...post, linkUrl: 'https://www.example.org/', linkTitle: 'T'.repeat(300) };
+    await show({ post: linked });
+    expect(screen.getByText('T'.repeat(300)).props.numberOfLines).toBe(2);
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toContain(
+      `Link to ${'T'.repeat(140)}, www.example.org.`,
+    );
+    await show({ post: linked, onOpen: undefined });
+    expect(screen.getByText('T'.repeat(300)).props.numberOfLines).toBeUndefined();
   });
 
   test('the heart shows my reaction in red and calls back on press', async () => {

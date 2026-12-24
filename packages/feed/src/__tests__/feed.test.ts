@@ -69,6 +69,7 @@ describe('getTimeline', () => {
             text: 'Post p1',
             photoMediaIds: [],
             linkUrl: null,
+            linkTitle: null,
             groupId: null,
             contentLanguage: 'en',
             state: 'published',
@@ -139,6 +140,16 @@ describe('getTimeline', () => {
         subject: { type: 'article', id: 'x1', preview: { title: 'T' } },
       }),
     ]);
+  });
+
+  it('carries the title of a linked page', async () => {
+    const link = { link_url: 'https://example.com/a', link_title: 'Gumbo night' };
+    const { client } = fakeClient(ok([row('p1', link)]));
+    const res = await getTimeline(client, 'everyone');
+    expect(res.ok && res.value.items[0]).toMatchObject({
+      linkUrl: 'https://example.com/a',
+      linkTitle: 'Gumbo night',
+    });
   });
 
   it('marks a hidden author as hidden', async () => {

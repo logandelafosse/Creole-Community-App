@@ -141,7 +141,16 @@ export function FeedItem({
     ...(post.photoMediaIds.length
       ? [term('content.feedItem.summaryPhotos', { count: post.photoMediaIds.length })]
       : []),
-    ...(post.linkUrl ? [term('content.feedItem.summaryLink', { host: host(post.linkUrl) })] : []),
+    ...(post.linkUrl
+      ? [
+          post.linkTitle
+            ? term('content.feedItem.summaryLinkTitle', {
+                title: start(post.linkTitle, 140),
+                host: host(post.linkUrl),
+              })
+            : term('content.feedItem.summaryLink', { host: host(post.linkUrl) }),
+        ]
+      : []),
     term('content.feedItem.summaryCounts', { likes, comments: post.commentCount }),
     ...(status ? [term(status)] : []),
   ];
@@ -218,9 +227,10 @@ export function FeedItem({
       {post.linkUrl ? (
         <LinkPreviewCard
           inset
+          whole={!onOpen}
           preview={{
             url: post.linkUrl,
-            title: null,
+            title: post.linkTitle,
             imageUrl: null,
             siteName: host(post.linkUrl),
           }}
