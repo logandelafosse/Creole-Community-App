@@ -18,8 +18,7 @@ const listeners = new Set<() => void>();
 const isChoice = (value: unknown): value is AppearanceChoice =>
   (APPEARANCE_CHOICES as readonly unknown[]).includes(value);
 
-// Read and written at once, not with a promise: the first screen must not
-// paint in one mode and then switch.
+// Read at once, not with a promise, so the choice is known before the first screen.
 function load(): AppearanceChoice {
   try {
     const saved = Platform.OS === 'web' ? localStorage.getItem(KEY) : SecureStore.getItem(KEY);
@@ -52,7 +51,7 @@ function apply(): void {
   html.style.colorScheme = scheme;
 }
 
-/** Applies the saved choice. Called once, before any component file loads (index.ts). */
+/** Applies the saved choice. Called once, from the root layout's file, before anything renders. */
 export function startAppearance(): void {
   choice = load();
   if (Platform.OS === 'web') {
@@ -66,7 +65,8 @@ export function startAppearance(): void {
 
 /** Changes the whole app at once and remembers the choice on this device. */
 export function setAppearance(next: AppearanceChoice): void {
-  if (next === choice) return;
+  // Also when it is the one shown: after a failed read, "Match my phone" shows
+  // while another choice is still saved.
   choice = next;
   save(next);
   apply();

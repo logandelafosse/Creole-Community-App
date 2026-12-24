@@ -11,16 +11,22 @@ import {
   useSegments,
   type ErrorBoundaryProps,
 } from 'expo-router';
+import { hide as hideSplash, preventAutoHideAsync } from 'expo-splash-screen';
 import { useEffect, useMemo } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { startAppearance } from '@/appearance';
 import { SystemBars } from '@/components/SystemBars';
 import { useAppFonts } from '@/fonts';
 import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
+import { useAppearanceReady } from '@/useAppearanceReady';
 
 startReporting();
+startAppearance();
 appGate.start();
+// The splash stays until the first screen can show in its own fonts and colours.
+void preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -34,8 +40,14 @@ export default function RootLayout() {
     }),
     [scheme],
   );
-  // A blank frame for the moment the fonts load, rather than text that jumps.
-  if (!useAppFonts()) return null;
+  // Under the splash until both are ready, rather than text or colours that jump.
+  const fontsReady = useAppFonts();
+  const appearanceReady = useAppearanceReady();
+  const ready = fontsReady && appearanceReady;
+  useEffect(() => {
+    if (ready) hideSplash();
+  }, [ready]);
+  if (!ready) return null;
   return (
     <ThemeProvider value={theme}>
       <SystemBars />
@@ -50,6 +62,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   // The route pattern (such as "post/[id]"), never the filled-in URL.
   const route = '/' + useSegments().join('/');
   useEffect(() => {
+    // An error on the way to the first screen: the splash must not cover this one.
+    hideSplash();
     report(error, { route, module: 'app', code: 'render_error' });
   }, [error, route]);
 

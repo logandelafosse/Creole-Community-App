@@ -1,8 +1,5 @@
-// Light or dark, chosen in Settings: applied to the whole app, remembered on
-// the device, and in place before any component loads.
-import fs from 'node:fs';
-import path from 'node:path';
-
+// Light or dark, chosen in Settings: applied to the whole app and remembered
+// on the device.
 type Module = typeof import('@/appearance');
 
 const mockSaved = new Map<string, string>();
@@ -79,6 +76,15 @@ describe('on a phone', () => {
     expect(open).not.toThrow();
   });
 
+  test('Match my phone after a failed read replaces the choice still saved', () => {
+    mockSaved.set('kv.appearance', 'dark');
+    mockStore.getItem.mockImplementationOnce(() => {
+      throw new Error('keystore');
+    });
+    open().setAppearance('system');
+    expect(mockSaved.get('kv.appearance')).toBe('system');
+  });
+
   test('a saved value it does not know counts as nothing chosen', () => {
     mockSaved.set('kv.appearance', 'sepia');
     open();
@@ -124,30 +130,5 @@ describe('on the web', () => {
     expect(shown()).toEqual(['dark', 'dark']);
     open();
     expect(shown()).toEqual(['dark', 'dark']);
-  });
-});
-
-// NativeWind reads the scheme once, as it loads. Loaded first, it would draw
-// the first screen in the phone's mode, then switch.
-describe('the app entry', () => {
-  test('applies the choice before the router loads any screen', () => {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'index.ts'), 'utf8');
-    const imports = [...source.matchAll(/^import '([^']+)';/gm)].map((m) => m[1]);
-    expect(imports).toEqual(['@expo/metro-runtime', './src/startAppearance', 'expo-router/entry']);
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-    expect(pkg.main).toBe('index.ts');
-  });
-
-  test('and does so without loading NativeWind', () => {
-    const loaded = () => {
-      throw new Error('NativeWind loaded before the choice was applied');
-    };
-    jest.isolateModules(() => {
-      jest.doMock('nativewind', loaded);
-      jest.doMock('react-native-css-interop', loaded);
-      mockSaved.set('kv.appearance', 'dark');
-      require('@/startAppearance');
-    });
-    expect(mockPhone.setColorScheme).toHaveBeenCalledWith('dark');
   });
 });
