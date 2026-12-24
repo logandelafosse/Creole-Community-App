@@ -113,6 +113,8 @@ async function signUp(page, base) {
   await page.waitForTimeout(800);
   await page.getByTestId('suggestions-finish').click();
   await page.getByTestId('tab-home').waitFor();
+  // The dev version's note after sign-in (Toast) would cover the first screens.
+  await page.getByTestId('toast').waitFor({ state: 'detached' });
 }
 
 async function captureSide(browser, dist, out, screens) {

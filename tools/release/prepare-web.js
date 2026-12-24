@@ -99,13 +99,20 @@ function check(dir, host, env) {
 
 /** What to tell the owner without refusing the export. */
 function warnings(host, env) {
+  const found = [];
+  if (env.APP_VARIANT !== 'production') {
+    found.push(
+      'this is the dev version, marked "Dev version" on every screen; the site for members ' +
+        'needs APP_VARIANT=production and a new export',
+    );
+  }
   if (host === 'github-pages' && !(env.WEB_BASE_URL ?? '').trim()) {
-    return [
+    found.push(
       'no WEB_BASE_URL: right for a custom domain or a <user>.github.io site; a project ' +
         'site (<user>.github.io/<repo>) needs WEB_BASE_URL=/<repo> and a new export',
-    ];
+    );
   }
-  return [];
+  return found;
 }
 
 /** Checks the export, then writes the host's files into it. */

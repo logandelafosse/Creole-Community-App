@@ -86,6 +86,8 @@ const contrastPairs = [
   ['input-foreground', 'input'],
   ['foreground', 'card'],
   ['foreground', 'destructive-soft'],
+  // A toast: the ground's colour on an ink pill.
+  ['background', 'foreground'],
 ];
 
 // Non-text pairs that must meet 3:1 (WCAG 1.4.11), in both themes: a text

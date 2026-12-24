@@ -9,6 +9,7 @@ const KEY_VALUE = 'sb_publishable_test';
 const ENV = {
   EXPO_PUBLIC_SUPABASE_URL: URL_VALUE,
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: KEY_VALUE,
+  APP_VARIANT: 'production',
 };
 
 /** A web export like `expo export --platform web` with output "single" makes. */
@@ -141,6 +142,13 @@ describe('prepare-web', () => {
     expect(
       prepare(makeWeb({ base: '/Creole-Community-App' }), 'github-pages', env).warnings,
     ).toEqual([]);
+  });
+
+  test.each([undefined, 'development'])('APP_VARIANT %s warns that the site is marked dev', (v) => {
+    const res = prepare(makeWeb(), 'netlify', { ...ENV, APP_VARIANT: v });
+    expect(res.findings).toEqual([]);
+    expect(res.warnings.join('\n')).toContain('APP_VARIANT=production');
+    expect(prepare(makeWeb(), 'netlify', ENV).warnings).toEqual([]);
   });
 
   test('a link already at 404.html is replaced, not followed', () => {

@@ -9,6 +9,9 @@ appId: app.nouzot.community.dev
     env:
       FLOW: gate
 
+# Device tests run the dev version, which says so over every screen.
+- assertVisible: 'Dev version'
+
 # Home feed basics (K52): the fake account's sample posts on Everyone, then
 # Following's empty view and the write bar. Each item reads as one element,
 # so its text is matched inside the item's label.

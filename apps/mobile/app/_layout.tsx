@@ -7,6 +7,7 @@ import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DevVersion } from '@/dev/DevVersion';
 import { useAppFonts } from '@/fonts';
 import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
@@ -20,6 +21,7 @@ export default function RootLayout() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false }} />
+      <DevVersion />
       <PortalHost />
     </>
   );
