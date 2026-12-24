@@ -14,9 +14,9 @@ export function envNames(env) {
   };
 }
 
-/** Hide the password in a connection URL. */
+/** Hide the password in a connection URL, up to the last @: a password can hold one too. */
 export function redact(text) {
-  return String(text).replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)[^@\s]+@/gi, '$1***@');
+  return String(text).replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)\S+@/gi, '$1***@');
 }
 
 /** Project ref from a direct (db.<ref>.supabase.co) or pooler (postgres.<ref>@...) URL. */
@@ -37,9 +37,66 @@ export function refFromUrl(url) {
 
 /** True for a URL on this machine: localhost, 127.0.0.1, or a Unix socket. */
 export function isLocalUrl(url) {
+  // ?host= and ?service= override the address, so only a socket folder may stand there.
+  if (/[?&](hostaddr|service)=|[?&]host=(?!\/|%2F)/i.test(String(url))) return false;
   return /^postgres(ql)?:\/\/([^@/?]*@)?(localhost|127\.0\.0\.1)?(:\d+)?(\/|\?|$)/.test(
     String(url),
   );
+}
+
+// The password runs from the user's ":" to the "@" before a Supabase host. Finding the host first
+// keeps an "@" or "/" in the password, or later in the address, from cutting it in the wrong place.
+const PASSWORD =
+  /^postgres(?:ql)?:\/\/[^:/@\s]+:(.*?)@(?:db\.[a-z0-9]{20}\.supabase\.co|[a-z0-9-]+\.pooler\.supabase\.com)(?=[:/?]|$)/;
+
+/** What is wrong with the password as written in a database URL, or null. Never repeats it. */
+export function passwordProblem(url) {
+  const m = PASSWORD.exec(String(url).trim());
+  if (!m) return null;
+  if (/^\[.*\]$/.test(m[1])) {
+    return (
+      "has square brackets around the password. They are part of the dashboard's template: " +
+      'remove them. (If the password really has them, write %5B and %5D.)'
+    );
+  }
+  if (/[/?#\s]|%(?![0-9a-f]{2})/i.test(m[1])) {
+    return (
+      'has a password with a character that must be encoded in a URL: write / as %2F, ? as %3F, ' +
+      '# as %23, % as %25 and a space as %20.'
+    );
+  }
+  return null;
+}
+
+/** What to try after a failed connection, or '' when the error speaks for itself. */
+export function connectHint(err, url) {
+  const code = err?.code ?? err?.errors?.[0]?.code;
+  const message = String(err?.message ?? '');
+  const host = /@([^@/:?]+)(?::\d+)?(?:[/?]|$)/.exec(String(url))?.[1] ?? '';
+  const unreachable =
+    ['ENETUNREACH', 'EHOSTUNREACH', 'ENOTFOUND', 'ETIMEDOUT'].includes(code) ||
+    /timeout expired/i.test(message);
+  if (unreachable && /^db\.[a-z0-9]{20}\.supabase\.co$/.test(host)) {
+    return (
+      'The direct address only works over IPv6. On an IPv4 network, use the Session pooler ' +
+      'address instead: in the dashboard, Connect, then Session pooler.'
+    );
+  }
+  const pooler = /\.pooler\.supabase\.com$/.test(host);
+  if (pooler && (code === 'ENOTFOUND' || /tenant(?: or |\/)user .*not found/i.test(message))) {
+    return (
+      'The pooler does not know this project. Copy the whole address from the dashboard (Connect, ' +
+      'Session pooler): the user is postgres.<project ref>, and the aws-<number>-<region> part of ' +
+      'the host differs between projects.'
+    );
+  }
+  if (code === '28P01' || /password authentication failed/i.test(message)) {
+    return (
+      'The database refused the password. It is the database password, not the one for the ' +
+      'Supabase account. Trying again with the same one will not help.'
+    );
+  }
+  return '';
 }
 
 /** Problems with the env/URL pair; empty when the URL points at that env's project. */
@@ -52,6 +109,8 @@ export function checkTarget(env, expectedRef, url) {
   }
   if (!expectedRef) return [`${names.ref} is not set.`];
   if (!url) return [`${names.dbUrl} is not set.`];
+  const password = passwordProblem(url);
+  if (password) return [`${names.dbUrl} ${password}`];
   const ref = refFromUrl(url);
   if (!ref) return [`${names.dbUrl} is not a Supabase database URL.`];
   if (ref !== expectedRef) {

@@ -29,7 +29,7 @@ All nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, 
 - Without Docker, set `DATABASE_URL` to a Postgres 15+ server with pgTAP installed. The script makes a fresh database there, adds stand-ins for Supabase's roles, `auth`, Realtime's `realtime.messages`, `realtime.topic()` and `realtime.send()`, and Storage's `storage.buckets`, `storage.objects` and `storage.foldername()` (`scripts/db/local-shim.sql`, with the Realtime and Storage part in `scripts/db/storage-realtime-shim.sql`) and drops it afterwards. CI always uses the real image. With Docker (or Podman when Docker's daemon is down) the script also applies `storage-realtime-shim.sql` to the image, as `postgres` after `supabase_admin` grants it rights on those schemas, and stops if the tables are still missing unless `KV_ALLOW_TAP_SKIP=1`. `tools/db/run-tap.mjs` prints `(N tests, K skipped)` per file and fails the run when any pgTAP test skips, because a skip counts as a pass in the plan. Two skips are allowed in a list at the top of that file (they are correct on the CI image: 095 `auth.sessions`, 103 Vault). `KV_ALLOW_TAP_SKIP=1` allows every skip, for example on a `DATABASE_URL` server without Realtime or `pg_cron`.
 - Migrations already on `main` can't be changed, renamed or deleted; add a new numbered file (`0002_name.sql`). The check compares with `origin/main` (`DB_BASE_REF` to change). A rename the owner approved is listed with its reason in `tools/db/migration-renames.json`.
 - The same check fails when two migrations share a number, or when a new one is not numbered above every migration on the base. CI runs it against main as it was when the PR's checks ran, so `npm run pre-merge` runs it again against a fresh main right before a merge.
-- With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The `db` job uploads the generated file as the `database-types` artifact; `npm run types:pull` writes it into place (it needs `gh` signed in). Never edit the file by hand.
+- With `DB_TYPES_CHECK=1` (always in CI) it regenerates `packages/kernel/src/database.types.ts` for the `api` schema with the Supabase CLI and fails on any difference. The `db` job uploads the generated file as the `database-types` artifact; `npm run types:gen` writes the same file on your machine in a few seconds: it applies the migrations to a local database and runs the CLI version named in `ci.yml` from npm. `npm run types:pull` fetches CI's copy instead (it needs `gh` signed in). Never edit the file by hand.
 - `npm run db:up` makes a local `kv_dev` database with every migration, the exemptions, pgTAP (when installed) and the helpers, on `DATABASE_URL`, Docker, or a cluster it creates in `.local/pg` from the system's Postgres. Run one file with `node tools/db/run-tap.mjs "$KV_DEV_URL" supabase/tests/<file>`.
 - After migrations it applies `supabase/invariant_exemptions.sql`. Structural rules are in `000_invariants.test.sql`; see `docs/agents/sql.md`.
 - `105_hidden_profiles.test.sql` reads every api view and every api function that returns a person's name or picture as another member, with a hidden profile in each, and fails if the name or picture shows. A new such function fails it until it is called there or listed as allowed with a reason.
@@ -50,7 +50,7 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 
 Most second review rounds were about requests: a sheet updated after it closed, a draft written back after sign-out, a like overwritten by an earlier send, the same picture fetched forty times. Make requests through `useRequestGate(accountId)` from `@kv/kernel` (`latest`, `shared`, `serial`), and test each request's late cases with `deferred()` from `tools/jest/deferred.ts`:
 
-1. It finishes after the screen or sheet closed: nothing changes, and no error is shown or thrown.
+1. It finishes after the screen or sheet closed: nothing changes, and no error is shown or thrown. Check it with `watchGate()` from `tools/jest/watchGate.ts`: nothing renders after an unmount, so `result.current` and the screen stay the same whatever the code does. ESLint (`tests/no-assert-after-unmount`) refuses a test that only checks those.
 2. It finishes after another account signed in (or after sign-out): nothing from the old account shows or is saved.
 3. Two of them finish out of order: the newest one wins.
 4. It is asked for twice at once: one request goes out.
@@ -79,9 +79,10 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 
 ## PR gates
 
-`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`. While iterating, `npm run pr-ready -- --changed` lints, formats and runs Jest on the files changed since the base only.
+`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`. While iterating, `npm run pr-ready -- --changed` lints, formats and runs Jest on the files changed since the base only. The full command ends with the CI jobs it does not run (`db`, `functions`, `build`, `secrets`) when the change touches what they check.
 The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files and tests excluded), with a warning over 250; test lines there have a limit of 2,000. Change them in `.agents/scripts/lib/pr-rules.mjs`.
 - Locally the base is the branch this one is stacked on, if any (the closest unmerged remote branch in its history), else `origin/main`; `--base` overrides it. In CI it is the PR's base.
+- In Claude Code, a hook (`.agents/scripts/hook-pr-description.mjs`) runs the same gates on the description before the PR opens, and refuses the call when one would fail. When it cannot read the description from the call, CI decides.
 - An agent PR that changes UI needs a `Design:` line naming the part of `docs/design/README.md` it follows.
 - Dependabot PRs skip the template, UI evidence and design checks; the line limits still apply.
 - `npm run restack -- <parent-branch>` moves a stacked branch onto `main` after its parent merged. It refuses a dirty tree rather than stash.
@@ -146,7 +147,7 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 
 1. On the first screen, pick a language and press Continue.
 2. Press Continue with email, enter `tester@example.com`, press Send code, enter `000000`, press Continue.
-3. Enter a birth month and a year at least 18 years back, press Continue.
+3. Press the arrow in Month and pick a month (then try typing one, such as `10` or `Oct`), type a year at least 18 years back, press Continue.
 4. Enter `TEST-INVITE`, press Continue.
 5. Scroll the rules, press I agree.
 6. Enter a name (Tester), press Save; on the suggestions step press the finish button at the bottom. You see the tabs and Home with the sample posts.

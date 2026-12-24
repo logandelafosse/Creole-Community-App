@@ -272,3 +272,13 @@ describe('stack base', () => {
     ).toBe('origin/main');
   });
 });
+
+test('pr-ready names the CI checks it did not run for the files changed', () => {
+  const names = (...paths) => call('checksNotRun', paths).map((c) => c.split(':')[0]);
+  expect(names('docs/testing.md')).toEqual(['secrets']);
+  expect(names('supabase/migrations/0090_x.sql')).toEqual(['db', 'secrets']);
+  expect(names('supabase/functions/x/handler.ts')).toEqual(['functions', 'secrets']);
+  expect(names('packages/ui/src/Card.tsx')).toEqual(['build', 'secrets']);
+  expect(names('tools/export-all.js')).toEqual(['build', 'secrets']);
+  expect(names('tools/release/check-export.js')).toEqual(['build', 'secrets']);
+});

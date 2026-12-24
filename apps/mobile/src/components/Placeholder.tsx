@@ -40,10 +40,13 @@ export function Placeholder({
   children,
   footer,
   hero = false,
+  keyboardShouldPersistTaps,
 }: {
   title: Shown;
   /** The large iris and the app's name above the title, on the first steps in. */
   hero?: boolean;
+  /** 'handled' lets one tap reach a button while the keyboard is up. */
+  keyboardShouldPersistTaps?: 'handled';
   children?: ReactNode;
   footer?: ReactNode;
 }) {
@@ -60,7 +63,10 @@ export function Placeholder({
           backTestID="screen-back"
         />
       ) : null}
-      <ScrollView contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}>
+      <ScrollView
+        keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+        contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}
+      >
         {hero ? <IrisHero /> : null}
         {back ? null : (
           <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>

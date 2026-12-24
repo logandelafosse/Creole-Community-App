@@ -74,6 +74,14 @@ describe('library import', () => {
     expect(lib('exportProblems', doc)).toEqual([]);
     expect(doc.resources.length).toBeGreaterThan(200);
   });
+
+  it('has something to learn each language with', () => {
+    const file = fs.readFileSync(path.join(root, 'data/library/nouzot.json'), 'utf8');
+    const learning = JSON.parse(file).resources.filter((r) => r.type === 'learning');
+    for (const language of ['kouri_vini', 'louisiana_french', 'louisiana_spanish']) {
+      expect(learning.some((r) => r.languages?.includes(language))).toBe(true);
+    }
+  });
 });
 
 // What needs a database (all or nothing, no duplicates, announcing on) is

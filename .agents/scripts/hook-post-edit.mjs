@@ -17,7 +17,7 @@ function main() {
   if (!file || !LINTABLE.test(file) || !fs.existsSync(file)) return;
 
   const problems = [];
-  const lint = spawnSync('npx', ['eslint', '--max-warnings=0', file], {
+  const lint = spawnSync('npx', ['eslint', '--max-warnings=0', '--no-warn-ignored', file], {
     cwd: root,
     encoding: 'utf8',
   });

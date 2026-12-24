@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { parseBirthMonth, signalFromRange, submitAgeCheck } from '../index';
+import { parseBirthYear, signalFromRange, submitAgeCheck } from '../index';
 
 describe('store age signal', () => {
   it('says minor only when the whole range is under 18', () => {
@@ -18,16 +18,14 @@ describe('store age signal', () => {
   });
 });
 
-describe('birth month input', () => {
-  it('reads a month and a four-digit year', () => {
-    expect(parseBirthMonth(' 1990 ', '06')).toEqual({ year: 1990, month: 6 });
+describe('birth year input', () => {
+  it('reads a four-digit year', () => {
+    expect(parseBirthYear(' 1990 ')).toBe(1990);
+    expect(parseBirthYear('1900')).toBe(1900);
   });
 
   it('refuses a missing or impossible value', () => {
-    expect(parseBirthMonth('90', '6')).toBeNull();
-    expect(parseBirthMonth('1990', '13')).toBeNull();
-    expect(parseBirthMonth('1990', '0')).toBeNull();
-    expect(parseBirthMonth('', '')).toBeNull();
+    expect(['', '90', '1899', '19900', '199o'].map(parseBirthYear)).toEqual(Array(5).fill(null));
   });
 });
 

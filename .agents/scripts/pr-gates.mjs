@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGates } from './lib/pr-rules.mjs';
-import { stackBase } from './lib/stack.mjs';
+import { changedLines, stackBase } from './lib/stack.mjs';
 
 function arg(name) {
   const i = process.argv.indexOf(name);
@@ -39,15 +39,7 @@ if (process.env.GITHUB_EVENT_PATH && process.env.GITHUB_EVENT_NAME === 'pull_req
   else checkBody = false;
 }
 
-const files = git('diff', '--numstat', `${base}...HEAD`)
-  .split('\n')
-  .filter(Boolean)
-  .map((line) => {
-    const [added, deleted, path] = line.split('\t');
-    // Binary files show "-"; they do not count as lines.
-    return { path, added: Number(added) || 0, deleted: Number(deleted) || 0 };
-  });
-
+const files = changedLines(base);
 const results = runGates({ body, files, branch, author, checkBody });
 let failed = false;
 for (const [name, r] of results) {

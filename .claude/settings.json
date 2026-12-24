@@ -25,6 +25,17 @@
         "hooks": [{ "type": "command", "command": "git worktree prune" }]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-context-budget.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
@@ -32,6 +43,16 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-guard-paths.mjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*__create_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-pr-description.mjs\"",
+            "timeout": 30
           }
         ]
       }
@@ -44,6 +65,15 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-post-edit.mjs\"",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-context-budget.mjs\"",
+            "timeout": 10
           }
         ]
       }

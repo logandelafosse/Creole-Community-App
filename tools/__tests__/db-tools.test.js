@@ -158,11 +158,49 @@ describe('migration runner helpers', () => {
       [],
     );
     expect(lib('checkTarget', 'local', undefined, direct(REF))).toHaveLength(1);
+    for (const elsewhere of ['host=db.example.com', 'hostaddr=203.0.113.9', 'service=prod']) {
+      const url = `postgresql://postgres@localhost/x?${elsewhere}`;
+      expect(lib('checkTarget', 'local', undefined, url)).toHaveLength(1);
+    }
+  });
+
+  it('names a password that was pasted with its brackets or not encoded', () => {
+    const problem = (password) =>
+      lib('checkTarget', 'dev', REF, `postgresql://postgres:${password}@db.${REF}.supabase.co/x`);
+    expect(problem('[YOUR-PASSWORD]')[0]).toMatch(/square brackets/);
+    expect(problem('[s3cret]')[0]).toMatch(/square brackets/);
+    for (const raw of ['s3/cret', 's3?cret', 's3#cret', 's3%cret', 's3 cret']) {
+      expect(problem(raw)[0]).toMatch(/must be encoded/);
+      expect(problem(raw)[0]).not.toContain('cret');
+    }
+    for (const fine of ['s3%2Fcret', '%5Bs3cret%5D', 's3:cret', 's3@cret', 's[3]cret']) {
+      expect(problem(fine)).toEqual([]);
+    }
+    const withQuery = `${direct(REF)}?application_name=me@host`;
+    expect(lib('checkTarget', 'dev', REF, withQuery)).toEqual([]);
+  });
+
+  it('says what to try after a failed connection', () => {
+    const hint = (err, url) => lib('connectHint', err, url);
+    expect(hint({ code: 'ENETUNREACH' }, direct(REF))).toMatch(/Session pooler/);
+    expect(hint({ code: '28P01' }, pooler(REF))).toMatch(/refused the password/);
+    expect(hint({ message: 'Tenant or user not found' }, pooler(REF))).toMatch(
+      /Copy the whole address/,
+    );
+    expect(
+      hint({ message: `(ENOTFOUND) tenant/user postgres.${REF} not found` }, pooler(REF)),
+    ).toMatch(/Copy the whole address/);
+    expect(hint({ message: 'timeout expired' }, direct(REF))).toMatch(/Session pooler/);
+    expect(hint({ code: 'ECONNREFUSED' }, 'postgresql://postgres@127.0.0.1:5432/x')).toBe('');
+    expect(hint({ code: '28P01' }, direct(REF))).not.toContain('s3cret');
   });
 
   it('redacts passwords', () => {
     expect(lib('redact', `failed: ${direct(REF)}`)).not.toContain('s3cret');
     expect(lib('redact', pooler(REF))).toContain(`postgres.${REF}:***@`);
+    expect(lib('redact', `at postgresql://postgres:s3@cret@db.${REF}.supabase.co/x now`)).toBe(
+      `at postgresql://postgres:***@db.${REF}.supabase.co/x now`,
+    );
   });
 
   it('plans pending migrations and flags a changed history', () => {

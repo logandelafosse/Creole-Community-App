@@ -19,6 +19,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import {
   checkTarget,
+  connectHint,
   envNames,
   exposedIssue,
   parseFileName,
@@ -58,7 +59,7 @@ async function connect(url) {
   try {
     await client.connect();
   } catch (err) {
-    fail(`Could not connect to the database: ${err.message}`);
+    fail(`Could not connect to the database: ${err.message}\n${connectHint(err, url)}`.trim());
   }
 }
 

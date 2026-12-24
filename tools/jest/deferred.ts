@@ -8,6 +8,10 @@
 //   await act(() => first.resolve(ok(post)));
 //   expect(...).toBe(...); // the late result changed nothing
 //
+// After an unmount nothing renders again, so the screen and result.current can't show a late
+// result. Use watchGate() from ./watchGate there; the tests/no-assert-after-unmount lint rule
+// refuses the rest.
+//
 // The cases every hook or screen with a request should test are listed in
 // docs/testing.md ("Requests that finish late").
 export type Deferred<T> = {

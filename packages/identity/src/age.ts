@@ -30,12 +30,10 @@ export function signalFromRange(range: {
 
 export type BirthMonth = { year: number; month: number };
 
-/** Parses the two fields of the age screen; null unless both are whole and plausible. */
-export function parseBirthMonth(year: string, month: string): BirthMonth | null {
+/** Reads the typed birth year; null unless it is four digits, 1900 or later. The server judges the rest. */
+export function parseBirthYear(year: string): number | null {
   const y = /^\d{4}$/.test(year.trim()) ? Number(year.trim()) : NaN;
-  const m = /^\d{1,2}$/.test(month.trim()) ? Number(month.trim()) : NaN;
-  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12 || y < 1900) return null;
-  return { year: y, month: m };
+  return y >= 1900 ? y : null;
 }
 
 /**

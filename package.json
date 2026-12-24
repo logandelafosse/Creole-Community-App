@@ -9,7 +9,7 @@
     "node": "^22.13.0 || ^24.3.0 || ^26.0.0"
   },
   "scripts": {
-    "lint": "eslint . && npm run lint:cycles && npm run lint:db",
+    "lint": "eslint . --max-warnings 0 && npm run lint:cycles && npm run lint:db",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "jest",
     "format": "prettier --write .",
@@ -25,6 +25,7 @@
     "pre-merge": "node .agents/scripts/pre-merge.mjs",
     "db:test": "bash scripts/db/test-local.sh",
     "db:up": "bash scripts/db/up.sh",
+    "types:gen": "node tools/db/types-gen.mjs",
     "types:pull": "node tools/db/types-pull.mjs",
     "local:start": "node tools/local/stack.mjs start",
     "local:env": "node tools/local/stack.mjs env",

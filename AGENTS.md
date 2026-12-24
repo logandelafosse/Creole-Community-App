@@ -45,7 +45,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 2. The build session coordinates and does not implement. For each issue it starts a `coding-specialist` agent with a short brief: the K-code, the issue text, the spec sections it needs (by path and line), the files to touch, and the tests to add.
 3. The coding agent reads what the brief names first and searches only for what the brief leaves out. It reads several files or ranges in one command, not one per turn, and runs independent reads, searches and checks together in one turn.
 4. Tests first: the coding agent writes the tests from the issue's acceptance criteria before the code and shows them failing once. Tests go next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
-5. Run `npm run pr-ready` before `gh pr create`. It runs the same checks as CI. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
+5. Run `npm run pr-ready` before `gh pr create`. It ends with the CI checks it did not run. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
 6. PR description follows `.github/pull_request_template.md`.
 7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
 8. Merge only when the reviewer passes the PR and every check is green. Right before merging, run `npm run pre-merge` on the PR's branch: it fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
@@ -69,6 +69,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 
 ### A new coordinator per arc
 
+- In Claude Code, a hook (`.agents/scripts/hook-context-budget.mjs`) tells a session when its context passes 200,000 tokens, because every call re-reads all of it. Finish the step, write what is done, open and decided on the issue you are on, and carry on with the same arc in a fresh session. It never blocks a tool; `CONTEXT_BUDGET_TOKENS` changes the budget.
 - One build session coordinates one arc of the plan. When the arc's last PR merges, the coordinator copies `docs/agents/handover/TEMPLATE.md` to `docs/agents/handover/arc-<n>.md`, fills it in, merges it in its own PR, and stops.
 - A fresh build session starts the next arc. Before its first brief it reads `AGENTS.md`, the newest handover file and the next arc's issues, and nothing else. Git history and the issue tracker hold the rest.
 
@@ -83,7 +84,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 | `npm run pr-ready -- --changed` | While iterating: lint, format and Jest on changed files, typecheck, i18n and the database checks |
 | `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
 | `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
-| `npm run types:pull` | `database.types.ts` from the branch's CI `db` job; never edit that file by hand |
+| `npm run types:gen` | `database.types.ts` from the branch's migrations, on this machine (no Docker needed); `pr-ready` checks it. `types:pull` takes it from the branch's CI `db` job instead. Never edit that file by hand |
 
 `docs/testing.md` lists every check and its CI job.
 
@@ -98,7 +99,7 @@ Every screen and component follows the approved design in `docs/design/README.md
 - A PR that changes what members see shows it: before and after screenshots, in light and dark, under `## Verification`. That covers screens, kit components, theme tokens (`packages/ui/tailwind.config.js`), styles, app config, icons and images, even when the diff is only a few values. The PR gate wants at least four screenshots for those files, shown as images or linked as https addresses of image files (each address counts once; some agent sessions can't send image tags to GitHub); `No UI change: <reason>` is only for a change no member can see, such as a test id, and never for theme, style or image files. Add a short video when the change moves or animates.
   1. Build the web export with the fake account twice: on `main` (before) and on the PR's branch (after), each with `EXPO_PUBLIC_FAKE_ACCOUNT=1 npx -w @kv/mobile expo export -p web --output-dir <dir>`.
   2. Run `node tools/ui-evidence/compare.js <before> <after> <out> [screen ...]`. It signs up through the fake gate, opens each screen and saves `before/` and `after/` in light and dark. Where `npx playwright install chromium` can't download a browser, set `CHROMIUM_PATH` to one (`npm i --prefix /tmp/chromium @sparticuz/chromium`, then its `executablePath()`).
-  3. Push the `out` folder to the `pr-screenshots` branch as `pr-<number>/` (it holds only PR images, never merged), and paste the markdown the script prints, with the repo and PR number filled in, into the description.
+  3. Before opening the PR, push the `out` folder to the `pr-screenshots` branch (it holds only PR images, never merged) under the name the script prints, and paste the markdown it prints into the description.
 
 ## Requests in hooks and screens
 

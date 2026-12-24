@@ -33,8 +33,13 @@ appId: app.nouzot.community.dev
     timeout: 10000
     label: 'Sign-up: the age step shows after the email code'
 - tapOn:
-    id: 'age-month'
-- inputText: '4'
+    id: 'age-month-open'
+- extendedWaitUntil:
+    visible: 'April'
+    timeout: 10000
+    label: 'Sign-up: the month list opens'
+- takeScreenshot: ${FLOW}-signup-03-age-months
+- tapOn: 'April'
 - tapOn:
     id: 'age-year'
 - inputText: '1990'
