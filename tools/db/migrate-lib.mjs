@@ -37,6 +37,8 @@ export function refFromUrl(url) {
 
 /** True for a URL on this machine: localhost, 127.0.0.1, or a Unix socket. */
 export function isLocalUrl(url) {
+  // ?host= and ?service= override the address, so only a socket folder may stand there.
+  if (/[?&](hostaddr|service)=|[?&]host=(?!\/|%2F)/i.test(String(url))) return false;
   return /^postgres(ql)?:\/\/([^@/?]*@)?(localhost|127\.0\.0\.1)?(:\d+)?(\/|\?|$)/.test(
     String(url),
   );

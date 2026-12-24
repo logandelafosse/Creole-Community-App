@@ -24,6 +24,12 @@ as_pg_owner() {
   fi
 }
 
+# Exit 2: there is no server to use, which says nothing about the migrations.
+no_server() {
+  echo "$1" >&2
+  exit 2
+}
+
 if [ -z "${DATABASE_URL:-}" ]; then
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     IMAGE="${DB_IMAGE:-supabase/postgres:17.12.0.009}"
@@ -35,19 +41,20 @@ if [ -z "${DATABASE_URL:-}" ]; then
   else
     BIN=$(pg_config --bindir 2>/dev/null || ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)
     if [ -z "$BIN" ] || [ ! -x "$BIN/initdb" ]; then
-      echo "No DATABASE_URL, no Docker, and no Postgres server binaries (initdb) found." >&2
-      exit 1
-    fi
-    DATA="$ROOT/.local/pg"
-    mkdir -p "$DATA"
-    if [ "$(id -u)" = "0" ]; then chown postgres "$DATA"; fi
-    if [ ! -f "$DATA/PG_VERSION" ]; then
-      as_pg_owner "$BIN/initdb" -D "$DATA" -U postgres --auth=trust >/dev/null
+      no_server "No DATABASE_URL, no Docker, and no Postgres server binaries (initdb) found."
     fi
     # Another worktree's cluster may already answer on this port: use that one.
-    if ! as_pg_owner "$BIN/pg_ctl" -D "$DATA" status >/dev/null 2>&1 &&
-      ! psql "postgresql://postgres@127.0.0.1:$PORT/postgres" -X -q -c 'select 1' >/dev/null 2>&1; then
-      as_pg_owner "$BIN/pg_ctl" -D "$DATA" -o "-p $PORT -k /tmp" -l "$DATA/server.log" start >/dev/null
+    if ! psql "postgresql://postgres@127.0.0.1:$PORT/postgres" -X -q -c 'select 1' >/dev/null 2>&1; then
+      DATA="$ROOT/.local/pg"
+      mkdir -p "$DATA"
+      if [ "$(id -u)" = "0" ]; then chown postgres "$DATA"; fi
+      if [ ! -f "$DATA/PG_VERSION" ]; then
+        as_pg_owner "$BIN/initdb" -D "$DATA" -U postgres --auth=trust >/dev/null
+      fi
+      if ! as_pg_owner "$BIN/pg_ctl" -D "$DATA" status >/dev/null 2>&1; then
+        as_pg_owner "$BIN/pg_ctl" -D "$DATA" -o "-p $PORT -k /tmp" -l "$DATA/server.log" start >/dev/null ||
+          no_server "The local Postgres did not start; see .local/pg/server.log."
+      fi
     fi
     DATABASE_URL="postgresql://postgres@127.0.0.1:$PORT/postgres"
     echo "Local server: $("$BIN/postgres" --version) (CI runs Postgres 17)."
@@ -58,6 +65,14 @@ if [ -z "${DATABASE_URL:-}" ]; then
   done
 fi
 
+# This drops and creates a database, so look at the address before the first statement.
+node --input-type=module -e "import { isLocalUrl } from './tools/db/migrate-lib.mjs';
+process.exit(isLocalUrl(process.argv[1]) ? 0 : 1);" "$DATABASE_URL" || {
+  echo "DATABASE_URL must be a postgresql:// address on this machine." >&2
+  exit 1
+}
+psql "$DATABASE_URL" -X -q -c 'select 1' >/dev/null 2>&1 || no_server "No Postgres answers at DATABASE_URL."
+echo "export DATABASE_URL='$DATABASE_URL'"
 psql "$DATABASE_URL" -X -q -c "drop database if exists $DB with (force)" >/dev/null 2>&1
 psql "$DATABASE_URL" -X -q -c "create database $DB" >/dev/null
 URL=$(printf '%s' "$DATABASE_URL" | sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?#\\1/$DB#")
@@ -69,5 +84,4 @@ if psql "$URL" -X -q -c 'create extension if not exists pgtap with schema extens
 else
   echo "pgTAP is not installed on this server; single test files won't run (npm run db:test will)."
 fi
-echo "export DATABASE_URL='$DATABASE_URL'"
 echo "export KV_DEV_URL='$URL'"
