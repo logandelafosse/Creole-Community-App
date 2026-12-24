@@ -1795,6 +1795,206 @@
       "url": "https://codofil.org/tables",
       "description": "Free community meetups for practicing French, Louisiana French and Louisiana Creole, listed by CODOFIL",
       "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "pr-gombo-de-mots",
+      "title": "Gombo de Mots",
+      "type": "learning",
+      "url": "https://codofil.org/gombo-de-mots/",
+      "description": "Free illustrated flashcards in Louisiana French, International French, Louisiana Creole and English, from CODOFIL",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "pr-tables-guide",
+      "title": "Pour bien s'attabler",
+      "type": "learning",
+      "url": "https://codofil.org/wp-content/uploads/2026/01/TF_Guide_mar2025.pdf",
+      "description": "Free guide to running a French table, with activities, proverbs, stories and vocabulary, edited by Amanda LaFleur",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-paroles-lyrics",
+      "title": "Paroles: Learn by the Lyrics",
+      "type": "learning",
+      "url": "https://codofil.org/wp-content/uploads/2026/11/Paroles-Fall-26-DIGITAL.pdf",
+      "description": "Free booklet that teaches through five annotated songs, from CODOFIL (Autumn 2026 edition)",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "pr-paroles-de-la-louisiane",
+      "title": "Paroles de la Louisiane",
+      "type": "video",
+      "url": "https://www.lpb.org/programs/paroles-de-la-louisiane",
+      "description": "Series from LPB and CODOFIL on Louisiana French in interviews, plays and songs",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-la-veillee",
+      "title": "La Veillée",
+      "type": "video",
+      "url": "https://telelouisiane.com/laveillee",
+      "description": "Weekly news magazine from Télé-Louisiane and LPB",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-louisiane-podcast",
+      "title": "Louisiane",
+      "type": "learning",
+      "url": "https://podcasts.apple.com/us/podcast/louisiane/id1843181690",
+      "description": "Podcast from Télé-Louisiane on Louisiana culture and French, in French and English",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-en-francais",
+      "title": "En Français",
+      "type": "video",
+      "url": "https://blog.americanarchive.org/2019/03/13/contributed-by-louisiana-public-broadcasting-the-new-en-francais-collection-is-entirely-in-french/",
+      "description": "223 LPB episodes from 1980 to 1993, entirely in French, free to stream",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-contes-farces-foleries",
+      "title": "Contes, Farces et Foleries",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/contes-farces-et-foleries",
+      "description": "Humorous stories by Marion Marcotte with facing English and the original recordings",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-contes-a-memere",
+      "title": "Les Contes à Mémère",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/lanclos",
+      "description": "Stories by David Lanclos, edited by Barry Jean Ancelet",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-jean-le-chasseur",
+      "title": "Jean-le-Chasseur et ses chiens",
+      "type": "book",
+      "url": "https://ulpress.org/products/jean-le-chasseur-et-ses-chiens",
+      "description": "Illustrated folktale by Barry Jean Ancelet with an English translation",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-hibou-hebert",
+      "title": "Quoi t'après faire, Hibou Hébert?",
+      "type": "book",
+      "url": "https://ulpress.org/products/hibou",
+      "description": "Children's board book of everyday phrases by Marguerite Justus",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pr-learn-louisiana-spanish",
+      "title": "Learn Louisiana Spanish",
+      "type": "learning",
+      "url": "https://www.louisianaspanish.net/learn-louisiana-spanish",
+      "description": "Four free lessons with vocabulary, songs, recordings and grammar, from the Louisiana Décima Project",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-isleno-spanish",
+      "title": "Isleño Spanish",
+      "type": "learning",
+      "url": "https://www.losislenos.org/language",
+      "description": "Free guide to pronunciation and grammar by Andrew T. Miloshoff",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-isleno-glossary",
+      "title": "Isleño Spanish-English Glossary",
+      "type": "learning",
+      "url": "https://www.losislenos.org/glossary",
+      "description": "Free searchable glossary compiled by Andrew T. Miloshoff",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-isleno-folklore",
+      "title": "Isleño Folklore",
+      "type": "learning",
+      "url": "https://www.losislenos.org/folklore",
+      "description": "Article on Isleño stories and beliefs, with one tale in Spanish and English",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-decima-archive",
+      "title": "Louisiana Décima Project archive",
+      "type": "learning",
+      "url": "https://www.louisianaspanish.net/archive",
+      "description": "Field recordings of the last generation of speakers of the Isleño and Adaeseño dialects",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-the-other-island",
+      "title": "The Other Island: The Islenos of St. Bernard",
+      "type": "video",
+      "url": "https://www.pbs.org/video/the-other-island-the-islenos-of-st-bernard-la-veillee-poxfni",
+      "description": "La Veillée episode in Spanish, with subtitles in French and English",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-mosquitoes-high-water",
+      "title": "Mosquitoes and High Water",
+      "type": "video",
+      "url": "https://www.folkstreams.net/films/mosquitoes-and-high-water",
+      "description": "Documentary on the St. Bernard Isleños by Louis Alvarez and Andrew Kolker",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-perez-decima",
+      "title": "Irván and Alvin Pérez Perform a Décima on Rendez-Vous des Cajuns",
+      "type": "video",
+      "url": "https://64parishes.org/irvan-and-alvin-perez-perform-a-decima-on-rendez-vous-des-cajuns",
+      "description": "Clip from a 1987 broadcast",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-spanish-decimas",
+      "title": "Spanish Décimas from St. Bernard Parish",
+      "type": "music",
+      "url": "https://www.louisianaspanish.net/multimedia",
+      "description": "17 songs by Irvan Perez, with a booklet of lyrics, translations and a glossary",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-vida-de-un-jaibero",
+      "title": "La vida de un jaibero (The Life of a Crab Fisherman)",
+      "type": "music",
+      "url": "https://louisianavoices.org/Unit5/edu_ss154_life_crab_fisher.html",
+      "description": "Décima by Irvan Perez in Spanish and English, with audio",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-brule-spanish",
+      "title": "The Death of a Dialect: Brule Spanish in Ascension Parish, Louisiana",
+      "type": "book",
+      "url": "https://repository.lsu.edu/gradschool_disstheses/5514",
+      "description": "Free LSU dissertation by Charles E. Holloway",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-sabine-river-spanish",
+      "title": "Sabine River Spanish: Survival of a Threatened Dialect",
+      "type": "book",
+      "url": "https://repository.lsu.edu/gradschool_disstheses/7292",
+      "description": "Free LSU dissertation on Adaeseño Spanish by Comfort Pratt-Panford",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-islenos-de-la-luisiana",
+      "title": "Los «isleños» de la Luisiana: Supervivencia de la lengua y folklore canarios",
+      "type": "book",
+      "url": "https://mdc.ulpgc.es/files/original/cb56b6b34a1a78c388c0dff0fd709ed48f419bf2.pdf",
+      "description": "Free study in Spanish by Raymond R. MacCurdy, with a dialect vocabulary, folktales and songs",
+      "languages": ["louisiana_spanish"]
+    },
+    {
+      "external_id": "pr-dialecto-canario",
+      "title": "El dialecto canario de Luisiana",
+      "type": "book",
+      "url": "https://spdc.ulpgc.es/libro/el-dialecto-canario-de-luisiana_50901/",
+      "description": "Study in Spanish by Manuel Alvar",
+      "languages": ["louisiana_spanish"]
     }
   ],
   "organizations": [
