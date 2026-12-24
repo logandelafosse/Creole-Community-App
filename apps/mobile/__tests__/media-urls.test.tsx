@@ -154,13 +154,14 @@ describe('media links', () => {
     await waitFor(() => expect(reads).toHaveLength(2));
   });
 
-  test('a row gone before its read ends is not updated', async () => {
+  test('a read that ends after its row is gone is kept for the next row', async () => {
     let answer: (r: Result<Row[]>) => void = () => undefined;
-    const { client } = fakeClient(() => new Promise((resolve) => (answer = resolve)));
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const hook = await renderHook(() => useMediaUrls(client, ['m1'], 'feed'));
-    await hook.unmount();
+    const { client, reads } = fakeClient(() => new Promise((resolve) => (answer = resolve)));
+    const gone = await renderHook(() => useMediaUrls(client, ['m1'], 'feed'));
+    await gone.unmount();
     await act(async () => answer(ok([media('m1')])));
-    expect(errors).not.toHaveBeenCalled();
+    const next = await renderHook(() => useMediaUrls(client, ['m1'], 'feed'));
+    expect(next.result.current('m1')).toBe('https://cdn/p/m1/feed.jpg');
+    expect(reads).toHaveLength(1);
   });
 });
