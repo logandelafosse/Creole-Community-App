@@ -15,6 +15,7 @@ import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-h
 
 import { clearAvatarCache } from '@/media/avatars';
 import { PostDetail } from '@/post/PostDetail';
+import { usePostEdits } from '@/post/edited';
 import { clearRemovedPosts, useRemovedPosts } from '@/post/removed';
 
 // The post's parts are hidden from screen readers (it speaks as one).
@@ -652,6 +653,8 @@ describe('post detail', () => {
       get_post: () => ok([postRow({ mine: true })]),
       edit_post: () => ok([{ post_id: 'p1', state: 'published', reason: null }]),
     });
+    const onEdit = jest.fn();
+    await renderHook(() => usePostEdits(onEdit));
     await show(client);
     await screen.findByText('Comment c1');
     await fireEvent.press(moreFor("Rosa Fontenot's post"));
@@ -668,6 +671,11 @@ describe('post detail', () => {
     expect(await screen.findByText('Dance moved to Sunday.')).toBeTruthy();
     expect(screen.getByText(/Edited/)).toBeTruthy();
     expect(screen.queryByTestId('post-edit-text')).toBeNull();
+    // Home and profiles under this screen are told, so they show it too.
+    expect(onEdit).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ text: 'Dance moved to Sunday.', contentLanguage: 'fr' }),
+    );
   });
 
   test('my post can be changed to Spanish, and a Spanish post opens as Spanish', async () => {

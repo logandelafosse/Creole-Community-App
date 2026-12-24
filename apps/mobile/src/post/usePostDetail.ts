@@ -23,6 +23,7 @@ import type { Client } from '@kv/kernel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useReactions } from '@/feed/useReactions';
+import { announcePostEdit } from '@/post/edited';
 
 export type PostDetailState =
   | { kind: 'loading' }
@@ -261,18 +262,18 @@ export function usePostDetail(client: Client, postId: string) {
   /** Saves an edit; null when saved, else the refusal's code. */
   const editPost = useCallback(
     async (patch: PostEdit): Promise<string | null> => {
+      const s = latest.current;
       const res = await sendEdit(client, postId, patch);
       if (!res.ok) return res.code;
-      update((r) => ({
-        ...r,
-        post: {
-          ...r.post,
-          text: patch.text === undefined ? r.post.text : patch.text || null,
-          contentLanguage: patch.contentLanguage ?? r.post.contentLanguage,
-          state: res.value.state,
-          editedAt: new Date().toISOString(),
-        },
-      }));
+      if (s.kind !== 'ready') return null;
+      const change = {
+        text: patch.text === undefined ? s.post.text : patch.text || null,
+        contentLanguage: patch.contentLanguage ?? s.post.contentLanguage,
+        state: res.value.state,
+        editedAt: new Date().toISOString(),
+      };
+      update((r) => ({ ...r, post: { ...r.post, ...change } }));
+      announcePostEdit(postId, change);
       return null;
     },
     [client, postId, update],

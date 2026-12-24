@@ -68,6 +68,9 @@ export async function getTimeline(
   return ok({ items, nextCursor });
 }
 
+/** What an edit changes on a loaded post. */
+export type PostChange = Pick<Post, 'text' | 'contentLanguage' | 'state' | 'editedAt'>;
+
 export type TimelineState = {
   items: FeedItem[];
   /** The first page is loading. */
@@ -84,6 +87,8 @@ export type TimelineState = {
   hasMore: boolean;
   loadMore: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Changes a post already loaded, such as one just edited; the next refresh replaces it. */
+  update: (id: string, change: PostChange) => void;
 };
 
 /** The loads a timeline makes: its first page, a refresh from the top, more at the end. */
@@ -111,6 +116,8 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
   // Each load takes a number; the answer to an older load is dropped.
   const latest = useRef(0);
   const busy = useRef(false);
+  // Changes made while a load is out: its answer may be from before them.
+  const changes = useRef(new Map<string, PostChange>());
   const current = data?.key === key ? data : null;
 
   const fetchPage = useCallback(
@@ -118,16 +125,20 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
       const append = load === 'more';
       const ticket = ++latest.current;
       busy.current = true;
+      changes.current.clear();
       const res = await getTimeline(client, kind, id, from);
       if (ticket !== latest.current) return;
       busy.current = false;
       setRefreshing(false);
+      const changed = new Map(changes.current);
       setData((prev) => {
         const base: Loaded =
           prev?.key === key ? prev : { key, items: [], cursor: null, error: null, failed: null };
         if (!res.ok) return { ...base, error: res.code, failed: load };
         const seen = new Set(append ? base.items.map((i) => i.id) : []);
-        const fresh = res.value.items.filter((i) => !seen.has(i.id));
+        const fresh = res.value.items
+          .filter((i) => !seen.has(i.id))
+          .map((i) => ({ ...i, ...changed.get(i.id) }));
         // More that loads clears only its own error; a failed refresh stays
         // until a refresh works.
         const kept = append && base.failed !== 'more';
@@ -158,6 +169,15 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
     await fetchPage(null, 'refresh');
   }, [fetchPage]);
 
+  const update = useCallback((post: string, change: PostChange) => {
+    if (busy.current) changes.current.set(post, change);
+    setData((prev) =>
+      prev?.items.some((i) => i.id === post)
+        ? { ...prev, items: prev.items.map((i) => (i.id === post ? { ...i, ...change } : i)) }
+        : prev,
+    );
+  }, []);
+
   return {
     items: current?.items ?? [],
     loading: current === null,
@@ -167,5 +187,6 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
     hasMore: cursor !== null,
     loadMore,
     refresh,
+    update,
   };
 }

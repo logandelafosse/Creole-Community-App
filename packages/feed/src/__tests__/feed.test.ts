@@ -206,6 +206,52 @@ describe('useTimeline', () => {
     expect(result.current.refreshing).toBe(false);
   });
 
+  it('changes a loaded post in place until the next refresh', async () => {
+    const { client } = fakeClient(ok([row('p1'), row('p2')]), ok([row('p1')]));
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const before = result.current.items;
+    const change = {
+      text: 'New words',
+      contentLanguage: 'fr',
+      state: 'published',
+      editedAt: '2026-12-24T12:00:00Z',
+    } as const;
+
+    await act(async () => result.current.update('p1', change));
+    expect(result.current.items[0]).toEqual({ ...before[0], ...change });
+    expect(result.current.items[1]).toBe(before[1]);
+    const after = result.current.items;
+    await act(async () => result.current.update('not-loaded', change));
+    expect(result.current.items).toBe(after);
+
+    await act(() => result.current.refresh());
+    expect(result.current.items).toEqual([before[0]]);
+  });
+
+  it('keeps a change made while a refresh was out', async () => {
+    let answer: (r: unknown) => void = () => undefined;
+    const { client } = fakeClient(ok([row('p1')]), new Promise((r) => (answer = r)));
+    const { result } = await renderHook(() => useTimeline(client, 'everyone'));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    let refreshed: Promise<void> = Promise.resolve();
+    await act(async () => {
+      refreshed = result.current.refresh();
+    });
+    const change = {
+      text: 'New words',
+      contentLanguage: 'fr',
+      state: 'published',
+      editedAt: '2026-12-24T12:00:00Z',
+    } as const;
+    await act(async () => result.current.update('p1', change));
+    await act(async () => {
+      answer(ok([row('p1')]));
+      await refreshed;
+    });
+    expect(result.current.items[0]).toMatchObject(change);
+  });
+
   it('keeps the items and shows the error code when a page fails', async () => {
     const { client } = fakeClient(ok(rows(PAGE, 0, true)), err('network'));
     const { result } = await renderHook(() => useTimeline(client, 'everyone'));

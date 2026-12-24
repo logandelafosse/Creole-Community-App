@@ -19,6 +19,7 @@ import { useReactions } from './useReactions';
 import { setPostedNotice, usePostedNotice } from '@/compose/posted';
 import { retryFailedMedia, useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
+import { usePostEdits } from '@/post/edited';
 import { useRemovedPosts } from '@/post/removed';
 
 type Nav = {
@@ -173,6 +174,7 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
     shownPost.current = posted.id;
     void reload();
   }, [posted, reload]);
+  usePostEdits(tl.update);
   // A post deleted on its own screen leaves at once, before the next refresh.
   const removed = useRemovedPosts();
   const items = useMemo(

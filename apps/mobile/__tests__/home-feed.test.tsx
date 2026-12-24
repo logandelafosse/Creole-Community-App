@@ -6,6 +6,7 @@ import { Text } from 'react-native';
 import { setPostedNotice } from '@/compose/posted';
 import { HomeFeed } from '@/feed/HomeFeed';
 import { clearAvatarCache } from '@/media/avatars';
+import { announcePostEdit } from '@/post/edited';
 import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
@@ -210,6 +211,26 @@ describe('home feed', () => {
     await act(async () => markPostRemoved('p1'));
     expect(screen.queryByText('Post p1')).toBeNull();
     expect(screen.getByText('Post p2')).toBeTruthy();
+  });
+
+  test('a post edited on its own screen shows its new text at once', async () => {
+    const { client, calls } = fakeClient({ get_timeline: () => ok([row('p1'), row('p2')]) });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Post p1')).toBeTruthy();
+    const reads = calls.length;
+    await act(async () =>
+      announcePostEdit('p1', {
+        text: 'Post p1, corrected',
+        contentLanguage: 'en',
+        state: 'published',
+        editedAt: '2026-12-10T12:00:00Z',
+      }),
+    );
+    expect(screen.queryByText('Post p1')).toBeNull();
+    expect(screen.getByText('Post p1, corrected')).toBeTruthy();
+    expect(screen.getByText(/Edited/)).toBeTruthy();
+    expect(screen.getByText('Post p2')).toBeTruthy();
+    expect(calls).toHaveLength(reads);
   });
 
   test('the heart updates at once and goes back when the reaction fails', async () => {
