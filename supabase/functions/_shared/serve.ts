@@ -1,5 +1,5 @@
 // The one way a function handles a request:
-//   1. POST only.
+//   1. POST only, unless spec.methods says otherwise.
 //   2. Caller check against spec.callers (before anything else runs).
 //   3. Parse the JSON body with spec.parse.
 //   4. spec.handle(input, adapter, caller) returns a Result.
@@ -15,6 +15,8 @@ export interface FunctionSpec<I, O, A> {
   name: string;
   /** Who may call. Never empty; a shared test checks every function. */
   callers: readonly CallerKind[];
+  /** Methods it answers; POST only when left out. A GET or HEAD has no body to parse. */
+  methods?: readonly ('GET' | 'HEAD' | 'POST')[];
   parse(body: unknown): Result<I>;
   handle(input: I, adapter: A, caller: Caller): Promise<Result<O>>;
 }
@@ -36,6 +38,7 @@ const STATUS: Record<string, number> = {
   unknown: 500,
   network: 502,
   timeout: 504,
+  watch_late: 503,
 };
 
 /** HTTP status for a Result code. Domain codes (from an RPC's kv:<code>) are 422. */
@@ -57,7 +60,8 @@ export async function respond<I, O, A>(
   spec: FunctionSpec<I, O, A>,
   deps: ServeDeps<A>,
 ): Promise<Response> {
-  if (req.method !== 'POST') return fail('method_not_allowed');
+  const methods: readonly string[] = spec.methods ?? ['POST'];
+  if (!methods.includes(req.method)) return fail('method_not_allowed');
 
   const caller = await checkCaller(req.headers, spec.callers, deps.callers);
   if (!caller.ok) {

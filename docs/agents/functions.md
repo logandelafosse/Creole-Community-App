@@ -21,7 +21,7 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 
 - `spec.callers` names who may call: `cron` (header `x-kv-cron-secret` matches `KV_CRON_SECRET`), `service` (bearer token is the service-role key), `member` (bearer token is a member JWT, checked with Supabase Auth), or `visitor`. `serve()` runs the check before parsing the body.
 - `visitor` proves nothing. Where a function lists it, any caller that is not cron, service or a member is a visitor: no token, the publishable (anon) key, or a token Auth does not take as a member. The publishable key is public, so the function's own limits are the gate. A valid member JWT is still a member where `member` is listed too; where it is not, the token is not checked. The cron header and the service key are judged first, as for every function, and a refused one never becomes a visitor. Where `visitor` is not listed, the check is unchanged and such a caller gets 401. `_shared/functions_test.ts` lists the functions allowed to take a visitor (`VISITOR_FUNCTIONS`) and fails if any other function lists it or stops refusing a caller with no token or the anon key.
-- Deploy with JWT verification off at the gateway (`--no-verify-jwt`), because cron calls carry no JWT. The caller check above is the gate.
+- Deploy with JWT verification off at the gateway, because cron calls carry no JWT. The caller check above is the gate. `supabase/config.toml` has an entry per function that turns it off and names the shared `deno.json` as the import map (without it the CLI uploads no import map, and the bundle can't find its packages), so `supabase functions deploy --use-api --project-ref <ref>` deploys them all. A new function adds its entry; `tools/__tests__/functions-config.test.js` fails without it.
 - `handler.ts` never reads secrets, calls `fetch`, or imports `_shared/service.ts` or supabase-js. `_shared/functions_test.ts` fails the build otherwise, and fails any function without callers, an `adapter.ts`, or the `serve(spec, ...)` entry.
 - Return a `Result`; never throw for an expected failure. `serve()` maps codes to HTTP statuses (`statusFor`), with domain codes from an RPC's `kv:<code>` as 422. A throw becomes 500 `unknown` and an `error` log line.
 - Log with `makeLogger(spec.name)`: one JSON line per event, IDs and codes only, never content. Fields named like secrets are redacted.
@@ -31,6 +31,12 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 ## Checks
 
 The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`; there is no lockfile yet (`"lock": false`); add one from a machine that runs Deno.
+
+## Health alerts (`health-watch`) and the public check (`health`)
+
+Each 5 minutes pg_cron runs `ops.health_watch_tick()`, which posts to `health-watch` (callers: `cron`, `service`). The function records a run, reads `api.health_alerts()` (every open alert, and which channel is due for it), sends to ntfy and Sentry, and records what each channel took with `api.mark_alerts()`. What a channel refuses stays due for that channel, so the next run sends it again, and the run is `failed` with the code. A ticket goes to the phone only when mail is off or refused it. With no channel set, the run is `failed` (`no_channel`). `{"test": true}` sends a test to every channel, and records no run. The alert text is for the operator, in English, so it is not in the catalog; it holds check names, codes and counts only. Secrets: `KV_ENVIRONMENT`, `KV_NTFY_TOPIC`, `KV_NTFY_TOKEN` (optional), `KV_SENTRY_DSN`. See `docs/runbook/alerts.md`.
+
+`health` (caller: `visitor`; `GET` and `HEAD`, through `spec.methods`) calls `api.health_pulse()` and answers 200, or 503 `watch_late` when `health-watch` ran before and has had no good run within its `fail_after`. `KV_DEPLOY_SHA`, when set at deploy, is returned as `version`.
 
 ## Outbox dispatcher (`dispatch-events`)
 

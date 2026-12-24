@@ -25,6 +25,12 @@ The two must match: every cron tick sends the Vault value, and the functions acc
 
 Edge Functions get `SUPABASE_SERVICE_ROLE_KEY` from Supabase itself. Rotating it is done in the Supabase dashboard (project settings, API keys) and changes it for every function at once; the app's publishable key may change too, which needs a new EAS environment value and an app build. Plan this one; do it right after a suspected leak.
 
+## Alert channels (`KV_NTFY_TOPIC`, `KV_NTFY_TOKEN`, `KV_SENTRY_DSN`)
+
+1. ntfy: subscribe to a new random topic in the phone app, set it as `KV_NTFY_TOPIC`, then unsubscribe from the old one. A token is revoked in the ntfy account.
+2. Sentry: make a new client key in the project's settings (Client Keys), set its DSN as `KV_SENTRY_DSN`, then disable the old key.
+3. Send a test: [Alerts](alerts.md#fix).
+
 ## Later secrets
 
-The ntfy topic name and the Sentry DSN or auth token (monitoring plan), and the Apple sign-in revocation key, get the same treatment: new value, set it, revoke the old one, check the health query.
+The Sentry auth token (source maps) and the Apple sign-in revocation key, get the same treatment: new value, set it, revoke the old one, check the health query.

@@ -168,6 +168,8 @@ Edge Functions are in `supabase/functions/`. They exist only for work that needs
 | `delete-account` | Erases accounts whose waiting period is over | Daily |
 | `dispatch-events` | Delivers events | Each minute |
 | `feedback-erase` | Replaces the text of a deleted account's feedback issues, and closes them | Twice a day |
+| `health` | Tells an outside check whether the project works | On request |
+| `health-watch` | Reads the health checks, and sends an alert when one fails | Every 5 minutes |
 | `media-cleanup` | Deletes unused uploads | Daily |
 | `ping` | Answers with the time, to test a deployment | On request |
 | `screen-content` | Sends a post or comment to a screening provider | After an event, and every 15 minutes for anything missed |

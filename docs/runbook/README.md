@@ -21,6 +21,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `job_moderation_end_suspensions` | Each 5 minutes | 15 min | 30 min, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_send_push` | `send-push` runs (each minute, and after a delivery) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_screening_sweep` | Screening sweeps (every 15 minutes) | 35 min without a run, or 1 failed sweep | 50 min, or 3 failed sweeps in a row | ticket | [job-failure.md](job-failure.md) |
+| `job_health_watch` | `health-watch` runs (every 5 minutes) | 15 min without a run, or 1 failed run | 30 min, or 3 failed runs in a row | ticket | [alerts.md](alerts.md) |
 | `job_events_reminders` | Not checked yet (`skip`): it records a run only when it reminds someone, always `ok`, and when it raises it leaves no row, so no row can show it failing | | | ticket | [job-failure.md](job-failure.md) |
 | `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 3 intervals (90 min) | no good run in 6 intervals (3 h) after a failure (feeds: no good run in 6 intervals) | ticket | [sync-failure.md](sync-failure.md) |
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
@@ -32,19 +33,15 @@ A run left `running` for more than `ops.stuck_run_minutes` (10), with no finishe
 
 The thresholds are the monitoring plan's starting values (monitoring plan v2, sections 3.6, 3.7, 3.11 to 3.13). Change one with a new migration that updates its `ops.expectations` row. The sync row leaves its thresholds empty, so they follow `sources.sync_interval_minutes` in `kernel.config` (3 times to warn, 6 times to fail; 90 min and 3 h with the 30-minute placeholder).
 
-**Levels.** A `fail` at page level should reach the phone at any hour. Any other `warn` or `fail` goes to the daily mail.
+**Levels.** A `fail` at page level reaches the phone at any hour. A `fail` at ticket level goes to mail. A `warn` is not sent.
 
 **Adding a job, queue or sync.** A job or sync writes `kernel.job_runs` and its PR adds its `ops.expectations` row; a queue adds a backlog row (kind `queue`). pgTAP 100 and `tools/__tests__/runbook.test.js` fail on a `kv-` cron job with no row.
 
-## How alerts reach Logan (his choice; nothing is sent yet)
+## How alerts reach Logan
 
-Nothing reads `api.health_checks()` on a schedule yet. The next step is the `health-watch` Edge Function (monitoring plan M6): every 5 minutes it calls `api.health_checks()` and sends each new `fail` or `warn` out. It needs hosted secrets, so it comes after the hosted projects exist. All paths below are free (monitoring plan 4.4):
+Every 5 minutes the `health-watch` function sends each check that starts to `fail`: a page to the phone through ntfy, and every failure to Sentry, which sends mail (or to the phone, quietly, when Sentry is off or refuses it). Both are free, and each is off until its secret is set. [Alerts](alerts.md) has what is sent, how to turn it on per project, and how to send a test. No hosted project has it on yet; until then, run the query above.
 
-1. **Email (the default).** Sentry's free Developer plan sends alert mail. Send it to an address whose mail notifies at any hour.
-2. **ntfy.** `health-watch` posts each page-level alert to a topic on the public ntfy.sh server; the free ntfy app on the phone shows it. The topic name is the only password, so it is a long random value kept as a function secret, and alerts carry check names and counts only. It does not depend on our own push keys.
-3. **Later, a direct push** to Logan's own device once push keys exist.
-
-The plan recommends 1 and 4 together (email and ntfy). Until then, run the query above, or open the Supabase dashboard.
+The `health` function answers a check from outside: `https://<project ref>.supabase.co/functions/v1/health` gives 200, or 503 when no `health-watch` run has ended well for 30 minutes.
 
 ## Pages
 
@@ -56,6 +53,7 @@ Alerts:
 - [Purge failure](purge-failure.md)
 - [Moderation queue too old](moderation-queue.md)
 - [Feedback not sent](feedback.md)
+- [Alerts don't arrive, or need setting up](alerts.md)
 
 Tasks:
 

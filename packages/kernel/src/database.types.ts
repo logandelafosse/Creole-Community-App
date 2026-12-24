@@ -286,10 +286,18 @@ export type Database = {
               "description": string,"group_id": string,"join_policy": string,"may_join": boolean,"may_leave": boolean,"may_post": boolean,"may_read": boolean,"may_see_members": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
                            },
+"health_alerts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "check_key": string,"detail": string,"items": number,"level": string,"mail_due": boolean,"observed": number,"opened_at": string,"phone_due": boolean,"repeated": boolean,"resolved": boolean,"runbook": string
+            }[]
+                           },
 "health_checks":
 { Args: Record<PropertyKey, never>; Returns: {
               "check_key": string,"detail": string,"items": number,"kind": string,"level": string,"observed": number,"owner": string,"runbook": string,"status": string
             }[]
+                           },
+"health_pulse":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "import_source":
 { Args: { "error"?: string,"export": Json,"source_key": string }; Returns: {
@@ -400,6 +408,9 @@ export type Database = {
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"list": string,"term": string,"version": number
             }[]
+                           },
+"mark_alerts":
+{ Args: { "sent": Json }; Returns: number
                            },
 "mark_read":
 { Args: { "conversation": string,"up_to": string }; Returns: undefined

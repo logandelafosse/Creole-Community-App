@@ -23,9 +23,22 @@ It returns one row for each check, with the worst first. Each row has a status, 
 
 Each check also has a level. A `page` check covers something that members notice within minutes, such as push notifications. A `ticket` check can wait until the next day.
 
-Nothing sends an alert yet, so someone has to run the query. On a new database, checks for jobs that have never run start as `warn` and then turn to `fail`, and so does `outbox_lag` once there are events to deliver. That's expected until the functions and their secrets are in place, and it's normal on a local database. `sync_sources` shows `warn` until the first sync.
+The `health-watch` function reads these checks every five minutes, and sends an alert to a phone and by email when one starts to fail. It isn't turned on for any hosted project yet, so until then someone has to run the query. For how it works and how to turn it on, see [Alerts](runbook/alerts.md).
+
+On a new database, checks for jobs that have never run start as `warn` and then turn to `fail`, and so does `outbox_lag` once there are events to deliver. That's expected until the functions and their secrets are in place, and it's normal on a local database. `sync_sources` shows `warn` until the first sync.
 
 For every check and its limits, see [The checks](runbook/README.md#the-checks).
+
+## Check from outside
+
+The public `health` function answers `GET https://<project ref>.supabase.co/functions/v1/health`. It needs no key, and it returns codes only.
+
+| Answer | Meaning |
+| --- | --- |
+| 200, `"watch": "ok"` | The project works, and so do its alerts |
+| 200, `"watch": "off"` | The project works, but `health-watch` has not run, ever or in the last 90 days |
+| 503, `watch_late` | The project works, but its alerts don't: no run of `health-watch` has ended well for 30 minutes |
+| Another error, or no answer | The functions or the database are down |
 
 ## Find the right page
 
@@ -36,6 +49,7 @@ For every check and its limits, see [The checks](runbook/README.md#the-checks).
 | Articles or events from an outside source stop | [Sync or import failure](runbook/sync-failure.md) |
 | An account isn't erased on time | [Purge failure](runbook/purge-failure.md) |
 | Reports wait too long | [Moderation queue too old](runbook/moderation-queue.md) |
+| Alerts don't arrive | [Alerts](runbook/alerts.md) |
 | Feedback doesn't arrive | [Feedback not sent](runbook/feedback.md) |
 | Content was hidden by mistake | [Restoring hidden content](runbook/restore-hidden-content.md) |
 | A wave of spam accounts | [Pausing sign-ups](runbook/pause-sign-ups.md) |

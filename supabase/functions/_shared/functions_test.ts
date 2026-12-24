@@ -41,8 +41,9 @@ Deno.test('every function has a caller check, a pure handler, and an adapter', a
 });
 
 // Functions that take a visitor (a caller with no valid member token). Adding one
-// here is a deliberate, reviewed step.
-const VISITOR_FUNCTIONS: readonly string[] = ['send-feedback'];
+// here is a deliberate, reviewed step. `health` answers with codes only, for an
+// outside check that has no key.
+const VISITOR_FUNCTIONS: readonly string[] = ['health', 'send-feedback'];
 
 // Auth accepts no token as a member here: the anon (publishable) key, an expired
 // JWT and junk all come back null, as they do from Supabase Auth.
