@@ -263,7 +263,9 @@ export async function handle(
   }
 
   if (mailOn) {
-    const checked = await adapter.checkIn('ok');
+    // A failure no channel took: Sentry's cron monitor is the last way to say so.
+    const unheard = failing.some((a) => !a.repeated && !phoneTook.has(a) && !mailTook.has(a));
+    const checked = await adapter.checkIn(unheard ? 'error' : 'ok');
     if (!checked.ok) errors.push(`check_in:${checked.code}`);
   }
 

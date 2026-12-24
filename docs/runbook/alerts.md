@@ -10,7 +10,7 @@ Every 5 minutes `kv-health-watch` calls the `health-watch` function. It reads th
 | --- | --- |
 | A page-level check fails | The phone, through ntfy, at the highest priority; and Sentry, by mail |
 | A ticket-level check fails | Sentry, by mail. When Sentry is off or refuses it: the phone, without a sound |
-| It still fails | Again after 4 hours for a page, 24 hours for a ticket (`ops.alert_repeat_page_hours`, `ops.alert_repeat_ticket_hours`). Sentry groups repeats in one issue, so they send no new mail |
+| It still fails | Again after 4 hours for a page, 24 hours for a ticket (`ops.alert_repeat_page_hours`, `ops.alert_repeat_ticket_hours`). Sentry groups repeats in one issue, so they send no new mail. A check that passes, or stops failing for a day, and then fails again is a new alert everywhere |
 | It passes again | The phone, once, if the phone was told of the failure. Sentry sends no mail for it |
 
 A `warn` sends nothing. It clears or becomes a `fail`; until then `select * from api.health_checks();` shows it. An alert holds check names, codes and counts, never member data. `ops.alerts` has a row for each failing check, with when each channel last took it (`phone_at`, `mail_at`).
@@ -20,9 +20,9 @@ If this check fails, alerts may not be arriving. `health-watch` can't report tha
 ## First checks
 
 1. The last runs: `select started_at, status, stats, error from kernel.job_runs where job = 'health-watch' order by id desc limit 5;`. `stats` counts the failing checks, what the phone and mail took in that run, and how many channels are on.
-2. `error` names the channel and the code: `no_channel` (neither secret is set), `phone:http_429` (ntfy's limit), `phone:http_403` (the topic is reserved by someone, or the token is wrong), `mail:bad_dsn` (the DSN is not a DSN), `mail:http_403` or `check_in:http_403` (Sentry refused the key), `mark:...` (the database).
+2. `error` names the channel and the code: `no_channel` (neither secret is set), `phone:http_429` (ntfy's limit), `phone:http_403` (the topic is reserved by someone, or the token is wrong), `mail:bad_dsn` (the DSN is not a DSN), `mail:http_403` or `check_in:http_403` (Sentry refused the key), `mark:...` (the database; until it works, the same alert can come every 5 minutes).
 3. No runs at all: the Vault secrets or the function are missing. See [cron job failure](job-failure.md), step 3.
-4. The public address: `https://<project ref>.supabase.co/functions/v1/health` answers `{"ok":true,"value":{"watch":"ok",...}}`. `off` means `health-watch` has never run on that project.
+4. The public address: `https://<project ref>.supabase.co/functions/v1/health` answers `{"ok":true,"value":{"watch":"ok",...}}`. `off` means `health-watch` has not run on that project, ever or in the last 90 days.
 
 ## Fix
 

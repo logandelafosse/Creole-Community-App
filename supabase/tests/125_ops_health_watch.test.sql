@@ -3,7 +3,7 @@
 -- channel stays due until it is marked. api.health_pulse() shows whether health-watch
 -- itself still works. All of it is for the server only.
 begin;
-select plan(36);
+select plan(45);
 
 -- check:level:what is due (P phone, M mail), or check:level:fine:...; quiet rows left out.
 create function pg_temp.due() returns text[]
@@ -144,11 +144,42 @@ select is(pg_temp.due(), '{}'::text[], 'back to a ticket, it is not due again');
 select is((select a.level from ops.alerts a), 'page',
   'and stays a page until it passes, so moving between the two does not page each time');
 
+-- A period ends when the check passes -----------------------------------------------------------------
+
 select pg_temp.dispatcher('0 minutes');
-update ops.alerts set phone_at = null;
-select is(pg_temp.due(), array['job_dispatch_events:page:fine:'],
-  'the phone is not told a check is fine when it never heard of the failure');
+select is(pg_temp.due(), array['job_dispatch_events:page:fine:P'], 'it passes; the phone refuses to hear it');
+update ops.alerts set opened_at = now() - interval '1 hour';
 select pg_temp.dispatcher('11 minutes');
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'],
+  'failing again is due on both channels, although the last one was mailed minutes ago');
+select is((select a.opened_at from ops.alerts a), now(), 'and is a new period, so a new mail');
+select pg_temp.send(false, true);
+select pg_temp.dispatcher('0 minutes');
+select is(pg_temp.due(), '{}'::text[],
+  'the phone is not told a check is fine when it never heard of the failure');
+select is((select count(*) from ops.alerts), 0::bigint, 'and the alert is closed');
+
+-- The phone heard the ticket, refused the page: it still hears of the recovery.
+delete from kernel.job_runs where job = 'dispatch-events';
+insert into kernel.job_runs (job, started_at, finished_at, status) select * from stuck;
+select is(pg_temp.due(), array['job_dispatch_events:ticket:PM'], 'a new period takes the level of its own failure');
+select pg_temp.send(true, true);
+select pg_temp.dispatcher('11 minutes');
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'], 'the ticket becomes a page');
+select pg_temp.dispatcher('0 minutes');
+select is(pg_temp.due(), array['job_dispatch_events:page:fine:P'],
+  'the phone hears of the recovery, having heard only of the ticket');
+select pg_temp.send(true, false);
+
+-- Down to a warning for longer than a day, never passing: failing again is new.
+select pg_temp.dispatcher('11 minutes');
+select pg_temp.due();
+select pg_temp.send(true, true);
+update ops.alerts set failed_at = now() - interval '23 hours', opened_at = now() - interval '30 days';
+select is(pg_temp.due(), '{}'::text[], 'failing again within a day is the same period');
+update ops.alerts set failed_at = now() - interval '25 hours', opened_at = now() - interval '30 days';
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'], 'after more than a day it is a new one');
+
 update ops.expectations set watched = false where key = 'job_dispatch_events';
 select is(pg_temp.due(), '{}'::text[], 'a check no longer watched is not reported');
 select is((select count(*) from ops.alerts), 0::bigint, 'and its alert is closed');

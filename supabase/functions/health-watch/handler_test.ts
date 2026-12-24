@@ -208,6 +208,19 @@ Deno.test('a fine-again the phone refuses stays open for the next run', async ()
   assertEquals(off.marked, [took('outbox_lag', false, false, true)]);
 });
 
+Deno.test('a new failure no channel took makes the check-in an error', async () => {
+  const refuse = {
+    sendPhone: () => Promise.resolve(err('http_429')),
+    sendMail: () => Promise.resolve(err('http_429')),
+  };
+  const f = fake(ok([alert()]), refuse);
+  await handle(run, f);
+  assertEquals([f.marked, f.checkIns], [[], ['error']]);
+  const heardBefore = fake(ok([alert({ repeated: true })]), refuse);
+  await handle(run, heardBefore);
+  assertEquals(heardBefore.checkIns, ['ok']);
+});
+
 Deno.test('with no phone, mail takes the pages', async () => {
   const f = fake(ok([alert()]), { phoneOn: false });
   assertEquals(await handle(run, f), ok({ failing: 1, phone: 0, mail: 1 }));

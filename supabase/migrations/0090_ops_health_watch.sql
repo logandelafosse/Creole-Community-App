@@ -14,6 +14,9 @@
 -- api.health_checks() shows it meanwhile. A warning doesn't close an alert either, so a
 -- check hovering at its threshold is reported once. A check that is no longer watched
 -- closes its alert without a word.
+-- A failing period ends when the check passes, or when it has not failed for
+-- ops.alert_repeat_ticket_hours. The next failure is a new period, due on every channel
+-- (and a new Sentry issue), even while the phone still has to hear of the last recovery.
 --
 -- api.health_pulse() is what the public health function shows: whether health-watch itself
 -- still works. Nothing inside the project can report that it has stopped, so an outside
@@ -34,9 +37,14 @@ create table ops.alerts (
   check_key text primary key references ops.expectations (key) on delete cascade,
   level text not null check (level in ('page', 'ticket')),
   opened_at timestamptz not null default now(),
+  failed_at timestamptz not null default now(),
+  -- When it passed again; the row then waits only for the phone to hear so.
+  passed_at timestamptz,
   -- When each channel last took it; null while it has not.
   phone_at timestamptz,
-  mail_at timestamptz
+  mail_at timestamptz,
+  -- The phone heard of this period, at any level.
+  phone_told boolean not null default false
 );
 alter table ops.alerts enable row level security;
 revoke all on ops.alerts from public, anon, authenticated;
@@ -44,8 +52,8 @@ grant select on ops.alerts to service_role;
 
 -- Opens a row for each check that starts to fail, then returns every open alert, pages
 -- first. Counts and codes only, like ops.health_checks(). phone_due and mail_due say
--- whether that channel should be told now (for resolved: phone_due when the phone was told
--- of the failure; mail is never told).
+-- whether that channel should be told now (for resolved: the phone only, and only when it
+-- was told of the failure).
 create function ops.health_alerts()
 returns table (
   check_key text, resolved boolean, level text, detail text, observed bigint, items bigint,
@@ -60,28 +68,40 @@ declare
   ticket_every interval := make_interval(
     hours => greatest(1, kernel.config_int('ops.alert_repeat_ticket_hours', 24)));
 begin
-  delete from ops.alerts a using ops.expectations e
-  where e.key = a.check_key and not e.watched;
+  -- Nothing to say about a check that is no longer watched, or that passed before the
+  -- phone heard it had failed.
+  delete from ops.alerts a using ops.health_checks() c
+  where c.check_key = a.check_key
+    and (c.status = 'skip' or (c.status = 'pass' and not a.phone_told));
+  update ops.alerts a set passed_at = coalesce(a.passed_at, now())
+  from ops.health_checks() c where c.check_key = a.check_key and c.status = 'pass';
+  -- The last period is over: the same check failing now is a new one.
+  delete from ops.alerts a using ops.health_checks() c
+  where c.check_key = a.check_key and c.status = 'fail'
+    and (a.passed_at is not null or a.failed_at < now() - ticket_every);
 
   insert into ops.alerts as a (check_key, level)
   select c.check_key, c.level from ops.health_checks() c where c.status = 'fail'
   on conflict on constraint alerts_pkey do update
-    set level = 'page', phone_at = null, mail_at = null
-    where a.level = 'ticket' and excluded.level = 'page';
+    set failed_at = now(),
+        phone_at = case when a.level = 'ticket' and excluded.level = 'page' then null
+                        else a.phone_at end,
+        mail_at = case when a.level = 'ticket' and excluded.level = 'page' then null
+                       else a.mail_at end,
+        level = case when excluded.level = 'page' then 'page' else a.level end;
 
   return query
-  select c.check_key, c.status = 'pass', a.level, c.detail, c.observed, c.items, c.runbook,
+  select a.check_key, a.passed_at is not null, a.level, c.detail, c.observed, c.items, c.runbook,
          a.opened_at,
-         case when c.status = 'pass' then a.phone_at is not null
-              else a.phone_at is null or a.phone_at <= now() - x.every end,
-         c.status <> 'pass' and (a.mail_at is null or a.mail_at <= now() - x.every),
-         coalesce(a.phone_at, a.mail_at) is not null
+         a.passed_at is not null or a.phone_at is null or a.phone_at <= now() - x.every,
+         a.passed_at is null and (a.mail_at is null or a.mail_at <= now() - x.every),
+         a.phone_told or a.mail_at is not null
   from ops.alerts a
   join ops.health_checks() c on c.check_key = a.check_key
   cross join lateral (
     select case a.level when 'page' then page_every else ticket_every end as every) x
-  where c.status in ('fail', 'pass')
-  order by c.status = 'pass', a.level, c.check_key;
+  where a.passed_at is not null or c.status = 'fail'
+  order by a.passed_at is not null, a.level, a.check_key;
 end
 $$;
 
@@ -102,7 +122,8 @@ begin
   get diagnostics closed = row_count;
   update ops.alerts a
   set phone_at = case when s.phone then now() else a.phone_at end,
-      mail_at = case when s.mail then now() else a.mail_at end
+      mail_at = case when s.mail then now() else a.mail_at end,
+      phone_told = a.phone_told or coalesce(s.phone, false)
   from jsonb_to_recordset(mark_alerts.sent)
     s (check_key text, resolved boolean, phone boolean, mail boolean)
   where not coalesce(s.resolved, false) and a.check_key = s.check_key;
@@ -112,7 +133,7 @@ end
 $$;
 
 -- ok: a health-watch run ended well within its fail_after. late: none did. off: it has
--- never run here (or not within the time run records are kept). Three index lookups, since
+-- never run here, or not within the time run records are kept (90 days). Three index lookups, since
 -- anyone can call the function that reads this.
 create function ops.health_pulse()
 returns text
