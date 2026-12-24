@@ -1,5 +1,6 @@
-const { spawnSync } = require('node:child_process');
+const { execFile, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -190,6 +191,88 @@ describe('migration runner helpers', () => {
         hint: 'Only the following schemas are exposed: api',
       }),
     ).toEqual(['api']);
+    // PostgREST 12 and older put the list in the message.
+    expect(
+      lib('exposedFromError', {
+        message: 'The schema must be one of the following: api, public',
+        hint: null,
+      }),
+    ).toEqual(['api', 'public']);
+  });
+});
+
+describe('readExposedSchemas', () => {
+  const KEY = 'sb_publishable_test';
+  // Copied from a hosted project: the gateway keeps the root path for secret keys.
+  const ROOT_REFUSED = {
+    code: 'UNAUTHORIZED_INVALID_API_KEY_TYPE',
+    message: 'Invalid API key type',
+    hint: 'Only secret API keys can be used for this endpoint.',
+  };
+  let server;
+  let url;
+  let requests;
+  let answer;
+
+  beforeEach(async () => {
+    requests = [];
+    server = http.createServer((req, res) => {
+      requests.push({ path: req.url, headers: req.headers });
+      const [status, body] = /^\/rest\/v1\/?(\?|$)/.test(req.url) ? [401, ROOT_REFUSED] : answer;
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    url = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  afterEach(() => new Promise((done) => server.close(done)));
+
+  // Not call(): spawnSync would block the server above.
+  const read = (base) =>
+    new Promise((resolve, reject) => {
+      const code = `import { readExposedSchemas } from ${JSON.stringify(path.join(root, 'tools/db/migrate-lib.mjs'))};
+        process.stdout.write(JSON.stringify(await readExposedSchemas(${JSON.stringify(base)}, ${JSON.stringify(KEY)})));`;
+      execFile(process.execPath, ['--input-type=module', '-e', code], (err, stdout) =>
+        err ? reject(err) : resolve(JSON.parse(stdout)),
+      );
+    });
+
+  it('reads the list with a public key, without asking for the root path', async () => {
+    answer = [
+      406,
+      {
+        code: 'PGRST106',
+        details: null,
+        hint: 'Only the following schemas are exposed: api, public',
+        message: 'Invalid schema: kv_no_such_schema',
+      },
+    ];
+    expect(await read(`${url}/`)).toEqual({ schemas: ['api', 'public'] });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].path).toBe('/rest/v1/kv_no_such_relation');
+    expect(requests[0].headers).toMatchObject({
+      apikey: KEY,
+      'accept-profile': 'kv_no_such_schema',
+    });
+  });
+
+  it('gives the status and the error when the answer has no list', async () => {
+    answer = [401, ROOT_REFUSED];
+    expect(await read(url)).toEqual({
+      error:
+        'HTTP 401 UNAUTHORIZED_INVALID_API_KEY_TYPE: Invalid API key type. Only secret API keys can be used for this endpoint.',
+    });
+  });
+
+  it('gives the status when the answer is not JSON', async () => {
+    answer = [502, '<html>Bad gateway</html>'];
+    expect(await read(url)).toEqual({ error: 'HTTP 502: <html>Bad gateway</html>' });
+  });
+
+  it('gives the reason when the request itself fails', async () => {
+    const { error } = await read('http://127.0.0.1:1');
+    expect(error).toMatch(/^the request failed: \S/);
   });
 });
 

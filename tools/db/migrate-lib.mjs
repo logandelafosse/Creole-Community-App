@@ -122,3 +122,43 @@ export function exposedFromError(body) {
         .filter(Boolean)
     : null;
 }
+
+/** What an API error says, on one line: code, message and hint, or the raw text. */
+function apiErrorText(status, text, body) {
+  const said =
+    typeof body === 'object' && body
+      ? [body.message, body.hint]
+          .filter(Boolean)
+          .map((s) => String(s).replace(/\.$/, ''))
+          .join('. ')
+      : '';
+  const line = (said ? `${said}.` : text).replace(/\s+/g, ' ').trim().slice(0, 300);
+  return `HTTP ${status}${body?.code ? ` ${body.code}` : ''}${line ? `: ${line}` : ''}`;
+}
+
+/**
+ * Ask a hosted project which schemas its API exposes: { schemas } or { error }.
+ * Names a schema that doesn't exist, so PostgREST refuses and lists the real
+ * ones. The path must not be the root: Supabase keeps /rest/v1/ for secret keys.
+ */
+export async function readExposedSchemas(url, publishableKey) {
+  let res;
+  let text;
+  try {
+    res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/kv_no_such_relation`, {
+      headers: { apikey: publishableKey, 'Accept-Profile': 'kv_no_such_schema' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    text = await res.text();
+  } catch (err) {
+    return { error: `the request failed: ${err.cause?.message || err.cause?.code || err.message}` };
+  }
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: apiErrorText shows the text itself.
+  }
+  const schemas = body && exposedFromError(body);
+  return schemas ? { schemas } : { error: apiErrorText(res.status, text, body) };
+}
