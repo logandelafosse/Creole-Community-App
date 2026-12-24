@@ -65,7 +65,8 @@ Paths are under the repository root.
 | Invite redemptions and attempts | `0007_identity_invites.sql` |
 | Rate counters erased at purge | `0015_moderation_limits.sql`, `0059_account_purge.sql` (step 80) |
 | Notification settings, inbox, message settings, join requests, event reminders | `0038_notifications.sql`, `0036_messaging.sql`, `0018_groups.sql` (`groups.join_requests`), `0051_event_changes.sql` (`events.reminders`), `0059_account_purge.sql` |
-| Internal event log: ids only, not pruned; purge rewrites the account id to the nil id | `0001_kernel.sql` (`kernel.domain_events`), `0059_account_purge.sql` (`kernel.forget`) |
+| Internal event log: ids only, deleted 90 days after delivery; purge rewrites the account id to the nil id | `0001_kernel.sql` (`kernel.domain_events`), `0089_event_retention.sql`, `0059_account_purge.sql` (`kernel.forget`) |
+| Inbox notifications deleted after 90 days | `0089_event_retention.sql` (`notifications.prune_tick`) |
 | Comments by others on your posts erased with the posts | `0059_account_purge.sql` (`content.purge_account`, step 40) |
 | Reports on group content also reach the group's queue | `0057_group_moderation.sql` (header) |
 | Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |

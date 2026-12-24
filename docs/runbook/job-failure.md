@@ -17,7 +17,8 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_moderation_expire_evidence` | `kv-moderation-expire-evidence` | `moderation_expire_evidence` | 09:45 UTC | Old evidence is kept past its retention |
 | `job_feedback_prune` | `kv-feedback-prune` | `feedback_prune` | 09:20 UTC | Old feedback reply addresses, IP hashes, screenshot lists and items are kept past their retention (see [feedback](feedback.md)) |
 | `job_feedback_erase` | `kv-feedback-erase` | `feedback-erase` | 09:10 and 21:10 UTC | A deleted account's feedback text stays in the private repo; a run with a failed item is `failed` (see [feedback](feedback.md#erasing-feedback-when-an-account-is-deleted)) |
-| `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records and daily SLO figures pile up (see below) |
+| `job_notifications_prune` | `kv-notifications-prune` | `notifications_prune` | 07:50 UTC | Old notifications and delivery marks pile up (see below) |
+| `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records, daily SLO figures and delivered events pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
@@ -25,7 +26,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 
 `send-push` and the screening sweep record every run since migration 0066. A run that ends on an outage is `failed`, with the code that stopped it in `error` (for the sweep, `backlog:<code>` when it could not read the backlog); the counts are in `stats`. A sweep with screening off (no provider key) is `ok` with `"off": true`. Event reminders report `skip`: `events.scan_reminders()` writes an `ok` row only when it reminds someone, and when it raises its transaction rolls back and leaves no row, so no row can show it failing. Until it records every run, read its cron ticks (step 2 below).
 
-Run records are kept 90 days (`ops.job_runs_keep_days`) and daily SLO figures 13 months (`ops.sli_daily_keep_months`); `kv-ops-prune` deletes older rows each morning and records how many in its own run. To change a length, update its `kernel.config` value (at least 7 days and 2 months are always kept).
+Run records are kept 90 days (`ops.job_runs_keep_days`), daily SLO figures 13 months (`ops.sli_daily_keep_months`), and delivered events 90 days (`kernel.events_keep_days`); `kv-ops-prune` deletes older rows each morning and records how many in its own run. `kv-notifications-prune` does the same for notifications, kept 90 days (`notifications.keep_days`). Waiting and parked events are never deleted. To change a length, update its `kernel.config` value (at least 7 days, or 2 months for the SLO figures, are always kept).
 
 ## First checks
 

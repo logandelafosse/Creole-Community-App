@@ -33,7 +33,7 @@ Nouzòt is a community app for people connected to Louisiana Creole language and
 
 **Page claims.** If you ask to claim a page (for example an organization's page), you may send proof text and photos. Proof photos are private. Only you, moderators and admins can see them.
 
-**Usage and logs.** We record the days you opened the app (a list of dates). We keep records of our own server jobs for 90 days, and daily service-health figures for 13 months. These hold job names, status and counts, not your content. Other logs also exist. Our sign-in service keeps your sessions and an audit log of sign-in events, which may include your IP address. Our server functions write logs that can contain account identifiers (for example when an account is erased). Our internal event log records what happens in the app (for example "a post was created") with identifiers only, not your text, and it is not pruned on a schedule. [TODO(owner): what our hosting provider keeps in its own logs (IP addresses, device details, request records) and for how long.]
+**Usage and logs.** We record the days you opened the app (a list of dates). We keep records of our own server jobs for 90 days, and daily service-health figures for 13 months. These hold job names, status and counts, not your content. Other logs also exist. Our sign-in service keeps your sessions and an audit log of sign-in events, which may include your IP address. Our server functions write logs that can contain account identifiers (for example when an account is erased). Our internal event log records what happens in the app (for example "a post was created") with identifiers only, not your text. We delete an entry 90 days after it has been handled; one that could not be handled stays until we fix it. [TODO(owner): what our hosting provider keeps in its own logs (IP addresses, device details, request records) and for how long.]
 
 **Photos.** The app shrinks each photo and removes its metadata (such as location and camera details) before upload.
 
@@ -94,7 +94,8 @@ When an account is erased:
 | Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup) if you never get in |
 | Sign-up waiting for approval | No end date while it waits. If it is turned down, it is erased at the next daily cleanup |
 | Sign-in service sessions and audit log; server function logs | Audit log rows naming your account are erased with it. [TODO(owner): how long sessions and logs are kept, and the hosting provider's own logs] |
-| Internal event log | No end date. When your account is erased, your account identifier in it is replaced by an empty one |
+| Notifications in your in-app inbox | 90 days |
+| Internal event log | 90 days after an entry has been handled. An entry that could not be handled stays until we fix it. When your account is erased, your account identifier in it is replaced by an empty one |
 | Backups | [TODO(owner): backup period at our hosting plan; confirm with Supabase] |
 
 ## 7. Deleting your account

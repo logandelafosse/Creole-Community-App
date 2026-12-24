@@ -156,7 +156,7 @@ flowchart LR
   dispatch -->|when someone may need a push| push["send-push"]
 ```
 
-The `dispatch-events` function delivers each event at least once, so everything that handles an event must be safe to run twice. A failed delivery is retried with longer and longer waits, and after eight attempts it's set aside for a person to check. See [ADR 0004](adr/0004-domain-events-outbox.md).
+The `dispatch-events` function delivers each event at least once, so everything that handles an event must be safe to run twice. A failed delivery is retried with longer and longer waits, and after eight attempts it's set aside for a person to check. Delivered events are deleted after 90 days. See [ADR 0004](adr/0004-domain-events-outbox.md).
 
 ### Edge Functions
 
