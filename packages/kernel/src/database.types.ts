@@ -288,7 +288,7 @@ export type Database = {
                            },
 "health_alerts":
 { Args: Record<PropertyKey, never>; Returns: {
-              "change": string,"check_key": string,"detail": string,"items": number,"level": string,"observed": number,"opened_at": string,"runbook": string
+              "check_key": string,"detail": string,"items": number,"level": string,"mail_due": boolean,"observed": number,"opened_at": string,"phone_due": boolean,"repeated": boolean,"resolved": boolean,"runbook": string
             }[]
                            },
 "health_checks":

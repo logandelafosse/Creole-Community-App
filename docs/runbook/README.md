@@ -39,9 +39,9 @@ The thresholds are the monitoring plan's starting values (monitoring plan v2, se
 
 ## How alerts reach Logan
 
-Every 5 minutes the `health-watch` function sends each check that starts to `fail`: a page to the phone through ntfy, and every failure to Sentry, which sends mail. Both are free, and each is off until its secret is set. [Alerts](alerts.md) has what is sent, how to turn it on per project, and how to send a test. No hosted project has it on yet; until then, run the query above.
+Every 5 minutes the `health-watch` function sends each check that starts to `fail`: a page to the phone through ntfy, and every failure to Sentry, which sends mail (or to the phone, quietly, when Sentry is off or refuses it). Both are free, and each is off until its secret is set. [Alerts](alerts.md) has what is sent, how to turn it on per project, and how to send a test. No hosted project has it on yet; until then, run the query above.
 
-The `health` function answers a check from outside: `https://<project ref>.supabase.co/functions/v1/health` gives 200, or 503 when `health-watch` has stopped.
+The `health` function answers a check from outside: `https://<project ref>.supabase.co/functions/v1/health` gives 200, or 503 when no `health-watch` run has ended well for 30 minutes.
 
 ## Pages
 

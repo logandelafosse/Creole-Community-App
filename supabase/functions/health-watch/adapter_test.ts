@@ -99,12 +99,9 @@ Deno.test('mail is one Sentry event with codes and counts', async () => {
 Deno.test('a check-in names the environment and makes the monitor', async () => {
   const { adapter, sent } = setup();
   assertEquals(await adapter.checkIn('ok'), ok(null));
-  assertEquals(
-    sent[0]?.url,
-    'https://o42.ingest.us.sentry.io/api/99/cron/health-watch/abc123/?environment=dev',
-  );
+  assertEquals(sent[0]?.url, 'https://o42.ingest.us.sentry.io/api/99/cron/health-watch/abc123/');
   const body = JSON.parse(sent[0]?.body ?? '');
-  assertEquals(body.status, 'ok');
+  assertEquals([body.status, body.environment], ['ok', 'dev']);
   assertEquals(body.monitor_config.schedule, { type: 'interval', value: 5, unit: 'minute' });
 });
 
@@ -126,7 +123,7 @@ Deno.test('a refusal or an outage is a code, and logs name no topic or key', asy
   assertEquals(await down.adapter.checkIn('ok'), err('network'));
 });
 
-Deno.test('mark sends only what the database needs', async () => {
+Deno.test('mark passes on what each channel took', async () => {
   const calls: unknown[] = [];
   const { adapter } = setup({
     service: (fn, args) => {
@@ -134,12 +131,7 @@ Deno.test('mark sends only what the database needs', async () => {
       return Promise.resolve({ data: 1, error: null });
     },
   });
-  const opened_at = '2026-12-24T20:00:00Z';
-  assertEquals(await adapter.mark([{ ...mail.alert, change: 'opened', opened_at }]), ok(1));
-  assertEquals(calls, [
-    [
-      'mark_alerts',
-      { sent: [{ check_key: 'outbox_lag', change: 'opened', level: 'page', opened_at }] },
-    ],
-  ]);
+  const taken = [{ check_key: 'outbox_lag', resolved: false, phone: true, mail: false }];
+  assertEquals(await adapter.mark(taken), ok(1));
+  assertEquals(calls, [['mark_alerts', { sent: taken }]]);
 });

@@ -89,15 +89,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
       const rows = await callRpc<Alert[] | null>(deps.service, 'health_alerts');
       return rows.ok ? ok(rows.value ?? []) : rows;
     },
-    mark: (alerts) =>
-      callRpc<number>(deps.service, 'mark_alerts', {
-        sent: alerts.map(({ check_key, change, level, opened_at }) => ({
-          check_key,
-          change,
-          level,
-          opened_at,
-        })),
-      }),
+    mark: (taken) => callRpc<number>(deps.service, 'mark_alerts', { sent: taken }),
     sendPhone: (m) =>
       post(
         'ntfy',
@@ -148,11 +140,13 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
       if (!dsn) return Promise.resolve(err('bad_dsn'));
       return post(
         'sentry_cron',
-        `${dsn.origin}/api/${dsn.project}/cron/${MONITOR}/${dsn.publicKey}/?environment=${encodeURIComponent(environment)}`,
+        `${dsn.origin}/api/${dsn.project}/cron/${MONITOR}/${dsn.publicKey}/`,
         { 'content-type': 'application/json' },
         // Alerts when no run checks in for about 10 minutes (plan 3.6).
+        // With a JSON body Sentry reads the environment from the body, not the address.
         JSON.stringify({
           status,
+          environment,
           monitor_config: {
             schedule: { type: 'interval', value: 5, unit: 'minute' },
             checkin_margin: 5,

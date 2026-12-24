@@ -1,28 +1,33 @@
--- M6: what health-watch is told to send. A check is reported when it starts to fail,
--- again after its level's repeat time, and once when it passes; a warning changes
--- nothing. What was not marked as sent is due again. api.health_pulse() shows whether
--- health-watch itself still runs. All of it is for the server only.
+-- M6: what health-watch is told to send. A check is due when it starts to fail, again
+-- after its level's repeat time, and once when it passes; a warning changes nothing. Each
+-- channel stays due until it is marked. api.health_pulse() shows whether health-watch
+-- itself still works. All of it is for the server only.
 begin;
-select plan(29);
+select plan(36);
 
+-- check:level:what is due (P phone, M mail), or check:level:fine:...; quiet rows left out.
 create function pg_temp.due() returns text[]
 language plpgsql as $$
 declare r text[];
 begin
   perform tests.set_service();
-  select coalesce(array_agg(a.check_key || ':' || a.change || ':' || a.level), '{}') into r
-  from api.health_alerts() a;
+  select coalesce(array_agg(a.check_key || ':' || a.level || case when a.resolved then ':fine' else '' end
+    || ':' || case when a.phone_due then 'P' else '' end || case when a.mail_due then 'M' else '' end), '{}')
+  into r from api.health_alerts() a
+  where a.phone_due or a.mail_due or a.resolved;
   perform tests.reset_role();
   return r;
 end $$;
 
--- Marks everything due as sent, as the function does.
-create function pg_temp.send() returns integer
+-- What the function does after a run where these channels took everything due.
+create function pg_temp.send(phone boolean, mail boolean) returns integer
 language plpgsql as $$
 declare n integer;
 begin
   perform tests.set_service();
-  select api.mark_alerts(coalesce(jsonb_agg(to_jsonb(a)), '[]')) into n from api.health_alerts() a;
+  select api.mark_alerts(coalesce(jsonb_agg(jsonb_build_object('check_key', a.check_key,
+    'resolved', a.resolved, 'phone', send.phone and a.phone_due, 'mail', send.mail and a.mail_due)), '[]'))
+  into n from api.health_alerts() a;
   perform tests.reset_role();
   return n;
 end $$;
@@ -88,27 +93,33 @@ select is(pg_temp.pulse(), 'ok', 'the pulse is ok after a good run');
 select pg_temp.dispatcher('6 minutes');
 select is(pg_temp.due(), '{}'::text[], 'a warning sends nothing');
 select pg_temp.dispatcher('11 minutes');
-select is(pg_temp.due(), array['job_dispatch_events:opened:page'], 'a check that fails is due');
-select is(pg_temp.due(), array['job_dispatch_events:opened:page'],
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'], 'a check that fails is due');
+create temp table began as select a.opened_at from ops.alerts a;
+update ops.alerts set opened_at = opened_at - interval '5 minutes';
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'],
   'and stays due until it is marked as sent');
-select is(pg_temp.send(), 1, 'marking it records one alert');
+select is((select a.opened_at from ops.alerts a),
+  (select b.opened_at - interval '5 minutes' from began b),
+  'one failing period keeps its start, sent or not, so mail groups it');
+select is(pg_temp.send(false, true), 1, 'mail takes it, the phone refuses');
+select is(pg_temp.due(), array['job_dispatch_events:page:P'], 'only the phone is still due');
+select pg_temp.send(true, true);
 select is(pg_temp.due(), '{}'::text[], 'sent once, it is not sent every five minutes');
 
-update ops.alerts set sent_at = now() - interval '3 hours';
+update ops.alerts set phone_at = now() - interval '3 hours', mail_at = now() - interval '3 hours';
 select is(pg_temp.due(), '{}'::text[], 'a page still failing after 3 hours stays quiet');
-update ops.alerts set opened_at = now() - interval '5 hours', sent_at = now() - interval '4 hours';
-select is(pg_temp.due(), array['job_dispatch_events:still:page'], 'after 4 hours it is sent again');
-select pg_temp.send();
-select is((select a.opened_at from ops.alerts a), now() - interval '5 hours',
-  'a repeat keeps the time the failure began');
+update ops.alerts set phone_at = now() - interval '4 hours', mail_at = now() - interval '4 hours';
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'], 'after 4 hours it is sent again');
+select pg_temp.send(true, true);
 
 select pg_temp.dispatcher('6 minutes');
 select is(pg_temp.due(), '{}'::text[], 'back to a warning, the alert stays open and quiet');
+select is((select count(*) from ops.alerts), 1::bigint, 'and is not closed');
 select pg_temp.dispatcher('0 minutes');
-select is(pg_temp.due(), array['job_dispatch_events:resolved:page'], 'passing again is told once');
-select pg_temp.send();
-select is(pg_temp.due() || (select count(*)::text from ops.alerts), array['0'],
-  'and then the alert is gone');
+select is(pg_temp.due(), array['job_dispatch_events:page:fine:P'],
+  'passing again is told once, to the phone');
+select pg_temp.send(true, false);
+select is((select count(*) from ops.alerts), 0::bigint, 'and then the alert is gone');
 
 -- Tickets, and a ticket that becomes a page -----------------------------------------------------------
 
@@ -118,19 +129,29 @@ values ('dispatch-events', now() - interval '13 minutes', now() - interval '13 m
 insert into kernel.job_runs (job, started_at, status)
 values ('dispatch-events', now() - interval '12 minutes', 'running'),
        ('dispatch-events', now() - interval '30 seconds', 'running');
-select is(pg_temp.due(), array['job_dispatch_events:opened:ticket'], 'a stuck run is a ticket');
-select pg_temp.send();
-update ops.alerts set sent_at = now() - interval '5 hours';
-select is(pg_temp.due(), '{}'::text[], 'a ticket is not repeated after 5 hours');
+select is(pg_temp.due(), array['job_dispatch_events:ticket:PM'], 'a stuck run is a ticket');
+select pg_temp.send(false, true);
+update ops.alerts set mail_at = now() - interval '5 hours';
+select is(pg_temp.due(), array['job_dispatch_events:ticket:P'], 'a ticket is not mailed again after 5 hours');
+create temp table stuck as select job, started_at, finished_at, status from kernel.job_runs where job = 'dispatch-events';
 select pg_temp.dispatcher('11 minutes');
-select is(pg_temp.due(), array['job_dispatch_events:opened:page'],
-  'a ticket that becomes a page is sent at once');
+select is(pg_temp.due(), array['job_dispatch_events:page:PM'],
+  'a ticket that becomes a page is due at once, on both channels');
+select pg_temp.send(true, true);
+delete from kernel.job_runs where job = 'dispatch-events';
+insert into kernel.job_runs (job, started_at, finished_at, status) select * from stuck;
+select is(pg_temp.due(), '{}'::text[], 'back to a ticket, it is not due again');
+select is((select a.level from ops.alerts a), 'page',
+  'and stays a page until it passes, so moving between the two does not page each time');
 
--- A check no longer watched closes its alert.
-select pg_temp.send();
+select pg_temp.dispatcher('0 minutes');
+update ops.alerts set phone_at = null;
+select is(pg_temp.due(), array['job_dispatch_events:page:fine:'],
+  'the phone is not told a check is fine when it never heard of the failure');
+select pg_temp.dispatcher('11 minutes');
 update ops.expectations set watched = false where key = 'job_dispatch_events';
-select is(pg_temp.due(), array['job_dispatch_events:resolved:page'],
-  'a check no longer watched closes its alert');
+select is(pg_temp.due(), '{}'::text[], 'a check no longer watched is not reported');
+select is((select count(*) from ops.alerts), 0::bigint, 'and its alert is closed');
 
 -- The pulse ----------------------------------------------------------------------------------------------
 
@@ -138,6 +159,8 @@ update kernel.job_runs set started_at = now() - interval '31 minutes' where job 
 insert into kernel.job_runs (job, started_at, finished_at, status)
 values ('health-watch', now(), now(), 'failed');
 select is(pg_temp.pulse(), 'late', 'failed runs only for half an hour: the pulse is late');
+delete from kernel.job_runs where job = 'health-watch' and status = 'ok';
+select is(pg_temp.pulse(), 'ok', 'a first run minutes ago, even failed, is not late yet');
 
 select * from finish();
 rollback;

@@ -1,16 +1,17 @@
 // health-watch: tells a person when a health check fails (monitoring plan M6).
-// Cron calls it every 5 minutes. One run: record the run, ask the database what
-// to send (api.health_alerts: a check that starts to fail, still fails, or
-// passes again), send it, mark what went out, and check in with Sentry's cron
-// monitor, which alerts when the check-ins stop.
+// Cron calls it every 5 minutes. One run: record the run, ask the database which
+// alerts are open and which channel is due for each (api.health_alerts), send,
+// record what each channel took, and check in with Sentry's cron monitor, which
+// alerts when the check-ins stop.
 //
 // Two channels, each off until its secret is set:
-// - phone (ntfy): pages, at the highest priority.
-// - mail (Sentry): every failing check, one issue each.
-// Tickets go to the phone, quietly, only while mail is off. Each alert has one
-// channel that must take it before it is marked: phone for a page, mail for a
-// ticket, or the other when that one is off. What isn't marked is sent again by
-// the next run. With both off, nothing is marked.
+// - mail (Sentry): every failing check, one issue per failing period.
+// - phone (ntfy): pages, at the highest priority. Tickets too, without a sound,
+//   when mail is off or refused them.
+// The phone is told that a check is fine again only if it was told of the
+// failure. What a channel refuses stays due for that channel, so the next run
+// tries again, and the run is recorded as failed. So is a run with no channel:
+// nobody would hear of a failure.
 //
 // With {"test": true} it sends one test alert to every channel instead.
 // The words here are for the operator, in English, so they don't come from the
@@ -21,7 +22,8 @@ import type { FunctionSpec } from '../_shared/serve.ts';
 
 export interface Alert {
   check_key: string;
-  change: 'opened' | 'still' | 'resolved';
+  /** The check passes again. */
+  resolved: boolean;
   level: 'page' | 'ticket';
   detail: string;
   observed: number | null;
@@ -29,6 +31,19 @@ export interface Alert {
   /** Repo path of the page that says what to do. */
   runbook: string;
   opened_at: string;
+  /** This channel has not been told, or not for the level's repeat time. */
+  phone_due: boolean;
+  mail_due: boolean;
+  /** A channel was told before. */
+  repeated: boolean;
+}
+
+/** What each channel took of one alert. */
+export interface Taken {
+  check_key: string;
+  resolved: boolean;
+  phone: boolean;
+  mail: boolean;
 }
 
 export interface PhoneMessage {
@@ -57,7 +72,7 @@ export interface HealthWatchAdapter {
   now(): Date;
   startRun(): Promise<Result<number>>;
   alerts(): Promise<Result<Alert[]>>;
-  mark(alerts: Alert[]): Promise<Result<number>>;
+  mark(taken: Taken[]): Promise<Result<number>>;
   sendPhone(message: PhoneMessage): Promise<Result<null>>;
   sendMail(alert: MailAlert): Promise<Result<null>>;
   /** Tells Sentry's cron monitor this run happened. */
@@ -75,7 +90,7 @@ export interface HealthWatchInput {
 }
 
 export type HealthWatchOutput =
-  { due: number; sent: number } | { phone: Sent; mail: Sent; check_in: Sent };
+  { failing: number; phone: number; mail: number } | { phone: Sent; mail: Sent; check_in: Sent };
 
 export function parse(body: unknown): Result<HealthWatchInput> {
   if (body === null) return ok({ test: false });
@@ -95,13 +110,15 @@ function duration(seconds: number): string {
 }
 
 /** One line about a check: "outbox_lag: lag_seconds, 11 min". */
-export function describe(a: Pick<Alert, 'check_key' | 'change' | 'detail' | 'observed'>): string {
-  if (a.change === 'resolved') return `${a.check_key}: fine again`;
+export function describe(
+  a: Pick<Alert, 'check_key' | 'resolved' | 'detail' | 'observed' | 'repeated'>,
+): string {
+  if (a.resolved) return `${a.check_key}: fine again`;
   const seen =
     a.observed === null
       ? ''
       : `, ${AGES.test(a.detail) ? duration(a.observed) : String(a.observed)}`;
-  return `${a.check_key}: ${a.detail}${seen}${a.change === 'still' ? ' (still failing)' : ''}`;
+  return `${a.check_key}: ${a.detail}${seen}${a.repeated ? ' (still failing)' : ''}`;
 }
 
 const INDEX = 'docs/runbook/README.md';
@@ -186,16 +203,41 @@ export async function handle(
   }
 
   const errors: string[] = [];
-  const failing = due.value.filter((a) => a.change !== 'resolved');
-  const phoneFor = (a: Alert) => phoneOn && (a.level === 'page' || !mailOn);
+  if (!phoneOn && !mailOn) errors.push('no_channel');
+  const failing = due.value.filter((a) => !a.resolved);
+
+  // Mail first, so that the phone can take the tickets it refuses.
+  const mailTook = new Set<Alert>();
+  const mailRefused = new Set<Alert>();
+  if (mailOn) {
+    await Promise.all(
+      failing
+        .filter((a) => a.mail_due)
+        .map(async (a) => {
+          const done = await adapter.sendMail({
+            title: `Nouzòt ${environment}: ${describe({ ...a, repeated: false })}`,
+            key: `${a.check_key}:${a.level}:${a.opened_at}`,
+            alert: a,
+          });
+          (done.ok ? mailTook : mailRefused).add(a);
+          if (!done.ok) errors.push(`mail:${done.code}`);
+        }),
+    );
+  }
 
   // Phone: one message for the pages, one for the tickets, one for what is fine again.
   const phoneTook = new Set<Alert>();
   if (phoneOn) {
+    const forPhone = due.value.filter((a) => a.phone_due);
     const groups = [
-      ['page', failing.filter((a) => a.level === 'page')],
-      ['ticket', failing.filter((a) => a.level === 'ticket' && phoneFor(a))],
-      ['resolved', due.value.filter((a) => a.change === 'resolved' && phoneFor(a))],
+      ['page', forPhone.filter((a) => !a.resolved && a.level === 'page')],
+      [
+        'ticket',
+        forPhone.filter(
+          (a) => !a.resolved && a.level === 'ticket' && (!mailOn || mailRefused.has(a)),
+        ),
+      ],
+      ['resolved', forPhone.filter((a) => a.resolved)],
     ] as const;
     for (const [kind, alerts] of groups) {
       const message = phoneMessage(environment, alerts, kind);
@@ -206,29 +248,14 @@ export async function handle(
     }
   }
 
-  // Mail: one issue per failing check. A check that passes again sends no mail.
-  const mailTook = new Set<Alert>();
-  if (mailOn) {
-    const results = await Promise.all(
-      failing.map(async (a) => ({
-        a,
-        done: await adapter.sendMail({
-          title: `Nouzòt ${environment}: ${describe({ ...a, change: 'opened' })}`,
-          key: `${a.check_key}:${a.level}:${a.opened_at}`,
-          alert: a,
-        }),
-      })),
-    );
-    for (const { a, done } of results) {
-      if (done.ok) mailTook.add(a);
-      else errors.push(`mail:${done.code}`);
-    }
-  }
-
-  const taken = due.value.filter((a) => {
-    if (!phoneOn && !mailOn) return false;
-    if (phoneFor(a)) return phoneTook.has(a);
-    return a.change === 'resolved' || mailTook.has(a);
+  // A resolved alert closes once the phone heard of it, or needn't.
+  const taken = due.value.flatMap((a): Taken[] => {
+    const phone = phoneTook.has(a);
+    const mail = mailTook.has(a);
+    const closes = a.resolved && (phone || !a.phone_due || !phoneOn);
+    return closes || (!a.resolved && (phone || mail))
+      ? [{ check_key: a.check_key, resolved: a.resolved, phone, mail }]
+      : [];
   });
   if (taken.length > 0) {
     const marked = await adapter.mark(taken);
@@ -240,7 +267,7 @@ export async function handle(
     if (!checked.ok) errors.push(`check_in:${checked.code}`);
   }
 
-  const out = { due: due.value.length, sent: taken.length };
+  const out = { failing: failing.length, phone: phoneTook.size, mail: mailTook.size };
   const done = await adapter.finishRun(
     run.value,
     errors.length > 0 ? 'failed' : 'ok',

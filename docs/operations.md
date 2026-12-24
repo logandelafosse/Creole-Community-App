@@ -35,9 +35,9 @@ The public `health` function answers `GET https://<project ref>.supabase.co/func
 
 | Answer | Meaning |
 | --- | --- |
-| 200, `"watch": "ok"` | The project works, and the health checks are being read |
-| 200, `"watch": "off"` | The project works, but alerts were never turned on |
-| 503, `watch_late` | The project works, but nothing is reading the health checks |
+| 200, `"watch": "ok"` | The project works, and so do its alerts |
+| 200, `"watch": "off"` | The project works, but `health-watch` has never run |
+| 503, `watch_late` | The project works, but its alerts don't: no run of `health-watch` has ended well for 30 minutes |
 | Another error, or no answer | The functions or the database are down |
 
 ## Find the right page
