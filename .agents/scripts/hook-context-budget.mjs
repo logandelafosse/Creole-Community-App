@@ -14,7 +14,6 @@ import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_BUDGET = 200_000;
 const STEP = 100_000;
-const DIP = 50_000; // A smaller drop is not a compaction, so it doesn't bring a note back.
 const TAIL_BYTES = 1024 * 1024;
 
 /** Context tokens of the newest main-thread reply in a transcript's lines, or null. */
@@ -80,11 +79,13 @@ function main() {
   const budget = budgetFrom(process.env.CONTEXT_BUDGET_TOKENS);
   const now = level(tokens, budget);
 
-  // Remembers the level already told, until the context drops well below it (/compact).
+  // Remembers the level already told, until the context drops well below it (/compact). A small
+  // dip doesn't bring the note back.
+  const dip = Math.min(50_000, budget / 4);
   const id = String(payload.session_id).replace(/[^\w-]/g, '');
   const state = path.join(os.tmpdir(), `context-budget-${id}`);
   const told = fs.existsSync(state) ? Number(fs.readFileSync(state, 'utf8')) || 0 : 0;
-  if (now > told || level(tokens + DIP, budget) < told) fs.writeFileSync(state, String(now));
+  if (now > told || level(tokens + dip, budget) < told) fs.writeFileSync(state, String(now));
   if (now <= told) return;
 
   const hookSpecificOutput = {

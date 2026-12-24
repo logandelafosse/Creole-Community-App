@@ -36,7 +36,7 @@ describe('context budget hook', () => {
         hook_event_name: 'PostToolUse',
         ...payload,
       }),
-      env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, ...env },
+      env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, CONTEXT_BUDGET_TOKENS: '', ...env },
       encoding: 'utf8',
     });
     expect(result.status).toBe(0);
@@ -90,6 +90,14 @@ describe('context budget hook', () => {
     expect(run({}, { CONTEXT_BUDGET_TOKENS: '400000' })).toBeNull();
     expect(run({}, { CONTEXT_BUDGET_TOKENS: '300k' })).toBeNull();
     expect(run({}, { CONTEXT_BUDGET_TOKENS: 'lots' })).not.toBeNull();
+  });
+
+  it('tells again after a compaction with a small budget', () => {
+    const told = [55000, 5000, 55000].map((tokens) => {
+      lines.push(reply(tokens));
+      return Boolean(run({}, { CONTEXT_BUDGET_TOKENS: '50k' }));
+    });
+    expect(told).toEqual([true, false, true]);
   });
 
   it('stays silent when the transcript is missing or not JSON', () => {
