@@ -24,6 +24,7 @@ The following table shows the state of each integration on December 24, 2026.
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
+| [Health alerts](#health-alerts) | Telling the operator that something stopped | Built, not turned on |
 | [Error reporting](#error-reporting) | Reporting crashes | Not connected |
 | [Share links](#share-links) | Opening a shared post in the app | The app makes links, but the site that opens them isn't built |
 | [Web hosting](#web-hosting) | Serving the web app | No host chosen |
@@ -212,6 +213,16 @@ The code is in `packages/events/src/components/addToCalendar.ts` and `packages/e
 The app has a hook for sending errors to a reporting service, but no service is connected, so nothing is sent. The hook passes on the error's name, message, and stack trace, the route pattern, the module, an error code, and the app's version and environment. It removes email addresses, tokens, and keys that match known patterns. It doesn't remove other text from an error message.
 
 To connect a service, set the provider in `apps/mobile/src/reporting.ts`. The scrubbing code is in `packages/kernel/src/report.ts`. The app has no analytics.
+
+## Health alerts
+
+Every five minutes, the `health-watch` function reads the project's health checks and tells the operator when one starts to fail.
+
+- **Service:** [ntfy](https://ntfy.sh/), for notifications on the operator's phone, and [Sentry](https://sentry.io/), for email and for noticing that the checks stopped running.
+- **Data it receives:** the names of the failing checks, short codes, and counts. No member data.
+- **Code:** `supabase/functions/health-watch/`.
+- **Settings:** the function secrets `KV_ENVIRONMENT`, `KV_NTFY_TOPIC`, `KV_NTFY_TOKEN`, and `KV_SENTRY_DSN`. See [Alerts](runbook/alerts.md#turning-alerts-on).
+- **Status:** built, not turned on. Each service is off until its secret is set.
 
 ## Share links
 

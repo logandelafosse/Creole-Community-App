@@ -50,6 +50,7 @@ test('the runbook has a page per alert and the five task pages, all linked from 
     'purge-failure.md',
     'moderation-queue.md',
     'feedback.md',
+    'alerts.md',
     'moderation-duty.md',
     'restore-hidden-content.md',
     'rotate-secrets.md',
@@ -70,6 +71,7 @@ test('each alert page says what it means, what to check first, and how to fix it
     'purge-failure.md',
     'moderation-queue.md',
     'feedback.md',
+    'alerts.md',
   ]) {
     const text = fs.readFileSync(path.join(dir, page), 'utf8');
     for (const heading of ['## What it means', '## First checks', '## Fix']) {

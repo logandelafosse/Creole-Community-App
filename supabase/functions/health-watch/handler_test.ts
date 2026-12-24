@@ -1,0 +1,231 @@
+import { assertEquals, assertStringIncludes } from '@std/assert';
+import { err, ok, type Result } from '../_shared/result.ts';
+import {
+  describe,
+  handle,
+  parse,
+  type Alert,
+  type HealthWatchAdapter,
+  type MailAlert,
+  type PhoneMessage,
+} from './handler.ts';
+
+const alert = (over: Partial<Alert> = {}): Alert => ({
+  check_key: 'outbox_lag',
+  change: 'opened',
+  level: 'page',
+  detail: 'lag_seconds',
+  observed: 660,
+  items: 3,
+  runbook: 'docs/runbook/outbox-lag.md',
+  opened_at: '2026-12-24T20:00:00Z',
+  ...over,
+});
+const ticket = (over: Partial<Alert> = {}): Alert =>
+  alert({
+    check_key: 'job_media_cleanup',
+    level: 'ticket',
+    detail: 'failed_runs',
+    observed: 1,
+    items: 1,
+    runbook: 'docs/runbook/job-failure.md',
+    ...over,
+  });
+
+interface Fake extends HealthWatchAdapter {
+  phone: PhoneMessage[];
+  mail: MailAlert[];
+  marked: string[];
+  checkIns: string[];
+  finished: unknown[];
+}
+
+function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fake {
+  const f: Fake = {
+    phone: [],
+    mail: [],
+    marked: [],
+    checkIns: [],
+    finished: [],
+    environment: 'dev',
+    phoneOn: true,
+    mailOn: true,
+    now: () => new Date('2026-12-24T20:00:00Z'),
+    startRun: () => Promise.resolve(ok(7)),
+    alerts: () => Promise.resolve(due),
+    mark: (alerts) => {
+      f.marked.push(...alerts.map((a) => `${a.check_key}:${a.change}`));
+      return Promise.resolve(ok(alerts.length));
+    },
+    sendPhone: (m) => {
+      f.phone.push(m);
+      return Promise.resolve(ok(null));
+    },
+    sendMail: (m) => {
+      f.mail.push(m);
+      return Promise.resolve(ok(null));
+    },
+    checkIn: (status) => {
+      f.checkIns.push(status);
+      return Promise.resolve(ok(null));
+    },
+    finishRun: (id, status, stats, error) => {
+      f.finished.push([id, status, stats, error]);
+      return Promise.resolve(ok(null));
+    },
+    ...over,
+  };
+  return f;
+}
+const run = { test: false };
+
+Deno.test('parse takes no body or a test flag', () => {
+  assertEquals(parse(null), ok({ test: false }));
+  assertEquals(parse({}), ok({ test: false }));
+  assertEquals(parse({ test: true }), ok({ test: true }));
+  assertEquals(parse({ test: 'yes' }), err('invalid'));
+  assertEquals(parse([]), err('invalid'));
+});
+
+Deno.test('a quiet run sends nothing and checks in', async () => {
+  const f = fake(ok([]));
+  assertEquals(await handle(run, f), ok({ due: 0, sent: 0 }));
+  assertEquals([f.phone, f.mail, f.marked], [[], [], []]);
+  assertEquals(f.checkIns, ['ok']);
+  assertEquals(f.finished, [[7, 'ok', { due: 0, sent: 0, channels: 2 }, undefined]]);
+});
+
+Deno.test('a page goes to the phone, urgent, and to mail; a ticket goes to mail only', async () => {
+  const f = fake(ok([alert(), ticket()]));
+  assertEquals(await handle(run, f), ok({ due: 2, sent: 2 }));
+  assertEquals(f.phone, [
+    {
+      title: 'Nouzòt dev: outbox_lag is failing',
+      body: 'outbox_lag: lag_seconds, 11 min',
+      urgent: true,
+      page: 'docs/runbook/outbox-lag.md',
+    },
+  ]);
+  assertEquals(
+    f.mail.map((m) => m.title),
+    [
+      'Nouzòt dev: outbox_lag: lag_seconds, 11 min',
+      'Nouzòt dev: job_media_cleanup: failed_runs, 1',
+    ],
+  );
+  assertEquals(f.marked, ['outbox_lag:opened', 'job_media_cleanup:opened']);
+});
+
+Deno.test('without mail, tickets go to the phone in one quiet message', async () => {
+  const f = fake(ok([ticket(), ticket({ check_key: 'sync_sources' })]), { mailOn: false });
+  assertEquals(await handle(run, f), ok({ due: 2, sent: 2 }));
+  assertEquals(f.phone.length, 1);
+  assertEquals(f.phone[0]?.urgent, false);
+  assertEquals(f.phone[0]?.title, 'Nouzòt dev: 2 checks need a look');
+  assertEquals(f.phone[0]?.page, 'docs/runbook/README.md');
+  assertEquals(f.checkIns, []);
+});
+
+Deno.test('a page that passes again is told once on the phone, and never by mail', async () => {
+  const f = fake(ok([alert({ change: 'resolved' }), ticket({ change: 'resolved' })]));
+  assertEquals(await handle(run, f), ok({ due: 2, sent: 2 }));
+  assertEquals(
+    f.phone.map((m) => [m.title, m.body, m.urgent]),
+    [['Nouzòt dev: outbox_lag is fine again', 'outbox_lag: fine again', false]],
+  );
+  assertEquals(f.mail, []);
+  assertEquals(f.marked, ['outbox_lag:resolved', 'job_media_cleanup:resolved']);
+});
+
+Deno.test('a page the phone did not take is not marked, even when mail took it', async () => {
+  const f = fake(ok([alert(), ticket()]), {
+    sendPhone: () => Promise.resolve(err('http_429')),
+  });
+  assertEquals(await handle(run, f), ok({ due: 2, sent: 1 }));
+  assertEquals(f.marked, ['job_media_cleanup:opened']);
+  assertEquals(f.finished, [[7, 'failed', { due: 2, sent: 1, channels: 2 }, 'phone:http_429']]);
+  assertEquals(f.checkIns, ['ok']);
+});
+
+Deno.test('a ticket mail did not take is not marked; a page the phone took is', async () => {
+  const f = fake(ok([alert(), ticket()]), { sendMail: () => Promise.resolve(err('timeout')) });
+  await handle(run, f);
+  assertEquals(f.marked, ['outbox_lag:opened']);
+  assertEquals(f.finished, [[7, 'failed', { due: 2, sent: 1, channels: 2 }, 'mail:timeout']]);
+});
+
+Deno.test('with no phone, mail takes the pages', async () => {
+  const f = fake(ok([alert()]), { phoneOn: false });
+  assertEquals(await handle(run, f), ok({ due: 1, sent: 1 }));
+  assertEquals(f.phone, []);
+  assertEquals(f.marked, ['outbox_lag:opened']);
+});
+
+Deno.test('with both channels off, nothing is marked, so alerts wait for a channel', async () => {
+  const f = fake(ok([alert(), ticket({ change: 'resolved' })]), {
+    phoneOn: false,
+    mailOn: false,
+  });
+  assertEquals(await handle(run, f), ok({ due: 2, sent: 0 }));
+  assertEquals(f.marked, []);
+  assertEquals(f.finished, [[7, 'ok', { due: 2, sent: 0, channels: 0 }, undefined]]);
+});
+
+Deno.test('one failing period is one mail thread, and a later one is another', async () => {
+  const f = fake(ok([alert({ change: 'still' }), alert({ opened_at: '2026-12-25T01:00:00Z' })]));
+  await handle(run, f);
+  assertEquals(
+    f.mail.map((m) => m.key),
+    ['outbox_lag:page:2026-12-24T20:00:00Z', 'outbox_lag:page:2026-12-25T01:00:00Z'],
+  );
+  assertStringIncludes(f.phone[0]?.body ?? '', '(still failing)');
+});
+
+Deno.test('when the checks cannot be read, the run fails and Sentry hears an error', async () => {
+  const f = fake(err('timeout'));
+  assertEquals(await handle(run, f), err('timeout'));
+  assertEquals(f.checkIns, ['error']);
+  assertEquals(f.finished, [[7, 'failed', {}, 'alerts:timeout']]);
+
+  const down = fake(ok([]), { startRun: () => Promise.resolve(err('network')) });
+  assertEquals(await handle(run, down), err('network'));
+  assertEquals(down.checkIns, ['error']);
+});
+
+Deno.test('a mark or check-in that fails fails the run', async () => {
+  const f = fake(ok([alert()]), {
+    mark: () => Promise.resolve(err('unknown')),
+    checkIn: () => Promise.resolve(err('http_500')),
+  });
+  await handle(run, f);
+  assertEquals(f.finished, [
+    [7, 'failed', { due: 1, sent: 1, channels: 2 }, 'mark:unknown,check_in:http_500'],
+  ]);
+});
+
+Deno.test('a test reaches every channel, records no run and marks nothing', async () => {
+  const f = fake(ok([alert()]));
+  assertEquals(await handle({ test: true }, f), ok({ phone: 'ok', mail: 'ok', check_in: 'ok' }));
+  assertEquals(f.phone[0]?.title, 'Nouzòt dev: test alert');
+  assertEquals(f.mail.length, 1);
+  assertEquals([f.marked, f.finished], [[], []]);
+});
+
+Deno.test('a test says which channel is off or refused', async () => {
+  const f = fake(ok([]), { mailOn: false, sendPhone: () => Promise.resolve(err('http_403')) });
+  assertEquals(
+    await handle({ test: true }, f),
+    ok({ phone: 'http_403', mail: 'off', check_in: 'off' }),
+  );
+});
+
+Deno.test('ages read as minutes, hours or days; counts stay counts', () => {
+  const says = (detail: string, observed: number | null) =>
+    describe({ check_key: 'x', change: 'opened', detail, observed });
+  assertEquals(says('since_last_run', 90), 'x: since_last_run, 90 s');
+  assertEquals(says('since_last_run', 660), 'x: since_last_run, 11 min');
+  assertEquals(says('never_ran', 100_000), 'x: never_ran, 28 h');
+  assertEquals(says('oldest_open_seconds', 259_200), 'x: oldest_open_seconds, 3 days');
+  assertEquals(says('failed_runs', 3), 'x: failed_runs, 3');
+  assertEquals(says('no_runs', null), 'x: no_runs');
+});

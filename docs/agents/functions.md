@@ -32,6 +32,12 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 
 The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`; there is no lockfile yet (`"lock": false`); add one from a machine that runs Deno.
 
+## Health alerts (`health-watch`) and the public check (`health`)
+
+Each 5 minutes pg_cron runs `ops.health_watch_tick()`, which posts to `health-watch` (callers: `cron`, `service`). The function records a run, reads `api.health_alerts()` (checks that start to fail, still fail after the repeat time, or pass again), sends them to ntfy and Sentry, and records what was taken with `api.mark_alerts()`. The database decides what is due; the function decides only which channel. What a channel refuses is not marked, so the next run sends it again, and the run is `failed` with the code. With no channel set it marks nothing. `{"test": true}` sends a test to every channel, and records no run. The alert text is for the operator, in English, so it is not in the catalog; it holds check names, codes and counts only. Secrets: `KV_ENVIRONMENT`, `KV_NTFY_TOPIC`, `KV_NTFY_TOKEN` (optional), `KV_SENTRY_DSN`. See `docs/runbook/alerts.md`.
+
+`health` (caller: `visitor`; `GET` and `HEAD`, through `spec.methods`) calls `api.health_pulse()` and answers 200, or 503 `watch_late` when `health-watch` ran before and has had no good run within its `fail_after`. `KV_DEPLOY_SHA`, when set at deploy, is returned as `version`.
+
 ## Outbox dispatcher (`dispatch-events`)
 
 `kernel.emit()` writes events to `kernel.domain_events` in the writer's transaction. Each minute pg_cron runs `kernel.dispatch_tick()`, which posts to `dispatch-events` with the cron secret. The function records a `kernel.job_runs` row, claims a batch with `api.outbox_claim` (rows are leased with `for update skip locked`, so two runs never share a row), calls every route for each event, then calls `api.outbox_delivered` or `api.outbox_failed`.

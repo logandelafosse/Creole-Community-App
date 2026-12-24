@@ -4,7 +4,7 @@ Checks `job_*`. Owner: Logan. Level: page for `job_dispatch_events` and `job_sen
 
 ## What it means
 
-Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed`). A check fails when a job has not run within its threshold, when its newest runs failed (3 in a row for the dispatcher, `send-push` and the screening sweep, 1 for the others), or when a run has stayed `running` for more than `ops.stuck_run_minutes` (10) with no finished run after it (a ticket, even for the dispatcher). It reports the worst of the three. A job that has never run warns until its `fail_after` has passed since its expectation row was made, then fails. A SQL job that raises an error leaves no row at all, so for those a failure shows up as a missed run.
+Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed`). A check fails when a job has not run within its threshold, when its newest runs failed (3 in a row for the dispatcher, `send-push`, the screening sweep and `health-watch`, 1 for the others), or when a run has stayed `running` for more than `ops.stuck_run_minutes` (10) with no finished run after it (a ticket, even for the dispatcher). It reports the worst of the three. A job that has never run warns until its `fail_after` has passed since its expectation row was made, then fails. A SQL job that raises an error leaves no row at all, so for those a failure shows up as a missed run.
 
 | Check | Cron job | `job_runs` name | Schedule | What stops |
 | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_notifications_prune` | `kv-notifications-prune` | `notifications_prune` | 07:50 UTC | Old notifications and delivery marks pile up (see below) |
 | `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records, daily SLO figures and delivered events pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
+| `job_health_watch` | `kv-health-watch` | `health-watch` | every 5 minutes | Alerts (see [alerts](alerts.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | `screening-sweep` | every 15 minutes | The screening backlog |

@@ -33,7 +33,7 @@ Do each step on dev, try it with a dev build or Expo Go, then repeat on prod.
 13. **Jou Jòrdi and Nouzòt content on day one** (Logan): set Jou Jòrdi's real `feed_url` and Nouzòt's `export_url`, run the import with announcing off, check the library and directory, then turn announcing on (same page, step 5). The seeded pages and groups come with the migrations.
 14. **Apple token revocation** (Logan): required by App Store guideline 5.1.1(v) before Apple reviews the build ([Turning on Apple token revocation](../agents/session-facts.md#turning-on-apple-token-revocation-needs-logan-before-beta-builds-k105)).
 15. **Screening** (Logan, optional for the beta): off until a provider is chosen ([Turning on screening](../agents/session-facts.md#turning-on-screening-needs-logan-not-done-yet)).
-16. **Alerts** (Logan): pick how alerts reach you ([Runbook](../runbook/README.md#how-alerts-reach-logan-his-choice-nothing-is-sent-yet)); until then, run `select * from api.health_checks();` daily during the beta.
+16. **Alerts** (Logan): turn on the phone and mail alerts, and send a test ([Turning alerts on](../runbook/alerts.md#turning-alerts-on)); until then, run `select * from api.health_checks();` daily during the beta.
 17. **Web app** (Logan, optional for the beta): the host and its settings are in the "Web app" section that K104 adds to `docs/agents/session-facts.md`.
 
 ## D. Builds
