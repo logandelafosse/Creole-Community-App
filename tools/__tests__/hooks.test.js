@@ -141,6 +141,8 @@ describe('PreToolUse pull request description', () => {
       `gh pr create --title x --body "$(cat ${heredoc})"`,
       `gh api repos/kv/app/pulls -f title=x -f body="${complete}"`,
       `cat > old.md ${heredoc}gh pr create --title x --body-file old.md`,
+      `cat > old.md ${heredoc}gh pr create --title x --body-file ./old.md`,
+      `gh pr create --title x --body-file - ${heredoc}`,
     ]) {
       expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
     }
@@ -153,7 +155,7 @@ describe('PreToolUse pull request description', () => {
     write('pr.md', complete);
     write('msg.txt', 'fix: x');
     write('sub/pr.md', good);
-    expect(bash('git commit -F msg.txt && gh pr create --body-file pr.md').status).toBe(0);
+    expect(bash('git log -F msg.txt && gh pr create --body-file pr.md').status).toBe(0);
     expect(bash('cd sub && ls; cd .. && gh pr create --body-file pr.md').status).toBe(0);
     expect(bash('cd sub && gh pr create \\\n  --title x \\\n  --body-file pr.md').status).toBe(2);
   });
@@ -186,5 +188,23 @@ describe('PreToolUse pull request description', () => {
     ]) {
       expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
     }
+  });
+
+  test('lets a call through when it changes the description or the branch first', () => {
+    write('pr.md', good);
+    for (const command of [
+      'gh pr create --title x --body "$(cat <<EOF\n$(cat body.txt)\nEOF\n)"',
+      `cat > new.md <<EOF\n${good}\n[before]($BASE/1.png)\nEOF\ngh pr create --body-file new.md`,
+      "python3 - <<'PY'\nopen('pr.md','w').write('x')\nPY\ngh pr create --body-file pr.md",
+      'node make.mjs && gh pr create --body-file pr.md',
+      'git checkout main && gh pr create --body-file pr.md',
+      'git rm apps/mobile/app/home.tsx && git commit -m x && gh pr create --body-file pr.md',
+      'GH_REPO=other/app gh pr create --body-file pr.md',
+      "cat > doc.md <<'END-DOC'\n<<'EOF'\n  EOF\ngh pr create --body-file pr.md\nEND-DOC",
+    ]) {
+      expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
+    }
+    expect(bash('git push -u origin x 2>&1 | tail -1; gh pr create -F pr.md').status).toBe(2);
+    expect(bash('gh pr create -Bmain -Fpr.md').status).toBe(2);
   });
 });

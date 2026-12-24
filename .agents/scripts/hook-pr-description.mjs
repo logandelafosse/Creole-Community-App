@@ -55,16 +55,18 @@ function ghCreate(words) {
   };
 }
 
-/** A description file's text: from an earlier heredoc in the same call, else from disk. */
-function fileText(file, dir, earlier) {
-  const mentions = earlier.filter(({ words }) => words.some((w) => w.text.includes(file)));
-  if (mentions.length === 0) {
-    const full = path.resolve(dir, file);
-    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : undefined;
-  }
-  const { words, heredoc } = mentions.at(-1);
-  const writes = words.map((w) => w.text).join(' ') === `cat > ${file}`;
-  return mentions.length === 1 && writes ? heredoc : undefined;
+// Commands that change neither a file nor the branch. After any other one, what is on disk now may
+// not be what the pull request will hold.
+const HARMLESS =
+  /^(cd|echo|ls|head|tail|grep|wc|true|git (push|status|log|diff|show|fetch|branch|remote|rev-parse))$/;
+
+function harmless(words) {
+  const [name, verb] = words.map((w) => w.text);
+  const command = name === 'git' ? `git ${verb}` : name;
+  return (
+    HARMLESS.test(command) &&
+    !words.some((w, i) => w.text === '>' && words[i + 1]?.text !== '/dev/null')
+  );
 }
 
 /** { body, head, base, repo, dir } when the call opens a PR with a description it can read. */
@@ -75,21 +77,32 @@ export function pullRequestFrom({ tool_name: tool = '', tool_input: input = {}, 
   }
   if (tool !== 'Bash' || !/\bgh\b/.test(input.command ?? '')) return null;
   const commands = simpleCommands(input.command) ?? [];
+  const written = new Map(); // Files this call writes with cat > file <<'EOF'.
   let dir = cwd;
-  for (const [i, { words }] of commands.entries()) {
-    if (words[0].text === 'cd') {
-      if (!words[1]?.literal) return null;
-      dir = path.resolve(dir, words[1].text);
-    }
+  for (const { words, heredoc } of commands) {
     const pr = ghCreate(words);
-    if (!pr) continue;
-    const known = [pr.body, pr.bodyFile, pr.head, pr.base].every((w) => !w || w.literal);
-    if (!known) return null;
-    const body = pr.bodyFile
-      ? fileText(pr.bodyFile.text, dir, commands.slice(0, i))
-      : pr.body?.text;
-    if (body === undefined) return null;
-    return { body, head: pr.head?.text, base: pr.base?.text, repo: pr.repo, dir };
+    if (pr) {
+      if (![pr.body, pr.bodyFile, pr.head, pr.base].every((w) => !w || w.literal)) return null;
+      const file = pr.bodyFile && path.resolve(dir, pr.bodyFile.text);
+      let body = pr.body?.text;
+      if (pr.bodyFile && /^(-|\/dev\/stdin)$/.test(pr.bodyFile.text)) {
+        body = heredoc?.literal ? heredoc.text : undefined;
+      } else if (written.has(file)) body = written.get(file);
+      else if (file && fs.existsSync(file) && fs.statSync(file).isFile()) {
+        body = fs.readFileSync(file, 'utf8');
+      }
+      if (body === undefined) return null;
+      return { body, head: pr.head?.text, base: pr.base?.text, repo: pr.repo, dir };
+    }
+    const [name, sign, target, ...more] = words;
+    if (name.text === 'cat' && sign?.text === '>' && target?.literal && !more.length) {
+      if (!heredoc?.literal) return null;
+      written.set(path.resolve(dir, target.text), heredoc.text);
+    } else if (!harmless(words)) return null;
+    if (name.text === 'cd') {
+      if (!sign?.literal || sign.text.startsWith('~')) return null;
+      dir = path.resolve(dir, sign.text);
+    }
   }
   return null;
 }

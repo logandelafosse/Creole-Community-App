@@ -169,7 +169,7 @@ export function checksNotRun(paths) {
       'functions: cd supabase/functions && deno lint && deno check . && deno test --allow-read=.',
     ],
     [
-      /^(apps|packages|tools\/(release|ui-evidence))\/|^package(-lock)?\.json$/,
+      /^(apps|packages|tools\/(release|ui-evidence))\/|^tools\/export-all\.js$|^package(-lock)?\.json$/,
       'build: npm run build',
     ],
     [/./, 'secrets: gitleaks git --config .gitleaks.toml .'],

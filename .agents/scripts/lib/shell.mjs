@@ -1,22 +1,35 @@
 // Reads the simple commands in a Bash call, enough to find the one that opens a pull request and
 // the text it sends. Anything a shell would have to run to know is marked, never guessed.
 
-const HEREDOC = /^<<-?\s*(['"]?)(\w+)\1/;
+const HEREDOC = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([\w.-]+))/;
 const KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until', 'time', '!', '{']);
 
-/** The lines after `from` up to the one that is only `word`, and where the text goes on. */
-function heredocAt(text, from, word) {
+/** What `<<EOF` at the start of `text` opens: its closing line, and whether a shell expands it. */
+function heredocStart(text) {
+  const m = HEREDOC.exec(text);
+  if (!m) return null;
+  const [all, dash, single, double, backslash, plain] = m;
+  const quoted = Boolean(single ?? double ?? backslash);
+  return { length: all.length, end: single ?? double ?? plain, dash, quoted };
+}
+
+/** The lines from `from` up to the closing one, and where the text goes on. */
+function heredocText(text, from, { end, dash, quoted }) {
   const lines = text.slice(from).split('\n');
-  const end = lines.findIndex((line) => line.trim() === word);
-  if (end === -1) return null;
-  const body = lines.slice(0, end).join('\n');
-  return { body, next: from + lines.slice(0, end + 1).join('\n').length };
+  const last = lines.findIndex((line) => (dash ? line.replace(/^\t+/, '') : line) === end);
+  if (last === -1) return null;
+  const body = lines.slice(0, last).join('\n');
+  return {
+    text: body,
+    literal: quoted || !/(^|[^\\])[$`]/.test(body),
+    next: from + lines.slice(0, last + 1).join('\n').length,
+  };
 }
 
 /**
  * [{ words: [{ text, literal }], heredoc }] in order. A word is literal when it holds no variable
- * or command substitution, except "$(cat <<'EOF' ... EOF)", whose text is known. Returns null for a
- * call it can't follow (an open quote or heredoc).
+ * or command substitution, except "$(cat <<'EOF' ... EOF)", whose text is known. A heredoc is
+ * { text, literal } too. Returns null for a call it can't follow (an open quote or heredoc).
  */
 export function simpleCommands(text) {
   const commands = [];
@@ -54,12 +67,14 @@ export function simpleCommands(text) {
       i += 1;
       while (text[i] !== '"') {
         if (i >= text.length) return null;
-        const cat = /^\$\(\s*cat\s+(<<-?\s*(['"]?)(\w+)\2)[ \t]*\n/.exec(text.slice(i));
-        if (cat) {
-          const doc = heredocAt(text, i + cat[0].length, cat[3]);
+        const cat = /^\$\(\s*cat\s+(?=<<)/.exec(text.slice(i));
+        const start = cat && heredocStart(text.slice(i + cat[0].length));
+        const rest = start && /^[ \t]*\n/.exec(text.slice(i + cat[0].length + start.length));
+        if (rest) {
+          const doc = heredocText(text, i + cat[0].length + start.length + rest[0].length, start);
           const close = doc && /^\s*\)/.exec(text.slice(doc.next));
           if (!close) return null;
-          add(doc.body);
+          add(doc.text, doc.literal);
           i = doc.next + close[0].length;
         } else if (text[i] === '\\' && /["\\$`\n]/.test(text[i + 1] ?? '')) {
           if (text[i + 1] !== '\n') add(text[i + 1]);
@@ -70,20 +85,22 @@ export function simpleCommands(text) {
         }
       }
       i += 1;
-    } else if (c === '<' && HEREDOC.test(text.slice(i))) {
+    } else if (c === '<' && heredocStart(text.slice(i, i + 200))) {
       endWord();
-      const m = HEREDOC.exec(text.slice(i));
-      pending.push({ command, word: m[2] });
-      i += m[0].length;
+      const start = heredocStart(text.slice(i, i + 200));
+      pending.push({ command, start });
+      i += start.length;
+    } else if (/^\d?>&[\d-]/.test(text.slice(i, i + 4)) && !word) {
+      i += /^\d?>&[\d-]/.exec(text.slice(i, i + 4))[0].length; // 2>&1 is not a command's end.
     } else if (c === '#' && !word) {
       while (i < text.length && text[i] !== '\n') i += 1;
     } else if (c === '\n') {
       endCommand();
       i += 1;
-      for (const { command: owner, word: end } of pending) {
-        const doc = heredocAt(text, i, end);
+      for (const { command: owner, start } of pending) {
+        const doc = heredocText(text, i, start);
         if (!doc) return null;
-        owner.heredoc = doc.body;
+        owner.heredoc = doc;
         i = doc.next + 1;
       }
       pending = [];
@@ -105,20 +122,20 @@ export function simpleCommands(text) {
   }
   endCommand();
   for (const { words } of commands) {
-    while (words.length > 1 && (KEYWORDS.has(words[0].text) || /^\w+=/.test(words[0].text))) {
-      words.shift();
-    }
+    while (words.length > 1 && KEYWORDS.has(words[0].text)) words.shift();
   }
   return commands;
 }
 
-/** The value of the first of these options (`--body x`, `--body=x`, `-b x`), as a word, or undefined. */
+/** The value of the first of these options (`--body x`, `--body=x`, `-b x`, `-bx`), as a word, or undefined. */
 export function optionValue(words, ...names) {
   for (let i = 0; i < words.length; i += 1) {
     const { text, literal } = words[i];
     if (names.includes(text)) return words[i + 1];
     const name = names.find((n) => n.startsWith('--') && text.startsWith(`${n}=`));
     if (name) return { text: text.slice(name.length + 1), literal };
+    const short = names.find((n) => /^-\w$/.test(n) && text.startsWith(n));
+    if (short) return { text: text.slice(2).replace(/^=/, ''), literal };
   }
   return undefined;
 }
