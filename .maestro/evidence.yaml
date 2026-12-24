@@ -40,6 +40,11 @@ appId: app.nouzot.community.dev
       id: 'tab-home'
     timeout: 15000
     label: 'light home after sign-in'
+- extendedWaitUntil:
+    visible: ".*on the dev version.*"
+    timeout: 10000
+    label: 'the toast shows, light'
+- assertVisible: 'Dev version'
 - takeScreenshot: ev-light-signed-in
 - extendedWaitUntil:
     notVisible:
@@ -82,4 +87,9 @@ appId: app.nouzot.community.dev
       id: 'tab-home'
     timeout: 15000
     label: 'dark home after sign-in'
+- extendedWaitUntil:
+    visible: ".*on the dev version.*"
+    timeout: 10000
+    label: 'the toast shows, dark'
+- assertVisible: 'Dev version'
 - takeScreenshot: ev-dark-signed-in
