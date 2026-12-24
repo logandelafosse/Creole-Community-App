@@ -145,7 +145,7 @@
       "searchHint": "Matches titles and descriptions",
       "types": {
         "label": "Resource types",
-        "all": "All",
+        "all": "All types",
         "book": "Books",
         "learning": "Learning",
         "video": "Videos",
@@ -160,7 +160,7 @@
       },
       "learn": {
         "title": "Learn a language",
-        "body": "Lessons, dictionaries and more for Kouri-Vini, Louisiana French and Louisiana Spanish",
+        "body": "Kouri-Vini, Louisiana French and Louisiana Spanish",
         "empty": "No learning resources yet",
         "noneInLanguage": "No learning resources in this language yet"
       },

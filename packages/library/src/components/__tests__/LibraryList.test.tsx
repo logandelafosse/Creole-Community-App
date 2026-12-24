@@ -235,7 +235,7 @@ describe('LibraryList loading', () => {
     expect(screen.queryByLabelText('Loading more resources')).toBeNull();
   });
 
-  test('Clear search also sets the type back to All', async () => {
+  test('Clear search also sets the type back to All types', async () => {
     const { client, calls } = fakeClient();
     await library(client);
     await waitFor(() => expect(rows()).toHaveLength(4));
@@ -243,7 +243,7 @@ describe('LibraryList loading', () => {
     await waitFor(() => expect(screen.getByText('No resources match your search')).toBeTruthy());
     await fireEvent.press(screen.getByText('Clear search'));
     await waitFor(() => expect(rows()).toHaveLength(4));
-    expect(screen.getByLabelText('All').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByLabelText('All types').props.accessibilityState.checked).toBe(true);
     expect(screen.getByLabelText('Music').props.accessibilityState.checked).toBe(false);
     expect(searches(calls)).toEqual([{}, { type: 'music' }, {}]);
   });
