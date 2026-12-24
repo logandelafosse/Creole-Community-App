@@ -17,7 +17,7 @@
 --   first evidence counts as read. Newer evidence gives kv:conflict, and so does a restore
 --   through a closed case while a newer one is open.
 -- * A screening pass that releases content held for a recent warning (0024) also closes the
---   case its hold opened, unless a member has reported it since.
+--   case its hold opened, unless a member reported it or a moderator reopened it.
 -- * The evidence for an event's post now has the event's title, description, place and
 --   link; the post itself has no text.
 --
@@ -383,6 +383,8 @@ begin
     where c.subject_type = t.type and c.subject_id = apply_screening.subject_id
       and c.state = 'open'
       and not exists (select from moderation.reports r where r.case_id = c.case_id)
+      -- Nor one a moderator has already worked on and reopened.
+      and not exists (select from moderation.actions a where a.case_id = c.case_id)
       and (select e.snapshot ->> 'state' from moderation.evidence e where e.case_id = c.case_id
            order by e.taken_at desc, e.evidence_id desc limit 1) = 'held'
     returning c.* into done;

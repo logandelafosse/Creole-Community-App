@@ -1,7 +1,7 @@
 -- 0092: held content waits in the moderators' queue, and
 -- `restore` publishes it.
 begin;
-select plan(62);
+select plan(64);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -222,6 +222,13 @@ select is(pg_temp.act(:'m_id', pg_temp.case_of(:'r_id'), 'restore'), 'kv:conflic
 select is(pg_temp.pass(:'r_id', 'Unread words'), 'passed', 'a screening pass');
 select is(array[pg_temp.state(:'r_id'), split_part(pg_temp.cases(:'r_id'), ':', 1)],
   array['(published,)', '1'], 'publishes it, but the report still waits for a moderator');
+
+-- A case a moderator reopened is theirs to close.
+select pg_temp.post(:'a_id', 'zzheld once more') as id \gset ro_
+select pg_temp.case_of(:'ro_id') as id \gset roc_
+select pg_temp.act(:'m_id', :'roc_id', 'restore') as _, pg_temp.act(:'m_id', :'roc_id', 'reopen') as _r \gset
+select is(pg_temp.pass(:'ro_id', 'zzheld once more'), 'passed', 'a pass after a reopen');
+select is(split_part(pg_temp.cases(:'ro_id'), ':', 1), '1', 'leaves the reopened case open');
 
 select * from finish();
 rollback;
