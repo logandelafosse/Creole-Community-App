@@ -36,7 +36,7 @@ describe('context budget hook', () => {
         hook_event_name: 'PostToolUse',
         ...payload,
       }),
-      env: { ...process.env, TMPDIR: dir, ...env },
+      env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir, ...env },
       encoding: 'utf8',
     });
     expect(result.status).toBe(0);
@@ -56,6 +56,21 @@ describe('context budget hook', () => {
     expect(told).toEqual([true, false, true, false, true]);
   });
 
+  it('does not repeat itself when the size dips a little', () => {
+    const told = [201000, 199500, 200500, 199000, 202000].map((tokens) => {
+      lines.push(reply(tokens));
+      return Boolean(run());
+    });
+    expect(told).toEqual([true, false, false, false, false]);
+  });
+
+  it('counts tokens written to the cache, and reads the end of a long transcript', () => {
+    lines.push(reply(1000), JSON.stringify({ type: 'user', text: 'x'.repeat(1500000) }));
+    const usage = { input_tokens: 5, cache_creation_input_tokens: 250000 };
+    lines.push(JSON.stringify({ type: 'assistant', message: { usage } }));
+    expect(run().additionalContext).toContain('250k tokens');
+  });
+
   it('names the event and the size', () => {
     lines.push(reply(210000));
     const out = run();
@@ -73,6 +88,8 @@ describe('context budget hook', () => {
   it('takes another budget from CONTEXT_BUDGET_TOKENS', () => {
     lines.push(reply(210000));
     expect(run({}, { CONTEXT_BUDGET_TOKENS: '400000' })).toBeNull();
+    expect(run({}, { CONTEXT_BUDGET_TOKENS: '300k' })).toBeNull();
+    expect(run({}, { CONTEXT_BUDGET_TOKENS: 'lots' })).not.toBeNull();
   });
 
   it('stays silent when the transcript is missing or not JSON', () => {

@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_BUDGET = 200_000;
 const STEP = 100_000;
+const DIP = 50_000; // A smaller drop is not a compaction, so it doesn't bring a note back.
 const TAIL_BYTES = 1024 * 1024;
 
 /** Context tokens of the newest main-thread reply in a transcript's lines, or null. */
@@ -35,6 +36,12 @@ export function contextTokens(lines) {
     if (total > 0) return total;
   }
   return null;
+}
+
+/** The budget from CONTEXT_BUDGET_TOKENS: "300000" or "300k". Anything else means the default. */
+export function budgetFrom(text = '') {
+  const m = /^([1-9]\d*)(k?)$/i.exec(text.trim());
+  return m ? Number(m[1]) * (m[2] ? 1000 : 1) : DEFAULT_BUDGET;
 }
 
 /** 0 under the budget, 1 from the budget, and one more for each further STEP. */
@@ -70,14 +77,14 @@ function main() {
   if (!payload.transcript_path || !payload.session_id || payload.agent_id) return;
   const tokens = contextTokens(tail(payload.transcript_path));
   if (tokens === null) return;
-  const budget = Number(process.env.CONTEXT_BUDGET_TOKENS) || DEFAULT_BUDGET;
+  const budget = budgetFrom(process.env.CONTEXT_BUDGET_TOKENS);
   const now = level(tokens, budget);
 
-  // Remembers the level already told. After /compact the level drops, and so does this.
+  // Remembers the level already told, until the context drops well below it (/compact).
   const id = String(payload.session_id).replace(/[^\w-]/g, '');
   const state = path.join(os.tmpdir(), `context-budget-${id}`);
   const told = fs.existsSync(state) ? Number(fs.readFileSync(state, 'utf8')) || 0 : 0;
-  if (now !== told) fs.writeFileSync(state, String(now));
+  if (now > told || level(tokens + DIP, budget) < told) fs.writeFileSync(state, String(now));
   if (now <= told) return;
 
   const hookSpecificOutput = {
