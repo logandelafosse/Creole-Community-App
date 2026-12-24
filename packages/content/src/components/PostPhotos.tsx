@@ -32,9 +32,10 @@ export function PostPhotos({ ids, uriOf, shapeOf, whole }: Props) {
   if (ids.length === 0) return null;
   const grid = !whole && ids.length > 1;
   return (
-    // The width limit keeps a tall photo on screen in a wide browser window.
+    // The width limit keeps a tall photo on screen in a wide browser window. `items-start`:
+    // without it iOS and Android stretch the grid's frames to a height of 0.
     <View
-      className={`w-full max-w-xl self-center ${grid ? 'flex-row flex-wrap justify-between gap-y-2' : 'gap-3'}`}
+      className={`w-full max-w-xl self-center ${grid ? 'flex-row flex-wrap items-start justify-between gap-y-2' : 'gap-3'}`}
     >
       {ids.map((id, i) => {
         const uri = uriOf?.(id) ?? null;

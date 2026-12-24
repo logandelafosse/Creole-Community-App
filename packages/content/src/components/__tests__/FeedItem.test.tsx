@@ -209,6 +209,9 @@ describe('FeedItem', () => {
         [1, '49%'],
         [1, '49%'],
       ]);
+      // Without this, iOS and Android give the frames no height; the web hides the fault.
+      const grid = screen.getByTestId('feed-item-photo-tall').parent;
+      expect(grid?.props.className).toContain('items-start');
     });
 
     test("the post's own screen shows every photo whole", async () => {
