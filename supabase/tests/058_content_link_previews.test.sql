@@ -1,6 +1,6 @@
 -- K48: link previews are cached by URL; only the server stores them.
 begin;
-select plan(27);
+select plan(34);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -149,6 +149,37 @@ insert into moderation.sanctions (account_id, kind, until)
 values (:'n_id', 'suspension', now() + interval '1 day');
 select is(pg_temp.request(:'n_id', 'https://example.com/f'), 'kv:suspended',
   'a suspended member can not unfurl');
+
+-- On a post ------------------------------------------------------------------------------
+select tests.make_member() as id \gset r_
+insert into content.posts (author_actor_id, account_id, text, content_language, link_url)
+values (actors.actor_of(:'r_id'), :'r_id', 'supper', 'en', 'https://example.com/a')
+returning post_id as linked \gset
+insert into content.posts (author_actor_id, account_id, text, content_language, link_url)
+values (actors.actor_of(:'r_id'), :'r_id', 'new', 'en', 'https://example.com/never')
+returning post_id as bare \gset
+
+create function pg_temp.titles(account uuid, post uuid) returns text language sql as $$
+  select pg_temp.as_account(account, format(
+    'select concat_ws(''/'', coalesce((select link_title from api.get_post(%1$L)), ''-''),
+       coalesce((select link_title from api.get_timeline(''everyone'') where post_id = %1$L), ''-''))',
+    post))
+$$;
+
+select is(pg_temp.titles(:'m_id', :'linked'), 'Gumbo night, updated/Gumbo night, updated',
+  'a post and the timeline carry the stored title, also past the cache time');
+select is(pg_temp.titles(:'m_id', :'bare'), '-/-', 'a link never fetched has none');
+insert into moderation.word_filter (term, list) values ('gumbo', 'hold');
+select is(pg_temp.titles(:'m_id', :'linked'), '-/-',
+  'a title with a word on the hold list is left out');
+update moderation.word_filter set list = 'block' where term = 'gumbo';
+select is(pg_temp.titles(:'m_id', :'linked'), '-/-', 'and one on the block list');
+delete from moderation.word_filter where term = 'gumbo';
+select pg_temp.save('https://example.com/a', null, 'https://example.com/g.jpg', null) as done \gset
+select is(pg_temp.titles(:'m_id', :'linked'), '-/-', 'a page with no title has none');
+select is(content.link_title(null), null, 'nor has a post with no link');
+select ok(not has_function_privilege('authenticated', 'content.link_title(text)', 'execute'),
+  'members can not look a title up by its link');
 
 select * from finish();
 rollback;
