@@ -24,6 +24,7 @@
     "@kv/notifications": "*",
     "@kv/sources": "*",
     "@kv/ui": "*",
+    "@sentry/react-native": "~8.28.1",
     "@shopify/flash-list": "~2.3.2",
     "expo": "~58.1.4",
     "expo-application": "~58.1.2",

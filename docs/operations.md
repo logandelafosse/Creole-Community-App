@@ -85,7 +85,7 @@ Both reports hold only counts and percentages. They never include text that a me
 
 Edge Functions write one line of JSON for each event. A line has an event name, IDs, and short codes. It never has post text, email addresses, or tokens. To read the logs, open the function in the Supabase dashboard.
 
-The app's crash reports aren't connected to a service yet. See [Error reporting](integrations.md#error-reporting).
+The phone app's crash reports go to Sentry once a build has its settings. See [Error reporting](integrations.md#error-reporting).
 
 ## Settings
 

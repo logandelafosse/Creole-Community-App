@@ -91,7 +91,7 @@ The production line limit is 1,000 changed lines in `apps/`, `packages/` and `su
 
 After the export, `tools/release/check-export.js` fails the build when a bundle contains `service_role`, an `sk-` or `sb_secret_` key, a server-only variable name (any name in `.env.example` without `EXPO_PUBLIC_`, plus a fixed list), or the fake account client marker `__kv_fake_account_client__`.
 
-It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR.
+It also prints each platform's JS size and fails when one grows more than `maxGrowthPercent` over the baseline in `tools/release/bundle-budget.json`. When growth is expected, run `npm run build -- --update-baseline` and say why in the PR. Sentry is in a bundle only when `EXPO_PUBLIC_SENTRY_DSN` is set, so these sizes don't include it.
 
 ## Expo Go
 

@@ -56,11 +56,14 @@ EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas 
 
 - `EXPO_PUBLIC_SUPABASE_URL`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `EXPO_PUBLIC_SENTRY_DSN`: optional; turns on error reports ([Error reporting](#error-reporting)).
 - `EXPO_PUBLIC_LINK_DOMAIN`: optional override of the share link domain. The domain is decided: `links.nouzot.app` (Decision K62), and unset, share links use it. Read in one place, `LINK_DOMAIN` in `packages/kernel/src/links.ts`. Still to do (Logan): point DNS for `links.nouzot.app` at the link site host. Not built yet: the link site (K63), iOS associated domains and Android app links. They must use the same domain.
 
 ## Error reporting
 
-`kernel.report(error, context)` sends only the route pattern, module and `Result` code, scrubbed of emails, tokens and keys (`packages/kernel/src/report.ts`). The provider is set in `apps/mobile/src/reporting.ts`; none is connected yet, so reports go nowhere. Reporting is off in Jest and local development. Connecting Sentry (assumed by the tech spec) needs a Sentry project, its DSN as a client setting in EAS environments, and a Sentry auth token as an EAS secret for source map upload.
+`kernel.report(error, context)` sends only the route pattern, module and `Result` code, scrubbed of emails, tokens and keys (`packages/kernel/src/report.ts`). The provider is Sentry (`apps/mobile/src/sentry.ts`), chosen in `apps/mobile/src/reporting.ts`: phone builds only, when `EXPO_PUBLIC_SENTRY_DSN` is set. Sentry also catches native crashes and unhandled errors; `safeEvent` lets out only the scrubbed error, its stack, our tags, phone facts and a random install ID, and breadcrumbs are off. Reporting is off in Jest and local development. The bundler leaves Sentry out of a build without a DSN, so the `build` job's sizes don't include it (about 1.5 MB more on each phone platform, measured 2026-12-24).
+
+To turn it on (Logan), in each EAS environment that builds an app to share (`preview`, `production`): `EXPO_PUBLIC_SENTRY_DSN` (plain text; it only allows sending) and `SENTRY_AUTH_TOKEN` (secret; an organization token from Sentry's settings, for source maps). In Sentry's project settings, turn off the storing of IP addresses. The organization and project names are in `apps/mobile/app.config.ts`. Then make a build, and check that a test error arrives with a readable stack. Before members use such a build, the privacy policy's Sentry lines need Logan's check.
 
 ## Turning on the outbox dispatcher (per hosted project, not done yet)
 

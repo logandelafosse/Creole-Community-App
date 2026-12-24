@@ -1,0 +1,133 @@
+import * as kernel from '@kv/kernel';
+import * as Sentry from '@sentry/react-native';
+
+import { startReporting } from '../src/reporting';
+import { safeEvent, sentryOptions, startSentry } from '../src/sentry';
+
+jest.mock('@sentry/react-native', () => {
+  const real = jest.requireActual<typeof Sentry>('@sentry/react-native');
+  return { ...real, init: jest.fn() };
+});
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { version: '0.1.0', extra: { variant: 'production' } } },
+}));
+
+const { init: realInit } = jest.requireActual<typeof Sentry>('@sentry/react-native');
+const init = jest.mocked(Sentry.init);
+const DSN = 'https://abc123@o1.ingest.us.sentry.io/2';
+const flush = () => Sentry.getClient()?.flush(1000);
+
+/** The real SDK, sending into a list instead of the network. */
+function startCollecting() {
+  const sent: string[] = [];
+  init.mockImplementation((options) =>
+    realInit({
+      ...options,
+      transport: () => ({
+        send: (envelope) => {
+          sent.push(JSON.stringify(envelope));
+          return Promise.resolve({});
+        },
+        flush: () => Promise.resolve(true),
+      }),
+    }),
+  );
+  return sent;
+}
+
+// The SDK starts timers it never stops, which would keep Jest open.
+let timers: jest.SpyInstance;
+beforeEach(() => {
+  timers = jest.spyOn(global, 'setInterval');
+});
+
+afterEach(async () => {
+  for (const { value } of timers.mock.results) clearInterval(value);
+  timers.mockRestore();
+  await Sentry.getClient()?.close();
+  init.mockReset();
+  delete process.env.EXPO_PUBLIC_SENTRY_DSN;
+});
+
+describe('Sentry', () => {
+  test('is not started without a DSN, or in local development', () => {
+    startReporting(false);
+    process.env.EXPO_PUBLIC_SENTRY_DSN = DSN;
+    startReporting(true);
+    expect(init).not.toHaveBeenCalled();
+    startReporting(false);
+    expect(init).toHaveBeenCalledWith(expect.objectContaining({ dsn: DSN, environment: 'prod' }));
+  });
+
+  test('has every option that sends more than an error turned off', () => {
+    const options = sentryOptions(DSN, 'prod');
+    expect(options).toMatchObject({
+      sendDefaultPii: false,
+      maxBreadcrumbs: 0,
+      attachScreenshot: false,
+      attachViewHierarchy: false,
+      enableCaptureFailedRequests: false,
+    });
+    expect(options.beforeBreadcrumb?.({ message: 'x' })).toBeNull();
+    for (const off of [
+      'tracesSampleRate',
+      'replaysSessionSampleRate',
+      'replaysOnErrorSampleRate',
+    ]) {
+      expect(options).not.toHaveProperty(off);
+    }
+  });
+
+  test('sends the error, its stack and our tags, and nothing the SDK gathered', async () => {
+    const sent = startCollecting();
+    const provider = startSentry(DSN, 'dev');
+    Sentry.addBreadcrumb({ message: 'breadcrumb-text', data: { url: 'https://x/secret-path' } });
+    Sentry.setUser({ id: 'install-1', email: 'member-mail', username: 'member-name' });
+    Sentry.setExtra('extra', 'extra-text');
+    Sentry.setTag('other', 'tag-text');
+    Sentry.setContext('profile', { bio: 'context-text' });
+
+    const error = kernel.scrubError(new TypeError('Failed for ann@example.com'));
+    provider.capture(
+      error,
+      { route: '/post/[id]', module: 'app', code: 'render_error' },
+      {
+        release: '1',
+        environment: 'development',
+      },
+    );
+    await flush();
+
+    expect(sent).toHaveLength(1);
+    const event = JSON.parse(sent[0]!)[1][0][1];
+    expect(event).toMatchObject({
+      environment: 'dev',
+      exception: { values: [{ type: 'TypeError', value: 'Failed for [email]' }] },
+      tags: { route: '/post/[id]', module: 'app', code: 'render_error' },
+      user: { id: 'install-1' },
+    });
+    expect(event.exception.values[0].stacktrace.frames.length).toBeGreaterThan(0);
+    for (const kept of ['ann@', 'breadcrumb', 'secret-path', 'member-', '-text']) {
+      expect(sent[0]).not.toContain(kept);
+    }
+  });
+
+  test('scrubs an error the SDK caught by itself', async () => {
+    const sent = startCollecting();
+    startSentry(DSN, 'dev');
+    Sentry.captureException(new Error('GET https://x/y?token=abcdef&z=1 for ann@example.com'));
+    await flush();
+    expect(sent[0]).toContain('token=[token]');
+    expect(sent[0]).not.toMatch(/abcdef|ann@/);
+  });
+
+  test("drops the device's own name, and keeps its model", () => {
+    const event = safeEvent({
+      type: undefined,
+      contexts: { device: { name: "Ann's phone", model: 'Pixel 9' }, os: { name: 'Android' } },
+    });
+    expect(event.contexts).toEqual({ device: { model: 'Pixel 9' }, os: { name: 'Android' } });
+  });
+});

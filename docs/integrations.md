@@ -25,7 +25,7 @@ The following table shows the state of each integration on December 24, 2026.
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
 | [Health alerts](#health-alerts) | Telling the operator that something stopped | Built, not turned on |
-| [Error reporting](#error-reporting) | Reporting crashes | Not connected |
+| [Error reporting](#error-reporting) | Reporting crashes and errors of the phone app | Built, not turned on |
 | [Share links](#share-links) | Opening a shared post in the app | The app makes links, but the site that opens them isn't built |
 | [Web hosting](#web-hosting) | Serving the web app | No host chosen |
 
@@ -210,9 +210,16 @@ The code is in `packages/events/src/components/addToCalendar.ts` and `packages/e
 
 ## Error reporting
 
-The app has a hook for sending errors to a reporting service, but no service is connected, so nothing is sent. The hook passes on the error's name, message, and stack trace, the route pattern, the module, an error code, and the app's version and environment. It removes email addresses, tokens, and keys that match known patterns. It doesn't remove other text from an error message.
+When the phone app crashes or hits an error, it sends a report, so the operator hears of it without waiting for a member to write.
 
-To connect a service, set the provider in `apps/mobile/src/reporting.ts`. The scrubbing code is in `packages/kernel/src/report.ts`. The app has no analytics.
+- **Service:** [Sentry](https://sentry.io/), in its US region.
+- **Data it receives:** the error's name, message, and stack trace, the route pattern, the module, and an error code. With them go the app's version, facts about the phone (model, system version, free memory), and a random ID for the install, which counts how many phones an error reaches. The start and end of each use of the app are sent with the same ID, to work out how often a version crashes.
+- **What is left out:** the addresses the app opened, console text, screenshots, and account IDs. The app removes email addresses, tokens, and keys that match known patterns. It doesn't remove other text from an error message. A crash of the native code is reported by Sentry's own native code, so the app can't filter it.
+- **Code:** `apps/mobile/src/reporting.ts` and `apps/mobile/src/sentry.ts`. The scrubbing code is in `packages/kernel/src/report.ts`.
+- **Settings:** `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`, both in the EAS environments. The first turns reports on. The second lets the build upload the files that turn a stack trace back into the app's code. Without it, the build works and the traces stay hard to read. See [Error reporting](agents/session-facts.md#error-reporting).
+- **Status:** built, not turned on. A build without `EXPO_PUBLIC_SENTRY_DSN` sends nothing.
+
+The web app sends no reports: Sentry would add more than half to what a browser loads. The app has no analytics.
 
 ## Health alerts
 
