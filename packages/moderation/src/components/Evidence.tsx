@@ -1,5 +1,4 @@
-// What was reported (K88), from the evidence snapshot taken at the first
-// report, so it still shows after the subject is deleted. Each subject type's
+// What was reported or held (K88), from an evidence snapshot of the case, so it still shows after the subject is deleted. Each subject type's
 // snapshot_fn sets the shape: post (0019), comment (0020), profile (0016),
 // message (0036: the reported message and up to five before it).
 import type { Json } from '@kv/kernel';
@@ -15,7 +14,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? 
 
 export type EvidenceProps = {
   subjectType: SubjectType;
-  /** The first snapshot of the case; null when the subject was already gone. */
+  /** One snapshot of the case; null when the subject was already gone. */
   snapshot: Json | null;
   onOpenActor: (actorId: string) => void;
 };

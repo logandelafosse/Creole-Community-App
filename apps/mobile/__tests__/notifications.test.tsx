@@ -47,6 +47,7 @@ async function open() {
   await renderRouter(
     {
       '(app)/notifications': Notifications,
+      '(app)/home': stub('home'),
       '(app)/post/[id]': Post,
       '(app)/conversation/[id]': stub('conversation'),
       '(app)/actor/[id]': stub('profile'),
@@ -64,6 +65,12 @@ test('the screen has its title and the list', async () => {
   await open();
   expect(screen.getByRole('header', { name: 'Notifications' })).toBeTruthy();
   expect(screen.getByText('Ada Broussard commented on your post')).toBeTruthy();
+});
+
+test('it has a Back button, to Home when it was opened from a push', async () => {
+  await open();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(screen).toHavePathname('/home');
 });
 
 test('a reply about a post I can no longer see opens the post unavailable state', async () => {

@@ -2,6 +2,7 @@ import { err, ok, type Client } from '@kv/kernel';
 
 import {
   getPreferences,
+  hasUnseen,
   listNotifications,
   markSeen,
   NOTIFICATION_PAGE,
@@ -249,6 +250,16 @@ test('markSeen marks the newest shown and every older one', async () => {
   expect(await markSeen(client, 'n9')).toEqual(ok(null));
   expect(rpc).toHaveBeenCalledWith('mark_seen', { up_to: 'n9' });
   expect(await markSeen(fakeClient(err('not_found')).client, 'n9')).toEqual(err('not_found'));
+});
+
+test('hasUnseen is true when any row of the first page is unseen', async () => {
+  const seen = { notification_id: 'n1', seen_at: '2026-12-18T10:00:00Z' };
+  const some = fakeClient(ok([seen, { notification_id: 'n2', seen_at: null }]));
+  expect(await hasUnseen(some.client)).toEqual(ok(true));
+  expect(some.rpc).toHaveBeenCalledWith('list_notifications', {});
+  expect(await hasUnseen(fakeClient(ok([seen])).client)).toEqual(ok(false));
+  expect(await hasUnseen(fakeClient(ok([])).client)).toEqual(ok(false));
+  expect(await hasUnseen(fakeClient(err('network')).client)).toEqual(err('network'));
 });
 
 describe('preferences', () => {

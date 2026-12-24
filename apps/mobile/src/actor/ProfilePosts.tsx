@@ -1,6 +1,6 @@
 // A profile's posts (K54), or a group's (K55): the actor or group timeline,
 // newest first, with Show more at the end. The heart works as on Home; a post
-// deleted here drops out at once. The page scrolls as one, so the list is not
+// deleted here drops out at once, and one edited shows its new text. The page scrolls as one, so the list is not
 // virtualized.
 import { FeedItem } from '@kv/content/native';
 import { useTimeline, type FeedItem as Item } from '@kv/feed';
@@ -14,6 +14,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { useReactions } from '@/feed/useReactions';
 import { useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
+import { usePostEdits } from '@/post/edited';
 import { useRemovedPosts } from '@/post/removed';
 
 type Props = {
@@ -61,6 +62,7 @@ export function ProfilePosts({ client, kind = 'actor', id, onOpenPost, onOpenAut
   const [reactError, setReactError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const reactions = useReactions(client, 'post', tl.items, setReactError);
+  usePostEdits(tl.update);
   const removed = useRemovedPosts();
   const items = reactions.items.filter((i) => !removed.has(i.id));
   const title = term('screens.actor.postsTitle');

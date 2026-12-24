@@ -10,10 +10,12 @@ export type LinkPreviewCardProps = {
   onRemove?: () => void;
   /** Inside another card: no shadow, on sand, as the design has for items in a card. */
   inset?: boolean;
+  /** On the post's own screen: the title is not cut. */
+  whole?: boolean;
 };
 
 /** A linked page's image, title and site, as a card under a post or in the composer. */
-export function LinkPreviewCard({ preview, onRemove, inset }: LinkPreviewCardProps) {
+export function LinkPreviewCard({ preview, onRemove, inset, whole }: LinkPreviewCardProps) {
   // Only an https image on a public-looking host is loaded; anything else is left out.
   const image = safeImageUrl(preview.imageUrl);
   const Frame = inset ? Inset : Card;
@@ -32,19 +34,15 @@ export function LinkPreviewCard({ preview, onRemove, inset }: LinkPreviewCardPro
         {preview.title ? (
           <Text
             variant="title"
-            // a11y-allow-line-cut: the page title, shown in the composer only (a post's card has none); the card isn't pressable, and the author's full link is in the field above it
-            numberOfLines={2}
+            // a11y-allow-line-cut: the page title, up to 300 characters; the post's own screen shows it whole, and in the composer the author's full link is in the field above it
+            numberOfLines={whole ? undefined : 2}
           >
             {preview.title}
           </Text>
         ) : null}
         {preview.siteName ? (
-          <Text
-            variant="caption"
-            tone="muted"
-            // a11y-allow-line-cut: the site's host name, one line; the card isn't pressable
-            numberOfLines={1}
-          >
+          // Never cut: the end of a host name says whose site it is.
+          <Text variant="caption" tone="muted">
             {preview.siteName}
           </Text>
         ) : null}

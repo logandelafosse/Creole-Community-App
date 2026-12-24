@@ -30,6 +30,25 @@ describe('openExternal', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  // iOS percent-encodes a backslash, which would make bank.example a user name.
+  test.each([
+    ['https://bank.example\\@other.example/', 'https://bank.example/@other.example/'],
+    ['https://bank.example#@other.example/é', 'https://bank.example/#@other.example/é'],
+    ['https://bank.example:x@other.example/a', 'https://other.example/a'],
+    ['https:///other.example/@bank.example', 'https://other.example/@bank.example'],
+  ])('opens %s where a browser would', async (url, opened) => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await openExternal(url);
+    expect(open).toHaveBeenCalledWith(opened);
+  });
+
+  test('refuses a link that names no site', async () => {
+    const open = jest.spyOn(Linking, 'openURL');
+    await expect(openExternal('https://///')).resolves.toEqual({ ok: false, code: 'invalid' });
+    await expect(openExternal('https://bank.example@/')).resolves.toMatchObject({ ok: false });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   test('on the web it opens a new tab with no link back to the app', async () => {
     const os = Platform.OS;
     const open = jest.fn(() => null);

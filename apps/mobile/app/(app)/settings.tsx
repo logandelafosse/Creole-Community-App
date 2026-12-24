@@ -83,6 +83,11 @@ export default function SettingsScreen() {
                 icon: 'shield-checkmark-outline',
                 onPress: () => router.push('/moderation/queue'),
               },
+              {
+                title: term('screens.settings.claims'),
+                icon: 'flag-outline',
+                onPress: () => router.push('/moderation/claims'),
+              },
             ]}
           />
         </SettingsSection>

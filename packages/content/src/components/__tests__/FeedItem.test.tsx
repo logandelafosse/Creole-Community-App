@@ -1,3 +1,5 @@
+import { err, ok } from '@kv/kernel';
+import { openExternal } from '@kv/kernel/native';
 import { setUiLanguage } from '@kv/localization';
 import { act, configure, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, type ImageStyle } from 'react-native';
@@ -15,6 +17,9 @@ import { ageText, FeedItem, type FeedItemProps } from '../../native';
 // queries look at them too; the a11y test checks what a reader can reach.
 configure({ defaultIncludeHiddenElements: true });
 
+jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
+const openPage = openExternal as jest.MockedFunction<typeof openExternal>;
+
 const NOW = new Date('2026-12-10T12:00:00Z');
 
 const post: Post = {
@@ -23,6 +28,7 @@ const post: Post = {
   text: 'Gumbo night at the hall on Friday.',
   photoMediaIds: [],
   linkUrl: null,
+  linkTitle: null,
   groupId: null,
   contentLanguage: 'lou',
   state: 'published',
@@ -233,6 +239,85 @@ describe('FeedItem', () => {
     expect(screen.queryByText('Remove link preview')).toBeNull();
   });
 
+  test("shows the linked page's title over its host, and reads both", async () => {
+    await show({
+      post: { ...post, linkUrl: 'https://www.example.org/zydeco', linkTitle: 'Zydeco this week' },
+    });
+    expect(screen.getByText('Zydeco this week')).toBeTruthy();
+    expect(screen.getByText('www.example.org')).toBeTruthy();
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toContain(
+      'Link to Zydeco this week, www.example.org.',
+    );
+  });
+
+  test("a long title is cut in a feed and whole on the post's own screen", async () => {
+    const linked = { ...post, linkUrl: 'https://www.example.org/', linkTitle: 'T'.repeat(300) };
+    await show({ post: linked });
+    expect(screen.getByText('T'.repeat(300)).props.numberOfLines).toBe(2);
+    expect(screen.getByTestId('feed-item').props.accessibilityLabel).toContain(
+      `Link to ${'T'.repeat(140)}, www.example.org.`,
+    );
+    await show({ post: linked, onOpen: undefined });
+    expect(screen.getByText('T'.repeat(300)).props.numberOfLines).toBeUndefined();
+  });
+
+  describe('opening the link', () => {
+    const linked = {
+      ...post,
+      linkUrl: 'https://www.example.org/zydeco',
+      linkTitle: 'Zydeco this week',
+    };
+    beforeEach(() => {
+      openPage.mockReset().mockResolvedValue(ok(undefined));
+    });
+
+    test('the card opens the page, not the post', async () => {
+      const { props, view } = await show({ post: linked });
+      await fireEvent.press(screen.getByRole('button', { name: 'Open Zydeco this week' }));
+      expect(openPage).toHaveBeenCalledWith('https://www.example.org/zydeco');
+      expect(props.onOpen).not.toHaveBeenCalled();
+      expect(smallTouchTargets(view.toJSON())).toEqual([]);
+      // One element for a screen reader still; the page is one of its actions.
+      expect(focusable(view.toJSON())).toHaveLength(1);
+      const item = screen.getByTestId('feed-item');
+      expect(item.props.accessibilityActions).toContainEqual({
+        name: 'link',
+        label: 'Open the link',
+      });
+      await fireEvent(item, 'accessibilityAction', { nativeEvent: { actionName: 'link' } });
+      expect(openPage).toHaveBeenCalledTimes(2);
+    });
+
+    test('a post that is only a link keeps a part that opens the post', async () => {
+      const { props } = await show({ post: { ...linked, text: null, linkTitle: null } });
+      await fireEvent.press(screen.getByText('https://www.example.org/zydeco'));
+      expect(props.onOpen).toHaveBeenCalledTimes(1);
+      expect(openPage).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Open www.example.org' })).toBeTruthy();
+    });
+
+    test.each([
+      ['https://bank.example:x@other.example/a', 'other.example'],
+      ['https://www.example.org:8443/a@b', 'www.example.org'],
+      ['https:///other.example/@bank.example', 'other.example'],
+      ['https://\\other.example/@bank.example', 'other.example'],
+      ['http:////other.example?x=@bank.example', 'other.example'],
+    ])('the card names the site %s goes to', async (linkUrl, site) => {
+      await show({ post: { ...linked, linkUrl, linkTitle: null } });
+      expect(screen.getByText(site).props.numberOfLines).toBeUndefined();
+      expect(screen.getByRole('button', { name: `Open ${site}` })).toBeTruthy();
+    });
+
+    test('a page that cannot be opened says so, on that post only', async () => {
+      openPage.mockResolvedValue(err('open_failed'));
+      const { props, view } = await show({ post: linked });
+      await fireEvent.press(screen.getByTestId('feed-item-link'));
+      expect(await screen.findByRole('alert')).toHaveTextContent('The link could not be opened.');
+      await view.rerender(<FeedItem {...props} post={{ ...linked, id: 'p2' }} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
   test('the heart shows my reaction in red and calls back on press', async () => {
     const { props } = await show({ post: { ...post, myReaction: 'like' } });
     const heart = screen.getByTestId('feed-item-like');
@@ -375,15 +460,17 @@ describe('FeedItem', () => {
 
   // The web has no screen-reader actions (react-native-web drops them), so
   // there the buttons stay reachable instead of hidden.
-  test('on the web the author, More, heart and Share buttons stay reachable', async () => {
+  test('on the web the author, More, heart, Share and link buttons stay reachable', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
-      await show({ onMore: jest.fn(), onShare: jest.fn() });
+      const linked = { ...post, linkUrl: 'https://www.example.org/' };
+      await show({ post: linked, onMore: jest.fn(), onShare: jest.fn() });
       for (const id of [
         'feed-item-author',
         'feed-item-more',
         'feed-item-like',
         'feed-item-share',
+        'feed-item-link',
       ]) {
         const el = screen.getByTestId(id);
         expect(el.props['aria-hidden']).toBeUndefined();

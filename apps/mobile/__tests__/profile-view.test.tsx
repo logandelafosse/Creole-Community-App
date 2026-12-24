@@ -7,6 +7,7 @@ import { FollowsView } from '@/actor/FollowsView';
 import { ProfileView } from '@/actor/ProfileView';
 import { groupsChanged } from '@/groups/changed';
 import { clearAvatarCache, useAvatarUrls } from '@/media/avatars';
+import { announcePostEdit } from '@/post/edited';
 import { clearRemovedPosts, markPostRemoved } from '@/post/removed';
 import { setMyProfile } from '@/profile/store';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
@@ -417,8 +418,18 @@ describe('profile', () => {
     });
     await renderProfile(client);
     expect(await screen.findByText('Gone soon')).toBeTruthy();
-    await act(async () => markPostRemoved('p1'));
+    await act(async () =>
+      announcePostEdit('p1', {
+        text: 'New words',
+        contentLanguage: 'en',
+        state: 'published',
+        editedAt: '2026-12-10T12:00:00Z',
+      }),
+    );
     expect(screen.queryByText('Gone soon')).toBeNull();
+    expect(screen.getByText('New words')).toBeTruthy();
+    await act(async () => markPostRemoved('p1'));
+    expect(screen.queryByText('New words')).toBeNull();
     expect(screen.getByText('No posts yet.')).toBeTruthy();
   });
 

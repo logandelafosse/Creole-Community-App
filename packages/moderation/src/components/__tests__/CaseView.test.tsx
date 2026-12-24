@@ -158,6 +158,100 @@ describe('CaseView', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  describe('held before it was published', () => {
+    const LATER = '2026-12-16T10:05:00.123456+00:00';
+    const evidence = [
+      { snapshot: { text: 'First words', state: 'held' }, taken_at: AT },
+      { snapshot: { text: 'Second words', state: 'held' }, taken_at: LATER },
+    ];
+    const held = (extra: Record<string, unknown> = {}) =>
+      caseRow('post', undefined, { evidence, reports: [], actions: [], ...extra });
+
+    test('shows the newest text and publishes exactly that one', async () => {
+      const { client, rpc } = reader(held({ case_id: 'k3' }));
+      const onDone = jest.fn();
+      const view = await renderCase(client, onDone);
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.queryByText('First words')).toBeNull();
+      expect(screen.getByRole('header', { name: 'Waiting to be published' })).toBeTruthy();
+      expect(screen.queryByRole('header', { name: 'What was reported' })).toBeNull();
+      expect(screen.getByText('No member reported this. A check caught it.')).toBeTruthy();
+      expect(screen.queryByRole('radio', { name: 'Restore' })).toBeNull();
+      expect(unlabeledControls(view.toJSON())).toEqual([]);
+      await fireEvent.press(screen.getByRole('radio', { name: 'Publish' }));
+      await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply: Publish' }));
+      expect(rpc).toHaveBeenCalledWith('act', {
+        case_or_subject: { case_id: 'k3', seen: LATER },
+        action: 'restore',
+        note: 'Fine',
+      });
+      expect(onDone).toHaveBeenCalled();
+    });
+
+    test('text changed since: says so and shows the latest', async () => {
+      let row = held({ case_id: 'k4' });
+      const { client } = fakeClient((name) => (name === 'get_case' ? ok(row) : err('conflict')));
+      const onDone = jest.fn();
+      await renderCase(client, onDone);
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Publish' }));
+      await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply: Publish' }));
+      expect(await screen.findByText(/The author changed this after you opened it/)).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+      const third = { snapshot: { text: 'Third words', state: 'held' }, taken_at: LATER };
+      row = held({ case_id: 'k4', evidence: [...evidence, third] });
+      await fireEvent.press(screen.getByRole('button', { name: 'Show the latest' }));
+      expect(await screen.findByText('Third words')).toBeTruthy();
+      // The note stays, ready for the decision on the new text.
+      expect(screen.getByLabelText('Note for the record (required)').props.value).toBe('Fine');
+      expect(screen.queryByText(/The author changed this/)).toBeNull();
+    });
+
+    test('a closed case shows both texts, and a restore still names the newest', async () => {
+      const row = held({ case_id: 'k5', state: 'dismissed' });
+      const { client, rpc } = fakeClient((name) =>
+        name === 'get_case' ? ok(row) : err('conflict'),
+      );
+      await renderCase(client);
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.getByText('First words')).toBeTruthy();
+      expect(screen.queryByRole('header', { name: 'Waiting to be published' })).toBeNull();
+      await fireEvent.press(screen.getByRole('radio', { name: 'Restore' }));
+      await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply: Restore' }));
+      expect(rpc).toHaveBeenCalledWith('act', {
+        case_or_subject: { case_id: 'k5', seen: LATER },
+        action: 'restore',
+        note: 'Fine',
+      });
+      expect(await screen.findByText('A newer report on this is open.')).toBeTruthy();
+    });
+
+    test('once published, a reopened case does not say it waits', async () => {
+      const published = { ...logged, action: 'restore', created_at: '2026-12-16T10:06:00+00:00' };
+      const { client } = reader(held({ actions: [published] }));
+      await renderCase(client);
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.queryByRole('header', { name: 'Waiting to be published' })).toBeNull();
+      expect(screen.getByRole('radio', { name: 'Restore' })).toBeTruthy();
+    });
+
+    test('a reported post its author edited into a held one shows both texts', async () => {
+      const first = { snapshot: { text: 'Reported words', state: 'published' }, taken_at: AT };
+      const { client } = reader(
+        held({
+          evidence: [first, evidence[1]],
+          reports: [{ reason: 'spam', note: null, created_at: AT }],
+        }),
+      );
+      await renderCase(client);
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.getByText('Reported words')).toBeTruthy();
+      expect(screen.queryByText('No member reported this. A check caught it.')).toBeNull();
+    });
+  });
+
   test('a closed case offers no dismiss', async () => {
     const { client } = reader(caseRow('post', { text: 'x' }, { state: 'resolved' }));
     await renderCase(client);

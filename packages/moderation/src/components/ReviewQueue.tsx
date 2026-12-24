@@ -67,8 +67,12 @@ export function Problem({ code, onRetry, forbidden }: ProblemProps) {
 const overdue = (item: QueueItem) => item.waitSeconds > OVERDUE_AFTER_SECONDS;
 
 function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
-  const reasons = item.reasons.map((r) => t(`moderation.reasons.${r}`)).join(', ');
-  const reports = t('moderation.queue.reportCount', { n: item.reportCount });
+  // A case no member reported: a check held or flagged the content.
+  const reported = item.reportCount > 0;
+  const reasons = reported
+    ? item.reasons.map((r) => t(`moderation.reasons.${r}`)).join(', ')
+    : t('moderation.queue.byCheck');
+  const reports = reported ? t('moderation.queue.reportCount', { n: item.reportCount }) : null;
   const wait = waitText(item.waitSeconds);
   const late = overdue(item) ? t('moderation.queue.overdueBadge') : null;
   const subject = t(`moderation.subjects.${item.subjectType}`);
@@ -85,9 +89,11 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
           <Text variant="caption" tone="muted">
             {wait}
           </Text>
-          <Text variant="caption" tone="muted">
-            {reports}
-          </Text>
+          {reports ? (
+            <Text variant="caption" tone="muted">
+              {reports}
+            </Text>
+          ) : null}
           {late ? <Badge label={term('moderation.queue.overdueBadge')} /> : null}
         </View>
       }

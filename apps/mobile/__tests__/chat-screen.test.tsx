@@ -79,7 +79,10 @@ test('a group chat can be left from its header; a direct one cannot', async () =
   const { client, rpc } = fakeClient([group]);
   const onLeft = jest.fn();
   await render(
-    <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={onLeft} />,
+    <>
+      <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={onLeft} />
+      <PortalHost />
+    </>,
   );
   await fireEvent.press(await screen.findByRole('button', { name: 'Leave chat' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Leave' }));

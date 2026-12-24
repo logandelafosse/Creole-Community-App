@@ -196,7 +196,8 @@ export async function act(
   target: ActTarget,
   action: ModerationAction,
   note: string,
-  opts: { until?: string } = {},
+  /** `seen`: when the newest evidence shown was taken; a held text newer than it is refused with `conflict`. */
+  opts: { until?: string; seen?: string } = {},
 ): Promise<Result<number>> {
   const why = note.trim();
   if (!why) return err('invalid', { fields: { note: 'required' } });
@@ -207,10 +208,12 @@ export async function act(
   // A reopen names a closed case, never a subject.
   if (action === 'reopen' && !('caseId' in target)) return err('invalid');
   const res = await client.rpc('act', {
-    case_or_subject:
-      'caseId' in target
+    case_or_subject: {
+      ...('caseId' in target
         ? { case_id: target.caseId }
-        : { subject_type: target.subjectType, subject_id: target.subjectId },
+        : { subject_type: target.subjectType, subject_id: target.subjectId }),
+      ...(action === 'restore' && opts.seen ? { seen: opts.seen } : {}),
+    },
     action,
     note: why,
     ...(action === 'suspend' && opts.until ? { until: opts.until } : {}),

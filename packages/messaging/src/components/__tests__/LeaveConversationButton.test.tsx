@@ -1,4 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
@@ -45,7 +46,12 @@ async function listed(client: Client) {
 }
 
 const show = (client: Client | null, onLeft = jest.fn()) =>
-  render(<LeaveConversationButton client={client} conversationId="g1" onLeft={onLeft} />);
+  render(
+    <>
+      <LeaveConversationButton client={client} conversationId="g1" onLeft={onLeft} />
+      <PortalHost />
+    </>,
+  );
 
 describe('LeaveConversationButton', () => {
   test('asks first, then leaves, drops the chat from my list and reports it', async () => {
@@ -53,15 +59,13 @@ describe('LeaveConversationButton', () => {
     const store = await listed(client);
     const onLeft = jest.fn();
     const view = await show(client, onLeft);
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Leave chat' }));
     expect(rpc).not.toHaveBeenCalledWith('leave_conversation', expect.anything());
-    // Read out when it appears, as the button gives way to it.
-    expect(
-      screen.getByText("Leave this chat? You won't see its messages anymore.").props
-        .accessibilityLiveRegion,
-    ).toBe('polite');
+    // In a sheet over the screen, so the chat's header keeps its room.
+    expect(screen.getByRole('header', { name: 'Leave chat' })).toBeTruthy();
+    expect(screen.getByText("Leave this chat? You won't see its messages anymore.")).toBeTruthy();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
-    expect(smallTouchTargets(view.toJSON())).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Leave' }));
     await waitFor(() => expect(onLeft).toHaveBeenCalled());
     expect(rpc).toHaveBeenCalledWith('leave_conversation', { conversation: 'g1' });
@@ -73,6 +77,7 @@ describe('LeaveConversationButton', () => {
     await show(client);
     await fireEvent.press(screen.getByRole('button', { name: 'Leave chat' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByRole('button', { name: 'Leave' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Leave chat' })).toBeTruthy();
     expect(rpc).not.toHaveBeenCalledWith('leave_conversation', expect.anything());
   });

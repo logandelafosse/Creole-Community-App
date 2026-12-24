@@ -117,6 +117,7 @@ describe('getPost', () => {
           text: 'Hello',
           photoMediaIds: ['m1'],
           linkUrl: null,
+          linkTitle: null,
           groupId: null,
           contentLanguage: 'en',
           state: 'published',

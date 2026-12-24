@@ -1,8 +1,8 @@
 import type { Client } from '@kv/kernel';
-import { errorText, t, term } from '@kv/localization';
-import { Button, Text } from '@kv/ui/native';
+import { errorText, term } from '@kv/localization';
+import { Button, Sheet, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Keyboard } from 'react-native';
 
 import { leaveConversation, sharedConversations } from '../index';
 
@@ -15,8 +15,8 @@ export type LeaveConversationButtonProps = {
 };
 
 /**
- * Leave a group chat (K68), after asking once. The chat leaves my list at
- * once and comes back if the server refuses.
+ * Leave a group chat (K68), after asking once in a sheet. The chat leaves my
+ * list at once and comes back if the server refuses.
  */
 export function LeaveConversationButton({
   client,
@@ -52,20 +52,33 @@ export function LeaveConversationButton({
     setError(res.code);
   };
 
-  if (!asking) {
-    return (
+  const ask = (open: boolean) => {
+    if (busy) return;
+    // A keyboard left up from a message would cover the sheet.
+    if (open) Keyboard.dismiss();
+    setError(null);
+    setAsking(open);
+  };
+
+  return (
+    <>
       <Button
         variant="ghost"
         label={term('messaging.leave')}
         disabled={!client}
-        onPress={() => setAsking(true)}
+        onPress={() => ask(true)}
       />
-    );
-  }
-  return (
-    <View className="gap-2">
-      <Text accessibilityLiveRegion="polite">{t('messaging.leaveConfirm')}</Text>
-      <View className="flex-row flex-wrap gap-2">
+      <Sheet
+        open={asking}
+        onOpenChange={ask}
+        title={term('messaging.leave')}
+        description={term('messaging.leaveConfirm')}
+      >
+        {error ? (
+          <Text tone="destructive" accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {errorText(error)}
+          </Text>
+        ) : null}
         <Button
           variant="destructive"
           label={term('messaging.leaveYes')}
@@ -73,17 +86,12 @@ export function LeaveConversationButton({
           onPress={() => void leave()}
         />
         <Button
-          variant="secondary"
+          variant="ghost"
           label={term('messaging.leaveNo')}
           disabled={busy}
-          onPress={() => setAsking(false)}
+          onPress={() => ask(false)}
         />
-      </View>
-      {error ? (
-        <Text tone="destructive" accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {errorText(error)}
-        </Text>
-      ) : null}
-    </View>
+      </Sheet>
+    </>
   );
 }
