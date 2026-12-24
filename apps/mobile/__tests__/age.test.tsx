@@ -174,6 +174,8 @@ describe('age screen', () => {
   // Which field each focus() call was for, by test id.
   function watchFocus() {
     const spy = jest.spyOn(TextInput.prototype, 'focus').mockImplementation(() => undefined);
+    // React Native's own mock is shared, so it still holds the calls of earlier tests.
+    spy.mockClear();
     const ids = () =>
       spy.mock.contexts.map((field) => (field as { props: { testID?: string } }).props.testID);
     return { ids, restore: () => spy.mockRestore() };
