@@ -196,6 +196,10 @@ describe('uploadPhoto', () => {
     expect(await uploadPhoto(fakeClient().client, 'claim', photo, () => 'x')).toEqual(
       err('invalid'),
     );
+    const small: PreparedPhoto = { thumb: photo.thumb };
+    expect(await uploadPhoto(fakeClient().client, 'post', small, () => 'x')).toEqual(
+      err('invalid'),
+    );
     const png = { ...photo, feed: { ...image(1, 1), bytes: new Uint8Array([0x89, 0x50, 0, 0]) } };
     expect(await uploadPhoto(fakeClient().client, 'post', png, () => 'x')).toEqual(err('not_jpeg'));
     const refused = fakeClient({ upload: err('forbidden') });

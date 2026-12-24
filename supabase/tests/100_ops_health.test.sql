@@ -57,7 +57,7 @@ select is(
   array['moderation_cases', 'outbox_lag', 'purge_overdue', 'sync_sources'],
   'the outbox lag, sync, purge and queue alerts are declared');
 select is(
-  (select count(*) from ops.expectations e where e.kind = 'job' and e.watched), 13::bigint,
+  (select count(*) from ops.expectations e where e.kind = 'job' and e.watched), 14::bigint,
   'cron job failures are declared, one watched row per job whose runs can show a failure');
 select is(
   array(select e.key from ops.expectations e where not e.watched order by 1),
@@ -88,7 +88,7 @@ select is(
     'kv-media-cleanup', 'kv-moderation-prune-rate-counters', 'kv-sources-sync',
     'kv-events-reminders', 'kv-moderation-end-suspensions', 'kv-moderation-expire-evidence',
     'kv-delete-account', 'kv-ops-sli-daily', 'kv-ops-prune', 'kv-feedback-prune',
-    'kv-feedback-erase']) j
+    'kv-feedback-erase', 'kv-notifications-prune']) j
     where not exists (select from ops.expectations e where e.cron_job = j)),
   '{}'::text[], 'every scheduled cron job has an expectation row');
 select case
@@ -131,7 +131,8 @@ select is(
         'job_feedback_prune:warn:never_ran', 'job_identity_cleanup_pending:warn:never_ran',
         'job_media_cleanup:warn:never_ran', 'job_moderation_end_suspensions:warn:never_ran',
         'job_moderation_expire_evidence:warn:never_ran',
-        'job_moderation_prune_rate_counters:warn:never_ran', 'job_ops_prune:warn:never_ran',
+        'job_moderation_prune_rate_counters:warn:never_ran',
+        'job_notifications_prune:warn:never_ran', 'job_ops_prune:warn:never_ran',
         'job_ops_sli_daily:warn:never_ran',
         'job_screening_sweep:warn:never_ran', 'job_send_push:warn:never_ran',
         'sync_sources:warn:failing_sources'],

@@ -75,7 +75,7 @@ Deno.test('the spec runs from cron or the server only', () => {
   assertEquals(parse([1]), err('invalid'));
 });
 
-Deno.test('a photo has three sizes; claim proof has one', () => {
+Deno.test('a photo has up to three files, older ones a full.jpg; claim proof has one', () => {
   assertEquals(filesOf(orphan('m1')), [
     'acct/m1/thumb.jpg',
     'acct/m1/feed.jpg',

@@ -105,6 +105,8 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 | An account that passed the age check but never entered an invite code | 7 days | `identity.pending_invite_days` |
 | An uploaded photo that nothing uses | 24 hours | `media.orphan_grace_hours` |
 | Evidence about an erased account | 365 days | `moderation.evidence_retention_days` |
+| Notifications in the app's list, seen or not | 90 days | `notifications.keep_days` |
+| Delivered events (IDs only) | 90 days | `kernel.events_keep_days` |
 | Records of scheduled jobs | 90 days | `ops.job_runs_keep_days` |
 | Daily service measures | 13 months | `ops.sli_daily_keep_months` |
 | Reply address sent with feedback | 90 days | `feedback.reply_email_keep_days` |
@@ -113,6 +115,8 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 
 Some data has no time limit:
 
+- Private messages stay until the account of the person who wrote them is erased. A direct conversation goes, with both people's messages, when either account is erased.
+- An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased.
 - An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
 - Evidence from reports stays as long as the account exists. The 365 days start when the account is erased.
