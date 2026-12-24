@@ -3,7 +3,7 @@ import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
 import * as ExpoLinking from 'expo-linking';
 import { Linking, Platform, Share } from 'react-native';
 
-import { shareOnWeb, type ShareOutcome } from './links';
+import { shareOnWeb, webLink, type ShareOutcome } from './links';
 import { err, ok, type Result } from './result';
 
 /**
@@ -58,19 +58,21 @@ type WebWindow = { open?: (url: string, target: string, features: string) => unk
 /**
  * Opens a web link outside the app: in the phone's default browser
  * (Linking.openURL), never a browser view inside the app. On the web: a new
- * tab with no link back to the app. `invalid` for anything but an http(s)
- * link; `open_failed` when it can't be opened.
+ * tab with no link back to the app. It opens the site `webLink` names, whatever
+ * the link's spelling. `invalid` for anything but an http(s) link;
+ * `open_failed` when it can't be opened.
  */
 export async function openExternal(url: string): Promise<Result<void>> {
-  if (!/^https?:\/\/\S+$/i.test(url)) return err('invalid');
+  const link = /^https?:\/\/\S+$/i.test(url) ? webLink(url) : null;
+  if (!link) return err('invalid');
   try {
     if (Platform.OS === 'web') {
       const web = (globalThis as { window?: WebWindow }).window;
       if (!web?.open) return err('open_failed');
       // With noopener the new tab is not returned, so null is not a failure.
-      web.open(url, '_blank', 'noopener');
+      web.open(link.href, '_blank', 'noopener');
     } else {
-      await Linking.openURL(url);
+      await Linking.openURL(link.href);
     }
     return ok(undefined);
   } catch {

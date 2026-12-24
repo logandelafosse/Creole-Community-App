@@ -126,3 +126,19 @@ export async function shareOnWeb(
   await nav.clipboard.writeText(url);
   return 'copied';
 }
+
+/**
+ * A web link written so that a browser, iOS and Android all open the same site,
+ * and that site's name; null when it names none. Left as it was, a link can read
+ * two ways: a phone may take https://a.example\@b.example to b.example, and a
+ * browser to a.example. A user name before the site is dropped, since
+ * https://a.example@b.example goes to b.example.
+ */
+export function webLink(url: string): { href: string; site: string } | null {
+  const [, scheme, authority, rest] = /^(https?):[/\\]*([^/?#\\]+)(\S*)$/i.exec(url) ?? [];
+  const host = authority?.slice(authority.lastIndexOf('@') + 1);
+  const site = host?.replace(/:\d*$/, '');
+  if (!scheme || !site) return null;
+  const path = rest ? `/${rest.replace(/^[/\\]/, '')}` : '';
+  return { href: `${scheme}://${host}${path}`, site };
+}

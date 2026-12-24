@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { webLink } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
 import {
   errorText,
@@ -87,13 +88,8 @@ function subjectTitle(preview: unknown): string | null {
   return typeof text === 'string' && text.trim() ? text : null;
 }
 
-// The site a link really goes to. In https://bank.example:x@other.example the part
-// before the @ is a user name, and a browser skips extra slashes before the site.
-function host(url: string): string {
-  const authority = /^https?:[/\\]*([^/?#\\]+)/i.exec(url)?.[1];
-  if (!authority) return url;
-  return authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/, '');
-}
+// The site a link opens; openExternal goes to the same one.
+const host = (url: string) => webLink(url)?.site ?? url;
 
 // The start of a text for the label, cut by characters, not UTF-16 units.
 function start(text: string, max: number): string {
