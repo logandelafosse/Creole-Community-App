@@ -5,7 +5,9 @@
 // the queue here at once. In a group's queue (K89) an organizer may hide,
 // restore and dismiss; a global moderator may also reopen a closed case,
 // which stays on screen, open again. Each past action says whether a group
-// organizer or a moderator took it.
+// organizer or a moderator took it. A post, comment or event held before it was
+// published shows its newest text, which is what Publish (a restore) puts up;
+// the server refuses it when the author changed the text after this read.
 import type { Client } from '@kv/kernel';
 import { errorText, formatDate, t, term, type TermRef } from '@kv/localization';
 import { Button, Card, Chip, Input, Text } from '@kv/ui/native';
@@ -38,6 +40,7 @@ const DAY_LABELS: Record<(typeof SUSPEND_DAYS)[number], TermRef> = {
   30: term('moderation.case.days30'),
 };
 
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
 const when = (iso: string) => formatDate(new Date(iso), 'dateTime');
 
 function Heading({ text }: { text: string }) {
@@ -68,12 +71,36 @@ function LogCard({ title, note, at, by }: LogCardProps) {
   );
 }
 
+type Shot = CaseDetail['evidence'][number];
+
+/** The newest evidence, when it is of content held before it was published. */
+function heldEvidence(detail: CaseDetail): Shot | null {
+  const last = detail.evidence[detail.evidence.length - 1];
+  const snap = last?.snapshot;
+  const held =
+    typeof snap === 'object' && snap !== null && !Array.isArray(snap) && snap.state === 'held';
+  return last && held ? last : null;
+}
+
+/** Still waiting: the case is open and nobody published that text since. */
+function waits(detail: CaseDetail, held: Shot): boolean {
+  return (
+    detail.state === 'open' &&
+    !detail.actions.some(
+      (a) => a.action === 'restore' && Date.parse(a.createdAt) >= Date.parse(held.takenAt),
+    )
+  );
+}
+
 type DecideProps = {
   detail: CaseDetail;
   client: Client;
   scope: Scope['kind'];
   onDone: () => void;
-  onReopened: () => void;
+  /** Reads the case again after a reopen. */
+  onReload: () => void;
+  /** Reads it again in place, keeping the note being written. */
+  onRefresh: () => void;
 };
 
 /** What this screen offers: an organizer's three, or all; dismiss when open, reopen when closed. */
@@ -82,8 +109,13 @@ function offered(scope: Scope['kind'], open: boolean): ModerationAction[] {
   return all.filter((a) => (a === 'dismiss' ? open : a === 'reopen' ? !open : true));
 }
 
-function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
+function Decide({ detail, client, scope, onDone, onReload, onRefresh }: DecideProps) {
   const open = detail.state === 'open';
+  const held = heldEvidence(detail);
+  const nameOf = (a: ModerationAction) =>
+    held && waits(detail, held) && a === 'restore'
+      ? ('moderation.case.publish' as const)
+      : (`moderation.actionNames.${a}` as const);
   const [action, setAction] = useState<ModerationAction | null>(null);
   const [days, setDays] = useState<(typeof SUSPEND_DAYS)[number]>(SUSPEND_DAYS[0]);
   const [note, setNote] = useState('');
@@ -99,25 +131,23 @@ function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
     setNoteError(null);
     setBusy(true);
     setError(null);
-    const until =
-      action === 'suspend' ? new Date(Date.now() + days * DAY_MS).toISOString() : undefined;
-    const res = await act(
-      client,
-      { caseId: detail.caseId },
-      action,
-      trimmed,
-      until ? { until } : {},
-    );
+    const until = action === 'suspend' ? daysFromNow(days) : undefined;
+    const res = await act(client, { caseId: detail.caseId }, action, trimmed, {
+      ...(until ? { until } : {}),
+      ...(held ? { seen: held.takenAt } : {}),
+    });
     setBusy(false);
     if (!res.ok) {
       // Someone else closed it: the queue drops it all the same.
       if (res.code === 'already_decided') markDecided(detail.caseId);
-      // The server refuses a reopen while a newer case on the subject is open.
-      return setError(action === 'reopen' && res.code === 'invalid' ? 'newer_open' : res.code);
+      // The server refuses a reopen, and a restore from a closed case, while a
+      // newer case on the subject is open.
+      const newer = action === 'reopen' ? 'invalid' : open ? null : 'conflict';
+      return setError(res.code === newer ? 'newer_open' : res.code);
     }
     if (action === 'reopen') {
       markReopened(detail.caseId);
-      return onReopened();
+      return onReload();
     }
     markDecided(detail.caseId);
     onDone();
@@ -131,7 +161,7 @@ function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
           <Chip
             key={a}
             role="radio"
-            label={term(`moderation.actionNames.${a}`)}
+            label={term(nameOf(a))}
             selected={action === a}
             disabled={busy}
             onPress={() => setAction(a)}
@@ -175,14 +205,27 @@ function Decide({ detail, client, scope, onDone, onReopened }: DecideProps) {
             ? t('moderation.case.alreadyDecided')
             : error === 'newer_open'
               ? t('moderation.case.newerOpen')
-              : errorText(error)}
+              : error === 'conflict'
+                ? t('moderation.case.changed')
+                : errorText(error)}
         </Text>
+      ) : null}
+      {error === 'conflict' ? (
+        <Button
+          variant="secondary"
+          label={term('moderation.case.showLatest')}
+          onPress={() => {
+            setError(null);
+            onRefresh();
+          }}
+          className="self-start"
+        />
       ) : null}
       {action ? (
         <Button
           label={term('moderation.case.apply')}
           accessibilityLabel={t('moderation.case.applyAction', {
-            action: t(`moderation.actionNames.${action}`),
+            action: t(nameOf(action)),
           })}
           variant={
             action === 'dismiss' || action === 'restore' || action === 'reopen'
@@ -240,6 +283,9 @@ export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global'
   }
 
   const { detail } = state;
+  const held = heldEvidence(detail);
+  const waiting = held !== null && waits(detail, held);
+  const reported = detail.reports.length > 0;
   return (
     <View className="gap-4">
       <Text variant="label">{t(`moderation.subjects.${detail.subjectType}`)}</Text>
@@ -248,13 +294,31 @@ export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global'
       {detail.scope.kind === 'group' && scope !== 'group' ? (
         <Text tone="muted">{t('moderation.case.inGroup')}</Text>
       ) : null}
-      <Heading text={t('moderation.case.evidence')} />
-      <Evidence
-        subjectType={detail.subjectType}
-        snapshot={detail.evidence[0]?.snapshot ?? null}
-        onOpenActor={onOpenActor}
-      />
+      {held && (waiting || held !== detail.evidence[0]) ? (
+        <>
+          <Heading text={t(waiting ? 'moderation.case.held' : 'moderation.case.latest')} />
+          {waiting ? <Text tone="muted">{t('moderation.case.heldWhy')}</Text> : null}
+          <Evidence
+            subjectType={detail.subjectType}
+            snapshot={held.snapshot}
+            onOpenActor={onOpenActor}
+          />
+        </>
+      ) : null}
+      {!waiting || (reported && held !== detail.evidence[0]) ? (
+        <>
+          <Heading
+            text={t(reported ? 'moderation.case.evidence' : 'moderation.case.firstEvidence')}
+          />
+          <Evidence
+            subjectType={detail.subjectType}
+            snapshot={detail.evidence[0]?.snapshot ?? null}
+            onOpenActor={onOpenActor}
+          />
+        </>
+      ) : null}
       <Heading text={t('moderation.case.reports')} />
+      {reported ? null : <Text tone="muted">{t('moderation.case.noReports')}</Text>}
       {detail.reports.map((r, i) => (
         <LogCard
           key={`${r.createdAt}-${i}`}
@@ -278,7 +342,14 @@ export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global'
           at={a.createdAt}
         />
       ))}
-      <Decide detail={detail} client={client} scope={scope} onDone={onDone} onReopened={reload} />
+      <Decide
+        detail={detail}
+        client={client}
+        scope={scope}
+        onDone={onDone}
+        onReload={reload}
+        onRefresh={() => setAttempt((a) => a + 1)}
+      />
     </View>
   );
 }

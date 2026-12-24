@@ -53,6 +53,14 @@ describe('ReviewQueue', () => {
     expect(onOpenCase).toHaveBeenCalledWith('c3');
   });
 
+  test('a case nobody reported says a check caught it, with no count of reports', async () => {
+    const { client } = fakeClient(() => ok([row('c1', 120, { report_count: 0, reasons: [] })]));
+    await render(<ReviewQueue client={client} onOpenCase={jest.fn()} />);
+    expect(await screen.findByText('Caught by a check')).toBeTruthy();
+    expect(screen.queryByText(/^Reports:/)).toBeNull();
+    expect(screen.getByLabelText('Post, Caught by a check, Waiting 2 min')).toBeTruthy();
+  });
+
   test('a decided case leaves the queue at once and the count follows', async () => {
     const { client } = fakeClient(() => ok([row('d1', 2 * DAY), row('d2', 3 * DAY)]));
     await render(<ReviewQueue client={client} onOpenCase={jest.fn()} />);
