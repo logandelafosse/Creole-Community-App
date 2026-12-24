@@ -32,6 +32,8 @@ appId: app.nouzot.community.dev
       id: 'age-month'
     timeout: 10000
     label: 'Sign-up: the age step shows after the email code'
+# The dev version's note after a sign-in shows for some seconds from here.
+- takeScreenshot: ${FLOW}-signup-02-signed-in
 - tapOn:
     id: 'age-month-open'
 - extendedWaitUntil:

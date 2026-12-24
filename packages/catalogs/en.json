@@ -6,7 +6,11 @@
       "body": "This screen could not be shown.",
       "retry": "Try again"
     },
-    "loading": "Loading"
+    "loading": "Loading",
+    "dev": {
+      "label": "Dev version",
+      "signedIn": "You're on the dev version. What you do here isn't permanent and could disappear."
+    }
   },
   "tabs": {
     "home": "Home",

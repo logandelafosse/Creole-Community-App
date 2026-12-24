@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startAppearance } from '@/appearance';
 import { SystemBars } from '@/components/SystemBars';
+import { DevVersion } from '@/dev/DevVersion';
 import { useAppFonts } from '@/fonts';
 import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
@@ -52,6 +53,7 @@ export default function RootLayout() {
     <ThemeProvider value={theme}>
       <SystemBars />
       <Stack screenOptions={{ headerShown: false }} />
+      <DevVersion />
       <PortalHost />
     </ThemeProvider>
   );

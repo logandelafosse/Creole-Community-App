@@ -24,3 +24,4 @@ export {
 export { SwitchRow, type SwitchRowProps } from './components/SwitchRow';
 export { Tabs, TabsContent, type TabItem, type TabsProps } from './components/Tabs';
 export { Text, type TextProps } from './components/Text';
+export { Toast, type ToastProps } from './components/Toast';

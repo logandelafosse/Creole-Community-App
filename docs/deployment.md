@@ -14,6 +14,8 @@ Nothing deploys on its own. CI checks each pull request, and merging to `main` d
 
 The two apps have different names, icons, bundle IDs, and link schemes, so one phone can have both. The `APP_VARIANT` setting picks which one a build makes. `apps/mobile/app.config.ts` defines them.
 
+Nouzòt (Dev) says so in the app: "Dev version" shows at the top of every screen, and after you sign in, a message tells you that what you do there isn't permanent. Local runs, including Expo Go, are the dev version unless you set `APP_VARIANT`. This follows `APP_VARIANT`, not the Supabase project that the app connects to.
+
 ## Order of a release
 
 Deploy to development first, test there, and then repeat on production. In each environment, use this order:
@@ -126,7 +128,7 @@ The web app is a folder of static files that any static host can serve.
 
 3. Upload `apps/mobile/dist/web`.
 
-`npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account.
+`npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account. It also stops if the build isn't the version that `APP_VARIANT` names, and warns you if it's the dev version. For the site that members use, set `APP_VARIANT` to `production` before you build.
 
 No host is chosen yet. For the redirect addresses that sign-in needs and the other steps, see [Web app](agents/session-facts.md#web-app-k104-needs-logan-not-done-yet).
 

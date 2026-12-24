@@ -53,6 +53,15 @@ function jsFiles(dir) {
   });
 }
 
+/** The version an export is, from the app config inside it (extra.variant); null when it doesn't say. */
+function exportedVariant(js) {
+  for (const s of js) {
+    const found = /\\?"variant\\?":\\?"(development|production)\\?"/.exec(s);
+    if (found) return found[1];
+  }
+  return null;
+}
+
 /** Why this export may not go to this host; empty when it may. */
 function check(dir, host, env) {
   const findings = [];
@@ -77,6 +86,15 @@ function check(dir, host, env) {
       findings.push(`this export was not exported with ${name} set to this value`);
     }
   }
+  // The same default as app.config.ts. The dev version marks itself on every
+  // screen, so the site for members must not be one.
+  const variant = exportedVariant(js);
+  const wanted = env.APP_VARIANT ?? 'development';
+  if (variant !== wanted) {
+    findings.push(
+      `this export is the ${variant ?? 'unknown'} version, and APP_VARIANT asks for ${wanted}; export again`,
+    );
+  }
   if (js.some((s) => s.includes(FAKE_ACCOUNT_CLIENT_MARKER))) {
     findings.push('the export holds the fake account client');
   }
@@ -99,13 +117,21 @@ function check(dir, host, env) {
 
 /** What to tell the owner without refusing the export. */
 function warnings(host, env) {
+  const found = [];
+  // check() made sure the export is the version APP_VARIANT names.
+  if (env.APP_VARIANT !== 'production') {
+    found.push(
+      'this is the dev version, marked "Dev version" on every screen; the site for members ' +
+        'needs APP_VARIANT=production and a new export',
+    );
+  }
   if (host === 'github-pages' && !(env.WEB_BASE_URL ?? '').trim()) {
-    return [
+    found.push(
       'no WEB_BASE_URL: right for a custom domain or a <user>.github.io site; a project ' +
         'site (<user>.github.io/<repo>) needs WEB_BASE_URL=/<repo> and a new export',
-    ];
+    );
   }
-  return [];
+  return found;
 }
 
 /** Checks the export, then writes the host's files into it. */

@@ -20,6 +20,16 @@ import { SECTIONS, type Section, type TabItem } from './tabs';
 const BAR = 49;
 const LABEL_LINE = 17;
 
+/** The room that names on two lines need above the usual height, at this text size. */
+const growth = (fontScale: number) =>
+  fontScale > 1 ? Math.ceil(LABEL_LINE * (2 * fontScale - 1)) : 0;
+
+/** The bar's height with the safe area, for what sits above it on any screen. */
+export function useTabBarHeight(): number {
+  const { fontScale } = useWindowDimensions();
+  return BAR + useSafeAreaInsets().bottom + growth(fontScale);
+}
+
 type Props = {
   tabs: TabItem[];
   /** A count shown on a tab, such as unread messages; none at zero. */
@@ -37,7 +47,7 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
   const scheme = useColorScheme();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const grow = fontScale > 1 ? Math.ceil(LABEL_LINE * (2 * fontScale - 1)) : 0;
+  const grow = growth(fontScale);
   const shown = new Set(tabs.map((tab) => tab.name));
   return (
     <Tabs
