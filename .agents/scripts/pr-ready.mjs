@@ -42,6 +42,7 @@ if (changed) {
     ['typecheck', ['npm', 'run', 'typecheck']],
     ['i18n', ['npm', 'run', 'i18n:check']],
     ['db checks', ['npm', 'run', 'lint:db']],
+    ['api types', ['npm', 'run', 'types:gen', '--', '--check']],
     ['test (changed since base)', ['npx', 'jest', '--ci', `--changedSince=${base}`]],
   ];
 } else {
@@ -50,6 +51,7 @@ if (changed) {
     ['format', ['npm', 'run', 'format:check']],
     ['typecheck', ['npm', 'run', 'typecheck']],
     ['i18n', ['npm', 'run', 'i18n:check']],
+    ['api types', ['npm', 'run', 'types:gen', '--', '--check']],
     ['test', ['npm', 'test', '--', '--ci']],
     ['pr-gates', ['node', '.agents/scripts/pr-gates.mjs', ...passThrough]],
   ];

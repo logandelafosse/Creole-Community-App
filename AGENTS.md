@@ -82,7 +82,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 | `npm run pr-ready -- --changed` | While iterating: lint, format and Jest on changed files, typecheck, i18n and the database checks |
 | `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
 | `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
-| `npm run types:pull` | `database.types.ts` from the branch's CI `db` job; never edit that file by hand |
+| `npm run types:gen` | `database.types.ts` from the branch's migrations, on this machine (no Docker needed); `pr-ready` checks it. `types:pull` takes it from the branch's CI `db` job instead. Never edit that file by hand |
 
 `docs/testing.md` lists every check and its CI job.
 

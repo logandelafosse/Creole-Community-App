@@ -106,7 +106,7 @@ if [ "${DB_TYPES_CHECK:-0}" = "1" ]; then
     cp "$GENERATED" "$DB_TYPES_OUT"
   fi
   if ! diff -u "$TYPES_FILE" "$GENERATED"; then
-    echo "::error file=$TYPES_FILE::Generated types differ from the committed file. Run npm run types:pull to fetch the generated file from this CI run, or copy it from below."
+    echo "::error file=$TYPES_FILE::Generated types differ from the committed file. Run npm run types:gen to write it here, or npm run types:pull to fetch it from this CI run, or copy it from below."
     echo "----- generated $TYPES_FILE -----"
     cat "$GENERATED"
     exit 1
