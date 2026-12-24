@@ -89,7 +89,14 @@ function evidenceUrl(remote, branch) {
   return `https://raw.githubusercontent.com/${repo}/pr-screenshots/${evidenceFolder(branch)}`;
 }
 
-async function signUp(page, base) {
+/** Signs up through the gate: with the fake account's codes, or a local stack's. */
+async function signUp(page, base, account = {}) {
+  const {
+    email = 'tester@example.com',
+    code = async () => '000000',
+    invite = 'TEST-INVITE',
+    name = 'Tester',
+  } = account;
   const tap = async (text) => {
     await page.getByText(text, { exact: true }).first().click();
     await page.waitForTimeout(500);
@@ -98,17 +105,17 @@ async function signUp(page, base) {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
   await tap('Continue');
   await tap('Continue with email');
-  await fill('email-address', 'tester@example.com');
+  await fill('email-address', email);
   await tap('Send code');
-  await fill('email-code', '000000');
+  await fill('email-code', await code(email));
   await tap('Continue');
   await fill('age-month', '4');
   await fill('age-year', '1990');
   await tap('Continue');
-  await fill('invite-code', 'TEST-INVITE');
+  await fill('invite-code', invite);
   await tap('Continue');
   await tap('I agree');
-  await fill('profile-name', 'Tester');
+  await fill('profile-name', name);
   await page.getByTestId('profile-save').click();
   await page.waitForTimeout(800);
   await page.getByTestId('suggestions-finish').click();
@@ -188,4 +195,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SCREENS, pickScreens, shotName, markdown, evidenceUrl };
+module.exports = { SCREENS, signUp, pickScreens, shotName, markdown, evidenceUrl };

@@ -16,3 +16,6 @@ expo-env.d.ts
 ui-screenshots/
 database-types/
 .local/
+photo-screenshots/
+supabase/.branches/
+supabase/.temp/

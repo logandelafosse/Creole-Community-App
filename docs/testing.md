@@ -14,7 +14,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Migrations from zero, seed applies, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the git history (gitleaks) | `gitleaks git --config .gitleaks.toml .` | `secrets` |
-| Local Supabase stack starts and signs up end to end (when config, seed, migrations or `tools/local/` change) | `npm run local:start`, then `LOCAL_PUBLISHABLE_KEY=<key> node tools/local/e2e.mjs` | `local-stack` (own workflow), not required |
+| Local Supabase stack starts, signs up end to end, and posts photos in the web app with real Storage (when config, seed, migrations, `tools/local/` or the photo code change) | `npm run local:start`, then the commands at the top of `tools/local/e2e.mjs` and `tools/local/photos.mjs` | `local-stack` (own workflow), not required |
 | PR shape: template headings, UI evidence, design line, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
