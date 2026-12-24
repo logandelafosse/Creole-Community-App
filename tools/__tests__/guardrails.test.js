@@ -1,6 +1,7 @@
 // The checks added from the Dec 2026 review of agent toil: refusal coverage,
 // query-plan coverage, Kouri-Vini and French words in tests, and types:pull.
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -153,5 +154,20 @@ describe('types:pull', () => {
       { id: 4, name: 'database-types', created_at: '2026-12-22T00:00:00Z', expired: true },
     ]);
     expect(picked.id).toBe(3);
+  });
+});
+
+describe('types:gen', () => {
+  const file = 'tools/db/types-gen.mjs';
+
+  test('uses the CLI version the workflow pins', () => {
+    const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+    expect(call(file, 'cliVersion', workflow)).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  test('asks a local server for no TLS, and keeps a mode that is already set', () => {
+    const url = 'postgresql://postgres@127.0.0.1:54329/kv_types';
+    expect(call(file, 'plainUrl', url)).toBe(`${url}?sslmode=disable`);
+    expect(call(file, 'plainUrl', `${url}?sslmode=require`)).toBe(`${url}?sslmode=require`);
   });
 });

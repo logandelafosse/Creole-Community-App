@@ -158,6 +158,10 @@ describe('migration runner helpers', () => {
       [],
     );
     expect(lib('checkTarget', 'local', undefined, direct(REF))).toHaveLength(1);
+    for (const elsewhere of ['host=db.example.com', 'hostaddr=203.0.113.9', 'service=prod']) {
+      const url = `postgresql://postgres@localhost/x?${elsewhere}`;
+      expect(lib('checkTarget', 'local', undefined, url)).toHaveLength(1);
+    }
   });
 
   it('names a password that was pasted with its brackets or not encoded', () => {

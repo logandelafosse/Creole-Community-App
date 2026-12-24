@@ -10,7 +10,7 @@ description: Use for any database change. One new migration file with the table,
 3. Writes: a module function, `security definer`, `set search_path = ''`, execute revoked from `public` and `anon`, granted to `authenticated`. It calls `moderation.admit` first and `kernel.emit` for each state change, and reads the caller from `auth.uid()`.
 4. A thin RPC in `api` calls the module function. Reads: a `security_invoker` view in `api`.
 5. Add a pgTAP test in `supabase/tests/` for the allowed path and every refused path.
-6. Regenerate `database.types.ts` with the project script. Do not edit it by hand.
+6. Run `npm run types:gen` and commit `database.types.ts` with the migration. Do not edit it by hand.
 
 ## Before reporting done
 
