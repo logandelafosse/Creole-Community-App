@@ -1,0 +1,241 @@
+# Architecture
+
+This document explains how the Nouzòt app is put together: the client, its packages, the database, and the work that runs in the background. Read it before you make your first change.
+
+For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
+
+## Overview
+
+These docs use the following terms:
+
+- A *package* is client code in `packages/`.
+- A *module* is a feature as a whole: its package and the Postgres schema of the same name.
+- An *Edge Function* is server code that Supabase runs on request.
+
+The system has three parts:
+
+- **The app** (`apps/mobile/`) is one Expo project that builds for iOS, Android, and the web. Its screens are thin: they validate input, call a feature package, and navigate.
+- **The feature packages** (`packages/`) hold the client code for each area, such as posts, groups, and messages.
+- **The backend** (`supabase/`) is a Supabase project. Postgres holds the data and almost all of the rules. Edge Functions make the calls that need a secret or an outside service.
+
+Three ideas explain most of the design:
+
+- **The database makes the decisions.** Whether a member can see a post, or can send a message, is decided in Postgres. The client shows the answer. A client bug can't expose a private group, because the client never receives the data.
+- **Packages sit in layers.** A package imports only from lower layers, so a change in one area has a known reach.
+- **Modules announce changes as events.** Work that can wait, such as notifying someone, happens after the member's request finishes.
+
+## The app
+
+The app uses [Expo Router](https://docs.expo.dev/router/introduction/), so files under `apps/mobile/app/` are routes:
+
+| Route folder | Who sees it | Contents |
+| --- | --- | --- |
+| `(gate)/` | Visitors, and accounts that haven't finished signing up | Language, sign-in, age, invite code, approval, community rules, profile, suggestions, and pending deletion |
+| `(app)/` | Accounts that are through the gate | Every other screen. The `(app)/(tabs)/` folder holds the five tabs and Events, which opens from Home and Community |
+| `feedback/` | Anyone, including visitors | Sending a problem or an idea to the team |
+
+### The gate
+
+An account moves through *access states* before it can use the app: `pending_age`, then `pending_invite` or `pending_approval` if the sign-up mode asks for one, then `pending_rules`, and then `active`. Three other states cover suspended accounts, accounts waiting for deletion, and people under 18. The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision. A shared link that a visitor opens is remembered, and opens after they get through. When the community publishes new rules, members accept them before they continue.
+
+### App code outside routes
+
+Code that combines several packages, such as the home feed and the post composer, is in `apps/mobile/src/`. Two files there matter to every feature:
+
+- `session.ts` creates the one database client from the build's settings.
+- `storage.ts` stores the session: in the secure store on phones, and in `localStorage` on the web.
+
+## Packages and layers
+
+Each package is named `@kv/<name>` and has up to two entry points:
+
+- `@kv/<name>` (`src/index.ts`) has the API calls, hooks, and types. It doesn't import React Native.
+- `@kv/<name>/native` (`src/native.ts`) has the React Native components.
+
+The following table lists every package. A package can import from lower layers only. `docs/architecture/layers.json` defines the layers and the exceptions.
+
+| Layer | Package | What it owns |
+| --- | --- | --- |
+| 0 | `catalogs` | Interface text for each language, as JSON |
+| 0 | `kernel` | The database client, the `Result` type, share links, error reports, and generated database types |
+| 0 | `localization` | Looking up text, the interface language, and date formats |
+| 0 | `ui` | The UI kit and design tokens |
+| 1 | `identity` | Sign-in, the gate, community rules, invite codes, roles, and account deletion |
+| 2 | `actors` | Member profiles, pages, the directory, and page claims |
+| 2 | `media` | Resizing, uploading, and linking to photos |
+| 3 | `graph` | Follows, blocks, and mutes |
+| 3 | `moderation` | Reports, the review queue, the action log, and the word filter |
+| 3 | `feedback` | Problems and ideas sent to the team |
+| 4 | `groups` | Groups, memberships, and join requests |
+| 4 | `messaging` | Direct messages and group chats |
+| 5 | `content` | Posts, comments, reactions, and link previews |
+| 6 | `feed` | Timelines and sign-up suggestions |
+| 6 | `events` | Events, RSVPs, and adding an event to a calendar |
+| 6 | `library` | Learning resources |
+| 7 | `sources` | News articles from outside feeds |
+| 7 | `notifications` | The notification list, its settings, and push registration |
+
+The apps are layer 8 and can import any package except `catalogs`, which only `localization` imports. Only the apps can import `feedback`, `feed`, `sources`, and `notifications`.
+
+ESLint reports an import that breaks the layers, and a separate check finds import cycles. Both run in `npm run lint`. For the generated map, see [Layer map](architecture/layers.md).
+
+### How a lower layer reaches a higher one
+
+Sometimes a lower module needs to act on data that a higher module owns. For example, moderation hides posts, but `moderation` is below `content`. The code never imports upward. It uses one of these instead:
+
+- **A registry row.** A registry is a table where higher modules list the functions that a lower module can call. `content` adds a `post` row to `moderation.subject_types` that names the functions to snapshot and hide a post, and moderation calls whatever is registered. See [ADR 0005](adr/0005-registries.md).
+- **An event.** The lower module records that something happened, and other modules react later. See [Events and background work](#events-and-background-work).
+
+## The database
+
+Each feature module has its own Postgres schema with the same name as its package, such as `content` or `groups`. The `kernel` schema holds shared plumbing: configuration, events, and job records. The `ops` schema holds health checks and service measures.
+
+Clients can't reach these schemas. The data API exposes one schema, `api`, which contains only views and functions. Members have no permission to write to a table directly.
+
+Every module table has row-level security (RLS) on. RLS is a Postgres feature that decides which rows a member can read. Limits and time periods, such as the number of photos in a post, are rows in `kernel.config`. A migration sets each default, and an operator can change the live value with SQL, without a release.
+
+### How a read works
+
+A read takes one of two paths:
+
+- **A view in `api`**, for simple lookups such as a profile. The view runs with the caller's permissions, so RLS filters the rows.
+- **A function in `api`**, for everything that needs paging or joins, such as a timeline or a conversation. The function takes the caller's identity from the session and applies the rules itself.
+
+Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
+
+### How a write works
+
+Every database write from the app is a call to a function in `api`. In the client library, that call is named `rpc`. The following diagram shows a member creating a post:
+
+```mermaid
+sequenceDiagram
+  participant S as Composer screen
+  participant C as @kv/content
+  participant A as api.create_post
+  participant M as content.create_post
+  participant G as moderation.admit
+  participant K as kernel.emit
+
+  S->>C: createPost(client, post)
+  C->>A: rpc("create_post")
+  A->>M: caller's account, from the session
+  M->>G: May this account post this text?
+  G-->>M: allow, hold, or reject
+  M->>M: Insert the post
+  M->>K: Record a post.published event
+  M-->>C: Post ID and state
+  C-->>S: Result
+```
+
+1. The function in `api` reads the caller from the session. It never lets the client say who the caller is.
+2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The answer is `allow`, `hold`, or `reject`. Posts and comments from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
+3. The module checks its own rules, and then saves the row.
+4. In the same transaction, `kernel.emit` records an event. If the write fails, there's no event.
+
+Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, and actions that must work while a member is suspended, such as blocking someone, deleting a post, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
+
+### Errors
+
+Client calls return a `Result` instead of throwing: either a value, or a short code such as `rate_limited`. A database function refuses with `raise exception 'kv:<code>'`, and the client turns it into that code. The text that a member sees comes from the catalog entry `errors.<code>`. The mapping is in `packages/kernel/src/result.ts`.
+
+### Requests from screens
+
+A response can arrive after a screen closes, or after another account signs in. Hooks make requests through `useRequestGate` in `@kv/kernel`, which drops results that no longer apply. For the patterns and how to test them, see [Requests that finish late](testing.md#requests-that-finish-late).
+
+## Events and background work
+
+An event is a row in `kernel.domain_events` with a type, such as `comment.created`, and IDs. It never contains text that a member wrote.
+
+```mermaid
+flowchart LR
+  write["A write"] -->|same transaction| events["kernel.domain_events"]
+  cron["pg_cron<br/>each minute"] --> dispatch["dispatch-events"]
+  events --> dispatch
+  dispatch -->|every event| inbox["Notification inbox"]
+  dispatch -->|posts and comments| screen["screen-content"]
+  dispatch -->|when someone may need a push| push["send-push"]
+```
+
+The `dispatch-events` function delivers each event at least once, so everything that handles an event must be safe to run twice. A failed delivery is retried with longer and longer waits, and after eight attempts it's set aside for a person to check. See [ADR 0004](adr/0004-domain-events-outbox.md).
+
+### Edge Functions
+
+Edge Functions are in `supabase/functions/`. They exist only for work that needs a secret or an outside call, and they hold no rules: each one calls functions in `api` to read and write.
+
+| Function | What it does | When it runs |
+| --- | --- | --- |
+| `apple-token` | Stores the token that lets the app end a Sign in with Apple link | After Sign in with Apple on an iPhone |
+| `delete-account` | Erases accounts whose waiting period is over | Daily |
+| `dispatch-events` | Delivers events | Each minute |
+| `feedback-erase` | Replaces the text of a deleted account's feedback issues, and closes them | Twice a day |
+| `media-cleanup` | Deletes unused uploads | Daily |
+| `ping` | Answers with the time, to test a deployment | On request |
+| `screen-content` | Sends a post or comment to a screening provider | After an event, and every 15 minutes for anything missed |
+| `send-feedback` | Files feedback as an issue in the private repository | When a person sends feedback |
+| `send-push` | Sends push notifications | After an event, and each minute for anything missed |
+| `sync-sources` | Reads outside feeds and exports | When a source is due, or on request |
+| `unfurl-link` | Reads the title and picture of a linked page | When a member adds a link to a post |
+
+Each function lists the kinds of caller it accepts: a scheduled job, the server, a member, or a visitor. The function checks the caller itself before it does anything else. For the file layout and the rules, see [Edge Functions](agents/functions.md).
+
+### Scheduled jobs
+
+The migrations schedule every job with `pg_cron`. Some jobs run SQL only, such as ending suspensions and sending event reminders. Others call an Edge Function. Jobs that call a function do nothing until the project has two secrets in Supabase Vault, its encrypted store, so a new or local database stays quiet. For each job, its schedule, and what stops when it fails, see [Cron job failure](runbook/job-failure.md). For the job that starts source syncs, see [Sync or import failure](runbook/sync-failure.md).
+
+## Live messages
+
+Each member's app listens on one private Realtime channel, `inbox:<account ID>`. When someone sends the member a message, the database broadcasts the message's IDs and time on that channel, never its text. The app then fetches the message through `api`, where the usual rules apply. A database policy lets members join only their own channel.
+
+## Photos
+
+In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files. Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
+
+There are four storage buckets:
+
+| Bucket | Contents | Who can read it in the app |
+| --- | --- | --- |
+| `media` | Profile, page, and group photos | Anyone who has the address, even outside the app |
+| `posts` | Photos in posts | Members who can see the post, through links that expire after 15 minutes |
+| `claims` | Proof sent with a page claim | The member who sent it, moderators, and admins |
+| `feedback` | Screenshots sent with feedback | The member who sent them |
+
+A link to a post's photo that was opened before the post was hidden works until it expires. The project owner opens feedback screenshots with a script that makes short-lived links. Anyone who holds the project's service role key can read every bucket.
+
+## Languages
+
+Interface text is in `packages/catalogs/`, one JSON file for each of English, French, Kouri-Vini, and Spanish. English is the source. A key in another language appears only if `checked.json` lists it as approved. Otherwise, the app shows the English text with a marker. The other catalogs are empty until a qualified speaker supplies text.
+
+Posts and events carry their own language tag, which is separate from the interface language. The app never translates what members write.
+
+## Platform differences
+
+The web app is the same code as the phone apps, exported as a single page. The following features work differently in each place:
+
+| Feature | iOS and Android | Web | Expo Go |
+| --- | --- | --- | --- |
+| Push notifications | Yes | No, only the list in the app | No |
+| Add to calendar | Opens the phone's calendar | Downloads an `.ics` file | Opens Google Calendar in the browser |
+| Sign in with Apple | Apple's own sheet on iOS, a browser window on Android | Redirects to Apple | A browser window |
+| Age signal from the app store | Yes, if the person shares it | No | No |
+| Session storage | Secure store | `localStorage` | Secure store |
+
+The app must keep working in Expo Go, and a test checks that every native module is one that Expo Go includes, apart from a short list of exceptions. For more information, see [What Expo Go can't do](setup/local.md#what-expo-go-cant-do).
+
+## Where to make a change
+
+| To change this | Start here |
+| --- | --- |
+| A screen | `apps/mobile/app/` for the route, and then the component it renders in `apps/mobile/src/` or a package |
+| How something looks | `packages/ui/`, and the [design rules](design/README.md) |
+| Interface text | `packages/catalogs/en.json` |
+| Who can see or do something | The module's functions, in a new file in `supabase/migrations/` |
+| The default for a limit or a time period | The `kernel.config` row, in a new migration |
+| A call to an outside service | `supabase/functions/<name>/adapter.ts` |
+
+Never edit a migration that's already on `main`. Add a new one with the next number. For the conventions, see [SQL conventions](agents/sql.md).
+
+## What's next
+
+- Learn what each outside service does in [Integrations](integrations.md).
+- Run the app against a real database with [Local setup](setup/local.md).
+- Read why things are the way they are in the [design decisions](adr).

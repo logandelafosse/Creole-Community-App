@@ -1,0 +1,247 @@
+# Integrations
+
+This document describes every outside service that the Nouzòt app uses. For each one, it says what the service does, what data it receives, where the code and settings are, and whether it's on.
+
+For how the parts fit together, see [Architecture](architecture.md).
+
+## Integration status
+
+There are two hosted Supabase projects, one for development and one for production. Neither is open to members. The development project has the database schema. The production project is empty, and neither project has Edge Functions deployed.
+
+The following table shows the state of each integration on December 24, 2026.
+
+| Integration | Used for | State |
+| --- | --- | --- |
+| [Supabase](#supabase) | Database, accounts, files, live messages, and functions | Partly set up on the development project |
+| [Email](#email-for-sign-in-codes) | Sign-in codes | Being set up on the development project |
+| [Google sign-in](#google-sign-in) | Signing in | Built, needs hosted setup |
+| [Apple sign-in](#apple-sign-in) | Signing in, and ending the link when an account is deleted | Built, needs hosted setup |
+| [App store age signals](#app-store-age-signals) | Checking that a person is an adult | Built, needs store setup |
+| [Expo](#expo) | Builds and push notifications | Built, no Expo project yet |
+| [Content screening](#content-screening) | Checking posts and comments for harmful text | Built, no provider confirmed |
+| [Link previews](#link-previews) | Showing the title and picture of a link | Built, not deployed |
+| [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, waiting for the feed addresses |
+| [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
+| [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
+| [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
+| [Error reporting](#error-reporting) | Reporting crashes | Not connected |
+| [Share links](#share-links) | Opening a shared post in the app | The app makes links, but the site that opens them isn't built |
+| [Web hosting](#web-hosting) | Serving the web app | No host chosen |
+
+The app works without the services that are off. Most Edge Functions do nothing, or answer that they aren't set up, until their secret is set.
+
+The steps to turn on each service need the owner's accounts. They're in [Sign-in setup](setup/auth.md) and [Session facts](agents/session-facts.md).
+
+## Where settings and secrets go
+
+Each kind of setting has one place:
+
+| Kind | Place | Examples |
+| --- | --- | --- |
+| Public app settings | Build environment, with names that start with `EXPO_PUBLIC_` | Supabase address and publishable key |
+| Function secrets | Supabase function secrets | `KV_CRON_SECRET`, `KV_SCREENING_API_KEY` |
+| Addresses for scheduled jobs | Supabase Vault | `kv_functions_url`, `kv_cron_secret` |
+| Limits and switches | Rows in `kernel.config` | `sources.sync_interval_minutes` |
+| Feed addresses | The `config` column of `sources.sources` | `feed_url`, `export_url` |
+
+A value in an `EXPO_PUBLIC_` variable ends up inside the app, where anyone can read it. Never put a secret there. The build check in `tools/release/check-export.js` fails if a server key gets into the app.
+
+For every secret's name and purpose, see [Server-only secrets](agents/session-facts.md#server-only-secrets-supabase-function-secrets). Secret values never go in the repository.
+
+## Supabase
+
+Supabase hosts the whole backend.
+
+| Product | What the app uses it for |
+| --- | --- |
+| Postgres | All data and almost all rules |
+| Data API | Reads and writes through the `api` schema |
+| Auth | Accounts and sessions |
+| Storage | Photos, in four buckets |
+| Realtime | Telling the app about new messages |
+| Edge Functions | Calls that need a secret or an outside service |
+| Vault | Secrets that scheduled jobs use |
+
+The migrations also use the Postgres extensions `pg_cron`, for scheduled jobs, `pg_net`, for calling functions, and `unaccent` and `pg_trgm`, for search.
+
+- **Data it receives:** everything that members enter, including private messages. Messages are stored as plain text and aren't end-to-end encrypted.
+- **Client code:** `packages/kernel/src/supabase.ts` is the only wrapper around the Supabase library, and `apps/mobile/src/session.ts` creates the client.
+- **Server code:** `supabase/migrations/` and `supabase/functions/`.
+- **Settings:** `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `supabase/config.toml` configures the local stack only, and isn't applied to hosted projects.
+- **Status:** the development project has every migration. No functions are deployed, and the Vault secrets aren't set, so scheduled jobs that call functions do nothing.
+
+The local stack runs without Edge Functions. Features that depend on them, such as link previews and feedback, don't work against a local database.
+
+## Email for sign-in codes
+
+A person who signs in with email gets a six-digit code that works for one hour. The app has no passwords. Supabase Auth creates the code and sends the message.
+
+- **Service:** [Resend](https://resend.com/), as the custom SMTP server for Supabase Auth. Messages are sent from the `mail.nouzot.app` domain.
+- **Data it receives:** the person's email address, and the message with the code.
+- **Code:** `packages/identity/src/emailCode.ts` for the client, and `supabase/templates/email-code.html` for the message.
+- **Settings:** in the Supabase dashboard, not in the repository. See [Email code](setup/auth.md#email-code-k28).
+- **Status:** being set up on the development project. The local stack doesn't send email. It catches every message at `http://127.0.0.1:54324`.
+
+## Google sign-in
+
+Google sign-in uses Supabase Auth's OAuth flow. Phones open a browser window and return to the app with a one-time code. The web app redirects to Google and back.
+
+- **Data exchanged:** Google learns that the person signed in to the app. Supabase Auth receives the person's email address and an account identifier from Google, and it might also receive their name and picture.
+- **Code:** `packages/identity/src/signIn.ts` and `packages/identity/src/native.ts`.
+- **Settings:** the provider keys go in the Supabase dashboard. See [Google](setup/auth.md#google-k27).
+- **Status:** built. It needs provider keys on each hosted project, and it's off on the local stack.
+
+The `identity.sign_in_methods` table lists the sign-in buttons that the app shows. On a hosted project, the Google and Apple buttons show by default. To hide one until its keys are in place, set its `enabled` column to `false`. This doesn't need a release.
+
+## Apple sign-in
+
+On an iPhone, the app uses Apple's own sign-in sheet. On Android, on the web, and in Expo Go, it uses the same browser flow as Google.
+
+Apple requires an app to end the Sign in with Apple link when a person deletes their account. To do that, the app keeps a token from Apple:
+
+1. After a sign-in on an iPhone, the app sends Apple's one-time code to the `apple-token` function.
+2. The function exchanges the code with Apple and stores the token in Supabase Vault.
+3. When the account is erased, the `delete-account` function asks Apple to revoke the token.
+
+- **Data exchanged:** Apple learns that the person signed in to the app. The app asks Apple for the person's name and email address.
+- **Code:** `packages/identity/src/native.ts`, `supabase/functions/apple-token/`, `supabase/functions/delete-account/`, and `supabase/functions/_shared/apple.ts`.
+- **Settings:** the provider keys go in the Supabase dashboard. The function secrets are `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and `APPLE_CLIENT_ID`. See [Apple](setup/auth.md#apple-k27) and [Turning on Apple token revocation](agents/session-facts.md#turning-on-apple-token-revocation-needs-logan-before-beta-builds-k105).
+- **Status:** built. It needs an Apple Developer account and keys.
+
+Sign-ins on Android and the web don't give the app a token, so there's nothing to revoke for those accounts.
+
+## App store age signals
+
+Members must be 18 or older. During sign-up, the person enters a birth month and year, and the app can also ask the phone's app store whether the person is an adult. This uses Apple's Declared Age Range and Google's Play Age Signals.
+
+- **Data exchanged:** the store answers with an age range, if the person agrees to share it. The app keeps the result, the method, and the time. It doesn't keep the birth month or year.
+- **Code:** `readStoreAgeSignal` in `packages/identity/src/native.ts`, through the `expo-age-range` module.
+- **Settings:** an entitlement in `apps/mobile/app.config.ts`, and a capability in the Apple Developer account. See [Store age signals](setup/auth.md#store-age-signals-k29).
+- **Status:** built. If the signal is missing, declined, or fails, the entered month and year decide alone. If the store says that the person is under 18, the app refuses the account, whatever they entered.
+
+## Expo
+
+The app is built with the [Expo](https://docs.expo.dev/) framework. Two Expo services are also involved:
+
+- **EAS Build** makes the app files for phones. The three build profiles are in `apps/mobile/eas.json`.
+- **Expo's push service** delivers push notifications. It passes them to Apple Push Notification service for iPhones and to Firebase Cloud Messaging for Android.
+
+Push works as follows:
+
+1. When a member allows notifications, the app gets a push token from Expo and stores it in the database.
+2. The `send-push` function sends each notification to Expo.
+3. The function later asks Expo for delivery receipts, and deletes the tokens of devices that no longer have the app.
+
+- **Data it receives:** the push token, the notification's text, such as "Ana sent you a message," and the IDs that open the right screen. The text can include a member's or a group's name. It never includes what a message says.
+- **Code:** `packages/notifications/src/components/push.ts` for the client, and `supabase/functions/send-push/` for the server.
+- **Settings:** `EAS_PROJECT_ID` in the build environment, and Apple and Firebase keys in EAS. The function secret `EXPO_ACCESS_TOKEN` is optional. See [Turning on push](agents/session-facts.md#turning-on-push-needs-logan-not-done-yet).
+- **Status:** built. There's no Expo project yet, so there are no builds and no push. The list of notifications inside the app doesn't need this service.
+
+## Content screening
+
+After a member publishes or edits a post, or writes a comment, a screening provider can check the text for harmful content. If the provider flags the text, the app hides it and opens a case for a moderator.
+
+- **Service:** not confirmed. The code calls OpenAI's moderation endpoint, and the adapter is the only file to change for another provider.
+- **Data it receives:** the text of members' posts and comments, including those in private groups and those held for review. For an event, it's the title, description, and place. The app doesn't send private messages, photos, or the author's name.
+- **Code:** `supabase/functions/screen-content/`.
+- **Settings:** the function secret `KV_SCREENING_API_KEY`. See [Turning on screening](agents/session-facts.md#turning-on-screening-needs-logan-not-done-yet).
+- **Status:** built, and off until the key is set. No provider covers Kouri-Vini, so screening adds to the word filter and to reports from members. It doesn't replace them.
+
+## Link previews
+
+When a member adds a link to a post, the `unfurl-link` function visits the page and reads its title, picture address, and site name.
+
+- **Data exchanged:** the linked site sees a visit from the server, not from the member. The picture isn't copied, so each reader's device loads it from the linked site. That site can see the reader's IP address.
+- **Code:** `supabase/functions/unfurl-link/`, and `unfurlLink` in `packages/content/src/index.ts`.
+- **Settings:** the time, size, and redirect limits are in `kernel.config`, under `content.unfurl_*`. There are no secrets.
+- **Status:** built, not deployed. Without it, a post still publishes with its link, but without a preview.
+
+The function refuses addresses on private networks, and checks again after each redirect. For the details and one known gap, see [Link previews](agents/functions.md#link-previews-unfurl-link).
+
+## Jou Jòrdi
+
+Jou Jòrdi is an outside publication. Its headlines fill the News tab, and its events join the app's events. Each new article or event becomes a post from Jou Jòrdi's page in the app.
+
+- **Service:** an RSS feed for articles, and an iCalendar feed for events.
+- **Data exchanged:** the app only reads. It keeps each article's headline, teaser, author, date, picture address, section, and link. It never stores the article's text. Reading an article opens Jou Jòrdi's site in the browser. Pictures aren't copied. Each reader's device loads them from the site that hosts them, and that site can see the reader's IP address.
+- **Code:** `supabase/functions/sync-sources/` for the server, and `packages/sources/` and `packages/events/` for the client.
+- **Settings:** `feed_url` and `events_url` in the source's row in `sources.sources`, and `sources.sync_interval_minutes` in `kernel.config`, which is 30 minutes.
+- **Status:** built. The addresses in the database are placeholders at `example.com` until the real ones are set. If scheduled jobs are turned on before then, each sync fails and a health check reports it.
+
+The first sync of events adds them without announcing them, so that members don't get a feed full of old news.
+
+## Nouzòt catalog
+
+The Nouzòt catalog, at nouzot.app, lists learning resources and organizations. It's a separate website with its own database. An import copies its entries into the app's library and directory.
+
+- **Service:** a JSON export. The format is defined in this repository, and hasn't been checked against a real export yet.
+- **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them.
+- **Code:** `supabase/functions/sync-sources/importer.ts` for the server, and `packages/library/` and `packages/actors/` for the client.
+- **Settings:** `export_url` and `announce` in the source's row in `sources.sources`.
+- **Status:** built, waiting for the export address. The import has no schedule. A person starts it with a SQL command.
+
+For the export format and the command, see [Nouzòt import](agents/functions.md#nouzòt-import-k78-sync-sourcesimporterts).
+
+## GitHub for feedback
+
+Members and visitors can send a problem or an idea from the app. The `send-feedback` function files each one as an issue in a private GitHub repository. This public repository never receives feedback from the app.
+
+- **Service:** the GitHub API, through a GitHub App that can only read and write issues in that one repository.
+- **Data it receives:** what the person wrote, the area of the app, the app version, whether they allow a follow-up email, and how many screenshots they sent. A problem report also includes the platform, phone model, system version, and app language, and, for a member, a short code that stands for them. The app doesn't add a name, an email address, or an account ID, but the person's own text might contain them.
+- **Data that stays in Supabase:** the screenshots, and a record of each item without its text. For a visitor, the record has a hashed device ID, a hashed IP address, and, for 90 days, a reply email address if they gave one.
+- **Code:** `packages/feedback/` for the client. `supabase/functions/send-feedback/`, `supabase/functions/feedback-erase/`, and `supabase/functions/_shared/github.ts` for the server.
+- **Settings:** the function secrets `KV_FEEDBACK_GITHUB_APP_ID`, `KV_FEEDBACK_GITHUB_INSTALLATION_ID`, `KV_FEEDBACK_GITHUB_PRIVATE_KEY`, `KV_FEEDBACK_REPO`, and `KV_FEEDBACK_IP_SALT`. See [Turning on feedback](agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
+- **Status:** built, not turned on.
+
+When a member's account is erased, the `feedback-erase` function replaces the text of that member's issues, and then closes and locks them. GitHub keeps the earlier text in each issue's edit history, so a person must delete those revisions or the issue. Feedback from visitors isn't tied to an account, so deleting an account doesn't erase it.
+
+For how the flow works day to day, see the [feedback runbook](runbook/feedback.md).
+
+## Calendars
+
+A member can add one event at a time to their own calendar. The app never reads a calendar.
+
+- **iPhone and Android:** the app opens the phone's own new-event screen, filled in with the event. iOS 16 asks for calendar access first.
+- **Web:** the browser downloads an `.ics` file.
+- **Expo Go:** the app opens a new event in Google Calendar on the web. This sends the event's details to Google.
+
+The code is in `packages/events/src/components/addToCalendar.ts` and `packages/events/src/calendar.ts`. It has no settings.
+
+## Error reporting
+
+The app has a hook for sending errors to a reporting service, but no service is connected, so nothing is sent. The hook passes on the error's name, message, and stack trace, the route pattern, the module, an error code, and the app's version and environment. It removes email addresses, tokens, and keys that match known patterns. It doesn't remove other text from an error message.
+
+To connect a service, set the provider in `apps/mobile/src/reporting.ts`. The scrubbing code is in `packages/kernel/src/report.ts`. The app has no analytics.
+
+## Share links
+
+Sharing a post, event, group, or profile makes a link at `links.nouzot.app`. The format is in `packages/kernel/src/links.ts`, and the `EXPO_PUBLIC_LINK_DOMAIN` setting can override the domain.
+
+The site that answers those links isn't built, and `link-site/` is an empty placeholder. The app's configuration doesn't claim the domain yet either. Until both are done, shared links don't open the app from outside.
+
+## Web hosting
+
+The web app is a folder of static files that any static host can serve. `tools/release/prepare-web.js` prepares the files for GitHub Pages, Cloudflare Pages, or Netlify. No host is chosen yet. For the comparison, see [Free hosts for the web app](spikes/k103-web-hosting.md) and [ADR 0012](adr/0012-web-target.md).
+
+## Development services
+
+These services support the work on the code. They receive no member data.
+
+| Service | Used for | Settings |
+| --- | --- | --- |
+| GitHub Actions | Checks on every pull request, and a nightly device test | `.github/workflows/` |
+| Dependabot | Weekly dependency updates | `.github/dependabot.yml` |
+| Gitleaks | Finding secrets in the Git history | `.gitleaks.toml` |
+| Maestro | Device tests on an Android emulator | `.maestro/` |
+| Linear | Planning. Bugs go to GitHub Issues | [Issue tracker rules](agents/issue-tracker.md) |
+
+## Add an integration
+
+To call a new outside service from the server, do the following:
+
+1. Create a folder in `supabase/functions/` with `handler.ts`, `adapter.ts`, `index.ts`, and `handler_test.ts`. For the rules, see [Edge Functions](agents/functions.md).
+2. Put every outside call in `adapter.ts`, and list the callers the function accepts in `handler.ts`.
+3. Decide what the function does when its secret isn't set. It must do nothing, or answer that it isn't set up.
+4. If the function runs on a schedule, record each run in `kernel.job_runs`, and add its health check in the same migration. See [the runbook](runbook/README.md).
+5. Add the secret's name, never its value, to [Session facts](agents/session-facts.md).
+6. Add the service to this document, and to the [privacy policy draft](legal/privacy-policy.md) if it receives member data.
