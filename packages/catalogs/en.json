@@ -1004,6 +1004,8 @@
       "summarySubject": "{{subject}}.",
       "summaryPhotos": "Photos: {{count}}.",
       "summaryLink": "Link to {{host}}.",
+      "openLink": "Open the link",
+      "openLinkTo": "Open {{page}}",
       "summaryLinkTitle": "Link to {{title}}, {{host}}.",
       "summaryCounts": "Likes: {{likes}}. Comments: {{comments}}.",
       "noText": "Photo or link post.",

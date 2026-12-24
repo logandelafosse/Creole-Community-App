@@ -44,7 +44,7 @@ export function LinkPreviewCard({ preview, onRemove, inset, whole }: LinkPreview
           <Text
             variant="caption"
             tone="muted"
-            // a11y-allow-line-cut: the site's host name, one line; the card isn't pressable
+            // a11y-allow-line-cut: the site's host name, one line; a post's label reads it whole
             numberOfLines={1}
           >
             {preview.siteName}

@@ -1,8 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { formatDate, shownMarked, shownText, t, term, type Shown } from '@kv/localization';
+import { openExternal } from '@kv/kernel/native';
+import {
+  errorText,
+  formatDate,
+  shownMarked,
+  shownText,
+  t,
+  term,
+  type Shown,
+} from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
 import { Avatar, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
+import { useState } from 'react';
 import { Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { CONTENT_LANGUAGE_KEYS, contentStatusKey, isContentLanguage, type Post } from '../index';
@@ -77,8 +87,11 @@ function subjectTitle(preview: unknown): string | null {
   return typeof text === 'string' && text.trim() ? text : null;
 }
 
+// The site a link really goes to: in https://bank.example:x@other.example the
+// part before the @ is a user name, not the site.
 function host(url: string): string {
-  return /^https?:\/\/([^/?#:]+)/i.exec(url)?.[1] ?? url;
+  const authority = /^https?:\/\/([^/?#\\]+)/i.exec(url)?.[1] ?? url;
+  return authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/, '');
 }
 
 // The start of a text for the label, cut by characters, not UTF-16 units.
@@ -163,7 +176,16 @@ export function FeedItem({
     ...(canOpenAuthor ? [{ name: 'author', label: t('content.feedItem.openAuthor') }] : []),
     ...(onMore ? [{ name: 'more', label: t('content.feedItem.more') }] : []),
     ...(onShare ? [{ name: 'share', label: t('content.feedItem.share') }] : []),
+    ...(post.linkUrl ? [{ name: 'link', label: t('content.feedItem.openLink') }] : []),
   ];
+  // In the phone's own browser. Kept with its post, as a list reuses this view for others.
+  const [failed, setFailed] = useState<{ id: string; code: string } | null>(null);
+  const openLink = async () => {
+    if (!post.linkUrl) return;
+    setFailed(null);
+    const res = await openExternal(post.linkUrl);
+    if (!res.ok) setFailed({ id: post.id, code: res.code });
+  };
   const onAction = (e: AccessibilityActionEvent) => {
     const action = e.nativeEvent.actionName;
     if (action === 'activate') onOpen?.();
@@ -171,6 +193,7 @@ export function FeedItem({
     else if (action === 'author' && canOpenAuthor) onOpenAuthor?.();
     else if (action === 'more') onMore?.();
     else if (action === 'share') onShare?.();
+    else if (action === 'link') void openLink();
   };
 
   // On iOS and Android only the body is a screen-reader element; the author
@@ -224,17 +247,15 @@ export function FeedItem({
       {title && !hideTitle ? <Text variant="title">{title}</Text> : null}
       {post.text ? <Text>{post.text}</Text> : null}
       <PostPhotos ids={post.photoMediaIds} uriOf={photoUri} shapeOf={photoShape} whole={!onOpen} />
-      {post.linkUrl ? (
-        <LinkPreviewCard
-          inset
-          whole={!onOpen}
-          preview={{
-            url: post.linkUrl,
-            title: post.linkTitle,
-            imageUrl: null,
-            siteName: host(post.linkUrl),
-          }}
-        />
+      {/* A post that is only a link: its address here opens the post, and the card the page. */}
+      {post.linkUrl && !post.text && !title && post.photoMediaIds.length === 0 ? (
+        <Text
+          tone="muted"
+          // a11y-allow-line-cut: a link's address, up to 2,048 characters; the post's own screen shows it whole
+          numberOfLines={onOpen ? 2 : undefined}
+        >
+          {post.linkUrl}
+        </Text>
       ) : null}
       {status ? (
         <View className="rounded-row bg-muted dark:bg-muted-dark px-4 py-3">
@@ -326,6 +347,37 @@ export function FeedItem({
           {content}
         </View>
       )}
+      {post.linkUrl ? (
+        <View {...touchOnly}>
+          <Pressable
+            testID="feed-item-link"
+            // Not `link`: on the web that role leaves the Enter key to a real <a href>.
+            accessibilityRole="button"
+            accessibilityLabel={t('content.feedItem.openLinkTo', {
+              page: post.linkTitle ? start(post.linkTitle, 140) : host(post.linkUrl),
+            })}
+            onPress={() => void openLink()}
+            className="min-h-11 w-full active:scale-[0.97]"
+            {...touchOnly}
+          >
+            <LinkPreviewCard
+              inset
+              whole={!onOpen}
+              preview={{
+                url: post.linkUrl,
+                title: post.linkTitle,
+                imageUrl: null,
+                siteName: host(post.linkUrl),
+              }}
+            />
+          </Pressable>
+        </View>
+      ) : null}
+      {failed?.id === post.id ? (
+        <Text tone="destructive" accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {errorText(failed.code)}
+        </Text>
+      ) : null}
       <View className="-mx-1.5 flex-row items-center gap-1" {...touchOnly}>
         <Pressable
           testID="feed-item-like"
