@@ -110,15 +110,75 @@ export function parseFileName(file) {
   return m ? { version: m[1], name: m[2] } : null;
 }
 
-/** Schemas PostgREST exposes, read from its error for an unknown profile. */
+/**
+ * Schemas PostgREST exposes, read from its error for an unknown profile, or
+ * null. Keeps the whole rest of the line, so an unusual name is never dropped.
+ */
 export function exposedFromError(body) {
-  const msg =
-    typeof body === 'object' && body ? `${body.message ?? ''} ${body.hint ?? ''}` : String(body);
-  const m = /(?:following|exposed):\s*([a-z0-9_,\s]+)/i.exec(msg);
-  return m
-    ? m[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : null;
+  if (body?.code !== 'PGRST106') return null;
+  for (const text of [body.hint, body.message]) {
+    const m = /(?:following|exposed):(.*)$/is.exec(text ?? '');
+    const names = m?.[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (names?.length) return names;
+  }
+  return null;
+}
+
+/** The verify issue for a readExposedSchemas result, or null when only `api` is exposed. */
+export function exposedIssue({ schemas, error }) {
+  if (!schemas) return `exposed_schemas|could not read the list: ${error}`;
+  if (schemas.length === 1 && schemas[0] === 'api') return null;
+  return `exposed_schemas|${schemas.join(', ')} (expected only api)`;
+}
+
+/** What an API error says, on one line: code, message and hint, or the raw text. */
+function apiErrorText(status, text, body) {
+  const said =
+    typeof body === 'object' && body
+      ? [body.message, body.hint]
+          .filter(Boolean)
+          .map((s) => String(s).replace(/\.$/, ''))
+          .join('. ')
+      : '';
+  const line = (said ? `${said}.` : text).replace(/\s+/g, ' ').trim().slice(0, 300);
+  return `HTTP ${status}${body?.code ? ` ${body.code}` : ''}${line ? `: ${line}` : ''}`;
+}
+
+/**
+ * Ask a hosted project which schemas its API exposes: { schemas } or { error }.
+ * Names a schema that doesn't exist, so PostgREST refuses and lists the real
+ * ones. The path must not be the root: Supabase keeps /rest/v1/ for secret keys.
+ * The error never holds the key or the address.
+ */
+export async function readExposedSchemas(url, publishableKey) {
+  // Checked first because fetch repeats a bad address or header in its message.
+  const base = URL.canParse(url) ? new URL(url) : null;
+  if (!base || !/^https?:$/.test(base.protocol) || base.username || base.password) {
+    return { error: 'the project URL must look like https://<ref>.supabase.co' };
+  }
+  if (!/^[\x21-\x7e]+$/.test(publishableKey)) {
+    return { error: 'the publishable key has a space, a line break or another odd character' };
+  }
+  let res;
+  let text;
+  try {
+    res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/kv_no_such_relation`, {
+      headers: { apikey: publishableKey, 'Accept-Profile': 'kv_no_such_schema' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    text = (await res.text()).replaceAll(publishableKey, '***');
+  } catch (err) {
+    return { error: `the request failed: ${err.cause?.message || err.cause?.code || err.message}` };
+  }
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: apiErrorText shows the text itself.
+  }
+  const schemas = body && exposedFromError(body);
+  return schemas ? { schemas } : { error: apiErrorText(res.status, text, body) };
 }

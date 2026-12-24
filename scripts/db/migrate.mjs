@@ -20,9 +20,10 @@ import { fileURLToPath } from 'node:url';
 import {
   checkTarget,
   envNames,
-  exposedFromError,
+  exposedIssue,
   parseFileName,
   planMigrations,
+  readExposedSchemas,
   redact,
   withStandins,
 } from '../../tools/db/migrate-lib.mjs';
@@ -128,11 +129,7 @@ async function exposedSchemas(env) {
   const url = process.env[names.apiUrl];
   const key = process.env[names.publishableKey];
   if (!url || !key) return { skipped: `${names.apiUrl} or ${names.publishableKey} not set` };
-  const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/`, {
-    headers: { apikey: key, 'Accept-Profile': 'kv_no_such_schema' },
-  });
-  const body = await res.json().catch(() => null);
-  return { schemas: exposedFromError(body) };
+  return readExposedSchemas(url, key);
 }
 
 async function verify(env) {
@@ -143,9 +140,9 @@ async function verify(env) {
   if (exposed.local) {
     // nothing to check
   } else if (exposed.skipped) console.log(`Exposed schema check skipped: ${exposed.skipped}.`);
-  else if (!exposed.schemas) issues.push('exposed_schemas|could not read the list');
-  else if (exposed.schemas.join(',') !== 'api') {
-    issues.push(`exposed_schemas|${exposed.schemas.join(', ')} (expected only api)`);
+  else {
+    const issue = exposedIssue(exposed);
+    if (issue) issues.push(issue);
   }
   if (issues.length) fail(`Verify failed:\n${issues.join('\n')}`);
   console.log('Verify passed.');
