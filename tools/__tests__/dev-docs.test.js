@@ -6,7 +6,18 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const DOCS = ['README.md', 'docs/architecture.md', 'docs/integrations.md'];
+const DOCS = [
+  'README.md',
+  'docs/getting-started.md',
+  'docs/architecture.md',
+  'docs/integrations.md',
+  'docs/data-and-security.md',
+  'docs/deployment.md',
+  'docs/contributing.md',
+  'docs/operations.md',
+];
+// Made by a command, so not in a fresh checkout.
+const GENERATED = ['apps/mobile/.env.local', 'apps/mobile/dist/web'];
 
 /** The text without fenced code, so samples and diagrams are not read as prose. */
 const prose = (file) => read(file).replace(/^ *```[\s\S]*?^ *```/gm, '');
@@ -68,7 +79,7 @@ describe.each(DOCS)('%s', (file) => {
       .filter((p) =>
         /^(apps|packages|supabase|tools|scripts|docs|link-site|\.github|\.maestro)\//.test(p),
       )
-      .filter((p) => !/[<*]/.test(p));
+      .filter((p) => !/[<*]/.test(p) && !GENERATED.includes(p));
     expect(paths.filter((p) => !fs.existsSync(path.join(root, p)))).toEqual([]);
   });
 });
