@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// One local command that mirrors CI. Run before `gh pr create`.
+// One local command for the CI checks that need only npm packages. Run before `gh pr create`.
 //   npm run pr-ready [-- --body-file pr.md]
 //   npm run pr-ready -- --changed   # while iterating: lint, format and Jest on
 //                                   # the files changed since the base only
 // Run the full command once before opening the PR.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { checksNotRun } from './lib/pr-rules.mjs';
 import { stackBase } from './lib/stack.mjs';
 
 const args = process.argv.slice(2);
@@ -65,8 +66,9 @@ for (const [name, command] of steps) {
     process.exit(r.status ?? 1);
   }
 }
-console.log(
-  changed
-    ? '\npr-ready --changed: passed. Run npm run pr-ready (full) before opening the PR.'
-    : '\npr-ready: all checks passed.',
-);
+if (changed) {
+  console.log('\npr-ready --changed: passed. Run npm run pr-ready (full) before opening the PR.');
+} else {
+  console.log('\npr-ready: all checks passed. CI also runs these, which it did not:');
+  for (const check of checksNotRun(changedFiles().files)) console.log(`  ${check}`);
+}

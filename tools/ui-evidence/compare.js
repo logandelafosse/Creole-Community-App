@@ -9,6 +9,7 @@
 // --output-dir <dir>`: once on main (before) and once on the PR's branch (after).
 // Screens are names from SCREENS below; the default is all of them.
 // CHROMIUM_PATH points at a Chromium when `npx playwright install` can't download one.
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve } = require('./serve');
@@ -67,6 +68,24 @@ function markdown(baseUrl, screens) {
       ...rows,
     ].join('\n');
   }).join('\n\n');
+}
+
+/**
+ * The folder on the pr-screenshots branch, named after the PR's branch: the number only exists once
+ * the PR is open, and by then the gate has already failed on a description without screenshots.
+ */
+function evidenceFolder(branch) {
+  return branch.replace(/[^\w.-]+/g, '-');
+}
+
+function evidenceUrl(remote, branch) {
+  const repo = remote
+    .trim()
+    .replace(/\.git$/, '')
+    .split(/[/:]/)
+    .slice(-2)
+    .join('/');
+  return `https://raw.githubusercontent.com/${repo}/pr-screenshots/${evidenceFolder(branch)}`;
 }
 
 async function signUp(page, base) {
@@ -152,13 +171,11 @@ async function main() {
     await browser.close();
   }
   console.log(`Saved ${screens.length * SCHEMES.length * 2} screenshots to ${out}`);
-  console.log('PR description, after pushing to the pr-screenshots branch:\n');
-  console.log(
-    markdown(
-      'https://raw.githubusercontent.com/<owner>/<repo>/pr-screenshots/pr-<number>',
-      screens,
-    ),
-  );
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const branch = git('branch', '--show-current');
+  console.log(`Push it to the pr-screenshots branch as ${evidenceFolder(branch)}/ first.`);
+  console.log('Then open the PR with this under "## Verification":\n');
+  console.log(markdown(evidenceUrl(git('remote', 'get-url', 'origin'), branch), screens));
 }
 
 if (require.main === module) {
@@ -168,4 +185,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SCREENS, pickScreens, shotName, markdown };
+module.exports = { SCREENS, pickScreens, shotName, markdown, evidenceUrl };

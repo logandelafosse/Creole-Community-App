@@ -79,9 +79,10 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 
 ## PR gates
 
-`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`. While iterating, `npm run pr-ready -- --changed` lints, formats and runs Jest on the files changed since the base only.
+`npm run pr-ready` runs lint, format, typecheck, the i18n check, tests and the PR gates in one go. Run it before `gh pr create`. While iterating, `npm run pr-ready -- --changed` lints, formats and runs Jest on the files changed since the base only. The full command ends with the CI jobs it does not run (`db`, `functions`, `build`, `secrets`) when the change touches what they check.
 The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files and tests excluded), with a warning over 250; test lines there have a limit of 2,000. Change them in `.agents/scripts/lib/pr-rules.mjs`.
 - Locally the base is the branch this one is stacked on, if any (the closest unmerged remote branch in its history), else `origin/main`; `--base` overrides it. In CI it is the PR's base.
+- In Claude Code, a hook (`.agents/scripts/hook-pr-description.mjs`) runs the same gates on the description before the PR opens, and refuses the call when one would fail.
 - An agent PR that changes UI needs a `Design:` line naming the part of `docs/design/README.md` it follows.
 - Dependabot PRs skip the template, UI evidence and design checks; the line limits still apply.
 - `npm run restack -- <parent-branch>` moves a stacked branch onto `main` after its parent merged. It refuses a dirty tree rather than stash.

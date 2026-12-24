@@ -60,7 +60,13 @@ describe('UI evidence screenshots', () => {
 });
 
 describe('before and after screenshots for a PR', () => {
-  const { SCREENS, pickScreens, shotName, markdown } = require('../ui-evidence/compare');
+  const {
+    SCREENS,
+    pickScreens,
+    shotName,
+    markdown,
+    evidenceUrl,
+  } = require('../ui-evidence/compare');
   const fakeAccount = fs.readFileSync(path.join(root, 'apps/mobile/src/fakeAccount.ts'), 'utf8');
 
   test('screens default to all of them, and an unknown name fails', () => {
@@ -85,5 +91,11 @@ describe('before and after screenshots for a PR', () => {
     expect(md).toContain('![home before, light](https://example.com/pr-1/before/home.light.png)');
     expect(md).toContain('![home after, dark](https://example.com/pr-1/after/home.dark.png)');
     expect(md.match(/!\[/g)).toHaveLength(4);
+  });
+
+  test('the address is known before the PR has a number', () => {
+    const url = 'https://raw.githubusercontent.com/kv/app/pr-screenshots/claude-new-tab-x1';
+    expect(evidenceUrl('https://github.com/kv/app.git\n', 'claude/new-tab-x1')).toBe(url);
+    expect(evidenceUrl('git@github.com:kv/app.git', 'claude/new-tab-x1')).toBe(url);
   });
 });
