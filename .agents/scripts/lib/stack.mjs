@@ -44,6 +44,18 @@ export function realGit() {
   };
 }
 
+/** [{ path, added, deleted }] between a base and a branch, for the PR gates. */
+export function changedLines(base, head = 'HEAD') {
+  return run('diff', '--numstat', `${base}...${head}`)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [added, deleted, path] = line.split('\t');
+      // Binary files show "-"; they do not count as lines.
+      return { path, added: Number(added) || 0, deleted: Number(deleted) || 0 };
+    });
+}
+
 export function isClean() {
   return run('status', '--porcelain') === '';
 }

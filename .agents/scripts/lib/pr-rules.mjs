@@ -159,6 +159,25 @@ export function checkUiEvidence(body, files, { isAgent }) {
   };
 }
 
+/** The CI jobs that check these files and that `npm run pr-ready` does not run. */
+export function checksNotRun(paths) {
+  const touches = (re) => paths.some((p) => re.test(p));
+  return [
+    [/^supabase\/(?!functions\/)|^scripts\/db\/|^tools\/db\//, 'db: npm run db:test'],
+    [
+      /^supabase\/functions\//,
+      'functions: cd supabase/functions && deno lint && deno check . && deno test --allow-read=.',
+    ],
+    [
+      /^(apps|packages|tools\/(release|ui-evidence))\/|^tools\/export-all\.js$|^package(-lock)?\.json$/,
+      'build: npm run build',
+    ],
+    [/./, 'secrets: gitleaks git --config .gitleaks.toml .'],
+  ]
+    .filter(([re]) => touches(re))
+    .map(([, check]) => check);
+}
+
 export function isAgentPr({ branch = '', author = '' }) {
   return /^(claude|agent|codex|opencode)\//.test(branch) || /\[bot\]$|^claude/i.test(author);
 }

@@ -34,6 +34,16 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-guard-paths.mjs\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|mcp__.*__create_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.agents/scripts/hook-pr-description.mjs\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "PostToolUse": [
