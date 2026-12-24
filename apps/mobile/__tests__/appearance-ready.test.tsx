@@ -2,8 +2,8 @@
 // then and still says light until the phone confirms the change, so no screen
 // may show before that.
 import { act, render, screen } from '@testing-library/react-native';
-import { hide as hideSplash } from 'expo-splash-screen';
-import { Text } from 'react-native';
+import { hide as hideSplash, preventAutoHideAsync } from 'expo-splash-screen';
+import { Appearance, Text } from 'react-native';
 
 import RootLayout from '../app/_layout';
 import { setAppearance } from '@/appearance';
@@ -25,6 +25,12 @@ jest.mock('nativewind', () => {
     }),
   };
 });
+// Dark was chosen before the app was last closed.
+jest.mock('expo-secure-store', () => ({ getItem: () => 'dark', setItem: jest.fn() }));
+jest.mock('react-native/Libraries/Utilities/Appearance', () => ({
+  ...jest.requireActual('react-native/Libraries/Utilities/Appearance'),
+  setColorScheme: jest.fn(),
+}));
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn(async () => true),
   hide: jest.fn(),
@@ -54,8 +60,10 @@ afterEach(() => {
   setAppearance('system');
 });
 
-test('the splash stays until the colours are in the chosen mode', async () => {
-  setAppearance('dark');
+// First: it checks what loading the root layout did, before any test chose a mode.
+test('the saved choice applies as the app opens, and the splash stays until it shows', async () => {
+  expect(jest.mocked(Appearance.setColorScheme).mock.calls).toEqual([['dark']]);
+  expect(preventAutoHideAsync).toHaveBeenCalledTimes(1);
   await render(<RootLayout />);
   expect(screen.queryByText('First screen')).toBeNull();
   expect(hideSplash).not.toHaveBeenCalled();
