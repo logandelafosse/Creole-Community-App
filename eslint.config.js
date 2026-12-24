@@ -9,6 +9,7 @@ const i18next = {
   rules: { 'no-literal-string': require('eslint-plugin-i18next/lib/rules/no-literal-string') },
 };
 const layers = require('./tools/eslint-plugin-layers');
+const tests = require('./tools/eslint-plugin-tests');
 
 const NATIVE_TREES = [
   'packages/*/src/native.ts',
@@ -107,6 +108,12 @@ module.exports = defineConfig([
       'layers/imports': 'error',
       'layers/known-package': 'error',
     },
+  },
+  // Assertions that can't fail.
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
+    plugins: { tests },
+    rules: { 'tests/no-assert-after-unmount': 'error' },
   },
   // Platform split: module index trees are platform-neutral.
   {

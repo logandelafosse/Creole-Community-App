@@ -50,7 +50,7 @@ Functions live in `supabase/functions/<name>/` and are checked by Deno, not ESLi
 
 Most second review rounds were about requests: a sheet updated after it closed, a draft written back after sign-out, a like overwritten by an earlier send, the same picture fetched forty times. Make requests through `useRequestGate(accountId)` from `@kv/kernel` (`latest`, `shared`, `serial`), and test each request's late cases with `deferred()` from `tools/jest/deferred.ts`:
 
-1. It finishes after the screen or sheet closed: nothing changes, and no error is shown or thrown.
+1. It finishes after the screen or sheet closed: nothing changes, and no error is shown or thrown. Check it with `watchGate()` from `tools/jest/watchGate.ts`: nothing renders after an unmount, so `result.current` and the screen stay the same whatever the code does. ESLint (`tests/no-assert-after-unmount`) refuses a test that only checks those.
 2. It finishes after another account signed in (or after sign-out): nothing from the old account shows or is saved.
 3. Two of them finish out of order: the newest one wins.
 4. It is asked for twice at once: one request goes out.

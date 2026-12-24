@@ -8,6 +8,7 @@ import { clearAvatarCache, retryFailedMedia, useMediaRefs } from '@/media/avatar
 import { clearPostPhotoCache, usePostPhotoUrls } from '@/media/postPhotos';
 
 import { deferred } from '../../../tools/jest/deferred';
+import { watchGate } from '../../../tools/jest/watchGate';
 
 const row = (id: string) => ({ media_id: id, purpose: 'post', bucket: 'posts', path: `p/${id}` });
 
@@ -96,8 +97,8 @@ describe('post photo links', () => {
     expect(hook.result.current('m1')).toBe('https://signed/2/p/m1/feed.jpg');
   });
 
-  test('a result that arrives after the screen closed changes nothing and logs nothing', async () => {
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  test('a result that arrives after the screen closed is dropped', async () => {
+    const gate = watchGate('sign');
     const late = deferred<Result<(string | null)[]>>();
     const { client, signedUrls } = fakeClient(() => late.promise);
     const hook = await renderHook(() => usePostPhotoUrls(client, ['m1'], 'feed'));
@@ -105,8 +106,9 @@ describe('post photo links', () => {
     expect(signedUrls).toHaveBeenCalledTimes(1);
     await hook.unmount();
     await late.resolve(ok(['https://signed/late']));
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
+    expect(await Promise.all(gate.outcomes)).toEqual([false]);
+    expect(gate.applied).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
   });
 
   test('a result for the account that left is dropped when another signs in', async () => {
