@@ -6,7 +6,8 @@
 -- them. The view now leaves out a profile with a block either way.
 --
 -- A mute changes nothing here: a muted person's profile stays readable, so the caller can
--- find it to unmute. People find whom they blocked through api.my_blocked. A caller with no
+-- find it to unmute. A page's managers keep reading it to edit it, as when it is hidden,
+-- even if one blocked it before becoming a manager. People find whom they blocked through api.my_blocked. A caller with no
 -- account (the server) sees every active profile, as before.
 
 create or replace view api.actor_view with (security_invoker = true) as
@@ -30,10 +31,10 @@ left join actors.member_profiles m on m.actor_id = a.actor_id
 left join actors.pages p on p.actor_id = a.actor_id
 where a.status = 'active'
   and (
-    not moderation.is_hidden('profile', a.actor_id)
+    (not moderation.is_hidden('profile', a.actor_id)
+     and not graph.blocked_between(actors.actor_of((select auth.uid())), a.actor_id))
     or ((select auth.uid()) is not null and a.account_id = (select auth.uid()))
     or ((select auth.uid()) is not null
         and a.actor_id in (select r.page_actor_id from actors.page_roles r
                            where r.account_id = (select auth.uid())))
-  )
-  and not graph.blocked_between(actors.actor_of((select auth.uid())), a.actor_id);
+  );
