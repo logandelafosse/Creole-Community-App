@@ -119,7 +119,7 @@ Some data has no time limit:
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased.
 - An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
-- Evidence from reports stays as long as the account exists. The 365 days start when the account is erased.
+- Evidence from reports, and from word-filter holds, stays as long as the account exists. The 365 days start when the account is erased.
 - The feedback settings cover the records in the database. The GitHub issue that holds the text has no time limit. The app asks for it to be erased only when the member's account is erased.
 
 ## Account deletion

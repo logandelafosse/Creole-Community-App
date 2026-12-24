@@ -7,78 +7,204 @@
 -- * A word-filter hold (hold_reason 'held_term') now opens a case, or joins the open one,
 --   in the same transaction as the write, whichever function wrote it (a new post or
 --   comment, an edit, an event's announcing post). The case holds the text as evidence. An
---   edit of a held post adds the new text, so a moderator decides on what would be published.
+--   edit of a held post adds the new text, whoever made it.
 -- * `restore` (moderation.act) publishes held content, through each type's set_hidden_fn.
 --   The publish event goes out again, as after a screening pass. Hide, warn, suspend and
 --   dismiss leave held content held.
--- * The evidence for an event's post now has the event's title, description and place;
---   the post itself has no text.
+-- * A restore never publishes text the moderator has not read. The caller says what was
+--   newest when they read the case ("seen", an evidence taken_at); without it, only the
+--   first evidence counts as read. Newer evidence gives kv:conflict, and so does a restore
+--   through a closed case while a newer one is open.
+-- * The evidence for an event's post now has the event's title, description, place and
+--   link; the post itself has no text.
 --
 -- Unchanged: content held only for the low trust tier ('held_for_review') waits for
 -- screening (0024), and held messages stay between the people in the conversation.
 
 -- moderation: a case for content the word filter held ------------------------------------
 
--- Opens a case or joins the open one, and adds a snapshot when it differs from the case's
--- newest one. clock_timestamp() keeps the order when both come in one transaction.
-create function moderation.hold_case(subject_type text, subject_id uuid)
+-- Opens a case or joins the open one, and adds `snapshot` when it differs from the case's
+-- newest one. The caller takes the snapshot, because the registered snapshot_fn gives a
+-- member only what they may see (another manager of a page can't read its held post). The
+-- open case stays locked, so a decision can't close it before the evidence is in; one that
+-- just did leaves no open case, and a new one opens. clock_timestamp() keeps the order when
+-- two come in one transaction.
+create function moderation.hold_case(subject_type text, subject_id uuid, snapshot jsonb)
 returns uuid
 language plpgsql
 set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  fn regprocedure;
-  snap jsonb;
-  the_case uuid := moderation.screening_case(hold_case.subject_type, hold_case.subject_id, false);
+  t moderation.subject_types;
+  scope record;
+  the_case uuid;
 begin
-  select t.snapshot_fn into fn from moderation.subject_types t where t.type = hold_case.subject_type;
-  execute format('select %s($1)', fn::regproc) into snap using hold_case.subject_id;
-  if snap is not null and snap is distinct from (
+  select x.* into t from moderation.subject_types x where x.type = hold_case.subject_type;
+  loop
+    select c.case_id into the_case from moderation.cases c
+    where c.subject_type = t.type and c.subject_id = hold_case.subject_id and c.state = 'open'
+    for update;
+    exit when found;
+    execute format('select * from %s($1)', t.scope_fn::regproc)
+      into scope using hold_case.subject_id;
+    insert into moderation.cases (subject_type, subject_id, scope_kind, scope_id)
+    values (t.type, hold_case.subject_id, scope.scope_kind, scope.scope_id)
+    on conflict (subject_type, subject_id) where state = 'open' do nothing
+    returning case_id into the_case;
+    if the_case is not null then
+      perform kernel.emit('case.opened', jsonb_build_object(
+        'case_id', the_case, 'subject_type', t.type,
+        'scope_kind', scope.scope_kind, 'scope_id', scope.scope_id));
+      exit;
+    end if;
+  end loop;
+  if hold_case.snapshot is distinct from (
        select e.snapshot from moderation.evidence e where e.case_id = the_case
        order by e.taken_at desc, e.evidence_id desc limit 1) then
     insert into moderation.evidence (case_id, snapshot, taken_at)
-    values (the_case, snap, clock_timestamp());
+    values (the_case, hold_case.snapshot, clock_timestamp());
   end if;
   return the_case;
 end
 $$;
 
-revoke execute on function moderation.hold_case(text, uuid) from public, anon, authenticated;
-
--- content: evidence -----------------------------------------------------------------------
-
--- As in 0019, plus the subject's text for a member's post that features one (an event).
-create or replace function content.post_snapshot(subject_id uuid)
-returns jsonb
+-- Before a restore: refuses one that would publish held text the caller has not read. It
+-- locks the subject (screening's text_fn does), then the case: the order an edit takes them
+-- in. It says nothing to a caller without authority; moderation.act refuses them.
+create function moderation.check_seen(account uuid, target jsonb)
+returns void
 language plpgsql
-stable
-security definer
 set search_path = ''
 as $$
 declare
-  p content.posts;
+  c moderation.cases;
   fn regprocedure;
-  body text;
+  newest record;
+  seen timestamptz;
 begin
-  select x.* into p from content.posts x
-  where x.post_id = post_snapshot.subject_id and x.state <> 'deleted'
-    and (auth.uid() is null or content.visible_to(auth.uid(), x));
-  if not found then
-    return null;
+  if check_seen.target ? 'case_id' then
+    select x.* into c from moderation.cases x
+    where x.case_id = (check_seen.target ->> 'case_id')::uuid;
+  else
+    select x.* into c from moderation.cases x
+    where x.subject_type = check_seen.target ->> 'subject_type'
+      and x.subject_id = (check_seen.target ->> 'subject_id')::uuid
+    order by (x.state = 'open') desc, x.opened_at desc limit 1;
   end if;
-  if p.text is null and p.account_id is not null then
-    select s.text_fn into fn from content.subject_texts s where s.subject_type = p.subject_type;
+  if c.case_id is null
+     or not moderation.has_authority(check_seen.account, c.scope_kind, c.scope_id) then
+    return;
+  end if;
+  select s.text_fn into fn from moderation.screening_types s where s.type = c.subject_type;
+  if fn is not null then
+    execute format('select %s($1)', fn::regproc) using c.subject_id;
+  end if;
+  select x.* into c from moderation.cases x where x.case_id = c.case_id for update;
+  if c.state <> 'open' and exists (
+       select from moderation.cases x
+       where x.subject_type = c.subject_type and x.subject_id = c.subject_id
+         and x.state = 'open') then
+    raise exception 'kv:conflict';
+  end if;
+  -- Newest over all the subject's cases: a later one may hold a later text.
+  select e.taken_at, e.snapshot ->> 'state' as state into newest
+  from moderation.evidence e join moderation.cases x using (case_id)
+  where x.subject_type = c.subject_type and x.subject_id = c.subject_id
+  order by e.taken_at desc, e.evidence_id desc limit 1;
+  seen := coalesce(
+    (check_seen.target ->> 'seen')::timestamptz,
+    (select min(e.taken_at) from moderation.evidence e where e.case_id = c.case_id));
+  if newest.state = 'held' and newest.taken_at > seen then
+    raise exception 'kv:conflict';
+  end if;
+exception
+  when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
+    raise exception 'kv:invalid';
+end
+$$;
+
+revoke execute on function
+  moderation.hold_case(text, uuid, jsonb), moderation.check_seen(uuid, jsonb)
+from public, anon, authenticated;
+
+-- As in 0052, plus check_seen.
+create or replace function api.act(
+  case_or_subject jsonb, action text, note text, until timestamptz default null
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'kv:unauthenticated';
+  end if;
+  if act.action = 'restore' then
+    perform moderation.check_seen(auth.uid(), act.case_or_subject);
+  end if;
+  return moderation.act(auth.uid(), act.case_or_subject, act.action, act.note, act.until);
+end
+$$;
+
+-- content: evidence -----------------------------------------------------------------------
+
+-- What a moderator reads of a post that features a subject, by subject type. Screening
+-- keeps text_fn: an event's link is for people, not for the provider.
+alter table content.subject_texts add column review_fn regprocedure;
+
+create function events.review_text(event uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select concat_ws(E'\n', e.title, e.description, e.place, e.online_url)
+  from events.events e where e.event_id = review_text.event
+$$;
+revoke execute on function events.review_text(uuid) from public, anon, authenticated;
+
+update content.subject_texts set review_fn = 'events.review_text(uuid)' where subject_type = 'event';
+
+-- The evidence for a post, whoever asks.
+create function content.post_evidence(p content.posts)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  fn regprocedure;
+  body text := p.text;
+begin
+  if body is null and p.account_id is not null then
+    select coalesce(s.review_fn, s.text_fn) into fn from content.subject_texts s
+    where s.subject_type = p.subject_type;
     if fn is not null then
       execute format('select %s($1)', fn::regproc) into body using p.subject_id;
     end if;
   end if;
   return jsonb_build_object(
-    'post_id', p.post_id, 'author_actor_id', p.author_actor_id, 'text', coalesce(p.text, body),
+    'post_id', p.post_id, 'author_actor_id', p.author_actor_id, 'text', body,
     'photo_media_ids', to_jsonb(p.photo_media_ids), 'link_url', p.link_url,
     'group_id', p.group_id, 'content_language', p.content_language, 'state', p.state,
     'subject_type', p.subject_type, 'subject_id', p.subject_id);
 end
+$$;
+revoke execute on function content.post_evidence(content.posts) from public, anon, authenticated;
+
+-- As in 0019: null when the post is gone, or when a member asks about one they can't see.
+create or replace function content.post_snapshot(subject_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select content.post_evidence(p) from content.posts p
+  where p.post_id = post_snapshot.subject_id and p.state <> 'deleted'
+    and (auth.uid() is null or content.visible_to(auth.uid(), p))
 $$;
 
 -- content: a word hold opens a case ------------------------------------------------------
@@ -91,9 +217,12 @@ set search_path = ''
 as $$
 begin
   if tg_table_name = 'posts' then
-    perform moderation.hold_case('post', new.post_id);
+    perform moderation.hold_case('post', new.post_id, content.post_evidence(new));
   else
-    perform moderation.hold_case('comment', new.comment_id);
+    -- As comment_snapshot (0020).
+    perform moderation.hold_case('comment', new.comment_id, jsonb_build_object(
+      'comment_id', new.comment_id, 'post_id', new.post_id,
+      'author_actor_id', new.author_actor_id, 'text', new.text, 'state', new.state));
   end if;
   return null;
 end
@@ -247,10 +376,11 @@ $$;
 -- Content already waiting with no case gets one, unless a moderator has hidden it.
 do $$
 begin
-  perform moderation.hold_case('post', p.post_id) from content.posts p
+  perform moderation.hold_case('post', p.post_id, content.post_snapshot(p.post_id)) from content.posts p
   where p.state = 'held' and p.hold_reason = 'held_term'
     and not moderation.is_hidden('post', p.post_id);
-  perform moderation.hold_case('comment', c.comment_id) from content.comments c
+  perform moderation.hold_case('comment', c.comment_id, content.comment_snapshot(c.comment_id))
+  from content.comments c
   where c.state = 'held' and c.hold_reason = 'held_term'
     and not moderation.is_hidden('comment', c.comment_id);
 end

@@ -1,7 +1,7 @@
 -- 0092: content the word filter holds waits in the moderators' queue, and
 -- `restore` publishes it.
 begin;
-select plan(38);
+select plan(53);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -26,6 +26,12 @@ returns text language sql as $$
 create function pg_temp.act(account uuid, id uuid, action text) returns text language sql as $$
   select pg_temp.as_account(account, format(
     'select api.act(%L, %L, ''A note'')::text', jsonb_build_object('case_id', id), action)) $$;
+-- Restore as the case screen does: `seen` is the newest evidence the moderator read.
+create function pg_temp.newest(id uuid) returns text language sql as $$
+  select max(taken_at)::text from moderation.evidence where case_id = id $$;
+create function pg_temp.restore(account uuid, id uuid, seen text) returns text language sql as $$
+  select pg_temp.as_account(account, format('select api.act(%L, ''restore'', ''A note'')::text',
+    jsonb_build_object('case_id', id, 'seen', seen))) $$;
 create function pg_temp.queue(account uuid, kind text, scope uuid default null) returns text
 language sql as $$
   select pg_temp.as_account(account, format(
@@ -98,7 +104,18 @@ select pg_temp.case_of(:'h_id') as id \gset c_
 select is(pg_temp.act(:'v_id', :'c_id', 'restore'), 'kv:forbidden', 'a member cannot publish it');
 select is(pg_temp.act(:'a_id', :'c_id', 'restore'), 'kv:forbidden', 'nor can its author');
 select is(pg_temp.state(:'h_id'), '(held,held_term)', 'so it stays held');
-select ok(pg_temp.act(:'m_id', :'c_id', 'restore') ~ '^\d+$', 'a moderator restores it');
+select pg_temp.newest(:'c_id') as seen \gset
+select is(pg_temp.act(:'m_id', :'c_id', 'restore'), 'kv:conflict',
+  'a moderator who does not say what they read cannot publish edited text');
+select is(pg_temp.edit(:'a_id', :'h_id', 'Changed at the last moment'), 'held', 'it changes again');
+select is(pg_temp.restore(:'m_id', :'c_id', :'seen'), 'kv:conflict',
+  'nor can one who read it before the last edit');
+select is(pg_temp.restore(:'m_id', :'c_id', 'yesterday-ish'), 'kv:invalid', 'seen must be a time');
+select is(pg_temp.restore(:'v_id', :'c_id', :'seen'), 'kv:forbidden',
+  'someone who is no moderator learns nothing of the edit');
+select is(pg_temp.state(:'h_id'), '(held,held_term)', 'so it is still held');
+select ok(pg_temp.restore(:'m_id', :'c_id', pg_temp.newest(:'c_id')) ~ '^\d+$',
+  'a moderator who read the newest text restores it');
 select is(pg_temp.state(:'h_id'), '(published,)', 'which publishes it');
 select is(pg_temp.sees(:'v_id', :'h_id'), 'post', 'everyone sees it now');
 select is(pg_temp.events('post.published', 'post_id', :'h_id'), 'held:0 published:0',
@@ -106,6 +123,8 @@ select is(pg_temp.events('post.published', 'post_id', :'h_id'), 'held:0 publishe
 select is(pg_temp.queue(:'m_id', 'global'), '', 'and the case is closed');
 select is(pg_temp.edit(:'a_id', :'h_id', 'zzheld again'), 'held', 'a held word added later');
 select is(split_part(pg_temp.cases(:'h_id'), ':', 1), '1', 'opens a new case');
+select is(pg_temp.restore(:'m_id', :'c_id', 'infinity'), 'kv:conflict',
+  'which must be decided itself, not through the closed one');
 
 -- Every other action leaves it held.
 select ok(pg_temp.act(:'m_id', pg_temp.case_of(:'h_id'), 'dismiss') ~ '^\d+$', 'dismissing the case');
@@ -141,13 +160,42 @@ select pg_temp.as_account(:'a_id', format('select post_id::text from api.create_
     "content_language": "en"}'::jsonb)) as id \gset ev_
 select is(pg_temp.cases(:'ev_id'), E'1:Supper\nBring zzheld rice\nThe hall',
   'a held event''s case holds its title, description and place');
+select event_id as id from events.events where post_id = :'ev_id' \gset e_
 select is(pg_temp.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"description": "Bring beans"}'')',
-    (select event_id from events.events where post_id = :'ev_id'))), 'held',
+    :'e_id')), 'held',
   'a change to the description alone keeps it held');
 select is(pg_temp.cases(:'ev_id'),
   E'1:Supper\nBring zzheld rice\nThe hall|Supper\nBring beans\nThe hall',
   'and the case gets the new text');
+
+select is(pg_temp.as_account(:'a_id', format(
+    'select state from api.update_event(%L, ''{"mode": "online", "online_url": "https://example.com/a"}'')', :'e_id')),
+  'held', 'the event moves online');
+select is(pg_temp.as_account(:'a_id', format(
+    'select state from api.update_event(%L, ''{"online_url": "https://example.com/new"}'')', :'e_id')),
+  'held', 'and then only its link changes');
+select ok(pg_temp.cases(:'ev_id') like '%https://example.com/new', 'which reaches the case too');
+
+-- A page two people manage: one writes the event, the other edits in the held word -------
+insert into actors.actors (kind) values ('page') returning actor_id as pg \gset
+insert into actors.pages (actor_id, name, claimed) values (:'pg', 'Porch Radio', true);
+insert into actors.page_roles (page_actor_id, account_id) values (:'pg', :'a_id'), (:'pg', :'v_id');
+select pg_temp.as_account(:'a_id', format('select post_id::text from api.create_event(%L)',
+  jsonb_build_object('title', 'On air', 'starts_at', '2031-02-11T12:00:00Z', 'acting_as', :'pg',
+    'time_zone', 'America/Chicago', 'mode', 'in_person', 'place', 'The porch',
+    'content_language', 'en'))) as id \gset pe_
+select event_id as id from events.events where post_id = :'pe_id' \gset pe_ev_
+select is(pg_temp.as_account(:'v_id', format(
+    'select state from api.update_event(%L, ''{"title": "zzheld on air"}'')', :'pe_ev_id')), 'held',
+  'another manager''s edit holds the event');
+select is(pg_temp.cases(:'pe_id'), E'1:zzheld on air\nThe porch',
+  'and the case has the text, though that manager can''t read the held post');
+select ok(pg_temp.act(:'m_id', pg_temp.case_of(:'pe_id'), 'hide') ~ '^\d+$', 'hidden,');
+select is(pg_temp.as_account(:'a_id', format(
+    'select state from api.update_event(%L, ''{"title": "Still zzheld"}'')', :'pe_ev_id')), 'held',
+  'then edited by its author');
+select ok(pg_temp.cases(:'pe_id') like E'1:%|Still zzheld\nThe porch', 'it is in the queue with its text');
 
 select * from finish();
 rollback;
