@@ -13,7 +13,9 @@ import { Sheet } from './Sheet';
 // Above this text size two names no longer fit side by side.
 const LARGE_TEXT = 1.3;
 
-export type PickInputProps = Omit<InputProps, 'trailing'> & {
+export type PickInputProps = Omit<InputProps, 'trailing' | 'testID'> & {
+  /** The field's test id; the button adds -open and each choice -option-<n>. */
+  testID: string;
   /** Every choice, already in the reader's language (such as the months). */
   options: readonly string[];
   /** The chosen option's index, or null. */
@@ -55,7 +57,6 @@ export function PickInput({
   }, [open]);
   const scheme = useColorScheme();
   const { fontScale } = useWindowDimensions();
-  const id = input.testID;
   return (
     // One box, so the closed sheet's empty root adds no gap in the form around it.
     <View>
@@ -64,7 +65,7 @@ export function PickInput({
         trailing={
           <Pressable
             ref={opener}
-            testID={id ? `${id}-open` : undefined}
+            testID={`${input.testID}-open`}
             accessibilityRole="button"
             accessibilityLabel={shownLabel(listTitle)}
             {...ariaState({ expanded: open })}
@@ -87,7 +88,7 @@ export function PickInput({
           {options.map((option, index) => (
             <Chip
               key={option}
-              testID={id ? `${id}-option-${index + 1}` : undefined}
+              testID={`${input.testID}-option-${index + 1}`}
               role="radio"
               label={option}
               selected={index === selected}
