@@ -1032,7 +1032,7 @@
       "url": "https://www.youtube.com/watch?v=hF_OEU9OCj4",
       "description": "Video by VoyageTonFlag",
       "image_url": "https://i.ytimg.com/vi/hF_OEU9OCj4/hqdefault.jpg",
-      "languages": ["kouri_vini"]
+      "languages": ["kouri_vini", "louisiana_french"]
     },
     {
       "external_id": "lc-yt-hqk3IyGRLUc",
@@ -1759,7 +1759,7 @@
     {
       "external_id": "lt-dictionary-louisiana-french",
       "title": "Dictionary of Louisiana French: As Spoken in Cajun, Creole, and American Indian Communities",
-      "type": "book",
+      "type": "learning",
       "url": "https://www.upress.state.ms.us/Books/D/Dictionary-of-Louisiana-French",
       "description": "Edited by Albert Valdman and Kevin J. Rottet",
       "languages": ["louisiana_french"]

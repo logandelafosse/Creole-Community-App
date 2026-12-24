@@ -54,7 +54,12 @@ export function exportProblems(doc) {
     if (!r.title?.trim()) problems.push(`${r.external_id}: no title`);
     if (!TYPES.includes(r.type)) problems.push(`${r.external_id}: unknown type ${r.type}`);
     if (!/^https:\/\/\S+$/.test(r.url ?? '')) problems.push(`${r.external_id}: not an https link`);
-    const odd = (r.languages ?? []).filter((l) => !LANGUAGES.includes(l));
+    const langs = r.languages ?? [];
+    if (!Array.isArray(langs)) {
+      problems.push(`${r.external_id}: languages is not a list`);
+      continue;
+    }
+    const odd = langs.filter((l) => !LANGUAGES.includes(l));
     if (odd.length) problems.push(`${r.external_id}: unknown language ${odd.join(', ')}`);
   }
   return problems;

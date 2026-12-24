@@ -201,6 +201,37 @@ describe('LibraryList loading', () => {
     expect(screen.queryByText('Zydeco video')).toBeNull();
   });
 
+  test("a slow older language's answer is dropped; more loads keep the language", async () => {
+    let answerOld: (r: Result<unknown>) => void = () => undefined;
+    const { client, calls } = fakeClient({
+      search_resources: ({ language, cursor }) =>
+        language === 'kouri_vini'
+          ? new Promise((resolve) => (answerOld = resolve))
+          : ok(language && !cursor ? [{ ...ALL[2]!, next_cursor: 'c1' }] : ALL),
+    });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.press(screen.getByLabelText('Kouri-Vini'));
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await act(async () => answerOld(ok([ALL[0]])));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('Title v2')).toBeTruthy();
+    await endReached();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(searches(calls).at(-1)).toEqual({ language: 'louisiana_spanish', cursor: 'c1' });
+  });
+
+  test('a language with no resources says so and offers all languages', async () => {
+    const { client } = fakeClient({ search_resources: ({ language }) => ok(language ? [] : ALL) });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() => expect(screen.getByText('No resources in this language yet')).toBeTruthy());
+    await fireEvent.press(screen.getAllByText('All languages').at(-1)!);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+  });
+
   test('more loads from the cursor without repeats; a failed load of more offers to try again', async () => {
     let failMore = true;
     const { client, calls } = fakeClient({

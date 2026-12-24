@@ -154,6 +154,7 @@
       "languages": {
         "label": "Languages",
         "all": "All languages",
+        "empty": "No resources in this language yet",
         "kouri_vini": "Kouri-Vini",
         "louisiana_french": "Louisiana French",
         "louisiana_spanish": "Louisiana Spanish"

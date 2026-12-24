@@ -618,9 +618,14 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       state === 'active'
         ? ok(groups.filter((g) => roles.has(g.group_id)).map(groupCard))
         : err('not_active'),
-    search_resources: (args) => ok(resourcesOf(args.type, args.language)),
-    list_learning_resources: (args) => ok(resourcesOf('learning', args.language)),
-    get_resource: (args) => ok(SAMPLE_RESOURCES.filter((r) => r.resource_id === args.resource)),
+    search_resources: (args) =>
+      state === 'active' ? ok(resourcesOf(args.type, args.language)) : err('not_active'),
+    list_learning_resources: (args) =>
+      state === 'active' ? ok(resourcesOf('learning', args.language)) : err('not_active'),
+    get_resource: (args) =>
+      state === 'active'
+        ? ok(SAMPLE_RESOURCES.filter((r) => r.resource_id === args.resource))
+        : err('not_active'),
     search_groups: (args) => {
       if (state !== 'active') return err('not_active');
       const term = String(args.search ?? '').toLowerCase();

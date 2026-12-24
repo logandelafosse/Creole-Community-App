@@ -64,10 +64,48 @@ describe('library import', () => {
     expect(problems(row({ url: 'https://www.youtube.com/@someone' }))).toEqual([]);
   });
 
+  it('says which row has languages that are not a list', () => {
+    expect(problems(row({ languages: 'kouri_vini' }))).toEqual(['r1: languages is not a list']);
+  });
+
   it('finds nothing wrong with the file in the repo', () => {
     const file = fs.readFileSync(path.join(root, 'data/library/nouzot.json'), 'utf8');
     const doc = JSON.parse(file);
     expect(lib('exportProblems', doc)).toEqual([]);
     expect(doc.resources.length).toBeGreaterThan(200);
+  });
+});
+
+// What needs a database (all or nothing, no duplicates, announcing on) is
+// checked by scripts/db/test-library-import.sh, which npm run db:test runs.
+describe('import-library.mjs', () => {
+  const REF = 'abcdefghijklmnopqrst';
+  const OTHER = 'zzzzzzzzzzzzzzzzzzzz';
+  const direct = (ref) => `postgresql://postgres:s3cret@db.${ref}.supabase.co:5432/postgres`;
+  const run = (args, env) =>
+    spawnSync(process.execPath, [path.join(root, 'scripts/db/import-library.mjs'), ...args], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env },
+      input: '',
+    });
+
+  it('stops on prod without the right confirmation, before connecting', () => {
+    const env = { SUPABASE_PROD_REF: REF, SUPABASE_PROD_DB_URL: direct(REF) };
+    for (const more of [[], ['--confirm', OTHER]]) {
+      const res = run(['--env', 'prod', ...more], env);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toMatch(/Nothing was loaded. Stopped: prod needs the prod project ref/);
+      expect(res.stdout + res.stderr).not.toContain('s3cret');
+    }
+  });
+
+  it('refuses a dev URL that points at another project', () => {
+    const res = run(['--env', 'dev'], {
+      SUPABASE_DEV_REF: REF,
+      SUPABASE_DEV_DB_URL: direct(OTHER),
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toMatch(/points at project/);
+    expect(res.stderr).not.toContain('s3cret');
   });
 });

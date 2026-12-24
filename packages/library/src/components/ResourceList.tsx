@@ -270,7 +270,14 @@ function Library({
     </View>
   );
 
-  const empty = filtered ? (
+  // Only a language is chosen: nothing was searched, so it says the language has none.
+  const languageOnly = language !== null && type === null && search.trim() === '';
+  const empty = languageOnly ? (
+    <EmptyState
+      title={term('screens.library.languages.empty')}
+      action={{ label: term('screens.library.languages.all'), onPress: clear }}
+    />
+  ) : filtered ? (
     <EmptyState
       title={term('screens.library.noMatch')}
       action={{ label: term('screens.library.clear'), onPress: clear }}
