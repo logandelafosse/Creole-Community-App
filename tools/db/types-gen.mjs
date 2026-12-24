@@ -80,7 +80,8 @@ function main() {
     console.log('This branch changes no migration, so the api types are the same.');
     return;
   }
-  process.on('SIGINT', () => {}); // Ctrl-C ends the step under way; the database still goes.
+  // Ctrl-C or a timeout ends the step under way; the database still goes.
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
   const next = generate();
   if (next === readFileSync(TYPES_FILE, 'utf8')) {
     console.log(`${TYPES_FILE} matches the migrations.`);
