@@ -60,6 +60,16 @@ describe('no-assert-after-unmount', () => {
       ],
       [4],
     ],
+    [
+      'what an unmounted hook returned, called or read with ?.',
+      [
+        'const hook = await renderHook(() => useUrls(client));',
+        'await act(async () => hook.unmount());',
+        "expect(hook.result.current('m1')).toBeNull();",
+        'expect(hook.result.current?.items).toBeUndefined();',
+      ],
+      [3, 4],
+    ],
   ])('reports %s', async (_name, body, lines) => {
     expect(await reported(body)).toEqual(lines);
   });
@@ -99,6 +109,70 @@ describe('no-assert-after-unmount', () => {
         'await view.unmount();',
         "expect(screen.queryByText('Sent')).toBeNull();",
         'expect(onSent).not.toHaveBeenCalled();',
+      ],
+    ],
+    [
+      'the console beside a live check in waitFor',
+      [
+        "const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);",
+        'const view = await render(<Screen />);',
+        'await view.unmount();',
+        'expect(errors).not.toHaveBeenCalled();',
+        'await waitFor(() => expect(save).toHaveBeenCalledTimes(1));',
+      ],
+    ],
+    [
+      'the console beside a helper or a loop that checks',
+      [
+        "const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);",
+        'const view = await render(<Screen />);',
+        'await view.unmount();',
+        'expect(errors).not.toHaveBeenCalled();',
+        'for (const o of gate.outcomes) expect(await o).toBe(false);',
+      ],
+    ],
+    [
+      'a warning the code logs itself',
+      [
+        "const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);",
+        'const view = await render(<Screen />);',
+        'await view.unmount();',
+        "expect(warn).toHaveBeenCalledWith('late');",
+      ],
+    ],
+    [
+      'the same name rendered again',
+      [
+        'let hook = await renderHook(() => useUrls(client));',
+        'await hook.unmount();',
+        'hook = await renderHook(() => useUrls(client));',
+        'expect(hook.result.current).toBeNull();',
+      ],
+    ],
+    [
+      'a second render inside act',
+      [
+        'let view = await show();',
+        'await view.unmount();',
+        'await act(async () => { view = await show(); });',
+        "expect(screen.getByText('Sent')).toBeOnTheScreen();",
+      ],
+    ],
+    [
+      'the screen while another tree is still up',
+      [
+        'const first = await render(<Badge />);',
+        'await render(<List />);',
+        'await first.unmount();',
+        "expect(screen.getByText('Sent')).toBeOnTheScreen();",
+      ],
+    ],
+    [
+      'a method of the last result, which still runs',
+      [
+        'const hook = await renderHook(() => useUrls(client));',
+        'await hook.unmount();',
+        'expect(await hook.result.current.refresh()).toBe(false);',
       ],
     ],
     [
