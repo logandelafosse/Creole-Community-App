@@ -104,7 +104,7 @@ export function pullRequestFrom({ tool_name: tool = '', tool_input: input = {}, 
     }
     const [name, sign, target, ...more] = words;
     if (name.text === 'cat' && sign?.text === '>' && target?.literal && !more.length) {
-      if (!heredoc?.literal) return null;
+      if (!heredoc?.literal || target.text.startsWith('~')) return null;
       written.set(path.resolve(dir, target.text), heredoc.text);
     } else if (!harmless(words)) return null;
     if (name.text === 'cd') {
