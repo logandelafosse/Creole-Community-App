@@ -27,6 +27,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - `packages/<module>/src/native.ts` and `src/components/`: the module's React Native components.
 - `packages/ui`: the UI kit. `packages/catalogs`: string catalogs (English source).
 - `supabase/migrations/`, `supabase/tests/` (pgTAP), `supabase/functions/` (Edge Functions).
+- `README.md` and the pages directly in `docs/` (all but `testing.md`): docs for outside developers, in the Google developer documentation style. Update them in the PR that changes what they describe; `tools/__tests__/dev-docs.test.js` checks their links and paths.
 - `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map.
 
 ## Read and write paths

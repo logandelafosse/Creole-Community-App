@@ -79,16 +79,13 @@ To use a real local database, or to run the app on a phone, see [Run the app aga
 
 ## Check your changes
 
-Before you open a pull request, run the checks that CI runs:
+Before you open a pull request, commit your work and run the main checks:
 
 ```sh
-npm run lint
-npm run format:check
-npm run typecheck
-npm test
+npm run pr-ready
 ```
 
-A database change also needs `npm run db:test`, which uses Docker. For every check, see [Testing](docs/testing.md). For what reviewers look for, see [REVIEW.md](REVIEW.md).
+A database change also needs `npm run db:test`, which uses Docker and the `psql` client. For the other checks and the rules, see [Contributing](docs/contributing.md). For what reviewers look for, see [REVIEW.md](REVIEW.md).
 
 ## Documentation
 
@@ -96,11 +93,19 @@ Start with these documents:
 
 | Document | What it covers |
 | --- | --- |
+| [Getting started](docs/getting-started.md) | Ways to run the app, a first change, and common problems |
 | [Architecture](docs/architecture.md) | The app, its packages and layers, the database, and how data moves between them |
 | [Integrations](docs/integrations.md) | Each outside service: what it does, what data it receives, where its code is, and whether it's on |
-| [Local setup](docs/setup/local.md) | Running the app against a local database, on a simulator, or in Expo Go |
-| [Testing](docs/testing.md) | Every check, how to run it, and its CI job |
-| [Runbook](docs/runbook/README.md) | Health checks, alerts, and what to do when something stops |
+| [Data and security](docs/data-and-security.md) | What's stored, who can see it, how long it's kept, and how accounts are erased |
+| [Deployment](docs/deployment.md) | Environments, migrations, functions, and app builds |
+| [Contributing](docs/contributing.md) | Rules, checks, and what a pull request needs |
+| [Operations](docs/operations.md) | Health checks, scheduled jobs, logs, and reports |
+
+These pages go into more detail on one subject:
+
+- [Local setup](docs/setup/local.md) covers simulators, emulators, phones, and Expo Go.
+- [Testing](docs/testing.md) lists every check, how to run it, and its CI job.
+- [Runbook](docs/runbook/README.md) has the steps for when something stops.
 
 These documents hold the project's vocabulary, scope, and decisions:
 

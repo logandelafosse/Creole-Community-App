@@ -1,0 +1,149 @@
+# Deployment
+
+This document describes how the Nouzòt app gets from the repository to a hosted environment. The project owner does every step here, because each one needs an account that only the owner has. If you're contributing, read it to learn how your change reaches members.
+
+Nothing deploys on its own. CI checks each pull request, and merging to `main` doesn't change a hosted project or publish an app.
+
+## Environments
+
+| Environment | Backend | App |
+| --- | --- | --- |
+| Local | The Supabase stack on your computer | A browser, a simulator, or Expo Go |
+| Development | The hosted development project | Nouzòt (Dev), `app.nouzot.community.dev` |
+| Production | The hosted production project | Nouzòt, `app.nouzot.community` |
+
+The two apps have different names, icons, bundle IDs, and link schemes, so one phone can have both. The `APP_VARIANT` setting picks which one a build makes. `apps/mobile/app.config.ts` defines them.
+
+## Order of a release
+
+Deploy to development first, test there, and then repeat on production. In each environment, use this order:
+
+1. [Apply the database migrations.](#apply-migrations)
+2. [Deploy the Edge Functions.](#deploy-edge-functions)
+3. [Build the app](#build-the-mobile-apps), and [the web app](#build-the-web-app) if it's hosted.
+
+The database goes first because functions and apps call it. Members don't all update at once, so a migration must keep working with the app versions that are already installed.
+
+## Before you begin
+
+- Install the packages with `npm ci`.
+- For Edge Functions, install the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) and sign in.
+- For app builds, install the [EAS CLI](https://docs.expo.dev/eas/) and sign in.
+- For each hosted project, make a file in the repository's root folder: `.env.dev` for development, or `.env.prod` for production. Git ignores both files.
+
+  ```none
+  SUPABASE_DEV_REF=<project ref>
+  SUPABASE_DEV_DB_URL=<database URL>
+  SUPABASE_DEV_URL=<project URL>
+  SUPABASE_DEV_PUBLISHABLE_KEY=<publishable key>
+  ```
+
+  In `.env.prod`, the names start with `SUPABASE_PROD_`. The last two are for the check that only the `api` schema is exposed. Without them, `verify` skips that check and can still pass.
+
+Never commit these files or paste their values into an issue or a pull request.
+
+## Apply migrations
+
+`scripts/db/migrate.mjs` applies the files in `supabase/migrations/` in order. It records each one in the project, and refuses to run if the database URL belongs to a different project.
+
+1. See what would be applied:
+
+   ```sh
+   node scripts/db/migrate.mjs plan --env dev
+   ```
+
+2. Apply it:
+
+   ```sh
+   node scripts/db/migrate.mjs apply --env dev
+   ```
+
+3. Check the result:
+
+   ```sh
+   node scripts/db/migrate.mjs verify --env dev
+   ```
+
+For production, use `--env prod`. The script asks you to type the project ref before it changes anything.
+
+Each migration runs in its own transaction. If one fails, that migration is rolled back, and the ones before it stay.
+
+There are no down migrations. To undo a change, write a new migration. The script stops if a file that was already applied has changed or is missing, so never edit a merged migration.
+
+A new project also needs invite codes, a first admin, and community rules. See [First run on a hosted project](agents/session-facts.md#first-run-on-a-hosted-project-k99-owner-steps).
+
+## Deploy Edge Functions
+
+Each folder in `supabase/functions/` is one function, except `_shared`.
+
+1. Deploy a function:
+
+   ```sh
+   supabase functions deploy <name> --no-verify-jwt --project-ref <project ref>
+   ```
+
+   The `--no-verify-jwt` flag turns off the check at the gateway, because scheduled jobs don't have a user token. Each function checks its caller itself.
+
+2. If the function needs a secret, set it. For the names, see [Server-only secrets](agents/session-facts.md#server-only-secrets-supabase-function-secrets).
+3. The first time you deploy to a project, store the two Vault secrets that scheduled jobs use. See [Turning on the outbox dispatcher](agents/session-facts.md#turning-on-the-outbox-dispatcher-per-hosted-project-not-done-yet).
+
+If you change a file in `supabase/functions/_shared/`, deploy every function that imports it. If you change `packages/catalogs/` or `packages/localization/src/render.ts`, deploy `send-push` again, because it uses the app's text.
+
+## Build the mobile apps
+
+EAS, Expo's build service, builds the apps. `apps/mobile/eas.json` defines three build profiles:
+
+| Profile | App | Use |
+| --- | --- | --- |
+| `development` | Nouzòt (Dev) | A development client for people who work on the code |
+| `preview` | Nouzòt (Dev) | An installable test build |
+| `production` | Nouzòt | A store build |
+
+To start a build, run the following commands:
+
+```sh
+cd apps/mobile
+eas build --profile preview --platform android
+```
+
+The Supabase address and publishable key come from the EAS environment with the same name as the profile. For the names, see [App keys](setup/auth.md#app-keys).
+
+The Expo project doesn't exist yet, so these builds don't work today. For the full path from an Expo account to testers, including the App Store and Google Play, see [Beta: from zero to testers posting](beta/README.md).
+
+## Build the web app
+
+The web app is a folder of static files that any static host can serve.
+
+1. Set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `APP_VARIANT` in your shell. If the site is served below a path, such as a GitHub Pages project site, also set `WEB_BASE_URL` to that path.
+2. In the same shell, build the files and prepare them for the host:
+
+   ```sh
+   npm run build
+   node tools/release/prepare-web.js --host <host>
+   ```
+
+   For `<host>`, use `github-pages`, `cloudflare-pages`, or `netlify`.
+
+3. Upload `apps/mobile/dist/web`.
+
+`npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account.
+
+No host is chosen yet. For the redirect addresses that sign-in needs and the other steps, see [Web app](agents/session-facts.md#web-app-k104-needs-logan-not-done-yet).
+
+## Check a release
+
+After each deployment, do the following:
+
+1. In the Supabase SQL editor, run `select * from api.health_checks();`. For what the results mean, see [Operations](operations.md#check-the-systems-health).
+2. Sign in to the app, and then write and delete a post.
+3. For an app build, go through the journeys in [Device tests](testing.md#device-tests).
+
+## Roll back
+
+| Part | How to undo a bad change |
+| --- | --- |
+| Migration | Write and apply a new migration that reverses it |
+| Edge Function | Check out the earlier commit and deploy the function again |
+| Web app | Upload the earlier build |
+| Mobile app | Build and submit a new version. The project doesn't use over-the-air updates |
+| Setting in `kernel.config` | Set the earlier value in the SQL editor |
