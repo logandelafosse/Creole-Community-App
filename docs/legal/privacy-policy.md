@@ -67,7 +67,7 @@ We do not sell your data.
 
 ## 5. Reports, evidence, and safety records
 
-When someone reports a post, comment, profile or message, we save a snapshot of it as evidence so moderators can review it even if it is edited or deleted. For a message report, the snapshot holds the reported message and up to five messages before it.
+When someone reports a post, comment, profile or message, or our word filter holds a post, comment or event for review, we save a snapshot of it as evidence so moderators can review it even if it is edited or deleted. For a message report, the snapshot holds the reported message and up to five messages before it.
 
 When an account is erased:
 
