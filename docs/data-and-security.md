@@ -79,7 +79,7 @@ In the following table, *members* means active accounts that accepted the curren
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
 | Photos | See [Photos](architecture.md#photos) |
 
-Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts or comments, and the app shows the other's profile as unavailable. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.
+Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.
 
 People who run the hosted project are outside these rules. Anyone with the database password or the service role key can read everything.
 
@@ -138,7 +138,7 @@ The purge also removes some things that involve other people: comments by others
 
 These things remain after an account is erased:
 
-- Evidence from reports about the member, for 365 days. It still contains the text and profile as they were. Evidence about a post or comment that the member wrote as a page has no time limit.
+- Evidence from reports about the member, for 365 days. It still contains the text and profile as they were. That includes posts and comments the member wrote as a page.
 - Cases about the member, and the reports that other members made.
 - Groups that the member owned. The organizer who joined first becomes the owner. If there's no organizer, the group is archived.
 - Pages that the member managed. If nobody else manages a page, it can be claimed again.
