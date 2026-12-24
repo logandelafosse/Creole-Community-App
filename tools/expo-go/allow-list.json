@@ -1,7 +1,7 @@
 [
   {
     "package": "expo-age-range",
-    "reason": "Missing from bundledNativeModules.json, but its SDK 58 docs page says \"Included in Expo Go\" (docs.expo.dev/versions/latest/sdk/age-range). The age gate loads it on use and reads any failure as 'unknown', so Expo Go can't crash on it."
+    "reason": "Missing from bundledNativeModules.json, but its SDK 58 docs page says \"Included in Expo Go\" (docs.expo.dev/versions/latest/sdk/age-range). The Expo Go app lacked it on Android on 2026-12-24. The age gate asks hasNativeModule first and reads 'unknown' without it (packages/identity/src/native.ts)."
   },
   {
     "package": "expo-calendar",

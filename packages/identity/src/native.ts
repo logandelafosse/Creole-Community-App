@@ -1,6 +1,6 @@
 // Identity: React Native entry (module-owned components and device sign-in).
 import type { Client } from '@kv/kernel';
-import { inExpoGo } from '@kv/kernel/native';
+import { hasNativeModule, inExpoGo } from '@kv/kernel/native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
@@ -86,15 +86,17 @@ async function browser(
 /**
  * The App Store or Google Play age signal. On Android the person is first
  * asked to share it; on iOS the system sheet asks. Declining, an error, an
- * old OS, web or a build without the module (it loads on use, so a missing
- * one can't stop the app from starting) all give 'unknown', and the
- * declared date decides alone.
+ * old OS, web or a build without the module all give 'unknown', and the
+ * declared date decides alone. The package loads on use, and only after
+ * hasNativeModule says yes: where the module is missing (Expo Go), requiring
+ * it stops the app, even inside try/catch.
  */
 export const readStoreAgeSignal: AgeSignalReader = async () => {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'unknown';
+  if (!hasNativeModule('ExpoAgeRange')) return 'unknown';
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const AgeRange = require('expo-age-range') as typeof import('expo-age-range');
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const AgeRange = require('expo-age-range') as typeof import('expo-age-range');
     if (Platform.OS === 'android') {
       const status = await AgeRange.requestAgeSignalsAccessAsync();
       if (status !== 'SHARED') return 'unknown';

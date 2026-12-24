@@ -1,6 +1,6 @@
 import { isRunningInExpoGo } from 'expo';
 
-import { expoGoLink, inExpoGo } from '../native';
+import { expoGoLink, hasNativeModule, inExpoGo } from '../native';
 
 jest.mock('expo-linking', () => ({
   createURL: (path: string) => `exp://192.168.1.5:8081/--/${path}`,
@@ -35,6 +35,14 @@ describe('inExpoGo', () => {
     goApp.mockReturnValue(true);
     setOs('web');
     expect(inExpoGo()).toBe(false);
+  });
+});
+
+describe('hasNativeModule', () => {
+  test('is true for a module in this build and false for one that is not', () => {
+    // jest-expo's preset stands in for a build with every Expo module.
+    expect(hasNativeModule('ExpoAgeRange')).toBe(true);
+    expect(hasNativeModule('NotInThisBuild')).toBe(false);
   });
 });
 
