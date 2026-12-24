@@ -1,7 +1,7 @@
--- 0092: content the word filter holds waits in the moderators' queue, and
+-- 0092: held content waits in the moderators' queue, and
 -- `restore` publishes it.
 begin;
-select plan(53);
+select plan(62);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -111,6 +111,8 @@ select is(pg_temp.edit(:'a_id', :'h_id', 'Changed at the last moment'), 'held', 
 select is(pg_temp.restore(:'m_id', :'c_id', :'seen'), 'kv:conflict',
   'nor can one who read it before the last edit');
 select is(pg_temp.restore(:'m_id', :'c_id', 'yesterday-ish'), 'kv:invalid', 'seen must be a time');
+select is(pg_temp.restore(:'m_id', :'c_id', '2026-01-01 00:00 Foo/Bar'), 'kv:invalid',
+  'with a real time zone');
 select is(pg_temp.restore(:'v_id', :'c_id', :'seen'), 'kv:forbidden',
   'someone who is no moderator learns nothing of the edit');
 select is(pg_temp.state(:'h_id'), '(held,held_term)', 'so it is still held');
@@ -196,6 +198,30 @@ select is(pg_temp.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"title": "Still zzheld"}'')', :'pe_ev_id')), 'held',
   'then edited by its author');
 select ok(pg_temp.cases(:'pe_id') like E'1:%|Still zzheld\nThe porch', 'it is in the queue with its text');
+
+-- Held for its author's recent warning --------------------------------------------------------
+create function pg_temp.pass(id uuid, body text) returns text language sql as $$
+  select moderation.record_screening('post', id, moderation.text_hash(body), '{"outcome": "pass"}') $$;
+select tests.make_member() as id \gset w_
+select pg_temp.post(:'w_id', 'Before a warning') as id \gset r_
+select pg_temp.as_account(:'v_id', format('select api.report(''post'', %L, ''spam'')::text', :'r_id')) as _ \gset
+insert into moderation.sanctions (account_id, kind) values (:'w_id', 'warning');
+select pg_temp.post(:'w_id', 'After a warning') as id \gset w1_
+select is(array[pg_temp.state(:'w1_id'), pg_temp.cases(:'w1_id')],
+  array['(held,held_for_review)', '1:After a warning'], 'a post after a warning opens a case too');
+select is(pg_temp.pass(:'w1_id', 'After a warning'), 'passed', 'a screening pass');
+select is(array[pg_temp.state(:'w1_id'), pg_temp.cases(:'w1_id')],
+  array['(published,)', '0:After a warning'], 'publishes it and closes its case');
+select is(
+  (select count(*)::integer from kernel.domain_events where event_type = 'case.closed'
+     and payload ->> 'case_id' = (select case_id::text from moderation.cases where subject_id = :'w1_id')),
+  1, 'case.closed goes out');
+select is(pg_temp.edit(:'w_id', :'r_id', 'Unread words'), 'held', 'a reported post is edited and held');
+select is(pg_temp.act(:'m_id', pg_temp.case_of(:'r_id'), 'restore'), 'kv:conflict',
+  'the moderator who read the report cannot publish the new text');
+select is(pg_temp.pass(:'r_id', 'Unread words'), 'passed', 'a screening pass');
+select is(array[pg_temp.state(:'r_id'), split_part(pg_temp.cases(:'r_id'), ':', 1)],
+  array['(published,)', '1'], 'publishes it, but the report still waits for a moderator');
 
 select * from finish();
 rollback;

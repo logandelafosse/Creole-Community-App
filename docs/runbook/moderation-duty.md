@@ -13,9 +13,9 @@ Owner: Logan, and every moderator he names. Goal: every report resolved within 2
 ## What lands in the queue
 
 - Member reports (`api.report`).
-- Posts, comments and events held by the word filter (`held_term`): each opens a case, with the text as evidence, and always waits for a moderator. If the author edits it meanwhile, the new text is added; read the last one, because that is what restore publishes. A restore is refused (`conflict`) when the author has changed it since the case was opened on screen: open the case again and read it.
+- Held posts, comments and events: by the word filter (`held_term`), or because the author had a recent warning or suspension (`held_for_review`). Each opens a case with the text as evidence. If the author edits it meanwhile, the new text is added; read the last one, because that is what restore publishes. A restore is refused (`conflict`) when the text changed since the case was opened on screen: open the case again and read it.
 - Content flagged by screening, once screening is on.
-- Not in the queue: a post or comment held only because its author had a recent warning or suspension (`held_for_review`). It waits for screening, so while the `KV_SCREENING_API_KEY` secret is unset nobody is told of it. Publish one from the SQL editor as [restoring hidden content](restore-hidden-content.md) shows.
+- Once screening is on, a pass publishes what was held for a recent warning and closes its case. A word-filter hold always waits for a moderator.
 
 ## Rules of thumb
 

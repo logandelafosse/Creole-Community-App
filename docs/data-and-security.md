@@ -87,8 +87,8 @@ People who run the hosted project are outside these rules. Anyone with the datab
 
 Content passes through these stages:
 
-1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A post or comment held for a word opens a case for a moderator. A held message, or a post or comment held only because of a recent warning or suspension, doesn't.
-2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension. See [Content screening](integrations.md#content-screening).
+1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
+2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension, and closes its case. See [Content screening](integrations.md#content-screening).
 3. **When a member reports it.** The database saves a copy as evidence and opens a case, or adds the report to an open one.
 4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. Each action needs a note and is recorded in a log that can't be edited.
 
@@ -119,7 +119,7 @@ Some data has no time limit:
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased.
 - An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
-- Evidence from reports, and from word-filter holds, stays as long as the account exists. The 365 days start when the account is erased.
+- Evidence from reports, and from holds, stays as long as the account exists. The 365 days start when the account is erased.
 - The feedback settings cover the records in the database. The GitHub issue that holds the text has no time limit. The app asks for it to be erased only when the member's account is erased.
 
 ## Account deletion
