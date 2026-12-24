@@ -63,9 +63,16 @@ const HARMLESS =
 function harmless(words) {
   const [name, verb] = words.map((w) => w.text);
   const command = name === 'git' ? `git ${verb}` : name;
+  const onlyLists = (w) => /^(--show-current|--list|--all|-[avr]+)$/.test(w.text);
+  if (command === 'git branch' && !words.slice(2).every(onlyLists)) return false;
   return (
     HARMLESS.test(command) &&
-    !words.some((w, i) => w.text === '>' && words[i + 1]?.text !== '/dev/null')
+    !words.some(
+      (w, i) =>
+        (w.text === '>' && words[i + 1]?.text !== '/dev/null') ||
+        w.text.startsWith('--output') ||
+        (!w.literal && /\$\(|`/.test(w.text)), // Runs another command.
+    )
   );
 }
 
@@ -78,8 +85,9 @@ export function pullRequestFrom({ tool_name: tool = '', tool_input: input = {}, 
   if (tool !== 'Bash' || !/\bgh\b/.test(input.command ?? '')) return null;
   const commands = simpleCommands(input.command) ?? [];
   const written = new Map(); // Files this call writes with cat > file <<'EOF'.
-  let dir = cwd;
-  for (const { words, heredoc } of commands) {
+  const dirs = new Map([[0, cwd]]); // A cd inside ( ... ) ends with it.
+  for (const { words, heredoc, shells } of commands) {
+    const dir = dirs.get(shells.findLast((shell) => dirs.has(shell)));
     const pr = ghCreate(words);
     if (pr) {
       if (![pr.body, pr.bodyFile, pr.head, pr.base].every((w) => !w || w.literal)) return null;
@@ -101,7 +109,7 @@ export function pullRequestFrom({ tool_name: tool = '', tool_input: input = {}, 
     } else if (!harmless(words)) return null;
     if (name.text === 'cd') {
       if (!sign?.literal || sign.text.startsWith('~')) return null;
-      dir = path.resolve(dir, sign.text);
+      dirs.set(shells.at(-1), path.resolve(dir, sign.text));
     }
   }
   return null;

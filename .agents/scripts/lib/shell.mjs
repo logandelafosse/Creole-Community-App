@@ -18,7 +18,10 @@ function heredocText(text, from, { end, dash, quoted }) {
   const lines = text.slice(from).split('\n');
   const last = lines.findIndex((line) => (dash ? line.replace(/^\t+/, '') : line) === end);
   if (last === -1) return null;
-  const body = lines.slice(0, last).join('\n');
+  const body = lines
+    .slice(0, last)
+    .map((line) => (dash ? line.replace(/^\t+/, '') : line))
+    .join('\n');
   return {
     text: body,
     literal: quoted || !/(^|[^\\])[$`]/.test(body),
@@ -27,12 +30,15 @@ function heredocText(text, from, { end, dash, quoted }) {
 }
 
 /**
- * [{ words: [{ text, literal }], heredoc }] in order. A word is literal when it holds no variable
- * or command substitution, except "$(cat <<'EOF' ... EOF)", whose text is known. A heredoc is
- * { text, literal } too. Returns null for a call it can't follow (an open quote or heredoc).
+ * [{ words: [{ text, literal }], heredoc, shells }] in order. A word is literal when it holds no
+ * variable or command substitution, except "$(cat <<'EOF' ... EOF)", whose text is known. A heredoc
+ * is { text, literal } too, and shells numbers the ( ... ) around the command, outermost first.
+ * Returns null for a call it can't follow (an open quote or heredoc).
  */
 export function simpleCommands(text) {
   const commands = [];
+  let shells = [0];
+  let opened = 0;
   let command = { words: [], heredoc: undefined };
   let word = null;
   let pending = []; // Heredocs opened on this line; their text starts on the next one.
@@ -47,7 +53,7 @@ export function simpleCommands(text) {
   };
   const endCommand = () => {
     endWord();
-    if (command.words.length) commands.push(command);
+    if (command.words.length) commands.push(Object.assign(command, { shells }));
     command = { words: [], heredoc: undefined };
   };
 
@@ -106,6 +112,8 @@ export function simpleCommands(text) {
       pending = [];
     } else if (';&|()'.includes(c)) {
       endCommand();
+      if (c === '(') shells = [...shells, (opened += 1)];
+      if (c === ')' && shells.length > 1) shells = shells.slice(0, -1);
       i += 1;
     } else if (/\s/.test(c)) {
       endWord();
@@ -127,15 +135,20 @@ export function simpleCommands(text) {
   return commands;
 }
 
-/** The value of the first of these options (`--body x`, `--body=x`, `-b x`, `-bx`), as a word, or undefined. */
+/** The value gh would use for an option (`--body x`, `--body=x`, `-b x`, `-bx`; the last one), as a word. */
 export function optionValue(words, ...names) {
+  let value;
   for (let i = 0; i < words.length; i += 1) {
     const { text, literal } = words[i];
-    if (names.includes(text)) return words[i + 1];
+    if (names.includes(text)) {
+      i += 1;
+      value = words[i];
+      continue;
+    }
     const name = names.find((n) => n.startsWith('--') && text.startsWith(`${n}=`));
-    if (name) return { text: text.slice(name.length + 1), literal };
     const short = names.find((n) => /^-\w$/.test(n) && text.startsWith(n));
-    if (short) return { text: text.slice(2).replace(/^=/, ''), literal };
+    if (name) value = { text: text.slice(name.length + 1), literal };
+    else if (short) value = { text: text.slice(2).replace(/^=/, ''), literal };
   }
-  return undefined;
+  return value;
 }

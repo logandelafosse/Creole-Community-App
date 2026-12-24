@@ -158,6 +158,11 @@ describe('PreToolUse pull request description', () => {
     expect(bash('git log -F msg.txt && gh pr create --body-file pr.md').status).toBe(0);
     expect(bash('cd sub && ls; cd .. && gh pr create --body-file pr.md').status).toBe(0);
     expect(bash('cd sub && gh pr create \\\n  --title x \\\n  --body-file pr.md').status).toBe(2);
+    expect(bash('(cd sub && git push); gh pr create --body-file pr.md').status).toBe(0);
+    expect(bash('(cd sub && gh pr create --body-file pr.md)').status).toBe(2);
+    expect(bash('gh pr create -F sub/pr.md --body-file pr.md').status).toBe(0);
+    const tabbed = complete.replace(/^/gm, '\t');
+    expect(bash(`gh pr create -F - <<-'EOF'\n${tabbed}\n\tEOF\n`).status).toBe(0);
   });
 
   test('checks the branch named by --head, and leaves one it does not have alone', () => {
@@ -194,6 +199,9 @@ describe('PreToolUse pull request description', () => {
     write('pr.md', good);
     for (const command of [
       'gh pr create --title x --body "$(cat <<EOF\n$(cat body.txt)\nEOF\n)"',
+      'echo "$(cp good.md pr.md)"; gh pr create --body-file pr.md',
+      'git log -1 --output=pr.md; gh pr create --body-file pr.md',
+      'git branch -m claude/docs; gh pr create --body-file pr.md',
       `cat > new.md <<EOF\n${good}\n[before]($BASE/1.png)\nEOF\ngh pr create --body-file new.md`,
       "python3 - <<'PY'\nopen('pr.md','w').write('x')\nPY\ngh pr create --body-file pr.md",
       'node make.mjs && gh pr create --body-file pr.md',
