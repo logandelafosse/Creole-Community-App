@@ -8,7 +8,7 @@
 //   was added, or Expo Go, which has none): Google Calendar's new-event page.
 // * Web: the browser downloads an .ics file.
 import { err, ok, type Result } from '@kv/kernel';
-import { inExpoGo, openExternal } from '@kv/kernel/native';
+import { hasNativeModule, inExpoGo, openExternal } from '@kv/kernel/native';
 import { Platform } from 'react-native';
 
 import {
@@ -65,16 +65,14 @@ async function openGoogle(event: CalendarEvent): Promise<Result<CalendarOutcome>
 }
 
 /**
- * The calendar module, or null in a build that lacks it: loading it throws
- * there, so it loads on tap rather than with the screen.
+ * The calendar module, or null in Expo Go and in a build that lacks it. It
+ * loads on tap, and only after hasNativeModule says yes: requiring the package
+ * without its native module stops the app, even inside try/catch.
  */
 function loadCalendar(): CalendarModule | null {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('expo-calendar/legacy') as CalendarModule;
-  } catch {
-    return null;
-  }
+  if (inExpoGo() || !hasNativeModule('ExpoCalendar')) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('expo-calendar/legacy') as CalendarModule;
 }
 
 /** The new-event screen's fields: title, times, place, notes, link and zone. */
@@ -106,7 +104,7 @@ const unavailable = (e: unknown) => (e as { code?: unknown } | null)?.code === '
 /** Opens the phone's calendar on a new event filled in with this one. */
 export async function addToPhoneCalendar(event: CalendarEvent): Promise<Result<CalendarOutcome>> {
   if (Platform.OS === 'web') return download(event);
-  const calendar = inExpoGo() ? null : loadCalendar();
+  const calendar = loadCalendar();
   if (!calendar) return openGoogle(event);
   try {
     if (needsAccess() && !(await hasAccess(calendar))) return err('calendar_denied');
