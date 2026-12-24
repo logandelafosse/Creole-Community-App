@@ -68,6 +68,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 
 ### A new coordinator per arc
 
+- In Claude Code, a hook (`.agents/scripts/hook-context-budget.mjs`) tells a session when its context passes 200,000 tokens, because every call re-reads all of it. Finish the step, write the handover, and carry on in a fresh session. It never blocks a tool; `CONTEXT_BUDGET_TOKENS` changes the budget.
 - One build session coordinates one arc of the plan. When the arc's last PR merges, the coordinator copies `docs/agents/handover/TEMPLATE.md` to `docs/agents/handover/arc-<n>.md`, fills it in, merges it in its own PR, and stops.
 - A fresh build session starts the next arc. Before its first brief it reads `AGENTS.md`, the newest handover file and the next arc's issues, and nothing else. Git history and the issue tracker hold the rest.
 
