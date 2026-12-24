@@ -116,7 +116,7 @@ messages, events, profile photos, settings) works as in a development build.
 | Push notifications | Off. Expo Go has no remote push on Android since SDK 53, and its tokens would be Expo Go's, so the app never asks for push there. The in-app notification list works. Expo Go prints a warning about `expo-notifications` at start; ignore it. |
 | Add to calendar | Opens Google Calendar's new-event page in the browser: Expo Go has no calendar module. |
 | Sign in with Apple | Uses Apple's web sign-in in a browser window, not the iPhone's Apple sheet (the sheet's token would name Expo Go, not this app). Needs the dev project setup above. |
-| Store age signal | Expect unknown: Expo Go doesn't carry the app's age-range entitlement, and any failure reads as unknown, so the birth month and year decide alone, as on web. |
+| Store age signal | Expect unknown: Expo Go may not have the age module, and doesn't carry the app's age-range entitlement. The app checks for the module first and reads any failure as unknown, so the birth month and year decide alone, as on web. |
 | Share links and `nouzot-dev://` links | Don't open the app; links into Expo Go are `exp://` addresses. Shared links still open the right screen in a development or store build. |
 | App name, icon, permission texts | Expo Go's own, not this app's. |
 

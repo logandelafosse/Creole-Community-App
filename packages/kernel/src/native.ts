@@ -1,5 +1,5 @@
 // Kernel: React Native entry (module-owned components).
-import { isRunningInExpoGo } from 'expo';
+import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
 import * as ExpoLinking from 'expo-linking';
 import { Linking, Platform, Share } from 'react-native';
 
@@ -30,6 +30,18 @@ export async function shareUrl(url: string): Promise<Result<ShareOutcome>> {
  */
 export function inExpoGo(): boolean {
   return Platform.OS !== 'web' && isRunningInExpoGo();
+}
+
+/**
+ * Whether this build carries the native module `name` (the name the package
+ * passes to requireNativeModule, such as 'ExpoAgeRange'). Ask before
+ * requiring a package that some builds lack. A try/catch around the require
+ * is not enough: when it runs from a press or an effect, Metro reports the
+ * error as fatal before the catch sees it (a red screen in development, a
+ * crash in a release build).
+ */
+export function hasNativeModule(name: string): boolean {
+  return requireOptionalNativeModule(name) !== null;
 }
 
 /**
