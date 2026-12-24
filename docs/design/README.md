@@ -53,6 +53,12 @@ made to keep the same feel (deep navy ground, raised cards, the same gold) and
 to pass the contrast test. Pair every colour class with its `dark:` class, as
 the kit does.
 
+Settings, "Light or dark", holds the app in one mode or follows the phone
+("Match my phone", the default). The choice stays on the device
+(`apps/mobile/src/appearance.ts`). Where a class can't go, take the mode from
+`useColorScheme` in `@kv/ui/native` and pass it to `color()`; React Native's own
+hook doesn't know the choice on the web, and lint fails on it.
+
 Type: Atkinson Hyperlegible for body text (chosen for older readers), Bricolage
 Grotesque for headings. Use `Text` variants, never a raw font family:
 

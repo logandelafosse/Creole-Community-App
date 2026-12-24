@@ -32,9 +32,9 @@ import {
 } from '../../__tests__/fakes';
 
 let mockScheme: 'light' | 'dark' = 'light';
-jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
-  __esModule: true,
-  default: () => mockScheme,
+jest.mock('nativewind', () => ({
+  ...jest.requireActual('nativewind'),
+  useColorScheme: () => ({ colorScheme: mockScheme }),
 }));
 jest.mock('react-native-view-shot', () => ({ captureRef: jest.fn() }));
 jest.mock('@kv/media/native', () => ({ cropPhoto: jest.fn(), uploadFromDevice: jest.fn() }));

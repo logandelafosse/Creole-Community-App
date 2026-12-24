@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { term } from '@kv/localization';
 import { color } from '@kv/ui';
-import { Badge, Card, decorative, ListRow } from '@kv/ui/native';
-import { useColorScheme, View } from 'react-native';
+import { Badge, Card, decorative, ListRow, useColorScheme } from '@kv/ui/native';
+import { View } from 'react-native';
 
 export type FeedbackSettingsRowsProps = {
   /** Items waiting to send on this phone for the signed-in account. */

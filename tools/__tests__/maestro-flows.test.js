@@ -45,6 +45,7 @@ const JOURNEYS = [
   'event-rsvp',
   'account-deletion',
   'feedback',
+  'appearance',
 ];
 
 /** A flow file: its header (appId) and its commands. */

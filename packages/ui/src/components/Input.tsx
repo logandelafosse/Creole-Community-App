@@ -4,6 +4,8 @@ import { useId, type ComponentRef, type Ref } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
 import { cn } from '../cn';
+import { useColorScheme } from '../colorScheme';
+import { color } from '../tokens';
 import { Text } from './Text';
 
 export type InputProps = Omit<TextInputProps, 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
@@ -18,6 +20,7 @@ export type InputProps = Omit<TextInputProps, 'allowFontScaling' | 'maxFontSizeM
 
 export function Input({ label, error, className, ...props }: InputProps) {
   const id = useId();
+  const scheme = useColorScheme();
   return (
     <View className="gap-1.5">
       <Text nativeID={id} variant="label">
@@ -35,7 +38,9 @@ export function Input({ label, error, className, ...props }: InputProps) {
             : 'border-border dark:border-border-dark',
           className,
         )}
-        placeholderClassName="text-muted-foreground dark:text-muted-foreground-dark"
+        // Not placeholderClassName, which does nothing on the web: the
+        // placeholder there would take the text's own colour.
+        placeholderTextColor={color('muted-foreground', scheme)}
         {...props}
       />
       {error ? (

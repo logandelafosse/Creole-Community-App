@@ -7,7 +7,7 @@
 // small accents. The design is light only; the `-dark` values are ours.
 //
 // Each token has a light value and a `-dark` value; components pair them with
-// the `dark:` variant, which follows the phone's appearance setting.
+// the `dark:` variant.
 const colors = {
   background: '#FAF1DE',
   'background-dark': '#14182A',
@@ -128,7 +128,10 @@ const fontFamily = {
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [],
-  darkMode: 'media',
+  // By class, not by media query, so Settings can hold light or dark whatever
+  // the phone uses. apps/mobile/src/appearance.ts sets it before the first
+  // screen; "Match my phone" follows the phone.
+  darkMode: 'class',
   theme: {
     extend: {
       colors,

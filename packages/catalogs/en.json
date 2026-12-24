@@ -652,10 +652,16 @@
       "moderation": "Review reports",
       "sections": {
         "account": "Account",
+        "appearance": "Light or dark",
         "privacy": "Privacy and safety",
         "blocked": "Blocked",
         "notifications": "Notifications",
         "staff": "Community staff"
+      },
+      "appearance": {
+        "system": "Match my phone",
+        "light": "Light",
+        "dark": "Dark"
       },
       "rules": "Community rules",
       "signOut": "Sign out",

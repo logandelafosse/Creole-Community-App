@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Button, decorative, focusTarget, moveFocus, Text } from '@kv/ui/native';
+import { Button, decorative, focusTarget, moveFocus, Text, useColorScheme } from '@kv/ui/native';
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { ScrollView, useColorScheme, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 export type FeedbackSentProps = {
   reference: string;

@@ -1,8 +1,8 @@
 import { t } from '@kv/localization';
 import { softShadow, cn, color } from '@kv/ui';
-import { Text } from '@kv/ui/native';
+import { Text, useColorScheme } from '@kv/ui/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Platform, Pressable, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import type { Message } from '../index';
 import { when } from './when';

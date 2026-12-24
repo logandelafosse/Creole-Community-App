@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { Placeholder } from '@/components/Placeholder';
 import { FeedbackInSettings } from '@/feedback/entries';
 import { getClient } from '@/session';
+import { AppearanceSetting } from '@/settings/AppearanceSetting';
 import { BlockedView } from '@/settings/BlockedView';
 import { LinkRows } from '@/settings/LinkRows';
 import { SettingsSection } from '@/settings/SettingsSection';
@@ -49,6 +50,9 @@ export default function SettingsScreen() {
       </SettingsSection>
       <SettingsSection title={term('language.label')}>
         <LanguageSwitch />
+      </SettingsSection>
+      <SettingsSection title={term('screens.settings.sections.appearance')}>
+        <AppearanceSetting />
       </SettingsSection>
       <SettingsSection title={term('screens.settings.sections.privacy')}>
         <MessagePolicySetting client={client} />

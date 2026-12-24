@@ -29,8 +29,16 @@ const TEXT_PROPS = [
   'accessibilityHint',
 ];
 
+// React Native's own hook knows only the browser's setting on the web, so an
+// icon would keep the other mode's colour when Settings says light or dark.
+const phoneScheme = {
+  name: 'react-native',
+  importNames: ['useColorScheme'],
+  message: 'Use useColorScheme from @kv/ui/native: it follows the light or dark choice.',
+};
+
 const restricted = (paths) => ({
-  'no-restricted-imports': ['error', { paths, patterns: [] }],
+  'no-restricted-imports': ['error', { paths: [phoneScheme, ...paths], patterns: [] }],
 });
 
 const reactNative = {
@@ -186,7 +194,7 @@ module.exports = defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [expoLinking, webBrowser],
+          paths: [phoneScheme, expoLinking, webBrowser],
           patterns: [
             {
               group: ['@supabase/*', '**/supabase', '**/supabase/*'],
