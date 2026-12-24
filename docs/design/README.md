@@ -165,6 +165,9 @@ look needs to change.
 - Messages: other people's bubbles are white with a shadow; mine are purple.
 - Photos: show members' and groups' photos in round frames or `rounded-row`
   frames. With no photo, show a lavender (`bg-muted`) placeholder, never a drawing.
+- Post photos (`PostPhotos`): in a list, one photo keeps its own shape (cut only when
+  taller than 3:4 or flatter than 3:1), and two to four share a grid. On the post's own
+  screen every photo shows whole.
 - Library resources: an icon says what each one is (book, document, video, audio,
   music or website): large on the lavender tile when there is no picture, and in a
   small card-coloured circle on the picture when there is one (Logan, 2026-12-24).

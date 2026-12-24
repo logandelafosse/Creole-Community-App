@@ -180,6 +180,15 @@ try {
     .filter({ hasText: `Four photos ${run}` })
     .last();
   check(same(await shown(opened, 4)), 'the post page shows them too');
+  const cut = await opened.locator('[data-testid^="feed-item-photo-"]').evaluateAll(
+    (frames, natural) =>
+      frames.filter((frame, i) => {
+        const { width, height } = frame.getBoundingClientRect();
+        return Math.abs(width / height - natural[i]) > 0.02;
+      }).length,
+    sizes.map((photo) => photo.width / photo.height),
+  );
+  check(cut === 0, 'whole, each in its own shape');
   await shoot('post');
 
   // The link the app got opens the photo; the plain address and a visitor don't.

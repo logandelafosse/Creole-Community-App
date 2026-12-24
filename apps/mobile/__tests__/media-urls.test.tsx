@@ -2,7 +2,7 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { clearAvatarCache, retryFailedMedia, useMediaUrls } from '@/media/avatars';
+import { clearAvatarCache, retryFailedMedia, useMediaUrls, usePhotoShapes } from '@/media/avatars';
 
 type Row = { media_id: string; purpose: string; bucket: string; path: string };
 const media = (id: string): Row => ({
@@ -163,5 +163,19 @@ describe('media links', () => {
     const next = await renderHook(() => useMediaUrls(client, ['m1'], 'feed'));
     expect(next.result.current('m1')).toBe('https://cdn/p/m1/feed.jpg');
     expect(reads).toHaveLength(1);
+  });
+
+  test("a photo's shape comes with its link, in the same read", async () => {
+    const sized = { m1: [810, 1080], m2: [0, 0] } as Record<string, [number, number]>;
+    const { client, reads } = fakeClient((ids) =>
+      ok(ids.map((id) => ({ ...media(id), width: sized[id]?.[0], height: sized[id]?.[1] }))),
+    );
+    const hook = await renderHook(() => ({
+      url: useMediaUrls(client, ['m1', 'm2'], 'feed'),
+      shape: usePhotoShapes(client, ['m1', 'm2']),
+    }));
+    await waitFor(() => expect(hook.result.current.shape('m1')).toBe(0.75));
+    expect(hook.result.current.shape('m2')).toBeNull();
+    expect(reads).toEqual([['m1', 'm2']]);
   });
 });

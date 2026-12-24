@@ -3,10 +3,11 @@ import { formatDate, shownMarked, shownText, t, term, type Shown } from '@kv/loc
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
 import { Avatar, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
-import { Image, Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
+import { Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { CONTENT_LANGUAGE_KEYS, contentStatusKey, isContentLanguage, type Post } from '../index';
 import { LinkPreviewCard } from './LinkPreviewCard';
+import { PostPhotos } from './PostPhotos';
 
 /**
  * Who wrote a feed item: a member, or a page (a source's page for subject
@@ -22,9 +23,11 @@ export type FeedItemProps = {
   avatarUri?: string | null;
   /** The link for a photo, or null while it is not known (a sand frame shows). */
   photoUri?: (mediaId: string) => string | null;
+  /** A photo's width over its height, or null while it is not known. */
+  photoShape?: (mediaId: string) => number | null;
   /** For relative times; defaults to now. */
   now?: Date;
-  /** Opens the post. Left out where the post is already open (its own screen). */
+  /** Opens the post. Left out where the post is already open (its own screen): photos show whole there. */
   onOpen?: () => void;
   onToggleLike: () => void;
   onOpenAuthor?: () => void;
@@ -94,6 +97,7 @@ export function FeedItem({
   author,
   avatarUri,
   photoUri,
+  photoShape,
   now,
   onOpen,
   onToggleLike,
@@ -210,25 +214,7 @@ export function FeedItem({
     <>
       {title && !hideTitle ? <Text variant="title">{title}</Text> : null}
       {post.text ? <Text>{post.text}</Text> : null}
-      {post.photoMediaIds.map((id) => {
-        const uri = photoUri?.(id) ?? null;
-        // Keyed by link, so a recycled row never shows the last post's photo.
-        return uri ? (
-          <Image
-            key={uri}
-            testID={`feed-item-photo-${id}`}
-            source={{ uri }}
-            className="rounded-row bg-muted dark:bg-muted-dark aspect-video w-full"
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <View
-            key={`${id}-placeholder`}
-            testID={`feed-item-photo-${id}-placeholder`}
-            className="rounded-row border-border bg-muted dark:border-border-dark dark:bg-muted-dark aspect-video w-full border-2 border-dashed"
-          />
-        );
-      })}
+      <PostPhotos ids={post.photoMediaIds} uriOf={photoUri} shapeOf={photoShape} whole={!onOpen} />
       {post.linkUrl ? (
         <LinkPreviewCard
           inset

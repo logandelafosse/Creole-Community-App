@@ -145,6 +145,18 @@ export function useMediaUrls(
   };
 }
 
+/** A function from media id to the photo's width over its height, or null until it is known. */
+export function usePhotoShapes(
+  client: Client | null,
+  ids: readonly (string | null)[],
+): (mediaId: string) => number | null {
+  const refOf = useMediaRefs(client, ids);
+  return (mediaId) => {
+    const ref = refOf(mediaId);
+    return ref && ref.width > 0 && ref.height > 0 ? ref.width / ref.height : null;
+  };
+}
+
 /** Thumbnail links for lists of people. */
 export function useAvatarUrls(
   client: Client | null,

@@ -33,7 +33,7 @@ import { markPostRemoved } from './removed';
 import { useOrganizer } from './useOrganizer';
 import { usePostDetail } from './usePostDetail';
 
-import { useMediaUrls } from '@/media/avatars';
+import { useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
 
 type Nav = {
@@ -104,6 +104,7 @@ function Detail({
     : [];
   const avatar = useMediaUrls(client, avatarIds, 'thumb');
   const photo = usePostPhotoUrls(client, ready?.post.photoMediaIds ?? [], 'feed');
+  const photoShape = usePhotoShapes(client, ready?.post.photoMediaIds ?? []);
   const avatarOf = (media: string | null) => (media ? avatar(media) : null);
 
   if (d.state.kind === 'loading') {
@@ -211,6 +212,7 @@ function Detail({
         author={postAuthor}
         avatarUri={avatarOf(postAuthor.avatarMediaId)}
         photoUri={photo}
+        photoShape={photoShape}
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
         onMore={() => setMenu({ type: 'post' })}
