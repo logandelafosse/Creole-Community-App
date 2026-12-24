@@ -43,6 +43,12 @@ describe('ResourceDetail', () => {
     expect(smallTouchTargets(json)).toEqual([]);
   });
 
+  test('its picture says what the resource is', async () => {
+    show(ok([{ ...ROW, type_code: 'video', image_url: 'https://example.com/i.jpg' }]));
+    await waitFor(() => expect(screen.getByRole('image', { name: 'Video' })).toBeTruthy());
+    expect(screen.getByTestId('resource-image-r1')).toBeTruthy();
+  });
+
   test("Open resource opens its link in the phone's browser", async () => {
     openLink.mockResolvedValue(ok(undefined));
     show();

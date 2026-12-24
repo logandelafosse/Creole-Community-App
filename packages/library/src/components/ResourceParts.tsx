@@ -36,7 +36,7 @@ const ICONS: Record<ResourceFormat, ComponentProps<typeof Ionicons>['name']> = {
 
 type FormatIconProps = { resource: Resource; size: number; onTile?: boolean };
 
-/** Purple on the lavender tile, ink on a picture's white circle. */
+/** Purple on the lavender tile, ink on a picture's card-coloured circle. */
 function FormatIcon({ resource, size, onTile }: FormatIconProps) {
   const scheme = useColorScheme();
   const format = resourceFormat(resource);

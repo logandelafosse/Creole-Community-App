@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { LearningList, LibraryList } from '../../native';
+import { ResourceImage } from '../ResourceParts';
 
 // Titles and descriptions are Nouzòt's data; these stand in for them.
 const row = (id: string, type: string, over: Record<string, unknown> = {}) => ({
@@ -80,38 +82,55 @@ describe('LibraryList', () => {
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
   });
 
-  test('each resource shows the icon of its format, on its picture or in its place', async () => {
-    const rows = [
-      row('b1', 'book', { image_url: null }),
-      row('m1', 'music'),
-      row('d1', 'learning', { url: 'https://example.com/guide.pdf', image_url: null }),
-      row('w1', 'a_new_type', { image_url: null }),
-    ];
+  const hidden = { includeHiddenElements: true };
+
+  test.each([
+    ['book', 'book', {}, 'Books'],
+    ['music', 'musical-notes', {}, 'Music'],
+    ['video', 'videocam', {}, 'Videos'],
+    ['learning', 'videocam', { url: 'https://youtu.be/x' }, 'Learning. Video'],
+    ['learning', 'document-text', { url: 'https://example.com/a.pdf' }, 'Learning. Document'],
+    ['learning', 'headset', { url: 'https://podcasts.apple.com/x' }, 'Learning. Audio'],
+    ['learning', 'globe-outline', {}, 'Learning. Website'],
+    ['a_new_type', 'globe-outline', {}, 'Website'],
+  ] as const)('a %s resource shows the %s icon, with and without a picture', async (...given) => {
+    const [type, icon, over, words] = given;
+    const rows = [row('p', type, over), row('t', type, { ...over, image_url: null })];
     const { client } = fakeClient({ search_resources: () => ok(rows) });
     await library(client);
-    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(4));
-    const icon = (id: string) => screen.getByTestId(id, { includeHiddenElements: true });
-    expect(icon('resource-icon-b1-book')).toBeTruthy();
-    expect(icon('resource-icon-m1-music')).toBeTruthy();
-    expect(icon('resource-icon-d1-document')).toBeTruthy();
-    expect(icon('resource-icon-w1-website')).toBeTruthy();
-    // The type says "Books" and "Music"; only the others also need the format in words.
-    expect(screen.getByLabelText('Title b1. Books. About b1')).toBeTruthy();
-    expect(screen.getByLabelText('Title d1. Learning. Document. About d1')).toBeTruthy();
-    expect(screen.getByLabelText('Title w1. Website. About w1')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(2));
+    const drawn = screen.getAllByTestId(/^resource-icon-/, hidden);
+    const glyph = String.fromCodePoint(Number(Ionicons.glyphMap[icon]));
+    expect(drawn).toHaveLength(2);
+    for (const el of drawn) expect(el).toHaveTextContent(glyph);
+    // The row says it in words, so a screen reader skips the picture and the icon.
+    expect(screen.getByLabelText(`Title p. ${words}. About p`)).toBeTruthy();
+    expect(screen.queryAllByTestId(/^resource-(icon|image)-/)).toEqual([]);
   });
 
-  test("a picture that doesn't load gives way to the icon", async () => {
-    const { client } = fakeClient();
-    await library(client);
-    const find = (id: string) => screen.queryByTestId(id, { includeHiddenElements: true });
-    await waitFor(() => expect(find('resource-image-b1')).toBeTruthy());
+  test("a picture that doesn't load gives way to the icon, until there is another", async () => {
+    const at = (imageUrl: string) => (
+      <ResourceImage
+        resource={{
+          id: 'b1',
+          type: 'book',
+          languages: [],
+          title: 'Title b1',
+          description: null,
+          url: 'https://example.com',
+          imageUrl,
+          postId: null,
+        }}
+      />
+    );
+    const view = await render(at('https://example.com/1.jpg'));
+    const find = (id: string) => screen.queryByTestId(id, hidden);
     expect(find('resource-image-b1-placeholder')).toBeNull();
     await fireEvent(find('resource-image-b1')!, 'error');
     expect(find('resource-image-b1')).toBeNull();
     expect(find('resource-image-b1-placeholder')).toBeTruthy();
-    expect(find('resource-icon-b1-book')).toBeTruthy();
-    expect(find('resource-image-l1')).toBeTruthy();
+    await view.rerender(at('https://example.com/2.jpg'));
+    expect(find('resource-image-b1')).toBeTruthy();
   });
 
   test('search and type filter combine', async () => {
