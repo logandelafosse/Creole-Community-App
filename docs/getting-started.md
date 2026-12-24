@@ -115,8 +115,6 @@ After you change one of these settings, restart the development server.
 
 ## Solve common problems
 
-**An error starts with "Cannot manually set color scheme".** The development server shows this error in the browser when a page loads. Close it. The app works normally afterward.
-
 **`npm run local:start` can't connect to Docker.** Start Docker, wait until it's ready, and run the command again.
 
 **The app still shows sample data, or still uses the local stack.** Stop the development server, check the settings in the previous section, and start it again.

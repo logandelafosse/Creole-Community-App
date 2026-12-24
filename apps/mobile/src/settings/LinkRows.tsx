@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Shown } from '@kv/localization';
 import { color } from '@kv/ui';
-import { Card, decorative, ListRow } from '@kv/ui/native';
+import { Card, decorative, ListRow, useColorScheme } from '@kv/ui/native';
 import { Fragment } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { View } from 'react-native';
 
 export type LinkRow = {
   title: Shown;

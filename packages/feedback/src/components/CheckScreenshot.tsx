@@ -3,9 +3,9 @@ import { useRequestGate } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
 import { ShownText, Term } from '@kv/localization/native';
 import { cn, color, softShadow } from '@kv/ui';
-import { ariaState, Button, decorative, Text } from '@kv/ui/native';
+import { ariaState, Button, decorative, Text, useColorScheme } from '@kv/ui/native';
 import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
-import { Image, Pressable, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, useWindowDimensions, View } from 'react-native';
 
 import { fitInto } from '../screenshots';
 import { useScreenshotEdit } from './EditScreenshot';
