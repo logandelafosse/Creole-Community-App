@@ -124,11 +124,11 @@ select is(
   array(select n.notification_id from notifications.notifications n),
   array[:'six_id'::uuid], 'and 7 days of notifications');
 
--- The daily scan uses an index, not the whole table.
+-- The prunes find old rows by date.
 select ok(
   (select count(*) from pg_indexes
    where indexname in ('domain_events_created', 'notifications_created', 'delivered_events_at')) = 3,
-  'each table has an index on the date the prune reads');
+  'each table has an index on the date its prune compares');
 select is(
   (select e.subject || ':' || e.cron_job || ':' || e.level || ':' || e.watched
    from ops.expectations e where e.key = 'job_notifications_prune'),

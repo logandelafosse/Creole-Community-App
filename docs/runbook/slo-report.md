@@ -8,7 +8,7 @@ select * from api.sli_report(7);                  -- the last 7 days
 select * from api.sli_report(28, '2027-03-31');   -- 28 days ending on that day
 ```
 
-Days follow `identity.day_time_zone` (America/Chicago). Each morning at 07:10 UTC the cron job `kv-ops-sli-daily` rolls up the last three complete days into `ops.sli_daily` (good and total counts per SLI and day, nothing else), so a missed run is filled in by the next one. Its health check is `job_ops_sli_daily` ([cron job failure](job-failure.md)). To fill a day by hand from the SQL editor: `select ops.roll_up_sli('2027-03-31');` (safe to run again). Only do this for the last 90 days: delivered events are deleted after that (`kernel.events_keep_days`), so an older day would be overwritten with counts that are too low.
+Days follow `identity.day_time_zone` (America/Chicago). Each morning at 07:10 UTC the cron job `kv-ops-sli-daily` rolls up the last three complete days into `ops.sli_daily` (good and total counts per SLI and day, nothing else), so a missed run is filled in by the next one. Its health check is `job_ops_sli_daily` ([cron job failure](job-failure.md)). To fill a day by hand from the SQL editor: `select ops.roll_up_sli('2027-03-31');` (safe to run again). Only do this for the last 89 days: delivered events are deleted after that (`kernel.events_keep_days`), so an older day would be overwritten with counts that are too low.
 
 | SLI | Good / total | Target |
 | --- | --- | --- |

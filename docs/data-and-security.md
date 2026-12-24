@@ -115,7 +115,7 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 
 Some data has no time limit:
 
-- Private messages stay until the account of the person who wrote them is erased.
+- Private messages stay until the account of the person who wrote them is erased. A direct conversation goes, with both people's messages, when either account is erased.
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased.
 - An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
