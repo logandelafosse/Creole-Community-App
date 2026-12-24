@@ -1,6 +1,6 @@
 -- K35: photo records, who reads them, and cleanup of unused uploads.
 begin;
-select plan(22);
+select plan(26);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -16,8 +16,10 @@ exception when others then
   return sqlerrm;
 end $$;
 
--- Puts the files of one upload in Storage (when this database has Storage).
-create function pg_temp.upload(account uuid, media_id uuid, bucket text) returns void
+-- Puts the files of one upload in Storage (when this database has Storage): the ones the
+-- app sends for the bucket, or those named.
+create function pg_temp.upload(account uuid, media_id uuid, bucket text, files text[] default null)
+returns void
 language plpgsql as $$
 declare
   f text;
@@ -25,8 +27,8 @@ begin
   if to_regclass('storage.objects') is null then
     return;
   end if;
-  foreach f in array case when bucket = 'claims' then array['full.jpg']
-                          else array['thumb.jpg', 'feed.jpg', 'full.jpg'] end loop
+  foreach f in array coalesce(files, case when bucket = 'claims' then array['full.jpg']
+                                          else array['thumb.jpg', 'feed.jpg'] end) loop
     execute 'insert into storage.objects (bucket_id, name) values ($1, $2)'
       using bucket, account::text || '/' || media_id::text || '/' || f;
   end loop;
@@ -45,6 +47,14 @@ select gen_random_uuid() as id \gset nowidth_
 select pg_temp.upload(:'a_id', :'avatar_id', 'media');
 select pg_temp.upload(:'a_id', :'nowidth_id', 'posts');
 select pg_temp.upload(:'a_id', :'claim_id', 'claims');
+select gen_random_uuid() as id \gset three_
+select gen_random_uuid() as id \gset half_
+select gen_random_uuid() as id \gset large_
+select gen_random_uuid() as id \gset small_
+select pg_temp.upload(:'a_id', :'three_id', 'posts', array['thumb.jpg', 'feed.jpg', 'full.jpg']);
+select pg_temp.upload(:'a_id', :'half_id', 'posts', array['thumb.jpg']);
+select pg_temp.upload(:'a_id', :'large_id', 'media', array['full.jpg']);
+select pg_temp.upload(:'a_id', :'small_id', 'claims', array['thumb.jpg', 'feed.jpg']);
 
 -- Registering.
 select is(
@@ -96,6 +106,25 @@ select case when to_regclass('storage.objects') is null
     pg_temp.as_account(:'a_id', format(
       'select api.register_media(%L, ''post'', 640, 480, 5000)::text', :'missing_id')),
     'kv:not_found', 'a photo whose files were never uploaded is refused')
+  end;
+
+-- The files each kind of photo needs (0088).
+select is(
+  pg_temp.as_account(:'a_id', format(
+    'select api.register_media(%L, ''post'', 2048, 1536, 90000)::text', :'three_id')),
+  :'three_id', 'an older app that still sends full.jpg registers too');
+select case when to_regclass('storage.objects') is null
+  then skip('no Storage in this database', 3)
+  else collect_tap(
+    is(pg_temp.as_account(:'a_id', format(
+        'select api.register_media(%L, ''post'', 1080, 810, 5000)::text', :'half_id')),
+      'kv:not_found', 'a photo without its 1080 file is refused'),
+    is(pg_temp.as_account(:'a_id', format(
+        'select api.register_media(%L, ''avatar'', 1080, 810, 5000)::text', :'large_id')),
+      'kv:not_found', 'a photo with only full.jpg is refused'),
+    is(pg_temp.as_account(:'a_id', format(
+        'select api.register_media(%L, ''claim'', 1080, 810, 5000)::text', :'small_id')),
+      'kv:not_found', 'claim proof without full.jpg is refused'))
   end;
 
 -- Reading.

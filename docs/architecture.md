@@ -190,6 +190,8 @@ Each member's app listens on one private Realtime channel, `inbox:<account ID>`.
 
 In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files. Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
 
+The app stores profile, page, group, and post photos in two sizes, 240 and 1080 pixels on the longer side, because no screen shows a larger one. It stores claim proof and feedback screenshots once, at up to 2048 pixels.
+
 There are four storage buckets:
 
 | Bucket | Contents | Who can read it in the app |

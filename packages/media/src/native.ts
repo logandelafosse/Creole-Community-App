@@ -34,12 +34,12 @@ export async function preparePhoto(
 ): Promise<Result<PreparedPhoto>> {
   try {
     const original = await ImageManipulator.manipulate(uri).renderAsync();
-    const photo: Partial<PreparedPhoto> = {};
+    const photo: PreparedPhoto = {};
     for (const size of sizesFor(purpose)) {
       const fit = fitWithin(original.width, original.height, MEDIA_SIZES[size]);
       photo[size] = await render(uri, fit.width, fit.height);
     }
-    return photo.full ? ok(photo as PreparedPhoto) : err('invalid');
+    return ok(photo);
   } catch {
     return err('unreadable_image');
   }
