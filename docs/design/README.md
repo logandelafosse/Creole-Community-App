@@ -159,6 +159,9 @@ look needs to change.
 - Messages: other people's bubbles are white with a shadow; mine are purple.
 - Photos: show members' and groups' photos in round frames or `rounded-row`
   frames. With no photo, show a lavender (`bg-muted`) placeholder, never a drawing.
+- Library resources: an icon says what each one is (book, document, video, audio,
+  music or website): large on the lavender tile when there is no picture, and in a
+  small white circle on the picture when there is one (Logan, 2026-12-24).
 - Toasts: an ink pill above the tab bar with a small gold dot.
 
 ## App icon

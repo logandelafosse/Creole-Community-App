@@ -72,10 +72,46 @@ describe('LibraryList', () => {
     expect(screen.getByText('Zydeco book')).toBeTruthy();
     expect(screen.getByText('About b1')).toBeTruthy();
     expect(screen.getAllByText('Videos').length).toBeGreaterThan(1);
-    expect(screen.getByTestId('resource-image-b1')).toBeTruthy();
-    expect(screen.getByTestId('resource-image-v1-placeholder')).toBeTruthy();
+    expect(screen.getByTestId('resource-image-b1', { includeHiddenElements: true })).toBeTruthy();
+    expect(
+      screen.getByTestId('resource-image-v1-placeholder', { includeHiddenElements: true }),
+    ).toBeTruthy();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
+  });
+
+  test('each resource shows the icon of its format, on its picture or in its place', async () => {
+    const rows = [
+      row('b1', 'book', { image_url: null }),
+      row('m1', 'music'),
+      row('d1', 'learning', { url: 'https://example.com/guide.pdf', image_url: null }),
+      row('w1', 'a_new_type', { image_url: null }),
+    ];
+    const { client } = fakeClient({ search_resources: () => ok(rows) });
+    await library(client);
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(4));
+    const icon = (id: string) => screen.getByTestId(id, { includeHiddenElements: true });
+    expect(icon('resource-icon-b1-book')).toBeTruthy();
+    expect(icon('resource-icon-m1-music')).toBeTruthy();
+    expect(icon('resource-icon-d1-document')).toBeTruthy();
+    expect(icon('resource-icon-w1-website')).toBeTruthy();
+    // The type says "Books" and "Music"; only the others also need the format in words.
+    expect(screen.getByLabelText('Title b1. Books. About b1')).toBeTruthy();
+    expect(screen.getByLabelText('Title d1. Learning. Document. About d1')).toBeTruthy();
+    expect(screen.getByLabelText('Title w1. Website. About w1')).toBeTruthy();
+  });
+
+  test("a picture that doesn't load gives way to the icon", async () => {
+    const { client } = fakeClient();
+    await library(client);
+    const find = (id: string) => screen.queryByTestId(id, { includeHiddenElements: true });
+    await waitFor(() => expect(find('resource-image-b1')).toBeTruthy());
+    expect(find('resource-image-b1-placeholder')).toBeNull();
+    await fireEvent(find('resource-image-b1')!, 'error');
+    expect(find('resource-image-b1')).toBeNull();
+    expect(find('resource-image-b1-placeholder')).toBeTruthy();
+    expect(find('resource-icon-b1-book')).toBeTruthy();
+    expect(find('resource-image-l1')).toBeTruthy();
   });
 
   test('search and type filter combine', async () => {

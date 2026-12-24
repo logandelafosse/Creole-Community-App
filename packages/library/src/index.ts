@@ -25,6 +25,27 @@ export const LIBRARY_LANGUAGES: readonly LibraryLanguage[] = [
 export const isLibraryLanguage = (v: unknown): v is LibraryLanguage =>
   LIBRARY_LANGUAGES.includes(v as LibraryLanguage);
 
+/** What a person gets when they open a resource, which its icon shows. */
+export type ResourceFormat = 'book' | 'document' | 'video' | 'audio' | 'music' | 'website';
+
+// Hosts that serve one format whatever the page; a .pdf address is a document anywhere.
+const HOST_FORMATS: readonly [RegExp, ResourceFormat][] = [
+  [/^(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)$/, 'video'],
+  [/^(podcasts\.apple\.com|(www\.)?soundcloud\.com|open\.spotify\.com)$/, 'audio'],
+  [/^((www\.)?scribd\.com|docs\.google\.com|drive\.google\.com)$/, 'document'],
+];
+
+/**
+ * A resource's format. The type settles books, videos and music; a learning
+ * resource can be any of them, so its link does, and a page is a website.
+ */
+export function resourceFormat({ type, url }: Pick<Resource, 'type' | 'url'>): ResourceFormat {
+  if (type && type !== 'learning') return type;
+  const [, host = '', path = ''] = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(url) ?? [];
+  if (/\.pdf$/i.test(path)) return 'document';
+  return HOST_FORMATS.find(([hosts]) => hosts.test(host.toLowerCase()))?.[1] ?? 'website';
+}
+
 /** One resource. `postId` opens the post that announced it, when there is one the member may see. */
 export type Resource = {
   id: string;

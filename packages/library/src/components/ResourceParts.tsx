@@ -1,10 +1,19 @@
 // Parts the resource list and the resource screen share.
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { openExternal } from '@kv/kernel/native';
-import { t, term } from '@kv/localization';
-import { useCallback, useState } from 'react';
-import { Image, View } from 'react-native';
+import { shownLabel, term } from '@kv/localization';
+import { color } from '@kv/ui';
+import { decorative } from '@kv/ui/native';
+import { useCallback, useState, type ComponentProps } from 'react';
+import { Image, useColorScheme, View } from 'react-native';
 
-import type { LibraryLanguage, Resource, ResourceType } from '../index';
+import {
+  resourceFormat,
+  type LibraryLanguage,
+  type Resource,
+  type ResourceFormat,
+  type ResourceType,
+} from '../index';
 
 /** A type's label; the server stores codes only. */
 export const typeLabel = (type: ResourceType) => term(`screens.library.types.${type}`);
@@ -13,24 +22,76 @@ export const typeLabel = (type: ResourceType) => term(`screens.library.types.${t
 export const languageLabel = (language: LibraryLanguage) =>
   term(`screens.library.languages.${language}`);
 
-/** The resource's picture, or the design's sand placeholder, labeled as no picture. */
-export function ResourceImage({ resource, wide }: { resource: Resource; wide?: boolean }) {
-  const frame = wide ? 'aspect-video w-full' : 'h-16 w-16';
-  return resource.imageUrl ? (
-    <Image
-      testID={`resource-image-${resource.id}`}
-      source={{ uri: resource.imageUrl }}
-      className={`rounded-row bg-muted dark:bg-muted-dark ${frame}`}
-      accessibilityIgnoresInvertColors
+/** What a resource is, in one word; its icon says the same. */
+export const formatLabel = (format: ResourceFormat) => term(`screens.library.formats.${format}`);
+
+const ICONS: Record<ResourceFormat, ComponentProps<typeof Ionicons>['name']> = {
+  book: 'book',
+  document: 'document-text',
+  video: 'videocam',
+  audio: 'headset',
+  music: 'musical-notes',
+  website: 'globe-outline',
+};
+
+type FormatIconProps = { resource: Resource; size: number; onTile?: boolean };
+
+/** Purple on the lavender tile, ink on a picture's white circle. */
+function FormatIcon({ resource, size, onTile }: FormatIconProps) {
+  const scheme = useColorScheme();
+  const format = resourceFormat(resource);
+  return (
+    <Ionicons
+      testID={`resource-icon-${resource.id}-${format}`}
+      name={ICONS[format]}
+      size={size}
+      color={color(onTile ? 'primary' : 'foreground', scheme)}
     />
+  );
+}
+
+/**
+ * The resource's picture with a small icon of its format in the corner, or,
+ * with no picture or one that doesn't load, a lavender tile with a large one.
+ */
+export function ResourceImage({ resource, wide }: { resource: Resource; wide?: boolean }) {
+  // The picture that failed, so that another resource's picture gets its own try.
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = resource.imageUrl !== failed ? resource.imageUrl : null;
+  const box = `rounded-row bg-muted dark:bg-muted-dark ${wide ? 'aspect-video w-full' : 'h-16 w-16'}`;
+  // A row says its format in its own label; the detail's picture says it here.
+  const a11y = wide
+    ? ({
+        accessible: true,
+        accessibilityRole: 'image',
+        accessibilityLabel: shownLabel(formatLabel(resourceFormat(resource))),
+      } as const)
+    : decorative;
+  return picture ? (
+    <View className={wide ? 'w-full' : 'h-16 w-16'} {...a11y}>
+      <Image
+        testID={`resource-image-${resource.id}`}
+        source={{ uri: picture }}
+        onError={() => setFailed(picture)}
+        className={box}
+        accessibilityIgnoresInvertColors
+      />
+      <View
+        className={`bg-card dark:bg-card-dark absolute items-center justify-center rounded-full ${
+          wide ? 'bottom-3 left-3 h-11 w-11' : 'bottom-1 left-1 h-6 w-6'
+        }`}
+      >
+        <FormatIcon resource={resource} size={wide ? 24 : 14} />
+      </View>
+    </View>
   ) : (
     <View
       testID={`resource-image-${resource.id}-placeholder`}
-      accessible={wide}
-      accessibilityRole={wide ? 'image' : undefined}
-      accessibilityLabel={wide ? t('screens.library.noImage') : undefined}
-      className={`rounded-row border-border bg-muted dark:border-border-dark dark:bg-muted-dark border-2 border-dashed ${frame}`}
-    />
+      className={`items-center justify-center ${box}`}
+      {...a11y}
+    >
+      <FormatIcon resource={resource} size={wide ? 64 : 30} onTile />
+    </View>
   );
 }
 

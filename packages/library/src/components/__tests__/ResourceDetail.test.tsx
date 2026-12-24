@@ -37,7 +37,7 @@ describe('ResourceDetail', () => {
     expect(screen.getByText('Learning')).toBeTruthy();
     expect(screen.getByText('Louisiana French')).toBeTruthy();
     expect(screen.getByText('A description.')).toBeTruthy();
-    expect(screen.getByLabelText('No picture for this resource')).toBeTruthy();
+    expect(screen.getByRole('image', { name: 'Website' })).toBeTruthy();
     const json = (await view).toJSON();
     expect(unlabeledControls(json)).toEqual([]);
     expect(smallTouchTargets(json)).toEqual([]);

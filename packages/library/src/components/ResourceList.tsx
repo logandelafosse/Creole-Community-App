@@ -13,13 +13,14 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-
 import {
   LIBRARY_LANGUAGES,
   RESOURCE_TYPES,
+  resourceFormat,
   useResources,
   type LibraryLanguage,
   type Resource,
   type ResourceFilter,
   type ResourceType,
 } from '../index';
-import { languageLabel, ResourceImage, typeLabel } from './ResourceParts';
+import { formatLabel, languageLabel, ResourceImage, typeLabel } from './ResourceParts';
 
 type OpenProps = { client: Client | null; onOpenResource: (resource: Resource) => void };
 export type LibraryListProps = OpenProps & { onOpenLearning: () => void };
@@ -31,9 +32,17 @@ const kinds = (r: Resource): Shown[] => [
   ...r.languages.map(languageLabel),
 ];
 
-/** A resource as one screen-reader element: title, type, languages and description. */
+/**
+ * A resource as one screen-reader element: title, type, languages, what its
+ * icon shows when the type doesn't say it, and description.
+ */
 const rowLabel = (r: Resource) =>
-  [r.title, ...kinds(r), r.description]
+  [
+    r.title,
+    ...kinds(r),
+    r.type && r.type !== 'learning' ? null : formatLabel(resourceFormat(r)),
+    r.description,
+  ]
     .filter((part): part is Shown => !!part)
     .map(shownLabel)
     .join('. ');
