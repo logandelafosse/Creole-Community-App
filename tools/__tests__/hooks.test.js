@@ -130,21 +130,61 @@ describe('PreToolUse pull request description', () => {
     expect(bash('gh pr create --body-file pr.md').stderr).toMatch(/Missing heading "## Scope"/);
   });
 
-  test('lets a complete description through', () => {
+  test('lets a complete description through, however it is written', () => {
     write('pr.md', complete);
-    expect(bash('gh pr create --title "x" --body-file pr.md').status).toBe(0);
+    write('old.md', good);
+    const heredoc = `<<'EOF'\n${complete}\nEOF\n`;
+    for (const command of [
+      'gh pr create --title "x" --body-file pr.md',
+      `gh pr create --title x --body "${complete}"`,
+      `gh pr create --title x --body '${complete}'`,
+      `gh pr create --title x --body "$(cat ${heredoc})"`,
+      `gh api repos/kv/app/pulls -f title=x -f body="${complete}"`,
+      `cat > old.md ${heredoc}gh pr create --title x --body-file old.md`,
+    ]) {
+      expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
+    }
+    // What the same call writes counts, not the file it replaces.
+    const worse = `cat > pr.md <<'EOF'\n${good}\nEOF\ngh pr create --body-file pr.md`;
+    expect(bash(worse).status).toBe(2);
+  });
+
+  test('reads options only from the command that opens the PR', () => {
+    write('pr.md', complete);
+    write('msg.txt', 'fix: x');
+    write('sub/pr.md', good);
+    expect(bash('git commit -F msg.txt && gh pr create --body-file pr.md').status).toBe(0);
+    expect(bash('cd sub && ls; cd .. && gh pr create --body-file pr.md').status).toBe(0);
+    expect(bash('cd sub && gh pr create \\\n  --title x \\\n  --body-file pr.md').status).toBe(2);
+  });
+
+  test('checks the branch named by --head, and leaves one it does not have alone', () => {
+    write('pr.md', good);
+    git('update-ref', 'refs/remotes/origin/claude/docs', 'origin/main');
+    expect(bash('gh pr create --head claude/docs --body-file pr.md').status).toBe(0);
+    expect(bash('gh pr create --head claude/gone --body-file pr.md').status).toBe(0);
+    expect(bash('gh pr create --head claude/screen --body-file pr.md').status).toBe(2);
   });
 
   test('leaves other commands, other repositories and what it cannot read alone', () => {
     write('pr.md', good);
+    const notes = "<<'EOF'\n## PR gates\nRun gh pr create --body x\nEOF";
     for (const command of [
       'npm test',
       'gh pr view 12',
       'gh api repos/kv/app/pulls --jq length',
       'gh pr create --repo other/app --body-file pr.md',
       'gh pr create --body-file "$BODY"',
+      'gh pr create --body "$(make-body)"',
+      'gh pr create --web --body-file pr.md',
+      'sed -i s/a/b/ pr.md && gh pr create --body-file pr.md',
+      `cat >> notes.md ${notes}`,
+      `git commit -m "$(cat ${notes}\n)"`,
+      `gh api -X POST repos/kv/app/issues -f title=x -f body="$(cat ${notes}\n)"`,
+      'gh api repos/kv/app/pulls --jq length; gh api repos/kv/app/issues/5/comments -F body=@pr.md',
+      'echo "an open quote',
     ]) {
-      expect(bash(command).status).toBe(0);
+      expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
     }
   });
 });

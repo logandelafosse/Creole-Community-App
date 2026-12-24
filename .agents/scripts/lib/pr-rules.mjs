@@ -166,9 +166,12 @@ export function checksNotRun(paths) {
     [/^supabase\/(?!functions\/)|^scripts\/db\/|^tools\/db\//, 'db: npm run db:test'],
     [
       /^supabase\/functions\//,
-      'functions: cd supabase/functions && deno lint && deno test --allow-read=.',
+      'functions: cd supabase/functions && deno lint && deno check . && deno test --allow-read=.',
     ],
-    [/^(apps|packages)\/|^package(-lock)?\.json$/, 'build: npm run build'],
+    [
+      /^(apps|packages|tools\/(release|ui-evidence))\/|^package(-lock)?\.json$/,
+      'build: npm run build',
+    ],
     [/./, 'secrets: gitleaks git --config .gitleaks.toml .'],
   ]
     .filter(([re]) => touches(re))

@@ -12,12 +12,12 @@ const args = process.argv.slice(2);
 const changed = args.includes('--changed');
 const passThrough = args.filter((a) => a !== '--changed');
 
-function changedFiles() {
+function changedFiles(filter = 'ACMR') {
   const current = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
     encoding: 'utf8',
   }).trim();
   const base = stackBase({ current });
-  const out = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', base], {
+  const out = execFileSync('git', ['diff', '--name-only', `--diff-filter=${filter}`, base], {
     encoding: 'utf8',
   });
   const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
@@ -70,5 +70,5 @@ if (changed) {
   console.log('\npr-ready --changed: passed. Run npm run pr-ready (full) before opening the PR.');
 } else {
   console.log('\npr-ready: all checks passed. CI also runs these, which it did not:');
-  for (const check of checksNotRun(changedFiles().files)) console.log(`  ${check}`);
+  for (const check of checksNotRun(changedFiles('ACDMR').files)) console.log(`  ${check}`);
 }

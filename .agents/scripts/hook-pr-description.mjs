@@ -2,24 +2,69 @@
 /**
  * Claude Code PreToolUse hook: runs the PR gates on a description before the PR opens, so CI does
  * not fail on it right after. Reads `gh pr create`, `gh api .../pulls` and a GitHub connector's
- * create_pull_request. Exit 2 refuses the call and shows what is missing. When it can't find the
- * description in the call, it lets the call through and CI decides.
+ * create_pull_request. Exit 2 refuses the call and shows what is missing. When it can't tell what the
+ * description will be, it lets the call through and CI decides.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runGates } from './lib/pr-rules.mjs';
-import { changedLines, stackBase } from './lib/stack.mjs';
+import { optionValue, simpleCommands } from './lib/shell.mjs';
+import { changedLines } from './lib/stack.mjs';
 
-const VALUE = `("[^"]*"|'[^']*'|[^\\s"']+)`;
-const unquote = (text) => text.replace(/^(["'])(.*)\1$/s, '$2');
+const PULLS = /^\/?repos\/([^/]+\/[^/]+)\/pulls$/;
+const NOT_SENT = /^(--web|-w|--fill.*|-f|--help|-h|--dry-run|--template|-T|--recover)$/;
 
-function option(command, ...patterns) {
-  for (const pattern of patterns) {
-    const m = new RegExp(`(?:^|\\s)${pattern}${VALUE}`).exec(command);
-    if (m) return unquote(m[1]);
+/** The gh call that opens a PR, as { body, bodyFile, head, base, repo } words, or null. */
+function ghCreate(words) {
+  const [gh, ...rest] = words;
+  if (gh?.text !== 'gh') return null;
+  const names = rest.map((w) => w.text);
+  const verb = names.findIndex((n, i) => n === 'pr' && names[i + 1] === 'create');
+  // Only -R can stand before the verb.
+  if (verb === 0 || (verb === 2 && /^(-R|--repo)$/.test(names[0]))) {
+    if (names.some((n) => NOT_SENT.test(n))) return null;
+    return {
+      body: optionValue(rest, '--body', '-b'),
+      bodyFile: optionValue(rest, '--body-file', '-F'),
+      head: optionValue(rest, '--head', '-H'),
+      base: optionValue(rest, '--base', '-B'),
+      repo: optionValue(rest, '--repo', '-R')?.text,
+    };
   }
-  return undefined;
+  if (names[0] !== 'api') return null;
+  const endpoint = names.map((n) => PULLS.exec(n)).find(Boolean);
+  if (!endpoint) return null;
+  const fields = {};
+  rest.forEach(({ text }, i) => {
+    if (!/^(-f|-F|--field|--raw-field)$/.test(text) || !rest[i + 1]) return;
+    const { text: pair, literal } = rest[i + 1];
+    const [key] = pair.split('=', 1);
+    fields[key] = { text: pair.slice(key.length + 1), literal, typed: /^(-F|--field)$/.test(text) };
+  });
+  const method = optionValue(rest, '-X', '--method')?.text;
+  if (method ? method.toUpperCase() !== 'POST' : !fields.title && !fields.body) return null;
+  const { body, head, base } = fields;
+  const file = body?.typed && body.text.startsWith('@');
+  return {
+    body: file ? undefined : body,
+    bodyFile: file ? { ...body, text: body.text.slice(1) } : undefined,
+    head,
+    base,
+    repo: endpoint[1].startsWith('{') ? undefined : endpoint[1],
+  };
+}
+
+/** A description file's text: from an earlier heredoc in the same call, else from disk. */
+function fileText(file, dir, earlier) {
+  const mentions = earlier.filter(({ words }) => words.some((w) => w.text.includes(file)));
+  if (mentions.length === 0) {
+    const full = path.resolve(dir, file);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : undefined;
+  }
+  const { words, heredoc } = mentions.at(-1);
+  const writes = words.map((w) => w.text).join(' ') === `cat > ${file}`;
+  return mentions.length === 1 && writes ? heredoc : undefined;
 }
 
 /** { body, head, base, repo, dir } when the call opens a PR with a description it can read. */
@@ -28,33 +73,25 @@ export function pullRequestFrom({ tool_name: tool = '', tool_input: input = {}, 
     const { body = '', head, base, owner, repo } = input;
     return { body, head, base, repo: owner && repo && `${owner}/${repo}`, dir: cwd };
   }
-  const command = tool === 'Bash' ? (input.command ?? '') : '';
-  const api = /\bgh api\b[^\n|;&]*?\brepos\/([^/\s]+\/[^/\s"']+)\/pulls(?=["'\s])/.exec(command);
-  const creates = api
-    ? /(?:-X|--method)[ =]?POST\b|\stitle=|\sbody=/.test(command)
-    : /\bgh pr create\b/.test(command) && !/\s--(?:web|fill\S*|help)\b/.test(command);
-  if (!creates) return null;
-
-  const cd = option(command, 'cd ');
-  const dir = cd ? path.resolve(cwd, cd) : cwd;
-  const file = api
-    ? /\bbody=@("[^"]*"|'[^']*'|[^\s"']+)/.exec(command)?.[1]
-    : option(command, '--body-file[= ]', '-F[= ]?');
-  let body;
-  if (file && fs.existsSync(path.resolve(dir, unquote(file)))) {
-    body = fs.readFileSync(path.resolve(dir, unquote(file)), 'utf8');
-  } else if (/^##\s/m.test(command)) {
-    body = command; // Written in the same command: its lines are the description's lines.
-  } else {
-    return null;
+  if (tool !== 'Bash' || !/\bgh\b/.test(input.command ?? '')) return null;
+  const commands = simpleCommands(input.command) ?? [];
+  let dir = cwd;
+  for (const [i, { words }] of commands.entries()) {
+    if (words[0].text === 'cd') {
+      if (!words[1]?.literal) return null;
+      dir = path.resolve(dir, words[1].text);
+    }
+    const pr = ghCreate(words);
+    if (!pr) continue;
+    const known = [pr.body, pr.bodyFile, pr.head, pr.base].every((w) => !w || w.literal);
+    if (!known) return null;
+    const body = pr.bodyFile
+      ? fileText(pr.bodyFile.text, dir, commands.slice(0, i))
+      : pr.body?.text;
+    if (body === undefined) return null;
+    return { body, head: pr.head?.text, base: pr.base?.text, repo: pr.repo, dir };
   }
-  return {
-    body,
-    dir,
-    head: api ? option(command, '(?:-f|-F) ?head=') : option(command, '--head[= ]', '-H '),
-    base: api ? option(command, '(?:-f|-F) ?base=') : option(command, '--base[= ]', '-B '),
-    repo: api ? api[1] : option(command, '--repo[= ]', '-R '),
-  };
+  return null;
 }
 
 function repoName(dir) {
@@ -78,9 +115,14 @@ function main() {
 
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
   const branch = (pr.head ?? git('branch', '--show-current')).replace(/^.*:/, '');
-  const base = pr.base ? `origin/${pr.base}` : stackBase({ current: branch });
-  const known = git('for-each-ref', '--format=%(refname:short)', `refs/heads/${branch}`);
-  const results = runGates({ body: pr.body, files: changedLines(base, known || 'HEAD'), branch });
+  const exists = (ref) => git('for-each-ref', '--format=%(refname)', ref) !== '';
+  const head = pr.head
+    ? [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].find(exists)
+    : 'HEAD';
+  if (!head) return; // A branch this clone doesn't have.
+  // GitHub opens a PR against main unless told otherwise, also from a stacked branch.
+  const files = changedLines(`origin/${pr.base ?? 'main'}`, head);
+  const results = runGates({ body: pr.body, files, branch });
   const failed = results.filter(([, r]) => r.level === 'error');
   if (!failed.length) return;
   process.stderr.write(

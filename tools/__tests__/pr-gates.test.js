@@ -279,4 +279,5 @@ test('pr-ready names the CI checks it did not run for the files changed', () => 
   expect(names('supabase/migrations/0090_x.sql')).toEqual(['db', 'secrets']);
   expect(names('supabase/functions/x/handler.ts')).toEqual(['functions', 'secrets']);
   expect(names('packages/ui/src/Card.tsx')).toEqual(['build', 'secrets']);
+  expect(names('tools/release/check-export.js')).toEqual(['build', 'secrets']);
 });
