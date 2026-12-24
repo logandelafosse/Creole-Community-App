@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { useReactions } from '@/feed/useReactions';
-import { useMediaUrls } from '@/media/avatars';
+import { useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
 import { useRemovedPosts } from '@/post/removed';
 
@@ -41,12 +41,14 @@ function Row({
   const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
   const avatar = useMediaUrls(client, [avatarId], 'thumb');
   const photo = usePostPhotoUrls(client, item.photoMediaIds, 'feed');
+  const photoShape = usePhotoShapes(client, item.photoMediaIds);
   return (
     <FeedItem
       post={item}
       author={item.author}
       avatarUri={avatarId ? avatar(avatarId) : null}
       photoUri={photo}
+      photoShape={photoShape}
       onOpen={onOpen}
       onOpenAuthor={onOpenAuthor}
       onToggleLike={onToggle}

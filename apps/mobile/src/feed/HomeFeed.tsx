@@ -17,7 +17,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useReactions } from './useReactions';
 
 import { setPostedNotice, usePostedNotice } from '@/compose/posted';
-import { retryFailedMedia, useMediaUrls } from '@/media/avatars';
+import { retryFailedMedia, useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
 import { useRemovedPosts } from '@/post/removed';
 
@@ -87,12 +87,14 @@ const Row = memo(function Row({
   const avatarId = item.author.hidden ? null : item.author.avatarMediaId;
   const avatar = useMediaUrls(client, [avatarId], 'thumb');
   const photo = usePostPhotoUrls(client, item.photoMediaIds, 'feed');
+  const photoShape = usePhotoShapes(client, item.photoMediaIds);
   return (
     <FeedItem
       post={item}
       author={item.author}
       avatarUri={avatarId ? avatar(avatarId) : null}
       photoUri={photo}
+      photoShape={photoShape}
       onOpen={() => onOpenPost(item.id)}
       onOpenAuthor={() => onOpenAuthor(item.authorActorId)}
       onToggleLike={() => onToggle(item.id)}

@@ -1,6 +1,6 @@
 import { setUiLanguage } from '@kv/localization';
 import { act, configure, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, type ImageStyle } from 'react-native';
 import type { JsonElement } from 'test-renderer';
 
 import {
@@ -163,6 +163,67 @@ describe('FeedItem', () => {
       uri: 'https://cdn.example.com/m1/feed.jpg',
     });
     expect(screen.getByTestId('feed-item-photo-m2-placeholder')).toBeTruthy();
+  });
+
+  describe('photo frames', () => {
+    const SHAPES: Record<string, number> = {
+      tall: 3 / 4, // a phone held upright
+      wide: 4 / 3,
+      tower: 1 / 4,
+      strip: 10,
+    };
+    const frames = async (ids: string[], over: Partial<FeedItemProps> = {}) => {
+      await show({
+        post: { ...post, photoMediaIds: ids },
+        photoUri: (id) => `https://cdn.example.com/${id}/feed.jpg`,
+        photoShape: (id) => SHAPES[id] ?? null,
+        ...over,
+      });
+      return ids.map((id) => {
+        const { style } = screen.getByTestId(`feed-item-photo-${id}`).props;
+        const { aspectRatio, width } = StyleSheet.flatten(style) as ImageStyle;
+        return [aspectRatio, width];
+      });
+    };
+
+    test('one photo keeps its shape in a list', async () => {
+      expect(await frames(['tall'])).toEqual([[3 / 4, '100%']]);
+      await screen.unmount();
+      expect(await frames(['wide'])).toEqual([[4 / 3, '100%']]);
+    });
+
+    test('a very tall or very flat photo is cut to a limit in a list', async () => {
+      expect(await frames(['tower'])).toEqual([[3 / 4, '100%']]);
+      await screen.unmount();
+      expect(await frames(['strip'])).toEqual([[3, '100%']]);
+    });
+
+    test('several photos share a grid in a list, an odd one leading', async () => {
+      expect(await frames(['tall', 'wide'])).toEqual([
+        [1, '49%'],
+        [1, '49%'],
+      ]);
+      await screen.unmount();
+      expect(await frames(['tall', 'wide', 'tower'])).toEqual([
+        [2, '100%'],
+        [1, '49%'],
+        [1, '49%'],
+      ]);
+      // Without this, iOS and Android give the frames no height; the web hides the fault.
+      const grid = screen.getByTestId('feed-item-photo-tall').parent;
+      expect(grid?.props.className).toContain('items-start');
+    });
+
+    test("the post's own screen shows every photo whole", async () => {
+      const ids = ['tall', 'wide', 'tower', 'strip'];
+      expect(await frames(ids, { onOpen: undefined })).toEqual(
+        ids.map((id) => [SHAPES[id], '100%']),
+      );
+    });
+
+    test('a photo whose shape is not known yet gets a common one', async () => {
+      expect(await frames(['new'])).toEqual([[4 / 3, '100%']]);
+    });
   });
 
   test('shows a read-only link preview with the link host', async () => {
