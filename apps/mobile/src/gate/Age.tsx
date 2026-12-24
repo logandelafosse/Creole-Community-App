@@ -17,7 +17,7 @@ import {
 import { ShownText } from '@kv/localization/native';
 import { Button, Input, PickInput, Text } from '@kv/ui/native';
 import { useRef, useState, type ComponentRef } from 'react';
-import { View, type TextInput } from 'react-native';
+import { Keyboard, View, type TextInput } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
 import { signOutOfApp } from '@/signOut';
@@ -72,6 +72,8 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
     const birth = { year: birthYear, month: chosen };
     setBusy(true);
     setError(null);
+    // The keyboard would cover a refusal, which shows under the button.
+    Keyboard.dismiss();
     const signal = await readSignal();
     const res = await submitAgeCheck(client, birth, signal);
     if (!res.ok) {
@@ -133,6 +135,9 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
             keyboardType="number-pad"
             inputMode="numeric"
             maxLength={4}
+            // submit() decides where focus goes; the web reads only blurOnSubmit.
+            submitBehavior="submit"
+            blurOnSubmit={false}
             onSubmitEditing={() => void submit()}
           />
           <Text tone="muted" variant="caption" accessibilityLabel={shownLabel(NOTE)}>

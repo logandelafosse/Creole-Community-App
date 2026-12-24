@@ -1,7 +1,7 @@
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { useId, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { TextInput, useColorScheme, View, type TextInputProps } from 'react-native';
+import { Platform, TextInput, useColorScheme, View, type TextInputProps } from 'react-native';
 
 import { cn } from '../cn';
 import { color } from '../tokens';
@@ -27,6 +27,8 @@ export function Input({ label, error, className, trailing, ...props }: InputProp
       accessibilityLabel={props.accessibilityLabel ?? shownLabel(label)}
       accessibilityLabelledBy={id}
       aria-invalid={error ? true : undefined}
+      // iOS has no live regions, so VoiceOver hears the error with the field.
+      accessibilityHint={error && Platform.OS === 'ios' ? shownLabel(error) : undefined}
       className={cn(
         'min-h-button rounded-3xl border-[1.5px] px-4 py-2.5 font-body text-body',
         'bg-input text-input-foreground dark:bg-input-dark dark:text-input-foreground-dark',

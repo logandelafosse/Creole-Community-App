@@ -35,11 +35,19 @@ export function formatDateIn(
   return new Intl.DateTimeFormat(dateLocale(lang), options).format(date);
 }
 
+const monthsByLanguage = new Map<UiLanguage, readonly string[]>();
+
 /** The twelve month names, January first, as the device's locale data gives them. */
-export function monthNamesIn(lang: UiLanguage): string[] {
+export function monthNamesIn(lang: UiLanguage): readonly string[] {
+  const known = monthsByLanguage.get(lang);
+  if (known) return known;
   const format = new Intl.DateTimeFormat(dateLocale(lang), { month: 'long' });
   // Local noon mid-month, so no time zone moves a date into another month.
-  return Array.from({ length: 12 }, (_, month) => format.format(new Date(2000, month, 15, 12)));
+  const names = Array.from({ length: 12 }, (_, month) =>
+    format.format(new Date(2000, month, 15, 12)),
+  );
+  monthsByLanguage.set(lang, names);
+  return names;
 }
 
 const plain = (text: string) =>

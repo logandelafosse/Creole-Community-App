@@ -161,7 +161,7 @@ export function formatDate(
 }
 
 /** The twelve month names in the UI language, January first. */
-export function monthNames(lang: UiLanguage = current): string[] {
+export function monthNames(lang: UiLanguage = current): readonly string[] {
   return monthNamesIn(lang);
 }
 

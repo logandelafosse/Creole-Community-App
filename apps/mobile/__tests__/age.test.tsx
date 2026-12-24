@@ -4,6 +4,7 @@ import type { StoreAgeSignal } from '@kv/identity';
 import { setUiLanguage, monthNames } from '@kv/localization';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { TextInput } from 'react-native';
 
 import { Age } from '@/gate/Age';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
@@ -168,6 +169,55 @@ describe('age screen', () => {
     expect(screen.getByText(said)).toBeTruthy();
     expect(screen.queryByText(not)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  // Which field each focus() call was for, by test id.
+  function watchFocus() {
+    const spy = jest.spyOn(TextInput.prototype, 'focus').mockImplementation(() => undefined);
+    const ids = () =>
+      spy.mock.contexts.map((field) => (field as { props: { testID?: string } }).props.testID);
+    return { ids, restore: () => spy.mockRestore() };
+  }
+
+  test('focus moves to the first field with a problem', async () => {
+    await show(fakeClient(ok('pending_invite')).client);
+    const focus = watchFocus();
+    await fireEvent.press(screen.getByLabelText('Continue'));
+    expect(focus.ids()).toEqual(['age-month']);
+    await fill('6', '90');
+    expect(focus.ids()).toEqual(['age-month', 'age-year']);
+    focus.restore();
+  });
+
+  test('Enter in Month moves to Year, and Enter in Year keeps focus for its error', async () => {
+    await show(fakeClient(ok('pending_invite')).client);
+    const focus = watchFocus();
+    await fireEvent.changeText(screen.getByLabelText('Month'), '6');
+    await fireEvent(screen.getByLabelText('Month'), 'submitEditing');
+    expect(focus.ids()).toEqual(['age-year']);
+    const year = screen.getByLabelText('Year');
+    // Both, since phones read submitBehavior and react-native-web only blurOnSubmit.
+    expect(year.props).toMatchObject({ submitBehavior: 'submit' });
+    await fireEvent.changeText(year, '90');
+    await fireEvent(year, 'submitEditing');
+    expect(screen.getByText(YEAR_ERROR)).toBeTruthy();
+    expect(focus.ids()).toEqual(['age-year', 'age-year']);
+    focus.restore();
+  });
+
+  test('Enter and then Continue send one check', async () => {
+    const { client, rpc } = fakeClient(ok('pending_invite'));
+    let answer: (signal: StoreAgeSignal) => void = () => undefined;
+    const readSignal = jest.fn(() => new Promise<StoreAgeSignal>((resolve) => (answer = resolve)));
+    await show(client, readSignal);
+    await fireEvent.changeText(screen.getByLabelText('Month'), '6');
+    await fireEvent.changeText(screen.getByLabelText('Year'), '1990');
+    await fireEvent(screen.getByLabelText('Year'), 'submitEditing');
+    await fireEvent(screen.getByLabelText('Year'), 'submitEditing');
+    await fireEvent.press(screen.getByLabelText('Continue'));
+    await act(async () => answer('unknown'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    expect(readSignal).toHaveBeenCalledTimes(1);
   });
 
   test('the month names follow the UI language, from the device, and a chosen month follows it too', async () => {

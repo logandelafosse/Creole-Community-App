@@ -36,7 +36,13 @@ export function Sheet({
       <DialogPrimitive.Portal>
         {/* The scrim dims with the ink in light mode and the night ground in dark,
             so it stays neutral whatever the accent colours are. */}
-        <DialogPrimitive.Overlay className="absolute inset-0 justify-end bg-foreground/50 dark:bg-background-dark/70">
+        <DialogPrimitive.Overlay
+          className={cn(
+            'absolute inset-0 justify-end bg-foreground/50 dark:bg-background-dark/70',
+            // Room for the status bar or notch above a sheet as tall as the screen.
+            scrolls && 'pt-16',
+          )}
+        >
           <DialogPrimitive.Content
             accessibilityViewIsModal
             className={cn(
