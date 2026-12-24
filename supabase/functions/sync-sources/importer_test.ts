@@ -85,6 +85,7 @@ Deno.test('the saved export parses into rows with only the known keys', async ()
     url: 'https://example.com/r/res-1',
     description: 'A placeholder description.',
     image_url: 'https://example.com/i/res-1.jpg',
+    languages: ['kouri_vini', 'louisiana_french'],
   });
   assertEquals(resources[3], {}, 'a row that is not an object is sent empty, keeping its index');
   assertEquals(organizations[0]?.contact, {

@@ -31,6 +31,7 @@ const SCREENS = {
   group: '/group/fake-club',
   profile: '/actor/fake-member',
   learning: '/learning',
+  resource: '/resource/fake-resource-1',
   feedback: '/feedback',
 };
 

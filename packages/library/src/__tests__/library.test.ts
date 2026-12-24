@@ -17,6 +17,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   url: `https://example.com/r/${id}`,
   image_url: 'https://example.com/i.jpg',
   post_id: `post-${id}`,
+  languages: ['kouri_vini'],
   next_cursor: null,
   ...over,
 });
@@ -24,6 +25,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
 const shaped = (id: string) => ({
   id,
   type: 'book',
+  languages: ['kouri_vini'],
   title: `Title ${id}`,
   description: 'A description.',
   url: `https://example.com/r/${id}`,
@@ -88,7 +90,7 @@ describe('searchResources', () => {
 describe('listLearningResources', () => {
   it('asks for the learning list, with a cursor when given', async () => {
     const { client, rpc } = fakeClient(ok([row('r1', { type_code: 'learning' })]));
-    const res = await listLearningResources(client, 'c1');
+    const res = await listLearningResources(client, { cursor: 'c1' });
     expect(rpc).toHaveBeenCalledWith('list_learning_resources', { cursor: 'c1' });
     expect(res).toEqual(ok({ items: [{ ...shaped('r1'), type: 'learning' }], nextCursor: null }));
   });

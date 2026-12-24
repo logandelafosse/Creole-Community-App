@@ -18,6 +18,7 @@ const ROW = {
   url: 'https://example.com/r/1',
   image_url: null,
   post_id: null,
+  languages: ['louisiana_french', 'a_new_one'],
 };
 
 const show = (result: Result<unknown> = ok([ROW]), onBack = jest.fn()) => {
@@ -34,6 +35,7 @@ describe('ResourceDetail', () => {
     await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
     expect(rpc).toHaveBeenCalledWith('get_resource', { resource: 'r1' });
     expect(screen.getByText('Learning')).toBeTruthy();
+    expect(screen.getByText('Louisiana French')).toBeTruthy();
     expect(screen.getByText('A description.')).toBeTruthy();
     expect(screen.getByLabelText('No picture for this resource')).toBeTruthy();
     const json = (await view).toJSON();

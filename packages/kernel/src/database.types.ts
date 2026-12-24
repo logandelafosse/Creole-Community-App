@@ -244,7 +244,7 @@ export type Database = {
                            },
 "get_resource":
 { Args: { "resource": string }; Returns: {
-              "description": string,"image_url": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
+              "description": string,"image_url": string,"languages": (string)[],"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
             }[]
                            },
 "get_revisions":
@@ -357,8 +357,8 @@ export type Database = {
             }[]
                            },
 "list_learning_resources":
-{ Args: { "cursor"?: string }; Returns: {
-              "description": string,"image_url": string,"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
+{ Args: { "cursor"?: string,"language"?: string }; Returns: {
+              "description": string,"image_url": string,"languages": (string)[],"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
             }[]
                            },
 "list_messages":
@@ -555,8 +555,8 @@ export type Database = {
             }[]
                            },
 "search_resources":
-{ Args: { "cursor"?: string,"search"?: string,"type"?: string }; Returns: {
-              "description": string,"image_url": string,"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
+{ Args: { "cursor"?: string,"language"?: string,"search"?: string,"type"?: string }; Returns: {
+              "description": string,"image_url": string,"languages": (string)[],"next_cursor": string,"post_id": string,"resource_id": string,"title": string,"type_code": string,"url": string
             }[]
                            },
 "send":

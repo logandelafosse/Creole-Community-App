@@ -13,11 +13,25 @@ export const RESOURCE_TYPES: readonly ResourceType[] = ['book', 'learning', 'vid
 export const isResourceType = (v: unknown): v is ResourceType =>
   RESOURCE_TYPES.includes(v as ResourceType);
 
+/** The Louisiana languages a resource can teach, be in or be about, as the server's codes. */
+export type LibraryLanguage = 'kouri_vini' | 'louisiana_french' | 'louisiana_spanish';
+
+export const LIBRARY_LANGUAGES: readonly LibraryLanguage[] = [
+  'kouri_vini',
+  'louisiana_french',
+  'louisiana_spanish',
+];
+
+export const isLibraryLanguage = (v: unknown): v is LibraryLanguage =>
+  LIBRARY_LANGUAGES.includes(v as LibraryLanguage);
+
 /** One resource. `postId` opens the post that announced it, when there is one the member may see. */
 export type Resource = {
   id: string;
   /** Null when the server sent a type this build doesn't know. */
   type: ResourceType | null;
+  /** The languages it teaches, is in or is about; codes this build doesn't know are left out. */
+  languages: LibraryLanguage[];
   title: string;
   description: string | null;
   url: string;
@@ -30,6 +44,7 @@ export type ResourcePage = { items: Resource[]; nextCursor: string | null };
 
 export type ResourceQuery = {
   type?: ResourceType | null;
+  language?: LibraryLanguage | null;
   /** Matched in titles and descriptions, ignoring case and accents. */
   search?: string | null;
   cursor?: string | null;
@@ -43,6 +58,7 @@ type ResourceRow = {
   url: string | null;
   image_url: string | null;
   post_id: string | null;
+  languages?: string[] | null;
   next_cursor?: string | null;
 };
 
@@ -53,6 +69,7 @@ function resourceFromRow(r: ResourceRow): Resource | null {
   return {
     id: r.resource_id,
     type: isResourceType(r.type_code) ? r.type_code : null,
+    languages: (r.languages ?? []).filter(isLibraryLanguage),
     title: r.title,
     description: r.description,
     url: r.url,
@@ -68,9 +85,9 @@ function toPage(rows: ResourceRow[]): ResourcePage {
 }
 
 /**
- * A page of resources in title order, of one type or all, matching a search
- * or not. Pass the previous page's `nextCursor` to carry on. Refusals come
- * back as codes: `invalid` (a bad cursor or type), `not_active` or
+ * A page of resources in title order, of one type or all, of one language or
+ * all, matching a search or not. Pass the previous page's `nextCursor` to carry
+ * on. Refusals come back as codes: `invalid` (a bad cursor, type or language), `not_active` or
  * `rules_not_accepted`, `unauthenticated`.
  */
 export async function searchResources(
@@ -80,6 +97,7 @@ export async function searchResources(
   const search = query.search?.trim();
   const res = await client.rpc('search_resources', {
     ...(query.type ? { type: query.type } : {}),
+    ...(query.language ? { language: query.language } : {}),
     ...(search ? { search } : {}),
     ...(query.cursor ? { cursor: query.cursor } : {}),
   });
@@ -87,12 +105,15 @@ export async function searchResources(
   return ok(toPage(res.value as ResourceRow[]));
 }
 
-/** The learning resources (US-44), a page at a time, in title order. */
+/** The learning resources (US-44) of one language or all, a page at a time, in title order. */
 export async function listLearningResources(
   client: Client,
-  cursor?: string | null,
+  query: Pick<ResourceQuery, 'language' | 'cursor'> = {},
 ): Promise<Result<ResourcePage>> {
-  const res = await client.rpc('list_learning_resources', cursor ? { cursor } : {});
+  const res = await client.rpc('list_learning_resources', {
+    ...(query.language ? { language: query.language } : {}),
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  });
   if (!res.ok) return res;
   return ok(toPage(res.value as ResourceRow[]));
 }
@@ -106,9 +127,10 @@ export async function getResource(client: Client, id: string): Promise<Result<Re
   return resource ? ok(resource) : err('not_found');
 }
 
-/** What a list shows: a search, of one type or all, or the learning resources (US-44). */
-export type ResourceFilter =
-  { kind: 'search'; type: ResourceType | null; search: string } | { kind: 'learning' };
+/** What a list shows, in one language or all: a search, of one type or all, or the learning resources (US-44). */
+export type ResourceFilter = { language: LibraryLanguage | null } & (
+  { kind: 'search'; type: ResourceType | null; search: string } | { kind: 'learning' }
+);
 
 /** A list of resources for a screen. `failedMore`: the failed load was more at the end. */
 export type ResourcesState = {
@@ -135,7 +157,8 @@ export function useResources(client: Client, filter: ResourceFilter): ResourcesS
   const learning = filter.kind === 'learning';
   const type = filter.kind === 'search' ? filter.type : null;
   const search = filter.kind === 'search' ? filter.search.trim() : '';
-  const key = learning ? 'learning' : `${type ?? ''}|${search}`;
+  const language = filter.language;
+  const key = `${language ?? ''}|${learning ? 'learning' : `${type ?? ''}|${search}`}`;
   const [data, setData] = useState<Loaded | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Each load takes a number; the answer to an older load is dropped.
@@ -148,8 +171,8 @@ export function useResources(client: Client, filter: ResourceFilter): ResourcesS
       const ticket = ++latest.current;
       busy.current = true;
       const res = learning
-        ? await listLearningResources(client, from)
-        : await searchResources(client, { type, search, cursor: from });
+        ? await listLearningResources(client, { language, cursor: from })
+        : await searchResources(client, { type, language, search, cursor: from });
       if (ticket !== latest.current) return;
       busy.current = false;
       setRefreshing(false);
@@ -162,7 +185,7 @@ export function useResources(client: Client, filter: ResourceFilter): ResourcesS
         return { key, items, cursor: res.value.nextCursor, error: null, failedMore: false };
       });
     },
-    [client, learning, type, search, key],
+    [client, learning, type, language, search, key],
   );
 
   useEffect(() => {

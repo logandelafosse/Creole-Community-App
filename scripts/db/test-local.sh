@@ -97,6 +97,9 @@ psql "$URL" -X -q -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap wi
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/_helpers.sql >/dev/null
 node tools/db/run-tap.mjs "$URL" supabase/tests/*.test.sql
 
+echo "Checking the library import ..."
+bash scripts/db/test-library-import.sh "$URL"
+
 if [ "${DB_TYPES_CHECK:-0}" = "1" ]; then
   echo "Checking $TYPES_FILE ..."
   GENERATED=$(mktemp)
