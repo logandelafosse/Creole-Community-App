@@ -190,7 +190,7 @@ describe('no-assert-after-unmount', () => {
       [
         'let { result, unmount } = await renderHook(() => useUrls(client));',
         'await unmount();',
-        '({ result, unmount } = await renderHook(() => useUrls(client)));',
+        '({ result, unmount } = await again());',
         'expect(result.current).toBeNull();',
       ],
     ],
@@ -215,9 +215,11 @@ describe('no-assert-after-unmount', () => {
     expect(await reported(body)).toEqual([]);
   });
 
-  test('allows the screen when beforeEach renders a tree too', async () => {
-    const file = 'packages/feedback/src/__tests__/x.test.tsx';
-    const code = `beforeEach(async () => { await render(<Header />); });
+  test.each(['async () => { await render(<Header />); }', 'setup'])(
+    'allows the screen when beforeEach(%s) renders a tree too',
+    async (before) => {
+      const file = 'packages/feedback/src/__tests__/x.test.tsx';
+      const code = `beforeEach(${before});
 test('x', async () => {
   const badge = await render(<Badge />);
   await badge.unmount();
@@ -225,9 +227,10 @@ test('x', async () => {
   expect(screen.getByText('Feed')).toBeOnTheScreen();
 });
 `;
-    const [{ messages }] = await eslint.lintText(code, { filePath: path.join(root, file) });
-    expect(messages.filter((m) => m.ruleId === RULE)).toEqual([]);
-  });
+      const [{ messages }] = await eslint.lintText(code, { filePath: path.join(root, file) });
+      expect(messages.filter((m) => m.ruleId === RULE)).toEqual([]);
+    },
+  );
 
   test('leaves code that is not a test alone', async () => {
     const body = ['await view.unmount();', 'expect(screen.queryByText(x)).toBeNull();'];

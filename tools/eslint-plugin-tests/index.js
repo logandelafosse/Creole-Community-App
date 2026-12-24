@@ -96,7 +96,8 @@ const noAssertAfterUnmount = {
 
     return {
       CallExpression(node) {
-        rendersFirst ||= /^before(Each|All)$/.test(calleeName(node)) && RENDERS.test(text(node));
+        if (!/^before(Each|All)$/.test(calleeName(node))) return;
+        rendersFirst ||= RENDERS.test(`${text(node.arguments[0])}(`); // Also beforeEach(setup).
       },
       BlockStatement(block) {
         const { hooks, spies } = declared(block);
@@ -122,7 +123,7 @@ const noAssertAfterUnmount = {
           trees += source.match(new RegExp(RENDERS, 'g'))?.length ?? 0;
           if (source.includes('renderHook(')) frozen.clear();
           for (const name of frozen.keys()) {
-            if (new RegExp(`\\b${name}\\s*=[^=>]`).test(source)) frozen.delete(name);
+            if (new RegExp(`\\b${name}\\b[\\s\\w,:}]*=[^=>]`).test(source)) frozen.delete(name);
           }
           const check = expectation(statement);
           if (check && readsFrozen(check, frozen)) {
