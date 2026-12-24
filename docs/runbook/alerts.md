@@ -11,7 +11,7 @@ Every 5 minutes `kv-health-watch` calls the `health-watch` function. It reads th
 | A page-level check fails | The phone, through ntfy, at the highest priority; and Sentry, by mail |
 | A ticket-level check fails | Sentry, by mail. When Sentry is off or refuses it: the phone, without a sound |
 | It still fails | Again after 4 hours for a page, 24 hours for a ticket (`ops.alert_repeat_page_hours`, `ops.alert_repeat_ticket_hours`). Sentry groups repeats in one issue, so they send no new mail. A check that passes, or stops failing for a day, and then fails again is a new alert everywhere |
-| It passes again | The phone, once, if the phone was told of the failure. Sentry sends no mail for it |
+| It passes again | The phone, once, if the phone was told of that failure. Not if ntfy refuses the message until the check has failed again. Sentry sends no mail for it |
 
 A `warn` sends nothing. It clears or becomes a `fail`; until then `select * from api.health_checks();` shows it. An alert holds check names, codes and counts, never member data. `ops.alerts` has a row for each failing check, with when each channel last took it (`phone_at`, `mail_at`).
 
