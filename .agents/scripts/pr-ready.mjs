@@ -34,7 +34,10 @@ if (changed) {
   const code = files.filter((f) => /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f));
   console.log(`pr-ready --changed: ${files.length} file(s) changed since ${base}.`);
   steps = [
-    ['lint (changed files)', code.length ? ['npx', 'eslint', '--max-warnings=0', ...code] : null],
+    [
+      'lint (changed files)',
+      code.length ? ['npx', 'eslint', '--max-warnings=0', '--no-warn-ignored', ...code] : null,
+    ],
     [
       'format (changed files)',
       files.length ? ['npx', 'prettier', '--check', '--ignore-unknown', ...files] : null,

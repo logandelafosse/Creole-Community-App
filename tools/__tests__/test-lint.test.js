@@ -56,19 +56,18 @@ describe('no-assert-after-unmount', () => {
         'const hook = await renderHook(() => useUrls(client));',
         'await hook.unmount();',
         'expect(save).toHaveBeenCalledTimes(1);',
-        'expect(hook.result.current.items).toEqual([]);',
+        'expect(hook.result.current).toEqual([]);',
       ],
       [4],
     ],
     [
-      'what an unmounted hook returned, called or read with ?.',
+      'an unmount inside act',
       [
         'const hook = await renderHook(() => useUrls(client));',
         'await act(async () => hook.unmount());',
-        "expect(hook.result.current('m1')).toBeNull();",
-        'expect(hook.result.current?.items).toBeUndefined();',
+        'expect(hook.result.current).toBeNull();',
       ],
-      [3, 4],
+      [3],
     ],
   ])('reports %s', async (_name, body, lines) => {
     expect(await reported(body)).toEqual(lines);
@@ -168,11 +167,40 @@ describe('no-assert-after-unmount', () => {
       ],
     ],
     [
-      'a method of the last result, which still runs',
+      'what the last result still does or holds',
       [
-        'const hook = await renderHook(() => useUrls(client));',
+        'const hook = await renderHook(() => useSound(client));',
         'await hook.unmount();',
         'expect(await hook.result.current.refresh()).toBe(false);',
+        'expect(hook.result.current()).toBe(false);',
+        'expect(hook.result.current.current).toBe(false);',
+        'expect(hook.result.current.player.release).toHaveBeenCalledTimes(1);',
+      ],
+    ],
+    [
+      'a mock the hook returned',
+      [
+        'const { result, unmount } = await renderHook(() => useStop());',
+        'await unmount();',
+        'expect(result.current).toHaveBeenCalledTimes(1);',
+      ],
+    ],
+    [
+      'a hook rendered again into the same names',
+      [
+        'let { result, unmount } = await renderHook(() => useUrls(client));',
+        'await unmount();',
+        '({ result, unmount } = await renderHook(() => useUrls(client)));',
+        'expect(result.current).toBeNull();',
+      ],
+    ],
+    [
+      'the console when a screen only opens and closes',
+      [
+        "const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);",
+        'const view = await render(<List />);',
+        'await view.unmount();',
+        'expect(errors).not.toHaveBeenCalled();',
       ],
     ],
     [
@@ -185,6 +213,20 @@ describe('no-assert-after-unmount', () => {
     ],
   ])('allows %s', async (_name, body) => {
     expect(await reported(body)).toEqual([]);
+  });
+
+  test('allows the screen when beforeEach renders a tree too', async () => {
+    const file = 'packages/feedback/src/__tests__/x.test.tsx';
+    const code = `beforeEach(async () => { await render(<Header />); });
+test('x', async () => {
+  const badge = await render(<Badge />);
+  await badge.unmount();
+  await act(() => late.resolve(1));
+  expect(screen.getByText('Feed')).toBeOnTheScreen();
+});
+`;
+    const [{ messages }] = await eslint.lintText(code, { filePath: path.join(root, file) });
+    expect(messages.filter((m) => m.ruleId === RULE)).toEqual([]);
   });
 
   test('leaves code that is not a test alone', async () => {

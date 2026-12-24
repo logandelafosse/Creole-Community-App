@@ -11,6 +11,8 @@ const MESSAGE =
   'Nothing renders after unmount, so this can not fail. Check what the late result did: ' +
   'watchGate() in tools/jest/watchGate.ts, or what the next render shows.';
 
+// A call that puts a tree on the screen.
+const RENDERS = /\b(render\w*|show\w*|mount\w*|open\w*|setup\w*)\(/;
 const QUERY = /^(query|get|toJSON)/;
 const isTest = /(^|[/\\])__tests__[/\\]|\.test\.[jt]sx?$/;
 
@@ -85,17 +87,17 @@ const noAssertAfterUnmount = {
       return call.callee.type === 'Identifier' ? 'unmount' : (chain(call.callee)[0] ?? 'view');
     }
 
-    /** result.current of an unmounted hook, read or called with the hook's own arguments. */
-    function readsFrozen(value, frozen) {
-      const path = chain(value?.type === 'CallExpression' ? value.callee : value);
-      return [...frozen.values()].some((result) => {
-        const current = [...result, 'current'];
-        if (!current.every((name, i) => path[i] === name)) return false;
-        return value.type !== 'CallExpression' || path.length === current.length;
-      });
-    }
+    /** Exactly result.current of an unmounted hook: a ref, a mock or a call in it can still change. */
+    const readsFrozen = ({ value, matcher }, frozen) =>
+      !/toHaveBeen|toHaveReturned/.test(matcher) &&
+      [...frozen.values()].some((result) => chain(value).join() === [...result, 'current'].join());
+
+    let rendersFirst = false; // A beforeEach has a tree up before each test.
 
     return {
+      CallExpression(node) {
+        rendersFirst ||= /^before(Each|All)$/.test(calleeName(node)) && RENDERS.test(text(node));
+      },
       BlockStatement(block) {
         const { hooks, spies } = declared(block);
         const frozen = new Map(); // The hook's name → the path of its result.
@@ -104,7 +106,8 @@ const noAssertAfterUnmount = {
         // reports none of them.
         let idle = null;
         let unsure = false;
-        let trees = 0;
+        let late = false; // Something finished after the unmount.
+        let trees = rendersFirst ? 1 : 0;
         for (const statement of block.body) {
           const source = text(statement);
           const owner = unmounted(statement);
@@ -116,12 +119,13 @@ const noAssertAfterUnmount = {
             trees -= 1;
             continue;
           }
-          trees += source.match(/\b(render\w*|show\w*|mount\w*|open\w*)\(/g)?.length ?? 0;
+          trees += source.match(new RegExp(RENDERS, 'g'))?.length ?? 0;
+          if (source.includes('renderHook(')) frozen.clear();
           for (const name of frozen.keys()) {
             if (new RegExp(`\\b${name}\\s*=[^=>]`).test(source)) frozen.delete(name);
           }
           const check = expectation(statement);
-          if (check && readsFrozen(check.value, frozen)) {
+          if (check && readsFrozen(check, frozen)) {
             report(check.value);
           } else if (check) {
             const { value, matcher } = check;
@@ -137,10 +141,12 @@ const noAssertAfterUnmount = {
             const quiet = /^(act|resolve|reject|mock\w*|restoreAllMocks)$/;
             unsure ||=
               !quiet.test(calleeName(statement.expression)) ||
-              /[^=!]=[^=>]|\b(expect|render\w*|show\w*|mount\w*|open\w*)\(/.test(source);
+              /[^=!]=[^=>]|\bexpect\(/.test(source) ||
+              RENDERS.test(source);
+            late ||= /^(act|resolve|reject)$/.test(calleeName(statement.expression));
           }
         }
-        if (!unsure) idle?.forEach(report);
+        if (late && !unsure) idle?.forEach(report);
       },
     };
   },
