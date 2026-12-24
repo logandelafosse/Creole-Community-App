@@ -19,10 +19,13 @@ export function DevVersion() {
   return isDevVersion() ? <DevMarks /> : null;
 }
 
+/** How far the pill reaches up beside the status bar's clock and icons, to stay off the titles below. */
+const REACH = 8;
+
 /**
- * A gold line under the status bar with "Dev version" hanging from it, and a
- * toast after each sign-in. Both lie over the screens and let taps through, so
- * a screen on dev is laid out as it is for members.
+ * A gold "Dev version" pill at the top, and a toast after each sign-in. Both
+ * lie over the screens and let taps through, so a screen on dev is laid out as
+ * it is for members.
  */
 function DevMarks() {
   const insets = useSafeAreaInsets();
@@ -42,10 +45,9 @@ function DevMarks() {
         testID="dev-version"
         className="absolute inset-x-0 items-center"
         pointerEvents="none"
-        style={{ top: insets.top }}
+        style={{ top: Math.max(insets.top - REACH, 0) }}
       >
-        <View className="h-[3px] w-full bg-accent dark:bg-accent-dark" />
-        <View className="rounded-b-xl bg-accent px-3 dark:bg-accent-dark">
+        <View className="rounded-full bg-accent px-3 dark:bg-accent-dark">
           <Text
             variant="caption"
             tone="inherit"

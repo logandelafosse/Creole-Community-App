@@ -168,8 +168,7 @@ look needs to change.
 - Toasts (`Toast`): an ink pill above the tab bar with a small gold dot. It
   slides up, stays 8 seconds and leaves on its own; taps go through it.
 - The dev version (`apps/mobile/src/dev/DevVersion.tsx`, never the one members
-  use): a gold line under the status bar with "Dev version" hanging from it, over
-  every screen, and a toast after each sign-in that what you do there isn't
+  use): a gold "Dev version" pill at the foot of the status bar, over every screen, and a toast after each sign-in that what you do there isn't
   permanent. Both lie over the screens, so the layout is the one members get.
 
 ## App icon

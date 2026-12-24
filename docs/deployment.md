@@ -128,7 +128,7 @@ The web app is a folder of static files that any static host can serve.
 
 3. Upload `apps/mobile/dist/web`.
 
-`npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account. It warns you if the build is the dev version. For the site that members use, set `APP_VARIANT` to `production`.
+`npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account. It also stops if the build isn't the version that `APP_VARIANT` names, and warns you if it's the dev version. For the site that members use, set `APP_VARIANT` to `production` before you build.
 
 No host is chosen yet. For the redirect addresses that sign-in needs and the other steps, see [Web app](agents/session-facts.md#web-app-k104-needs-logan-not-done-yet).
 

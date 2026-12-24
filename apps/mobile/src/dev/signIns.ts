@@ -2,7 +2,7 @@
 // the account that was told; signing out forgets it. This also covers the
 // web's Google and Apple sign-in, where the page reloads and comes back signed
 // in, which looks like a kept session.
-import { signedInAccount, watchSession } from '@kv/identity';
+import { signedInAccount, storedAccount, watchSession } from '@kv/identity';
 import type { Client, StorageAdapter } from '@kv/kernel';
 
 export const TOLD_KEY = 'kv.dev.told';
@@ -23,6 +23,9 @@ export function watchSignIns(
         if (!live) return;
         const told = await storage.getItem(TOLD_KEY);
         if (account === told) return;
+        // Opened offline with an expired session, the auth library says nobody
+        // is signed in while it keeps the session. That is no sign-out.
+        if (!account && (await storedAccount(client))) return;
         if (account) await storage.setItem(TOLD_KEY, account);
         else await storage.removeItem(TOLD_KEY);
         if (account && live) onSignIn();
