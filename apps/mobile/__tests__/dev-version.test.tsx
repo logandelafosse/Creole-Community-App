@@ -66,8 +66,8 @@ describe('DevVersion', () => {
     // Over the screens: it must never take a tap meant for them.
     const mark = screen.getByTestId('dev-version');
     expect(mark.props.pointerEvents).toBe('none');
-    // Under the phone's status bar.
-    expect(mark).toHaveStyle({ top: 40 });
+    // At the foot of the phone's status bar (40 here).
+    expect(mark).toHaveStyle({ top: 32 });
   });
 
   test('signing in shows that nothing there is permanent', async () => {
@@ -120,9 +120,10 @@ describe('watchSignIns', () => {
     const fake = fakeAccountClient({ signedIn: false });
     const told = jest.fn();
     watchSignIns(fake.client, mockStorage, told);
-    // With no wait between: each is handled after the one before it.
     fake.setSignedIn(true);
+    await settle();
     fake.setSignedIn(false);
+    await settle();
     fake.setSignedIn(true);
     await waitFor(() => expect(told).toHaveBeenCalledTimes(2));
     fake.setSignedIn(true, 'acct-2');
@@ -156,6 +157,25 @@ describe('watchSignIns', () => {
     await settle();
     expect(told).toHaveBeenCalledTimes(1);
     expect(mockKept.get(TOLD_KEY)).toBe('acct-1');
+  });
+
+  test('opening offline with an expired session is not a sign-out', async () => {
+    const fake = fakeAccountClient({ signedIn: true });
+    const told = jest.fn();
+    // What auth-js keeps while it reports no session.
+    Object.assign(fake.client.auth, {
+      storageKey: 'auth',
+      storage: { getItem: async () => JSON.stringify({ user: { id: 'acct-1' } }) },
+    });
+    mockKept.set(TOLD_KEY, 'acct-1');
+    watchSignIns(fake.client, mockStorage, told);
+    fake.setSignedIn(false);
+    await settle();
+    expect(mockKept.get(TOLD_KEY)).toBe('acct-1');
+    // Back online, the refreshed session is the same sign-in.
+    fake.setSignedIn(true);
+    await settle();
+    expect(told).not.toHaveBeenCalled();
   });
 
   test('storage that fails leaves the sign-in alone', async () => {

@@ -12,9 +12,14 @@ const ENV = {
   APP_VARIANT: 'production',
 };
 
+/** The app config as Metro writes it into a web bundle: JSON inside a string. */
+const configIn = (variant) =>
+  `m="{\\"slug\\":\\"nouzot\\",\\"extra\\":{\\"variant\\":\\"${variant}\\"}}";`;
+
 /** A web export like `expo export --platform web` with output "single" makes. */
 function makeWeb({
-  js = `const u="${URL_VALUE}",k="${KEY_VALUE}";`,
+  variant = 'production',
+  js = `const u="${URL_VALUE}",k="${KEY_VALUE}";${configIn(variant)}`,
   base = '',
   index = true,
 } = {}) {
@@ -145,10 +150,21 @@ describe('prepare-web', () => {
   });
 
   test.each([undefined, 'development'])('APP_VARIANT %s warns that the site is marked dev', (v) => {
-    const res = prepare(makeWeb(), 'netlify', { ...ENV, APP_VARIANT: v });
+    const res = prepare(makeWeb({ variant: 'development' }), 'netlify', { ...ENV, APP_VARIANT: v });
     expect(res.findings).toEqual([]);
     expect(res.warnings.join('\n')).toContain('APP_VARIANT=production');
     expect(prepare(makeWeb(), 'netlify', ENV).warnings).toEqual([]);
+  });
+
+  // Metro's cache can keep the last export's config (tools/export-all.js).
+  test.each([
+    ['a dev export for the live site', 'development', 'production'],
+    ['a live export for the dev site', 'production', 'development'],
+  ])('%s is refused', (_what, variant, wanted) => {
+    const dir = makeWeb({ variant });
+    const res = prepare(dir, 'netlify', { ...ENV, APP_VARIANT: wanted });
+    expect(res.findings.join('\n')).toContain(`${variant} version`);
+    expect(res.written).toEqual([]);
   });
 
   test('a link already at 404.html is replaced, not followed', () => {
