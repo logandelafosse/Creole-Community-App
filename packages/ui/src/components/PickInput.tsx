@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, type Shown } from '@kv/localization';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, Pressable, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Pressable, useWindowDimensions, View } from 'react-native';
 
 import { ariaState, moveFocus } from '../a11y';
+import { useColorScheme } from '../colorScheme';
 import { color } from '../tokens';
 import { Button } from './Button';
 import { Chip } from './Chip';

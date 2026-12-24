@@ -50,6 +50,11 @@ const mockClient = {
   },
 } as unknown as Client;
 
+const mockSetScheme = jest.fn();
+jest.mock('react-native/Libraries/Utilities/Appearance', () => ({
+  ...jest.requireActual('react-native/Libraries/Utilities/Appearance'),
+  setColorScheme: (scheme: string) => mockSetScheme(scheme),
+}));
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
 const mockData = new Map<string, string>();
 const mockStorage = {
@@ -99,6 +104,7 @@ test('Settings holds every preference, in sections', async () => {
   for (const name of [
     'Account',
     'App language',
+    'Light or dark',
     'Privacy and safety',
     'Who can message you',
     'Blocked',
@@ -120,6 +126,21 @@ test('Settings holds every preference, in sections', async () => {
   expect(await screen.findByText("You haven't blocked anyone")).toBeTruthy();
   expect(unlabeledControls(screen.toJSON())).toEqual([]);
   expect(smallTouchTargets(screen.toJSON())).toEqual([]);
+});
+
+test('Light or dark: one of three, Match my phone at first, and a tap changes the app', async () => {
+  await open();
+  const checked = () =>
+    ['Match my phone', 'Light', 'Dark'].filter(
+      (name) => screen.getByRole('radio', { name }).props.accessibilityState?.checked,
+    );
+  expect(checked()).toEqual(['Match my phone']);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
+  expect(checked()).toEqual(['Dark']);
+  expect(mockSetScheme).toHaveBeenLastCalledWith('dark');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Match my phone' }));
+  expect(checked()).toEqual(['Match my phone']);
+  expect(mockSetScheme).toHaveBeenLastCalledWith('auto');
 });
 
 test('the blocked list shows whom I block, and Unblock removes them', async () => {

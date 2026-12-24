@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Button, decorative, focusTarget, Text } from '@kv/ui/native';
+import { Button, decorative, focusTarget, Text, useColorScheme } from '@kv/ui/native';
 import type { ComponentProps, ComponentRef, Ref } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { SendState } from '../send';
 

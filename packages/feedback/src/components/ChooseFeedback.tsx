@@ -2,8 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { t, term, type TKey } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { decorative, Text } from '@kv/ui/native';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { decorative, Text, useColorScheme } from '@kv/ui/native';
+import { Pressable, View } from 'react-native';
 
 import type { Kind } from '../item';
 import { FeedbackLayout, FeedbackTop } from './FeedbackLayout';

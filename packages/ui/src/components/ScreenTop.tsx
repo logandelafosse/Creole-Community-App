@@ -2,8 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import type { ReactNode } from 'react';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { useColorScheme } from '../colorScheme';
 import { color, softShadow } from '../tokens';
 import { Button } from './Button';
 import { Text } from './Text';

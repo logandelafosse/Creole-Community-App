@@ -2,10 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term } from '@kv/localization';
 import { LanguageButton, LanguageSwitch, Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { Button, Sheet, Text } from '@kv/ui/native';
+import { Button, Sheet, Text, useColorScheme } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IrisMark } from '@/components/IrisMark';

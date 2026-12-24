@@ -1,0 +1,85 @@
+appId: app.nouzot.community.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: ev
+- assertVisible: 'Dev version'
+- takeScreenshot: ev-light-home
+- tapOn:
+    id: 'tab-community'
+- waitForAnimationToEnd
+- takeScreenshot: ev-light-community
+- tapOn:
+    id: 'tab-library'
+- waitForAnimationToEnd
+- takeScreenshot: ev-light-library
+- tapOn:
+    id: 'tab-messages'
+- waitForAnimationToEnd
+- takeScreenshot: ev-light-messages
+- tapOn: '.*Sample group chat.*'
+- waitForAnimationToEnd
+- takeScreenshot: ev-light-chat
+- back
+- tapOn:
+    id: 'tab-home'
+- tapOn:
+    id: 'header-settings'
+- waitForAnimationToEnd
+- takeScreenshot: ev-light-settings
+- launchApp
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      FLOW: ev
+      STEP: light
+      EMAIL: member@example.com
+- extendedWaitUntil:
+    visible:
+      id: 'tab-home'
+    timeout: 15000
+    label: 'light home after sign-in'
+- takeScreenshot: ev-light-signed-in
+- extendedWaitUntil:
+    notVisible:
+      id: 'toast'
+    timeout: 20000
+    label: 'the toast leaves'
+- takeScreenshot: ev-light-toast-gone
+- tapOn:
+    id: 'header-settings'
+- scrollUntilVisible:
+    element:
+      id: 'appearance-dark'
+- tapOn:
+    id: 'appearance-dark'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'dark'
+- waitForAnimationToEnd
+- takeScreenshot: ev-dark-settings
+- back
+- waitForAnimationToEnd
+- takeScreenshot: ev-dark-home
+- launchApp
+- extendedWaitUntil:
+    visible: 'Continue with email'
+    timeout: 30000
+    label: 'opened again'
+- waitForAnimationToEnd
+- takeScreenshot: ev-dark-sign-in
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      FLOW: ev
+      STEP: dark
+      EMAIL: member@example.com
+- extendedWaitUntil:
+    visible:
+      id: 'tab-home'
+    timeout: 15000
+    label: 'dark home after sign-in'
+- takeScreenshot: ev-dark-signed-in

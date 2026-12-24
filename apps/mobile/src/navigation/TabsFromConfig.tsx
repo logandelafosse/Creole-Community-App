@@ -2,8 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, t, useUiLanguage } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color, fonts, softShadowUp } from '@kv/ui';
+import { useColorScheme } from '@kv/ui/native';
 import { Tabs } from 'expo-router';
-import { useColorScheme, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from './AppHeader';
