@@ -56,6 +56,17 @@ const storageUse = {
   selector: "MemberExpression[property.name='storage'][parent.type='MemberExpression']",
   message: 'Only @kv/media uses Storage. Upload and link photos through @kv/media.',
 };
+// A package may need native code this build lacks (Expo Go, an older build).
+// Metro reports a require that fails from a press or an effect as fatal, and
+// the catch never runs.
+const requireInTry = [
+  "CallExpression[callee.name='require'][arguments.0.value=/^@?\\w/]",
+  'ImportExpression[source.value=/^@?\\w/]',
+].map((load) => ({
+  selector: `TryStatement > BlockStatement.block ${load}`,
+  message:
+    'try/catch does not catch a package that fails to load. Ask hasNativeModule() from @kv/kernel/native first, and load it outside the try.',
+}));
 const rawColour = {
   selector: 'Literal[value=/#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?(?:[0-9A-Fa-f]{2})?\\b/]',
   message:
@@ -172,12 +183,14 @@ module.exports = defineConfig([
   {
     files: ['apps/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'],
     ignores: ['**/__tests__/**', 'packages/media/**', 'packages/kernel/**'],
-    rules: { 'no-restricted-syntax': ['error', tableWrites, storageUse, rawColour] },
+    rules: {
+      'no-restricted-syntax': ['error', tableWrites, storageUse, rawColour, ...requireInTry],
+    },
   },
   {
     files: ['packages/media/src/**/*.{ts,tsx}', 'packages/kernel/src/**/*.{ts,tsx}'],
     ignores: ['**/__tests__/**'],
-    rules: { 'no-restricted-syntax': ['error', tableWrites, rawColour] },
+    rules: { 'no-restricted-syntax': ['error', tableWrites, rawColour, ...requireInTry] },
   },
   // Screen rule: a route file calls modules and ui, never Supabase directly.
   {
