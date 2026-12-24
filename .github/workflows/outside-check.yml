@@ -1,0 +1,70 @@
+name: Outside check
+
+# Once a day, asks each hosted project from outside whether it works
+# (monitoring plan v2, F0; Logan chose once a day). It covers what the project
+# can't report itself: a public address that doesn't answer, and health alerts
+# that have stopped. A failure opens a `bug` issue, or comments on the open
+# one, and GitHub mails the owner. docs/runbook/alerts.md says what the answers
+# mean. The addresses are public, and the function returns codes only.
+
+on:
+  schedule:
+    - cron: '17 13 * * *' # 7:17 AM in Louisiana (CST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outside-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Add prod when its functions are deployed:
+        # - { name: prod, ref: wvrcauxtrqdyqtwryadz }
+        project:
+          - { name: dev, ref: llubcuglktmufqjbllvv }
+    env:
+      NAME: ${{ matrix.project.name }}
+      URL: https://${{ matrix.project.ref }}.supabase.co/functions/v1/health
+    steps:
+      # Four tries over about three minutes, so a blip doesn't count.
+      - name: Ask the health function
+        id: ask
+        run: |
+          for wait in 0 30 60 90; do
+            sleep "$wait"
+            rm -f "$RUNNER_TEMP/answer"
+            status="$(curl -sS -m 20 -o "$RUNNER_TEMP/answer" -w '%{http_code}' "$URL")" || status=000
+            answer="$(head -c 200 "$RUNNER_TEMP/answer" 2>/dev/null | tr -cd 'a-zA-Z0-9_{}":, -' || true)"
+            echo "$NAME answered $status $answer"
+            if [ "$status" = 200 ]; then exit 0; fi
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "::error::$NAME answered $status four times."
+          exit 1
+      - name: Open or update the outage issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.ask.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Outage: $NAME does not answer the outside check"
+          body="The health function on $NAME answered ${STATUS:-nothing} four times in three minutes (000 means no answer). [The run]($RUN_URL). What to do: docs/runbook/alerts.md."
+          number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" > /dev/null
+            echo "Commented on issue #$number."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$body" \
+              -f 'labels[]=bug' --jq '"Opened issue #\(.number)."'
+          fi
