@@ -5,7 +5,7 @@
 -- page left with no manager is unclaimed, a second purge changes nothing,
 -- and only service_role can run it.
 begin;
-select plan(39);
+select plan(41);
 
 -- Every `schema.table.column` of a module or auth table whose value holds `id`
 -- (uuid, uuid[], text, text[], jsonb and json columns).
@@ -133,7 +133,7 @@ values (:'da', :'d_id', 'dee-group-post', 'en', :'g');
 insert into content.posts (author_actor_id, account_id, text, content_language)
 values (:'va', :'v_id', 'vic-post', 'en') returning post_id as vp \gset
 insert into content.posts (author_actor_id, account_id, text, content_language, photo_media_ids)
-values (:'p', :'d_id', 'press-post', 'en', array[:'m3']::uuid[]);
+values (:'p', :'d_id', 'press-post', 'en', array[:'m3']::uuid[]) returning post_id as pp \gset
 insert into content.comments (post_id, author_actor_id, account_id, text)
 values (:'dp', :'va', :'v_id', 'vic-on-dee') returning comment_id as vc \gset
 insert into content.comments (post_id, author_actor_id, account_id, text) values
@@ -202,7 +202,7 @@ values (:'d_id', 'new_follower', :'va', 'actor', :'da'),
        (:'v_id', 'new_follower', :'da', 'actor', :'va');
 
 -- moderation: d reported v's post (c1); v reported d's post (c2) and d's
--- profile (c3); v warned d and d hid v's post (the log); d's sanction,
+-- profile (c3); v reported the post d wrote as page p (c5); v warned d and d hid v's post (the log); d's sanction,
 -- rate counter and hidden profile.
 insert into moderation.cases (subject_type, subject_id, scope_kind) values
   ('post', :'vp', 'global') returning case_id as c1 \gset
@@ -210,8 +210,10 @@ insert into moderation.cases (subject_type, subject_id, scope_kind) values
   ('post', :'dp', 'global') returning case_id as c2 \gset
 insert into moderation.cases (subject_type, subject_id, scope_kind) values
   ('profile', :'da', 'global') returning case_id as c3 \gset
+insert into moderation.cases (subject_type, subject_id, scope_kind) values
+  ('post', :'pp', 'global') returning case_id as c5 \gset
 insert into moderation.evidence (case_id, snapshot) values
-  (:'c1', content.post_snapshot(:'vp')), (:'c2', content.post_snapshot(:'dp')),
+  (:'c5', content.post_snapshot(:'pp')), (:'c1', content.post_snapshot(:'vp')), (:'c2', content.post_snapshot(:'dp')),
   (:'c3', actors.profile_snapshot(:'da'));
 insert into moderation.reports (case_id, reporter_account_id, reason) values
   (:'c1', :'d_id', 'spam'), (:'c2', :'v_id', 'spam'), (:'c3', :'v_id', 'other');
@@ -238,6 +240,14 @@ insert into auth.audit_log_entries (id, payload) values
   (gen_random_uuid(), json_build_object('actor_id', :'d_id', 'action', 'login')),
   (gen_random_uuid(), json_build_object('actor_id', :'v_id', 'traits', json_build_object('user_id', :'d_id'))),
   (gen_random_uuid(), json_build_object('actor_id', :'v_id', 'action', 'login'));
+
+select is(
+  (select array_agg(e.case_id::text order by e.case_id) from moderation.evidence e
+   where e.subject_account_id = :'d_id'),
+  (select array_agg(x order by x) from unnest(array[:'c2', :'c3', :'c5']) x),
+  'evidence names the account behind its subject, also behind a page');
+select is(position(:'d_id' in (select string_agg(e.snapshot::text, '') from moderation.evidence e)), 0,
+  'and no snapshot, which is what moderators read, names it');
 
 select ok(array_length(pg_temp.hits(:'d_id'), 1) > 15,
   'before the purge, the account id is in many module tables');
@@ -378,8 +388,8 @@ select is(
   (select string_agg(e.case_id::text || '/' || (e.tombstoned_at is not null)::text, ','
                      order by e.case_id) from moderation.evidence e),
   (select string_agg(x, ',' order by x) from unnest(array[
-     :'c1' || '/false', :'c2' || '/true', :'c3' || '/true', :'c4' || '/false']) x),
-  'evidence about the member is kept and marked with the purge time');
+     :'c1' || '/false', :'c2' || '/true', :'c3' || '/true', :'c4' || '/false', :'c5' || '/true']) x),
+  'evidence about the member, also as a page, is kept and marked with the purge time');
 select is(
   (select array[jsonb_path_query_array(snapshot, '$.messages[*].text')::text,
                 (snapshot::text like '%' || :'da' || '%')::text]
@@ -407,8 +417,8 @@ select is(pg_temp.fingerprint(), :'fp', 'a second purge changes nothing');
 
 -- Retention ---------------------------------------------------------------------------------
 
-update moderation.evidence set tombstoned_at = now() - interval '400 days' where case_id = :'c2';
-select is(moderation.expire_evidence(), 1,
+update moderation.evidence set tombstoned_at = now() - interval '400 days' where case_id in (:'c2', :'c5');
+select is(moderation.expire_evidence(), 2,
   'evidence past moderation.evidence_retention_days is deleted');
 select is(
   (select string_agg(case_id::text, ',' order by case_id) from moderation.evidence),
