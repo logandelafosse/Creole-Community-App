@@ -1,5 +1,6 @@
 import * as kernel from '@kv/kernel';
 import * as Sentry from '@sentry/react-native';
+import { Platform } from 'react-native';
 
 import { startReporting } from '../src/reporting';
 import { safeEvent, sentryOptions, startSentry } from '../src/sentry';
@@ -59,6 +60,23 @@ describe('Sentry', () => {
     expect(init).not.toHaveBeenCalled();
     startReporting(false);
     expect(init).toHaveBeenCalledWith(expect.objectContaining({ dsn: DSN, environment: 'prod' }));
+  });
+
+  test('is not started in the web app, which would load it', () => {
+    process.env.EXPO_PUBLIC_SENTRY_DSN = DSN;
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    startReporting(false);
+    os.restore();
+    expect(init).not.toHaveBeenCalled();
+  });
+
+  test('a failure to start does not stop the app', () => {
+    process.env.EXPO_PUBLIC_SENTRY_DSN = DSN;
+    init.mockImplementation(() => {
+      throw new Error('no native module');
+    });
+    expect(() => startReporting(false)).not.toThrow();
+    expect(init).toHaveBeenCalled();
   });
 
   test('has every option that sends more than an error turned off', () => {
@@ -121,6 +139,24 @@ describe('Sentry', () => {
     await flush();
     expect(sent[0]).toContain('token=[token]');
     expect(sent[0]).not.toMatch(/abcdef|ann@/);
+  });
+
+  test('sends only the type of a thrown value that is not an Error', async () => {
+    const sent = startCollecting();
+    startSentry(DSN, 'dev');
+    for (const thrown of ['private post text', { note: 'private post text' }]) {
+      Sentry.captureException(thrown);
+    }
+    await flush();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain('Thrown value of type string');
+    expect(sent[1]).toContain('Thrown value of type object');
+    expect(sent.join()).not.toContain('private');
+  });
+
+  test('scrubs a message sent without an error', () => {
+    const event = safeEvent({ type: undefined, message: 'Mail to ann@example.com' });
+    expect(event.message).toBe('Mail to [email]');
   });
 
   test("drops the device's own name, and keeps its model", () => {

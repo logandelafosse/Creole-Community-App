@@ -154,7 +154,7 @@ If you add a table that holds member data, register a purge step for it in the s
 - Never commit a secret. The `secrets` CI job scans the whole Git history.
 - Settings that start with `EXPO_PUBLIC_` are public, because they're inside the app.
 - The service role key belongs only in Edge Functions and in owner scripts. `npm run build` and the `build` job in CI fail if one gets into the app. EAS builds don't run that check.
-- Logs, events, and error reports never contain post text, message text, email addresses, or tokens.
+- Logs, events, and error reports never contain post text, message text, email addresses, or tokens. One exception can't be ruled out: a crash of native code is reported with the system's own text, which the app can't filter ([Error reporting](integrations.md#error-reporting)).
 
 For names and places, see [Where settings and secrets go](integrations.md#where-settings-and-secrets-go).
 

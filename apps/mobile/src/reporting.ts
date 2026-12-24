@@ -13,9 +13,13 @@ const ENVIRONMENTS: Record<string, string> = { development: 'dev', production: '
 
 function makeProvider(environment: string): ReportProvider | null {
   if (process.env.EXPO_PUBLIC_SENTRY_DSN && Platform.OS !== 'web') {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const sentry = require('./sentry') as typeof import('./sentry');
-    return sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const sentry = require('./sentry') as typeof import('./sentry');
+      return sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
+    } catch {
+      // Reporting must never stop the app from opening.
+    }
   }
   return null;
 }

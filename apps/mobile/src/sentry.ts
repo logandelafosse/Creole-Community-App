@@ -1,4 +1,4 @@
-import { scrubText, type ReportProvider, type SafeContext } from '@kv/kernel';
+import { scrubError, scrubText, type ReportProvider, type SafeContext } from '@kv/kernel';
 import * as Sentry from '@sentry/react-native';
 
 // Sentry, the error-reporting provider. Loaded only by reporting.ts, and only in
@@ -13,8 +13,16 @@ const TAGS: (keyof SafeContext)[] = ['route', 'module', 'code'];
  * about the phone and version. Everything else the SDK gathers (addresses that
  * were opened, breadcrumbs, extra data) is left out. The user is only the random
  * id of this install, which counts how many phones an error reaches.
+ * Crashes of native code don't pass here: the native SDKs send those themselves.
  */
-export function safeEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
+export function safeEvent(
+  event: Sentry.ErrorEvent,
+  hint?: { originalException?: unknown },
+): Sentry.ErrorEvent {
+  // What the SDK caught by itself can be a thrown value that isn't an Error, which
+  // may be the member's own text: only its type is sent, as kernel.report does.
+  const thrown = hint?.originalException;
+  const unsafe = thrown != null && !(thrown instanceof Error) ? scrubError(thrown) : null;
   const { contexts, exception, tags, user } = event;
   const { name: _name, ...device } = contexts?.device ?? {};
   return {
@@ -28,11 +36,11 @@ export function safeEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
     environment: event.environment,
     sdk: event.sdk,
     debug_meta: event.debug_meta,
-    message: event.message === undefined ? undefined : scrubText(event.message),
+    message: unsafe || event.message === undefined ? undefined : scrubText(event.message),
     exception: exception && {
       values: exception.values?.map((e) => ({
-        type: e.type,
-        value: e.value === undefined ? undefined : scrubText(e.value),
+        type: unsafe ? unsafe.name : e.type && scrubText(e.type),
+        value: unsafe ? unsafe.message : e.value && scrubText(e.value),
         mechanism: e.mechanism && { type: e.mechanism.type, handled: e.mechanism.handled },
         stacktrace: e.stacktrace,
       })),

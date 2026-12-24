@@ -214,7 +214,8 @@ When the phone app crashes or hits an error, it sends a report, so the operator 
 
 - **Service:** [Sentry](https://sentry.io/), in its US region.
 - **Data it receives:** the error's name, message, and stack trace, the route pattern, the module, and an error code. With them go the app's version, facts about the phone (model, system version, free memory), and a random ID for the install, which counts how many phones an error reaches. The start and end of each use of the app are sent with the same ID, to work out how often a version crashes.
-- **What is left out:** the addresses the app opened, console text, screenshots, and account IDs. The app removes email addresses, tokens, and keys that match known patterns. It doesn't remove other text from an error message. A crash of the native code is reported by Sentry's own native code, so the app can't filter it.
+- **What the app doesn't add:** the addresses it opened, console text, screenshots, and the member's account. From an error's text it removes email addresses, tokens, keys, and IDs that match known patterns, and no other text.
+- **What the app can't filter:** a crash of native code, or an app that stopped answering. Sentry's own native code reports those, with the system's text for the crash.
 - **Code:** `apps/mobile/src/reporting.ts` and `apps/mobile/src/sentry.ts`. The scrubbing code is in `packages/kernel/src/report.ts`.
 - **Settings:** `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`, both in the EAS environments. The first turns reports on. The second lets the build upload the files that turn a stack trace back into the app's code. Without it, the build works and the traces stay hard to read. See [Error reporting](agents/session-facts.md#error-reporting).
 - **Status:** built, not turned on. A build without `EXPO_PUBLIC_SENTRY_DSN` sends nothing.

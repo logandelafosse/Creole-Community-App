@@ -40,10 +40,13 @@ const PATTERNS: [RegExp, string][] = [
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[token]'], // JWT
   [/\bBearer\s+[\w.~+/=-]+/gi, 'Bearer [token]'],
   [/\b(sb_(?:secret|publishable)_|sk-)[\w-]+/g, '[key]'],
+  // Account, post and conversation ids are UUIDs. The one in an iOS stack trace is the
+  // app's own folder, and stays: Sentry reads the file names around it.
+  [/(?<!\/Application\/)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '[id]'],
   [/([?&](?:token|access_token|refresh_token|code|key)=)[^&\s]+/gi, '$1[token]'],
 ];
 
-/** Removes email addresses, tokens and keys from free text. */
+/** Removes email addresses, tokens, keys and ids from free text. */
 export function scrubText(text: string): string {
   return PATTERNS.reduce((out, [re, sub]) => out.replace(re, sub), text);
 }

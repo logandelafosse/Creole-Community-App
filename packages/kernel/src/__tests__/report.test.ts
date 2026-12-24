@@ -26,6 +26,13 @@ describe('report scrubber', () => {
     expect(out).toContain('state=1');
   });
 
+  test("removes ids, but not the app's folder in an iOS stack trace", () => {
+    const id = '3F2504E0-4f89-41d3-9a0c-0305e82c3301';
+    expect(scrubText(`profiles?id=eq.${id} failed`)).toBe('profiles?id=eq.[id] failed');
+    const frame = `at x (/var/containers/Bundle/Application/${id}/Nouzot.app/main.jsbundle:1:2)`;
+    expect(scrubText(frame)).toBe(frame);
+  });
+
   test('keeps only route, module and code from the context', () => {
     const safe = scrubContext({
       route: '/post/[id]',
