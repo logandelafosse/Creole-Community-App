@@ -185,19 +185,36 @@ describe('migration runner helpers', () => {
   });
 
   it('reads exposed schemas from the PostgREST error', () => {
-    expect(
+    const inHint = (list) =>
       lib('exposedFromError', {
+        code: 'PGRST106',
         message: 'Invalid schema: x',
-        hint: 'Only the following schemas are exposed: api',
-      }),
-    ).toEqual(['api']);
-    // PostgREST 12 and older put the list in the message.
-    expect(
-      lib('exposedFromError', {
-        message: 'The schema must be one of the following: api, public',
-        hint: null,
-      }),
-    ).toEqual(['api', 'public']);
+        hint: `Only the following schemas are exposed: ${list}`,
+      });
+    expect(inHint('api')).toEqual(['api']);
+    expect(inHint('api, public')).toEqual(['api', 'public']);
+    // An unusual name must not be cut down to a list that passes.
+    expect(inHint('api-private')).toEqual(['api-private']);
+    expect(inHint('api, "Odd"')).toEqual(['api', '"Odd"']);
+    expect(inHint('')).toBeNull();
+    // Older PostgREST versions put the list in the message.
+    const message = 'The schema must be one of the following: api, public';
+    expect(lib('exposedFromError', { code: 'PGRST106', message, hint: null })).toEqual([
+      'api',
+      'public',
+    ]);
+    expect(lib('exposedFromError', { code: 'OTHER', message })).toBeNull();
+  });
+
+  it('passes verify only when the list is exactly api', () => {
+    expect(lib('exposedIssue', { schemas: ['api'] })).toBeNull();
+    expect(lib('exposedIssue', { schemas: ['api', 'public'] })).toBe(
+      'exposed_schemas|api, public (expected only api)',
+    );
+    expect(lib('exposedIssue', { schemas: ['public'] })).toMatch(/expected only api/);
+    expect(lib('exposedIssue', { error: 'HTTP 502' })).toBe(
+      'exposed_schemas|could not read the list: HTTP 502',
+    );
   });
 });
 
@@ -229,10 +246,10 @@ describe('readExposedSchemas', () => {
   afterEach(() => new Promise((done) => server.close(done)));
 
   // Not call(): spawnSync would block the server above.
-  const read = (base) =>
+  const read = (base, key = KEY) =>
     new Promise((resolve, reject) => {
       const code = `import { readExposedSchemas } from ${JSON.stringify(path.join(root, 'tools/db/migrate-lib.mjs'))};
-        process.stdout.write(JSON.stringify(await readExposedSchemas(${JSON.stringify(base)}, ${JSON.stringify(KEY)})));`;
+        process.stdout.write(JSON.stringify(await readExposedSchemas(${JSON.stringify(base)}, ${JSON.stringify(key)})));`;
       execFile(process.execPath, ['--input-type=module', '-e', code], (err, stdout) =>
         err ? reject(err) : resolve(JSON.parse(stdout)),
       );
@@ -273,6 +290,16 @@ describe('readExposedSchemas', () => {
   it('gives the reason when the request itself fails', async () => {
     const { error } = await read('http://127.0.0.1:1');
     expect(error).toMatch(/^the request failed: \S/);
+  });
+
+  it('never repeats the key or a password', async () => {
+    answer = [401, { message: `Bad key ${KEY}` }];
+    expect(await read(url)).toEqual({ error: 'HTTP 401: Bad key ***.' });
+    expect((await read(url, 'sb_secret_ABC\nDEF')).error).toMatch(/^the publishable key has/);
+    const { error } = await read('postgresql://postgres:s3@cret@db.example.co:5432/postgres');
+    expect(error).toMatch(/^the project URL must look like/);
+    expect((await read('not a url')).error).toMatch(/^the project URL must look like/);
+    expect(requests).toHaveLength(1);
   });
 });
 

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkTarget,
   envNames,
+  exposedIssue,
   parseFileName,
   planMigrations,
   readExposedSchemas,
@@ -139,9 +140,9 @@ async function verify(env) {
   if (exposed.local) {
     // nothing to check
   } else if (exposed.skipped) console.log(`Exposed schema check skipped: ${exposed.skipped}.`);
-  else if (exposed.error) issues.push(`exposed_schemas|could not read the list: ${exposed.error}`);
-  else if (exposed.schemas.join(',') !== 'api') {
-    issues.push(`exposed_schemas|${exposed.schemas.join(', ')} (expected only api)`);
+  else {
+    const issue = exposedIssue(exposed);
+    if (issue) issues.push(issue);
   }
   if (issues.length) fail(`Verify failed:\n${issues.join('\n')}`);
   console.log('Verify passed.');
