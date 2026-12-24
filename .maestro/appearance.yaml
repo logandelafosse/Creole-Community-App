@@ -1,7 +1,8 @@
 # Journey: Light or dark in Settings. Dark changes the whole app at once, Match
 # my phone gives it back, and Dark is still there when the app opens again,
-# while signed out. The pictures show what a check can't: the colours, the
-# status bar and the navigation bar.
+# while signed out. `appearance-showing-*` says which mode the colours are in;
+# the emulator itself stays light. The pictures show what a check can't: the
+# status bar, the navigation bar and the screen after opening again.
 appId: app.nouzot.community.dev
 ---
 - runFlow:
@@ -17,6 +18,11 @@ appId: app.nouzot.community.dev
 - assertVisible:
     id: 'appearance-system'
     checked: true
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-light'
+    timeout: 10000
+    label: 'The colours match the light phone'
 - takeScreenshot: appearance-01-match-my-phone
 - tapOn:
     id: 'appearance-dark'
@@ -26,6 +32,11 @@ appId: app.nouzot.community.dev
       checked: true
     timeout: 10000
     label: 'Dark is chosen'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'The colours are dark on a light phone'
 - waitForAnimationToEnd
 - takeScreenshot: appearance-02-dark
 
@@ -37,6 +48,11 @@ appId: app.nouzot.community.dev
       checked: true
     timeout: 10000
     label: 'Match my phone is chosen again'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-light'
+    timeout: 10000
+    label: 'The colours follow the phone again'
 - waitForAnimationToEnd
 - takeScreenshot: appearance-03-back-to-match
 
@@ -48,6 +64,11 @@ appId: app.nouzot.community.dev
       checked: true
     timeout: 10000
     label: 'Dark is chosen a second time'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'The colours are dark a second time'
 - back
 - extendedWaitUntil:
     visible:
