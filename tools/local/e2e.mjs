@@ -6,9 +6,10 @@
 // machine after `npm run local:start`.
 import { createClient } from '@supabase/supabase-js';
 
+import { readCode } from './mail.mjs';
+
 const API = process.env.LOCAL_API_URL ?? 'http://127.0.0.1:54321';
 const KEY = process.env.LOCAL_PUBLISHABLE_KEY;
-const MAIL = process.env.LOCAL_MAIL_URL ?? 'http://127.0.0.1:54324';
 if (!KEY) throw new Error('Set LOCAL_PUBLISHABLE_KEY (from `supabase status`).');
 
 const email = `local-e2e-${Date.now()}@example.com`;
@@ -25,33 +26,6 @@ async function call(fn, args) {
   return data;
 }
 
-async function json(url) {
-  const res = await fetch(url);
-  return res.ok ? res.json() : null;
-}
-
-// The local stack's mail catcher is Mailpit on current CLIs, Inbucket on older ones.
-async function readCode() {
-  for (let i = 0; i < 30; i += 1) {
-    const found = await json(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
-    const id = found?.messages?.[0]?.ID;
-    if (id) {
-      const msg = await json(`${MAIL}/api/v1/message/${id}`);
-      const code = /\b(\d{6})\b/.exec(`${msg?.Text ?? ''} ${msg?.HTML ?? ''}`)?.[1];
-      if (code) return code;
-    }
-    const box = email.split('@')[0];
-    const list = await json(`${MAIL}/api/v1/mailbox/${box}`);
-    if (Array.isArray(list) && list.length > 0) {
-      const msg = await json(`${MAIL}/api/v1/mailbox/${box}/${list[list.length - 1].id}`);
-      const code = /\b(\d{6})\b/.exec(`${msg?.body?.text ?? ''} ${msg?.body?.html ?? ''}`)?.[1];
-      if (code) return code;
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  throw new Error(`No sign-in email for ${email} at ${MAIL}`);
-}
-
 const methods = await call('list_sign_in_methods');
 check(
   JSON.stringify(methods.map((m) => m.id)) === '["email"]',
@@ -60,7 +34,7 @@ check(
 
 const sent = await db.auth.signInWithOtp({ email });
 if (sent.error) throw new Error(`signInWithOtp: ${sent.error.message}`);
-const code = await readCode();
+const code = await readCode(email);
 check(code.length === 6, 'a six-digit code arrived in the mail catcher');
 
 const verified = await db.auth.verifyOtp({ email, token: code, type: 'email' });

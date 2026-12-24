@@ -1,8 +1,10 @@
 name: local-stack
 
 # Starts the local Supabase stack from supabase/config.toml and seed.sql and
-# signs up an account end to end (tools/local/e2e.mjs). Runs when those files
-# change, so `npm run local:start` keeps working for people trying the app.
+# signs up an account end to end (tools/local/e2e.mjs), then posts photos in the
+# web app against the stack's real Storage (tools/local/photos.mjs). Runs when
+# those files or the photo code change, so `npm run local:start` keeps working
+# for people trying the app.
 on:
   workflow_dispatch:
   pull_request:
@@ -13,6 +15,11 @@ on:
       - supabase/migrations/**
       - supabase/templates/**
       - tools/local/**
+      - packages/media/**
+      - apps/mobile/src/compose/**
+      - apps/mobile/src/media/**
+      - apps/mobile/src/actor/**
+      - tools/ui-evidence/**
 
 permissions:
   contents: read
@@ -24,7 +31,7 @@ concurrency:
 jobs:
   local-stack:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -36,16 +43,36 @@ jobs:
         with:
           version: 2.122.1
       - name: Start the local stack (migrations and seed)
-        run: supabase start -x studio,imgproxy,storage-api,realtime,postgres-meta,supavisor
+        run: supabase start -x studio,imgproxy,realtime,postgres-meta,supavisor
       - name: Sign up end to end
         run: |
           STATUS=$(supabase status -o json)
           LOCAL_PUBLISHABLE_KEY=$(printf '%s' "$STATUS" | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(s.PUBLISHABLE_KEY||s.ANON_KEY||"")')
           export LOCAL_PUBLISHABLE_KEY
           node tools/local/e2e.mjs
+      - name: Post photos in the web app
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          node tools/local/stack.mjs env
+          LOCAL_PUBLISHABLE_KEY=$(sed -n 's/^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=//p' apps/mobile/.env.local)
+          export LOCAL_PUBLISHABLE_KEY
+          npx -w @kv/mobile expo export -p web --output-dir "$RUNNER_TEMP/web"
+          npx playwright install --with-deps --only-shell chromium
+          node tools/local/photos.mjs "$RUNNER_TEMP/web" photo-screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: photo-screenshots
+          path: photo-screenshots/
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Stack logs on failure
         if: failure()
-        run: docker ps -a --format '{{.Names}} {{.Status}}' && docker logs --tail 80 supabase_auth_creole-community-app || true
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          docker logs --tail 80 supabase_auth_creole-community-app || true
+          docker logs --tail 80 supabase_storage_creole-community-app || true
       - name: Stop
         if: always()
         run: supabase stop --no-backup

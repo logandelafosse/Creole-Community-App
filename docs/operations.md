@@ -83,6 +83,8 @@ select key, value from kernel.config order by key;
 
 Most new values take effect without a new app version. The exceptions are `content.max_photos`, `media.max_bytes`, and `actors.claim_max_photos`. The app has its own copy of these limits, so change both. Some examples are the daily feedback limit and how often outside feeds are read. A new waiting time for account deletion applies only to requests made after the change.
 
+If you raise a limit on photos, posts, or page claims, also raise `moderation.limit_photo_new`, `moderation.limit_photo_standard`, and `moderation.limit_photo_low`, the number of photos an account can upload in a day.
+
 Limits for health checks are in `ops.expectations`. Change those with a migration.
 
 ## Add a job, a queue, or a sync

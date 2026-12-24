@@ -136,4 +136,6 @@ keeps every native module the app uses in Expo Go at Expo Go's version
 
 Job `local-stack` (`.github/workflows/local-stack.yml`) starts this stack and
 signs up an account end to end with `tools/local/e2e.mjs` whenever the config,
-seed, migrations or these scripts change.
+seed, migrations, photo code or these scripts change. It then builds the web app
+against the stack and runs `tools/local/photos.mjs`: posts with photos, a file
+that is no picture, a dropped connection, and a page claim with proof.
