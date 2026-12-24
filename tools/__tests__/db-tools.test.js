@@ -171,6 +171,8 @@ describe('migration runner helpers', () => {
     for (const fine of ['s3%2Fcret', '%5Bs3cret%5D', 's3:cret', 's3@cret', 's[3]cret']) {
       expect(problem(fine)).toEqual([]);
     }
+    const withQuery = `${direct(REF)}?application_name=me@host`;
+    expect(lib('checkTarget', 'dev', REF, withQuery)).toEqual([]);
   });
 
   it('says what to try after a failed connection', () => {
@@ -178,8 +180,12 @@ describe('migration runner helpers', () => {
     expect(hint({ code: 'ENETUNREACH' }, direct(REF))).toMatch(/Session pooler/);
     expect(hint({ code: '28P01' }, pooler(REF))).toMatch(/refused the password/);
     expect(hint({ message: 'Tenant or user not found' }, pooler(REF))).toMatch(
-      /Copy the whole host/,
+      /Copy the whole address/,
     );
+    expect(
+      hint({ message: `(ENOTFOUND) tenant/user postgres.${REF} not found` }, pooler(REF)),
+    ).toMatch(/Copy the whole address/);
+    expect(hint({ message: 'timeout expired' }, direct(REF))).toMatch(/Session pooler/);
     expect(hint({ code: 'ECONNREFUSED' }, 'postgresql://postgres@127.0.0.1:5432/x')).toBe('');
     expect(hint({ code: '28P01' }, direct(REF))).not.toContain('s3cret');
   });
@@ -187,6 +193,9 @@ describe('migration runner helpers', () => {
   it('redacts passwords', () => {
     expect(lib('redact', `failed: ${direct(REF)}`)).not.toContain('s3cret');
     expect(lib('redact', pooler(REF))).toContain(`postgres.${REF}:***@`);
+    expect(lib('redact', `at postgresql://postgres:s3@cret@db.${REF}.supabase.co/x now`)).toBe(
+      `at postgresql://postgres:***@db.${REF}.supabase.co/x now`,
+    );
   });
 
   it('plans pending migrations and flags a changed history', () => {

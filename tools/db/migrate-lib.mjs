@@ -14,9 +14,9 @@ export function envNames(env) {
   };
 }
 
-/** Hide the password in a connection URL. */
+/** Hide the password in a connection URL, up to the last @: a password can hold one too. */
 export function redact(text) {
-  return String(text).replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)[^@\s]+@/gi, '$1***@');
+  return String(text).replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)\S+@/gi, '$1***@');
 }
 
 /** Project ref from a direct (db.<ref>.supabase.co) or pooler (postgres.<ref>@...) URL. */
@@ -42,9 +42,14 @@ export function isLocalUrl(url) {
   );
 }
 
+// The password runs from the user's ":" to the "@" before a Supabase host. Finding the host first
+// keeps an "@" or "/" in the password, or later in the address, from cutting it in the wrong place.
+const PASSWORD =
+  /^postgres(?:ql)?:\/\/[^:/@\s]+:(.*?)@(?:db\.[a-z0-9]{20}\.supabase\.co|[a-z0-9-]+\.pooler\.supabase\.com)(?=[:/?]|$)/;
+
 /** What is wrong with the password as written in a database URL, or null. Never repeats it. */
 export function passwordProblem(url) {
-  const m = /^postgres(?:ql)?:\/\/[^:/@\s]+:(.*)@[^@]*$/.exec(String(url).trim());
+  const m = PASSWORD.exec(String(url).trim());
   if (!m) return null;
   if (/^\[.*\]$/.test(m[1])) {
     return (
@@ -66,7 +71,9 @@ export function connectHint(err, url) {
   const code = err?.code ?? err?.errors?.[0]?.code;
   const message = String(err?.message ?? '');
   const host = /@([^@/:?]+)(?::\d+)?(?:[/?]|$)/.exec(String(url))?.[1] ?? '';
-  const unreachable = ['ENETUNREACH', 'EHOSTUNREACH', 'ENOTFOUND', 'ETIMEDOUT'].includes(code);
+  const unreachable =
+    ['ENETUNREACH', 'EHOSTUNREACH', 'ENOTFOUND', 'ETIMEDOUT'].includes(code) ||
+    /timeout expired/i.test(message);
   if (unreachable && /^db\.[a-z0-9]{20}\.supabase\.co$/.test(host)) {
     return (
       'The direct address only works over IPv6. On an IPv4 network, use the Session pooler ' +
@@ -74,10 +81,11 @@ export function connectHint(err, url) {
     );
   }
   const pooler = /\.pooler\.supabase\.com$/.test(host);
-  if (pooler && (code === 'ENOTFOUND' || /tenant or user not found/i.test(message))) {
+  if (pooler && (code === 'ENOTFOUND' || /tenant(?: or |\/)user .*not found/i.test(message))) {
     return (
-      'The pooler does not know this project. Copy the whole host from the dashboard (Connect, ' +
-      'Session pooler): its aws-<number>-<region> part differs between projects.'
+      'The pooler does not know this project. Copy the whole address from the dashboard (Connect, ' +
+      'Session pooler): the user is postgres.<project ref>, and the aws-<number>-<region> part of ' +
+      'the host differs between projects.'
     );
   }
   if (code === '28P01' || /password authentication failed/i.test(message)) {
