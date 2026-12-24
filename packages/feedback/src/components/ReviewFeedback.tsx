@@ -12,10 +12,11 @@ import {
   moveFocus,
   SwitchRow,
   Text,
+  useColorScheme,
 } from '@kv/ui/native';
 import { uploadFromDevice } from '@kv/media/native';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Image, useColorScheme, View, type TextInput } from 'react-native';
+import { Image, View, type TextInput } from 'react-native';
 
 import {
   editFeedback,

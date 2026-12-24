@@ -2,8 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownText, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Text, toggleA11y } from '@kv/ui/native';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { Avatar, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
+import { Pressable, View } from 'react-native';
 
 import { contentStatusKey, type Comment } from '../index';
 import { ageText } from './FeedItem';

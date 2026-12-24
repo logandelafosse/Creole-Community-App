@@ -3,9 +3,9 @@ import { useRequestGate, type Result } from '@kv/kernel';
 import { errorText, t } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color } from '@kv/ui';
-import { decorative, Text } from '@kv/ui/native';
+import { decorative, Text, useColorScheme } from '@kv/ui/native';
 import { useState } from 'react';
-import { Image, Pressable, useColorScheme, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 
 import type { Screenshot } from '../item';
 

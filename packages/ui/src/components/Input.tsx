@@ -1,9 +1,10 @@
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { useId, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Platform, TextInput, useColorScheme, View, type TextInputProps } from 'react-native';
+import { Platform, TextInput, View, type TextInputProps } from 'react-native';
 
 import { cn } from '../cn';
+import { useColorScheme } from '../colorScheme';
 import { color } from '../tokens';
 import { Text } from './Text';
 

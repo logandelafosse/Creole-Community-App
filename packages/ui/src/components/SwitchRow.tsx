@@ -1,9 +1,10 @@
 import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Platform, Pressable, Switch, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, Switch, View } from 'react-native';
 
 import { ariaState } from '../a11y';
 import { cn } from '../cn';
+import { useColorScheme } from '../colorScheme';
 import { color } from '../tokens';
 import { Text } from './Text';
 

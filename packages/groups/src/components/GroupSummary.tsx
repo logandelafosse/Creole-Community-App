@@ -5,9 +5,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { shownLabel, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Card, Text } from '@kv/ui/native';
+import { Avatar, Card, Text, useColorScheme } from '@kv/ui/native';
 import type { ReactNode } from 'react';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import type { GroupCard, Role } from '../index';
 

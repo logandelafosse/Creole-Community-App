@@ -9,10 +9,10 @@ import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Button, EmptyState, ErrorState, Tabs, Text } from '@kv/ui/native';
+import { Button, EmptyState, ErrorState, Tabs, Text, useColorScheme } from '@kv/ui/native';
 import { FlashList } from '@shopify/flash-list';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { useReactions } from './useReactions';
 

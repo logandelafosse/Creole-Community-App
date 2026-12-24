@@ -2,15 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { formatDate, shownMarked, shownText, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Text, toggleA11y } from '@kv/ui/native';
-import {
-  Image,
-  Platform,
-  Pressable,
-  useColorScheme,
-  View,
-  type AccessibilityActionEvent,
-} from 'react-native';
+import { Avatar, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
+import { Image, Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { CONTENT_LANGUAGE_KEYS, contentStatusKey, isContentLanguage, type Post } from '../index';
 import { LinkPreviewCard } from './LinkPreviewCard';

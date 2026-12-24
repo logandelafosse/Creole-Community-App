@@ -3,9 +3,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { openExternal } from '@kv/kernel/native';
 import { shownLabel, term } from '@kv/localization';
 import { color } from '@kv/ui';
-import { decorative } from '@kv/ui/native';
+import { decorative, useColorScheme } from '@kv/ui/native';
 import { useCallback, useState, type ComponentProps } from 'react';
-import { Image, useColorScheme, View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import {
   resourceFormat,

@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { t, term, type TKey } from '@kv/localization';
 import { Term } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Button, Chip, Input, Sheet, Text } from '@kv/ui/native';
+import { Button, Chip, Input, Sheet, Text, useColorScheme } from '@kv/ui/native';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Pressable, useColorScheme, View, type TextInput } from 'react-native';
+import { Pressable, View, type TextInput } from 'react-native';
 
 import {
   AREAS,
