@@ -299,9 +299,12 @@ describe('FeedItem', () => {
     test.each([
       ['https://bank.example:x@other.example/a', 'other.example'],
       ['https://www.example.org:8443/a@b', 'www.example.org'],
+      ['https:///other.example/@bank.example', 'other.example'],
+      ['https://\\other.example/@bank.example', 'other.example'],
+      ['http:////other.example?x=@bank.example', 'other.example'],
     ])('the card names the site %s goes to', async (linkUrl, site) => {
       await show({ post: { ...linked, linkUrl, linkTitle: null } });
-      expect(screen.getByText(site)).toBeTruthy();
+      expect(screen.getByText(site).props.numberOfLines).toBeUndefined();
       expect(screen.getByRole('button', { name: `Open ${site}` })).toBeTruthy();
     });
 

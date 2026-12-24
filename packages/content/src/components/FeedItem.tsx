@@ -87,10 +87,11 @@ function subjectTitle(preview: unknown): string | null {
   return typeof text === 'string' && text.trim() ? text : null;
 }
 
-// The site a link really goes to: in https://bank.example:x@other.example the
-// part before the @ is a user name, not the site.
+// The site a link really goes to. In https://bank.example:x@other.example the part
+// before the @ is a user name, and a browser skips extra slashes before the site.
 function host(url: string): string {
-  const authority = /^https?:\/\/([^/?#\\]+)/i.exec(url)?.[1] ?? url;
+  const authority = /^https?:[/\\]*([^/?#\\]+)/i.exec(url)?.[1];
+  if (!authority) return url;
   return authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/, '');
 }
 

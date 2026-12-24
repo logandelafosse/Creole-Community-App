@@ -41,12 +41,8 @@ export function LinkPreviewCard({ preview, onRemove, inset, whole }: LinkPreview
           </Text>
         ) : null}
         {preview.siteName ? (
-          <Text
-            variant="caption"
-            tone="muted"
-            // a11y-allow-line-cut: the site's host name, one line; a post's label reads it whole
-            numberOfLines={1}
-          >
+          // Never cut: the end of a host name says whose site it is.
+          <Text variant="caption" tone="muted">
             {preview.siteName}
           </Text>
         ) : null}
