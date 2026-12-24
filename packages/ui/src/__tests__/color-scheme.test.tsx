@@ -51,6 +51,8 @@ describe('on the web', () => {
           throw new Error('not on the web');
         },
       }));
+      // Loaded anew, with this test's mocks.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       web = require('../colorScheme');
     });
     const Scheme = () => <Text>{web.useColorScheme()}</Text>;

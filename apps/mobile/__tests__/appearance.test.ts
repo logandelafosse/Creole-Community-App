@@ -28,6 +28,8 @@ jest.mock('react-native', () => ({
 function open(): Module {
   let mod!: Module;
   jest.isolateModules(() => {
+    // Loaded anew, with this test's mocks.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     mod = require('@/appearance');
   });
   mod.startAppearance();
