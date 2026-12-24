@@ -134,20 +134,16 @@ const image = (width: number, height: number) => ({
   width,
   height,
 });
-const photo: PreparedPhoto = {
-  thumb: image(240, 180),
-  feed: image(1080, 810),
-  full: image(2048, 1536),
-};
+const photo: PreparedPhoto = { thumb: image(240, 180), feed: image(1080, 810) };
+const proof: PreparedPhoto = { full: image(2048, 1536) };
 
 describe('uploadPhoto', () => {
-  it('uploads three clean sizes under the account folder, then registers', async () => {
+  it('uploads two clean sizes under the account folder, then registers the larger', async () => {
     const { client, upload, rpc } = fakeClient();
     expect(await uploadPhoto(client, 'post', photo, () => 'm1')).toEqual(ok('m1'));
     expect(upload.mock.calls.map((c) => [c[0], c[1], c[3]])).toEqual([
       ['posts', 'acct/m1/thumb.jpg', 'image/jpeg'],
       ['posts', 'acct/m1/feed.jpg', 'image/jpeg'],
-      ['posts', 'acct/m1/full.jpg', 'image/jpeg'],
     ]);
     for (const call of upload.mock.calls) {
       expect(has(call[2], 'GPS')).toBe(false);
@@ -155,23 +151,31 @@ describe('uploadPhoto', () => {
     expect(rpc).toHaveBeenCalledWith('register_media', {
       media_id: 'm1',
       purpose: 'post',
-      width: 2048,
-      height: 1536,
-      bytes: upload.mock.calls[2]?.[2].length,
+      width: 1080,
+      height: 810,
+      bytes: upload.mock.calls[1]?.[2].length,
     });
   });
 
   it('sends claim proof to the private bucket at full size only', async () => {
-    const { client, upload } = fakeClient();
-    await uploadPhoto(client, 'claim', { full: photo.full }, () => 'c1');
+    const { client, upload, rpc } = fakeClient();
+    await uploadPhoto(client, 'claim', proof, () => 'c1');
     expect(upload.mock.calls.map((c) => [c[0], c[1]])).toEqual([['claims', 'acct/c1/full.jpg']]);
+    expect(rpc).toHaveBeenCalledWith(
+      'register_media',
+      expect.objectContaining({ purpose: 'claim', width: 2048, height: 1536 }),
+    );
+  });
+
+  it('leaves out a size the purpose does not store', async () => {
+    const { client, upload } = fakeClient();
+    await uploadPhoto(client, 'avatar', { ...photo, ...proof }, () => 'm1');
+    expect(upload.mock.calls.map((c) => c[1])).toEqual(['acct/m1/thumb.jpg', 'acct/m1/feed.jpg']);
   });
 
   it('sends a feedback screenshot to the private feedback bucket at full size only', async () => {
     const { client, upload, rpc } = fakeClient();
-    expect(await uploadPhoto(client, 'feedback', { full: photo.full }, () => 'f1')).toEqual(
-      ok('f1'),
-    );
+    expect(await uploadPhoto(client, 'feedback', proof, () => 'f1')).toEqual(ok('f1'));
     expect(upload.mock.calls.map((c) => [c[0], c[1]])).toEqual([['feedback', 'acct/f1/full.jpg']]);
     for (const call of upload.mock.calls) {
       expect(has(call[2], 'GPS')).toBe(false);
@@ -186,10 +190,13 @@ describe('uploadPhoto', () => {
     expect(
       await uploadPhoto(fakeClient({ session: null }).client, 'post', photo, () => 'x'),
     ).toEqual(err('unauthenticated'));
-    expect(await uploadPhoto(fakeClient().client, 'post', { full: photo.full }, () => 'x')).toEqual(
+    expect(await uploadPhoto(fakeClient().client, 'post', proof, () => 'x')).toEqual(
       err('invalid'),
     );
-    const png = { ...photo, full: { ...photo.full, bytes: new Uint8Array([0x89, 0x50, 0, 0]) } };
+    expect(await uploadPhoto(fakeClient().client, 'claim', photo, () => 'x')).toEqual(
+      err('invalid'),
+    );
+    const png = { ...photo, feed: { ...image(1, 1), bytes: new Uint8Array([0x89, 0x50, 0, 0]) } };
     expect(await uploadPhoto(fakeClient().client, 'post', png, () => 'x')).toEqual(err('not_jpeg'));
     const refused = fakeClient({ upload: err('forbidden') });
     expect(await uploadPhoto(refused.client, 'post', photo, () => 'x')).toEqual(err('forbidden'));
@@ -225,18 +232,12 @@ describe('links and reads', () => {
     ).toEqual(['media', 'posts', 'media', 'claims', 'feedback']);
   });
 
-  it('stores claim proof and feedback screenshots at full size only', () => {
+  it('stores claim proof and feedback screenshots at full size, and other photos without it', () => {
     expect(
       (['avatar', 'post', 'group', 'claim', 'feedback'] as const).map((purpose) =>
         sizesFor(purpose),
       ),
-    ).toEqual([
-      ['thumb', 'feed', 'full'],
-      ['thumb', 'feed', 'full'],
-      ['thumb', 'feed', 'full'],
-      ['full'],
-      ['full'],
-    ]);
+    ).toEqual([['thumb', 'feed'], ['thumb', 'feed'], ['thumb', 'feed'], ['full'], ['full']]);
   });
 
   it('has no public link to a feedback screenshot', () => {

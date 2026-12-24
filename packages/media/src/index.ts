@@ -1,4 +1,4 @@
-// Media: platform-neutral entry. Photos go up in three sizes with their
+// Media: platform-neutral entry. Photos go up in the sizes a screen shows with their
 // metadata (location, camera, time) removed, then get registered with the
 // server. Only this module touches Storage; other modules keep a media id and
 // ask here for its link.
@@ -20,8 +20,8 @@ export const MAX_BYTES = 10 * 1024 * 1024;
 
 export type PreparedImage = { bytes: Uint8Array; width: number; height: number };
 
-/** A photo resized on the device. Claim proof and feedback screenshots need only `full`. */
-export type PreparedPhoto = { full: PreparedImage; feed?: PreparedImage; thumb?: PreparedImage };
+/** A photo resized on the device, in the sizes `sizesFor` its purpose. */
+export type PreparedPhoto = Partial<Record<MediaSize, PreparedImage>>;
 
 export type MediaRef = {
   id: string;
@@ -40,9 +40,13 @@ export function bucketFor(purpose: MediaPurpose): MediaBucket {
   return 'media';
 }
 
-/** The sizes stored for a purpose. */
+/**
+ * The sizes stored for a purpose, smallest first. Claim proof and feedback
+ * screenshots are read closely, so they keep `full`. No screen shows other photos
+ * above `feed`, so they have no `full` (some uploaded before 0088 do).
+ */
 export function sizesFor(purpose: MediaPurpose): MediaSize[] {
-  return purpose === 'claim' || purpose === 'feedback' ? ['full'] : ['thumb', 'feed', 'full'];
+  return purpose === 'claim' || purpose === 'feedback' ? ['full'] : ['thumb', 'feed'];
 }
 
 /** Width and height that fit `longest` on the longer side, keeping the shape. */
@@ -178,6 +182,7 @@ export async function uploadPhoto(
   if (!account) return err('unauthenticated');
 
   const files: [MediaSize, Uint8Array][] = [];
+  let largest: PreparedImage | undefined;
   for (const size of sizesFor(purpose)) {
     const image = photo[size];
     if (!image) return err('invalid');
@@ -185,7 +190,9 @@ export async function uploadPhoto(
     if (!clean.ok) return clean;
     if (clean.value.length > MAX_BYTES) return err('too_large');
     files.push([size, clean.value]);
+    largest = { ...image, bytes: clean.value };
   }
+  if (!largest) return err('invalid');
 
   const id = newId();
   const folder = `${account}/${id}`;
@@ -195,13 +202,12 @@ export async function uploadPhoto(
     if (!sent.ok) return sent;
   }
 
-  const full = files.find(([size]) => size === 'full')?.[1];
   const registered = await client.rpc('register_media', {
     media_id: id,
     purpose,
-    width: photo.full.width,
-    height: photo.full.height,
-    bytes: full?.length ?? 0,
+    width: largest.width,
+    height: largest.height,
+    bytes: largest.bytes.length,
   });
   return registered.ok ? ok(id) : registered;
 }

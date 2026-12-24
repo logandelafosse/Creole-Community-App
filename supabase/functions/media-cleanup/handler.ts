@@ -51,7 +51,10 @@ export interface CleanupAdapter {
   ): Promise<Result<null>>;
 }
 
-/** File names under each upload's folder, by bucket. */
+/**
+ * File names under each upload's folder, by bucket. Photos in `media` and `posts` have
+ * no full.jpg since 0088, but older ones do; Storage ignores a name that isn't there.
+ */
 export const FILES: Readonly<Record<Orphan['bucket'], readonly string[]>> = {
   media: ['thumb.jpg', 'feed.jpg', 'full.jpg'],
   claims: ['full.jpg'],

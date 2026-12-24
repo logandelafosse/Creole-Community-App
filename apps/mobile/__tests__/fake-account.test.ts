@@ -103,7 +103,7 @@ const NOW = () => new Date(2026, 11, 15);
 
 // The smallest JPEG uploadPhoto accepts: start and end of image.
 const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 });
-const photoOf = () => ({ full: jpeg(), feed: jpeg(), thumb: jpeg() });
+const photoOf = () => ({ feed: jpeg(), thumb: jpeg() });
 
 /** Signs in by email code, as the device flows do. */
 async function signIn(client: ReturnType<typeof createFakeAccountClient>, email: string) {
