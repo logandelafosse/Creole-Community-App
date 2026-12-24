@@ -69,7 +69,8 @@ function generate() {
     rmSync(cwd, { recursive: true, force: true });
     const server = printed('DATABASE_URL');
     const drop = `drop database if exists ${database} with (force)`;
-    if (server) spawnSync('psql', [server, '-X', '-q', '-c', drop], { stdio: 'ignore' });
+    const env = { ...process.env, PGHOST: undefined, PGHOSTADDR: undefined, PGSERVICE: undefined };
+    if (server) spawnSync('psql', [server, '-X', '-q', '-c', drop], { stdio: 'ignore', env });
   }
 }
 
@@ -79,6 +80,7 @@ function main() {
     console.log('This branch changes no migration, so the api types are the same.');
     return;
   }
+  process.on('SIGINT', () => {}); // Ctrl-C ends the step under way; the database still goes.
   const next = generate();
   if (next === readFileSync(TYPES_FILE, 'utf8')) {
     console.log(`${TYPES_FILE} matches the migrations.`);

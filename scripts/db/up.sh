@@ -14,6 +14,7 @@ cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 PORT="${KV_DB_PORT:-54329}"
 DB="${KV_DB_NAME:-kv_dev}"
+unset PGHOST PGHOSTADDR PGSERVICE # psql would follow them away from DATABASE_URL.
 
 as_pg_owner() {
   # initdb and pg_ctl refuse to run as root.
@@ -35,7 +36,8 @@ if [ -z "${DATABASE_URL:-}" ]; then
     IMAGE="${DB_IMAGE:-supabase/postgres:17.12.0.009}"
     if ! docker ps --format '{{.Names}}' | grep -qx kv-dev-db; then
       docker rm -f kv-dev-db >/dev/null 2>&1 || true
-      docker run -d --name kv-dev-db -e POSTGRES_PASSWORD=postgres -p "127.0.0.1:$PORT:5432" "$IMAGE" >/dev/null
+      docker run -d --name kv-dev-db -e POSTGRES_PASSWORD=postgres -p "127.0.0.1:$PORT:5432" "$IMAGE" >/dev/null ||
+        no_server "Docker could not start $IMAGE."
     fi
     DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$PORT/postgres?sslmode=disable"
   else
@@ -49,7 +51,8 @@ if [ -z "${DATABASE_URL:-}" ]; then
       mkdir -p "$DATA"
       if [ "$(id -u)" = "0" ]; then chown postgres "$DATA"; fi
       if [ ! -f "$DATA/PG_VERSION" ]; then
-        as_pg_owner "$BIN/initdb" -D "$DATA" -U postgres --auth=trust >/dev/null
+        as_pg_owner "$BIN/initdb" -D "$DATA" -U postgres --auth=trust >/dev/null ||
+          no_server "initdb could not make a local Postgres in .local/pg."
       fi
       if ! as_pg_owner "$BIN/pg_ctl" -D "$DATA" status >/dev/null 2>&1; then
         as_pg_owner "$BIN/pg_ctl" -D "$DATA" -o "-p $PORT -k /tmp" -l "$DATA/server.log" start >/dev/null ||
