@@ -4,7 +4,7 @@ import type { StoreAgeSignal } from '@kv/identity';
 import { setUiLanguage, monthNames } from '@kv/localization';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { TextInput } from 'react-native';
+import { AccessibilityInfo, Platform, TextInput } from 'react-native';
 
 import { Age } from '@/gate/Age';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
@@ -199,12 +199,25 @@ describe('age screen', () => {
     expect(focus.ids()).toEqual(['age-year']);
     const year = screen.getByLabelText('Year');
     // Both, since phones read submitBehavior and react-native-web only blurOnSubmit.
-    expect(year.props).toMatchObject({ submitBehavior: 'submit' });
+    expect(year.props).toMatchObject({ submitBehavior: 'submit', blurOnSubmit: false });
     await fireEvent.changeText(year, '90');
     await fireEvent(year, 'submitEditing');
     expect(screen.getByText(YEAR_ERROR)).toBeTruthy();
     expect(focus.ids()).toEqual(['age-year', 'age-year']);
     focus.restore();
+  });
+
+  test('iOS hears the first problem, even when its field already has focus', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'ios');
+    const said = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    said.mockClear();
+    await show(fakeClient(ok('pending_invite')).client);
+    await fill('6', '90');
+    expect(said.mock.calls).toEqual([[YEAR_ERROR]]);
+    said.mockRestore();
+    os.restore();
   });
 
   test('Enter and then Continue send one check', async () => {

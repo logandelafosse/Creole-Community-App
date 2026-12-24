@@ -15,7 +15,7 @@ import {
   useUiLanguage,
 } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Input, PickInput, Text } from '@kv/ui/native';
+import { announce, Button, Input, PickInput, Text } from '@kv/ui/native';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, View, type TextInput } from 'react-native';
 
@@ -67,6 +67,8 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
       setMissing({ month: chosen === null, year: birthYear === null });
       // Focus goes to the first field with a problem, where its alert is read.
       (chosen === null ? monthField : yearField).current?.focus();
+      // A field that already has focus isn't read again, so iOS is told as well.
+      announce(t(chosen === null ? 'screens.gate.age.monthError' : 'screens.gate.age.yearError'));
       return;
     }
     const birth = { year: birthYear, month: chosen };
