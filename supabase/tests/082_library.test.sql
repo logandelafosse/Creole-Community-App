@@ -2,7 +2,7 @@
 -- type, idempotent upsert, and an announcing post only when asked.
 -- Test data is neutral English; Nouzòt's own names are not written here.
 begin;
-select plan(51);
+select plan(64);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -89,20 +89,20 @@ select ok(
 -- Privileges -------------------------------------------------------------------------------
 select ok(
   has_function_privilege('service_role',
-    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text)', 'execute')
+    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text,text[])', 'execute')
   and not has_function_privilege('authenticated',
-    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text)', 'execute')
+    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text,text[])', 'execute')
   and not has_function_privilege('anon',
-    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text)', 'execute'),
+    'library.upsert_resource(text,text,text,text,text,text,boolean,text,text,text[])', 'execute'),
   'only the service role can upsert');
 select matches(
   pg_temp.as_account(:'m_id',
     $$select library.upsert_resource('x', 'X', 'book', null, 'https://example.com/x')::text$$),
   'permission denied', 'a member calling upsert_resource is refused');
 select ok(
-  not has_function_privilege('anon', 'api.search_resources(text,text,text)', 'execute')
+  not has_function_privilege('anon', 'api.search_resources(text,text,text,text)', 'execute')
   and not has_function_privilege('anon', 'api.get_resource(uuid)', 'execute')
-  and not has_function_privilege('anon', 'api.list_learning_resources(text)', 'execute')
+  and not has_function_privilege('anon', 'api.list_learning_resources(text,text)', 'execute')
   and not has_table_privilege('anon', 'library.resources', 'select')
   and not has_table_privilege('authenticated', 'library.resources', 'select'),
   'visitors who are not signed in cannot read resources, and members read only through api');
@@ -261,6 +261,67 @@ select is(
         union all
         select resource_id from api.search_resources('music', 'tie', %L)) x$$, :'t1_c')),
   '21,21', 'across that boundary no resource repeats and none is skipped');
+
+-- Languages (0087) -----------------------------------------------------------------------------
+create function pg_temp.upsert_langs(ext text, title text, type text, langs text[]) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  perform tests.set_service();
+  select library.upsert_resource(ext, title, type, url => 'https://example.com/r/' || ext,
+                                 languages => langs)::text into result;
+  perform tests.reset_role();
+  return result;
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+create function pg_temp.in_language(account uuid, language text, type text default null,
+                                    search text default null) returns text
+language sql as $$
+  select pg_temp.as_account(account, format(
+    'select coalesce(string_agg(t.title, '','' order by t.ordinality), '''')
+     from api.search_resources(%L, %L, null, %L) with ordinality t', type, search, language))
+$$;
+
+select is((select string_agg(code, ',' order by sort) from library.languages),
+  'kouri_vini,louisiana_french,louisiana_spanish', 'three Louisiana languages, stored as codes');
+select is((select languages from library.resources where external_id = 'r1'), '{}'::text[],
+  'a resource upserted without languages has none');
+select pg_temp.upsert_langs('l1', 'Lang anthology', 'book',
+  '{louisiana_french,kouri_vini,kouri_vini}') as id \gset l1_
+select pg_temp.upsert_langs('l2', 'Lang lessons', 'learning', '{louisiana_french}') as id \gset l2_
+select pg_temp.upsert_langs('l3', 'Lang songs', 'learning', '{louisiana_spanish}') as id \gset l3_
+select is((select languages from library.resources where external_id = 'l1'),
+  '{kouri_vini,louisiana_french}'::text[], 'languages are kept once each, in the table''s order');
+select is(pg_temp.upsert_langs('l9', 'Lang odd', 'book', '{klingon}'), 'kv:invalid',
+  'an unknown language is refused');
+select is(pg_temp.upsert_langs('l9', 'Lang odd', 'book', array[null]::text[]), 'kv:invalid',
+  'a null language is refused');
+select is(pg_temp.in_language(:'m_id', 'louisiana_french'), 'Lang anthology,Lang lessons',
+  'a language filter finds resources in that language, bilingual ones included');
+select is(pg_temp.in_language(:'m_id', 'kouri_vini'), 'Lang anthology',
+  'a resource in two languages is found under each');
+select is(pg_temp.in_language(:'m_id', 'louisiana_french', 'learning', 'lessons'), 'Lang lessons',
+  'language, type and search combine');
+select is(pg_temp.in_language(:'m_id', 'es'), 'kv:invalid', 'an unknown language filter is refused');
+select is(
+  pg_temp.as_account(:'m_id',
+    $$select string_agg(title, ',') from api.list_learning_resources(null, 'louisiana_spanish')$$),
+  'Lang songs', 'the learning list filters by language');
+select is(
+  pg_temp.as_account(:'m_id', format($$select languages::text from api.get_resource(%L)$$, :'l1_id')),
+  '{kouri_vini,louisiana_french}', 'get_resource returns the languages');
+select is(
+  pg_temp.as_account(:'m_id',
+    $$select languages::text from api.search_resources(search => 'lang lessons')$$),
+  '{louisiana_french}', 'a search returns them too');
+select pg_temp.upsert_langs('l2', 'Lang lessons', 'learning', '{kouri_vini}') as id \gset l2b_
+select is(
+  (select row(resource_id, languages)::text from library.resources where external_id = 'l2'),
+  row(:'l2_id'::uuid, '{kouri_vini}'::text[])::text,
+  'a changed language alone updates the resource in place');
 
 select * from finish();
 rollback;

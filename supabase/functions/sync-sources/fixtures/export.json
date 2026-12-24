@@ -8,6 +8,7 @@
       "url": "https://example.com/r/res-1",
       "description": "A placeholder description.",
       "image_url": "https://example.com/i/res-1.jpg",
+      "languages": ["kouri_vini", "louisiana_french"],
       "body": "FULL TEXT never sent"
     },
     {

@@ -5,10 +5,12 @@
 //
 // Export format, version 1 (ours, written for Nouzòt; [verify] against a real export).
 // external_id is a string (a number is refused); a row listed twice counts once.
-//   { "resources":     [{ "external_id", "title", "type", "url", "description"?, "image_url"? }],
+//   { "resources":     [{ "external_id", "title", "type", "url", "description"?, "image_url"?,
+//                         "languages"?: ["kouri_vini", ...] }],
 //     "organizations": [{ "external_id", "name", "type"?, "description"?,
 //                         "contact"?: { "email"?, "phone"?, "website"?, "address"? },
 //                         "links"?: ["https://..."] }] }
+// `languages` holds library language codes (kouri_vini, louisiana_french, louisiana_spanish).
 // `type` is a library type code (book, learning, video, music) for a resource and an
 // organization type code (shops are `business`) for an organization.
 
@@ -55,7 +57,15 @@ export interface ImportAdapter {
 
 export const MAX_ROWS = 10_000;
 
-const RESOURCE_KEYS = ['external_id', 'title', 'type', 'url', 'description', 'image_url'];
+const RESOURCE_KEYS = [
+  'external_id',
+  'title',
+  'type',
+  'url',
+  'description',
+  'image_url',
+  'languages',
+];
 const ORGANIZATION_KEYS = ['external_id', 'name', 'type', 'description', 'contact', 'links'];
 const CONTACT_KEYS = ['email', 'phone', 'website', 'address'];
 

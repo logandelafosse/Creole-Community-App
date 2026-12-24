@@ -178,7 +178,7 @@ The Nouzòt catalog, at nouzot.app, lists learning resources and organizations. 
 - **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them.
 - **Code:** `supabase/functions/sync-sources/importer.ts` for the server, and `packages/library/` and `packages/actors/` for the client.
 - **Settings:** `export_url` and `announce` in the source's row in `sources.sources`.
-- **Status:** built, waiting for the export address. The import has no schedule. A person starts it with a SQL command.
+- **Status:** built, waiting for the export address. The import has no schedule. A person starts it with a SQL command. Until then, `scripts/db/import-library.mjs` loads the same data from `data/library/nouzot.json`.
 
 For the export format and the command, see [Nouzòt import](agents/functions.md#nouzòt-import-k78-sync-sourcesimporterts).
 

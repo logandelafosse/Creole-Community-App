@@ -4,8 +4,8 @@ import { View } from 'react-native';
 
 import { getClient } from '@/session';
 
-// The Library tab (K79): Nouzòt's resources by search and type. A resource
-// opens its screen; Learn Kouri-Vini opens the learning resources.
+// The Library tab (K79): Nouzòt's resources by search, language and type. A
+// resource opens its screen; Learn a language opens the learning resources.
 export default function LibraryScreen() {
   return (
     <View className="flex-1 bg-background dark:bg-background-dark">

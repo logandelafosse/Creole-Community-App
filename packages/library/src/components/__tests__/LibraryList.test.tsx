@@ -13,6 +13,7 @@ const row = (id: string, type: string, over: Record<string, unknown> = {}) => ({
   url: `https://example.com/r/${id}`,
   image_url: `https://example.com/${id}.jpg`,
   post_id: null,
+  languages: [],
   next_cursor: null,
   ...over,
 });
@@ -20,8 +21,8 @@ const row = (id: string, type: string, over: Record<string, unknown> = {}) => ({
 const ALL = [
   row('b1', 'book', { title: 'Zydeco book' }),
   row('v1', 'video', { title: 'Zydeco video', image_url: null }),
-  row('v2', 'video'),
-  row('l1', 'learning'),
+  row('v2', 'video', { languages: ['louisiana_spanish'] }),
+  row('l1', 'learning', { languages: ['kouri_vini', 'louisiana_french'] }),
 ];
 
 type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
@@ -29,15 +30,23 @@ type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Resu
 function fakeClient(handlers: Record<string, Handler> = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const all: Record<string, Handler> = {
-    search_resources: ({ type, search }) =>
+    search_resources: ({ type, language, search }) =>
       ok(
         ALL.filter(
           (r) =>
             (!type || r.type_code === type) &&
+            (!language || (r.languages as string[]).includes(String(language))) &&
             (!search || r.title.toLowerCase().includes(String(search).toLowerCase())),
         ),
       ),
-    list_learning_resources: () => ok(ALL.filter((r) => r.type_code === 'learning')),
+    list_learning_resources: ({ language }) =>
+      ok(
+        ALL.filter(
+          (r) =>
+            r.type_code === 'learning' &&
+            (!language || (r.languages as string[]).includes(String(language))),
+        ),
+      ),
     ...handlers,
   };
   const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
@@ -83,6 +92,29 @@ describe('LibraryList', () => {
     expect(screen.getByLabelText('Videos').props.accessibilityState.checked).toBe(true);
   });
 
+  test('a language filter combines with the type; a row shows its languages', async () => {
+    const { client, calls } = fakeClient();
+    await library(client);
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(4));
+    expect(
+      screen.getByLabelText(/^Title l1\. Learning\. Kouri-Vini\. Louisiana French\./),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('All languages').props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(1));
+    expect(screen.getByText('Title v2')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Books'));
+    await waitFor(() => expect(screen.getByText('No resources match your search')).toBeTruthy());
+    expect(searches(calls)).toEqual([
+      {},
+      { language: 'louisiana_spanish' },
+      { type: 'book', language: 'louisiana_spanish' },
+    ]);
+    await fireEvent.press(screen.getByText('Clear search'));
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(4));
+    expect(screen.getByLabelText('All languages').props.accessibilityState.checked).toBe(true);
+  });
+
   test('a search with no results says so and offers to clear it', async () => {
     const { client, calls } = fakeClient();
     await library(client);
@@ -95,7 +127,7 @@ describe('LibraryList', () => {
     expect(searches(calls).at(-1)).toEqual({});
   });
 
-  test('a resource opens its detail; Learn Kouri-Vini opens the learning list', async () => {
+  test('a resource opens its detail; Learn a language opens the learning list', async () => {
     const { client } = fakeClient();
     const onOpenResource = jest.fn();
     const onOpenLearning = jest.fn();
@@ -169,6 +201,37 @@ describe('LibraryList loading', () => {
     expect(screen.queryByText('Zydeco video')).toBeNull();
   });
 
+  test("a slow older language's answer is dropped; more loads keep the language", async () => {
+    let answerOld: (r: Result<unknown>) => void = () => undefined;
+    const { client, calls } = fakeClient({
+      search_resources: ({ language, cursor }) =>
+        language === 'kouri_vini'
+          ? new Promise((resolve) => (answerOld = resolve))
+          : ok(language && !cursor ? [{ ...ALL[2]!, next_cursor: 'c1' }] : ALL),
+    });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.press(screen.getByLabelText('Kouri-Vini'));
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await act(async () => answerOld(ok([ALL[0]])));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('Title v2')).toBeTruthy();
+    await endReached();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(searches(calls).at(-1)).toEqual({ language: 'louisiana_spanish', cursor: 'c1' });
+  });
+
+  test('a language with no resources says so and offers all languages', async () => {
+    const { client } = fakeClient({ search_resources: ({ language }) => ok(language ? [] : ALL) });
+    await library(client);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() => expect(screen.getByText('No resources in this language yet')).toBeTruthy());
+    await fireEvent.press(screen.getAllByText('All languages').at(-1)!);
+    await waitFor(() => expect(rows()).toHaveLength(4));
+  });
+
   test('more loads from the cursor without repeats; a failed load of more offers to try again', async () => {
     let failMore = true;
     const { client, calls } = fakeClient({
@@ -203,7 +266,7 @@ describe('LibraryList loading', () => {
     expect(screen.queryByLabelText('Loading more resources')).toBeNull();
   });
 
-  test('Clear search also sets the type back to All', async () => {
+  test('Clear search also sets the type back to All types', async () => {
     const { client, calls } = fakeClient();
     await library(client);
     await waitFor(() => expect(rows()).toHaveLength(4));
@@ -211,14 +274,14 @@ describe('LibraryList loading', () => {
     await waitFor(() => expect(screen.getByText('No resources match your search')).toBeTruthy());
     await fireEvent.press(screen.getByText('Clear search'));
     await waitFor(() => expect(rows()).toHaveLength(4));
-    expect(screen.getByLabelText('All').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByLabelText('All types').props.accessibilityState.checked).toBe(true);
     expect(screen.getByLabelText('Music').props.accessibilityState.checked).toBe(false);
     expect(searches(calls)).toEqual([{}, { type: 'music' }, {}]);
   });
 });
 
 describe('LearningList', () => {
-  test('lists the Kouri-Vini learning resources; Back leaves', async () => {
+  test('lists the learning resources; Back leaves', async () => {
     const { client, calls } = fakeClient();
     const onBack = jest.fn();
     const view = await render(
@@ -231,5 +294,22 @@ describe('LearningList', () => {
     expect(onBack).toHaveBeenCalled();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
+  });
+
+  test('filters by language, and says so when a language has none', async () => {
+    const { client, calls } = fakeClient();
+    await render(<LearningList client={client} onOpenResource={jest.fn()} onBack={jest.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(1));
+    await fireEvent.press(screen.getByLabelText('Louisiana Spanish'));
+    await waitFor(() =>
+      expect(screen.getByText('No learning resources in this language yet')).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByLabelText('Louisiana French'));
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(1));
+    expect(calls.map(([, args]) => args)).toEqual([
+      {},
+      { language: 'louisiana_spanish' },
+      { language: 'louisiana_french' },
+    ]);
   });
 });

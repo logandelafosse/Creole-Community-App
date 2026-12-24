@@ -3,10 +3,10 @@
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Badge, Button, Card, ErrorState, ScreenTop, Text } from '@kv/ui/native';
-import { ActivityIndicator, ScrollView } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { useResource } from '../index';
-import { ResourceImage, typeLabel, useOpenLink } from './ResourceParts';
+import { languageLabel, ResourceImage, typeLabel, useOpenLink } from './ResourceParts';
 
 export type ResourceDetailProps = {
   client: Client | null;
@@ -28,7 +28,14 @@ function Detail({ client, resourceId }: { client: Client; resourceId: string }) 
   return (
     <Card testID="resource-detail" className="mx-3">
       <ResourceImage resource={resource} wide />
-      {resource.type ? <Badge label={typeLabel(resource.type)} className="self-start" /> : null}
+      {resource.type || resource.languages.length > 0 ? (
+        <View className="flex-row flex-wrap gap-2">
+          {resource.type ? <Badge label={typeLabel(resource.type)} /> : null}
+          {resource.languages.map((code) => (
+            <Badge key={code} label={languageLabel(code)} />
+          ))}
+        </View>
+      ) : null}
       <Text variant="heading" accessibilityRole="header">
         {resource.title}
       </Text>
