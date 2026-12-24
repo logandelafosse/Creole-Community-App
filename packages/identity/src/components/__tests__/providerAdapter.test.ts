@@ -79,6 +79,8 @@ beforeEach(() => setOs('ios'));
 afterEach(() => {
   setOs(os);
   goApp.mockReturnValue(false);
+  mockStore.inBuild = true;
+  mockStore.fatalErrors.length = 0;
   jest.clearAllMocks();
 });
 
@@ -116,7 +118,6 @@ describe('readStoreAgeSignal', () => {
       mockStore.inBuild = false;
       setOs(platform);
       const signal = await readStoreAgeSignal();
-      mockStore.inBuild = true;
       expect(mockStore.fatalErrors).toEqual([]);
       expect(signal).toBe('unknown');
     },

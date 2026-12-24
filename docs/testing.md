@@ -99,6 +99,7 @@ The app must run in Expo Go (how to: [Run it in Expo Go](setup/local.md#run-it-i
 - `tools/expo-go/allow-list.json` lists the exceptions, each with a reason; an entry without a reason, or for a package no longer installed, fails. Allow a module only when the app still starts and degrades in Expo Go without it.
 - The root `package.json` `overrides` pin `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` to Expo Go's versions, because npm otherwise installs newer copies for other packages' peer ranges. Move them with the SDK on an upgrade (`npx expo install --fix`, then the overrides).
 - In Jest, `isRunningInExpoGo()` from `expo` returns false (`tools/jest/setup.js`); a test of Expo Go behaviour sets it to true. App code asks `inExpoGo()` from `@kv/kernel/native`.
+- Load a package that Expo Go or an older build may lack only after `hasNativeModule('<native name>')` from `@kv/kernel/native`, and outside `try`. Metro reports a `require` that fails from a press or an effect as a fatal error, so `catch` never runs; lint refuses a package `require` or `import()` inside `try`. Jest's `require` throws to the caller instead, so a test of a missing module records the fatal error and returns `undefined`, as `packages/identity/src/components/__tests__/providerAdapter.test.ts` does.
 
 ## Test tool overrides
 
