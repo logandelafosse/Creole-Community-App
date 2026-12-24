@@ -71,3 +71,49 @@ describe('storage rule', () => {
     expect(await lint('packages/actors/src/example.ts', write)).toContain('no-restricted-syntax');
   });
 });
+
+describe('package require inside try', () => {
+  const lazy = (load) =>
+    `export async function read() {\n  try {\n    return ${load};\n  } catch {\n    return null;\n  }\n}\n`;
+  const files = [
+    'packages/events/src/components/example.ts',
+    'packages/kernel/src/native.ts',
+    'packages/media/src/native.ts',
+    'apps/mobile/src/example.ts',
+  ];
+
+  test.each(files)('is an error, since the catch never sees the failure (%s)', async (file) => {
+    expect(await lint(file, lazy("require('expo-calendar/legacy')"))).toContain(
+      'no-restricted-syntax',
+    );
+    expect(await lint(file, lazy("await import('expo-calendar/legacy')"))).toContain(
+      'no-restricted-syntax',
+    );
+  });
+
+  test('a require after hasNativeModule, outside the try, is fine', async () => {
+    const code = [
+      'declare const hasNativeModule: (name: string) => boolean;',
+      'export async function read() {',
+      "  if (!hasNativeModule('ExpoCalendar')) return null;",
+      "  const calendar = require('expo-calendar/legacy') as typeof import('expo-calendar/legacy');",
+      '  try {',
+      '    return await calendar.getCalendarPermissionsAsync();',
+      '  } catch {',
+      '    return null;',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    expect(await lint(files[0], code)).not.toContain('no-restricted-syntax');
+  });
+
+  test("the app's own files and tests are left alone", async () => {
+    expect(await lint(files[3], lazy("require('./fakeAccount')"))).not.toContain(
+      'no-restricted-syntax',
+    );
+    expect(
+      await lint('packages/events/src/__tests__/example.test.ts', lazy("require('react-native')")),
+    ).not.toContain('no-restricted-syntax');
+  });
+});
