@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { LearningList, LibraryList } from '../../native';
+import { ResourceImage } from '../ResourceParts';
 
 // Titles and descriptions are Nouzòt's data; these stand in for them.
 const row = (id: string, type: string, over: Record<string, unknown> = {}) => ({
@@ -72,10 +74,63 @@ describe('LibraryList', () => {
     expect(screen.getByText('Zydeco book')).toBeTruthy();
     expect(screen.getByText('About b1')).toBeTruthy();
     expect(screen.getAllByText('Videos').length).toBeGreaterThan(1);
-    expect(screen.getByTestId('resource-image-b1')).toBeTruthy();
-    expect(screen.getByTestId('resource-image-v1-placeholder')).toBeTruthy();
+    expect(screen.getByTestId('resource-image-b1', { includeHiddenElements: true })).toBeTruthy();
+    expect(
+      screen.getByTestId('resource-image-v1-placeholder', { includeHiddenElements: true }),
+    ).toBeTruthy();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
+  });
+
+  const hidden = { includeHiddenElements: true };
+
+  test.each([
+    ['book', 'book', {}, 'Books'],
+    ['music', 'musical-notes', {}, 'Music'],
+    ['video', 'videocam', {}, 'Videos'],
+    ['learning', 'videocam', { url: 'https://youtu.be/x' }, 'Learning. Video'],
+    ['learning', 'document-text', { url: 'https://example.com/a.pdf' }, 'Learning. Document'],
+    ['learning', 'headset', { url: 'https://podcasts.apple.com/x' }, 'Learning. Audio'],
+    ['learning', 'globe-outline', {}, 'Learning. Website'],
+    ['a_new_type', 'globe-outline', {}, 'Website'],
+  ] as const)('a %s resource shows the %s icon, with and without a picture', async (...given) => {
+    const [type, icon, over, words] = given;
+    const rows = [row('p', type, over), row('t', type, { ...over, image_url: null })];
+    const { client } = fakeClient({ search_resources: () => ok(rows) });
+    await library(client);
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(2));
+    const drawn = screen.getAllByTestId(/^resource-icon-/, hidden);
+    const glyph = String.fromCodePoint(Number(Ionicons.glyphMap[icon]));
+    expect(drawn).toHaveLength(2);
+    for (const el of drawn) expect(el).toHaveTextContent(glyph);
+    // The row says it in words, so a screen reader skips the picture and the icon.
+    expect(screen.getByLabelText(`Title p. ${words}. About p`)).toBeTruthy();
+    expect(screen.queryAllByTestId(/^resource-(icon|image)-/)).toEqual([]);
+  });
+
+  test("a picture that doesn't load gives way to the icon, until there is another", async () => {
+    const at = (imageUrl: string) => (
+      <ResourceImage
+        resource={{
+          id: 'b1',
+          type: 'book',
+          languages: [],
+          title: 'Title b1',
+          description: null,
+          url: 'https://example.com',
+          imageUrl,
+          postId: null,
+        }}
+      />
+    );
+    const view = await render(at('https://example.com/1.jpg'));
+    const find = (id: string) => screen.queryByTestId(id, hidden);
+    expect(find('resource-image-b1-placeholder')).toBeNull();
+    await fireEvent(find('resource-image-b1')!, 'error');
+    expect(find('resource-image-b1')).toBeNull();
+    expect(find('resource-image-b1-placeholder')).toBeTruthy();
+    await view.rerender(at('https://example.com/2.jpg'));
+    expect(find('resource-image-b1')).toBeTruthy();
   });
 
   test('search and type filter combine', async () => {
