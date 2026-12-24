@@ -4,7 +4,7 @@
 -- validation is reported with its external id.
 -- Test data is neutral English; Nouzòt's own names are not written here.
 begin;
-select plan(38);
+select plan(41);
 
 -- api.import_source as the server: (resources, organizations, announced, failed ids), or the error.
 create function pg_temp.run(export jsonb, error text default null, key text default 'nouzot')
@@ -193,6 +193,24 @@ select is(
   row(0, 1, true, null::text)::text, 'a run with only an organization');
 select is((select name from actors.pages where actor_id = :'o1_id'), 'Managed name',
   'a claimed page is not overwritten by the import');
+
+-- Languages (0087) --------------------------------------------------------------------------
+update sources.sources set config = config || '{"announce": false}' where source_key = 'nouzot';
+select is(
+  pg_temp.run(jsonb_build_object(
+    'resources', jsonb_build_array(
+      pg_temp.res('g1', 'Two languages') || '{"languages": ["kouri_vini", "louisiana_french"]}',
+      pg_temp.res('g2', 'No language'),
+      pg_temp.res('g3', 'Unknown language') || '{"languages": ["fr"]}',
+      pg_temp.res('g4', 'Not a list') || '{"languages": "kouri_vini"}',
+      pg_temp.res('g5', 'Not text') || '{"languages": [1]}'),
+    'organizations', '[]'::jsonb)),
+  row(2, 0, false, 'g3,g4,g5')::text,
+  'languages must be a list of known codes; a row without them goes in');
+select is((select languages from library.resources where external_id = 'g1'),
+  '{kouri_vini,louisiana_french}'::text[], 'a resource keeps its languages');
+select is((select languages from library.resources where external_id = 'g2'), '{}'::text[],
+  'a resource without languages has none');
 
 -- Failures ----------------------------------------------------------------------------------
 select is(pg_temp.run(null, 'fetch:timeout'), null, 'a later failed fetch returns no counts');

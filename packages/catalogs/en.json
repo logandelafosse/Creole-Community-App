@@ -151,10 +151,18 @@
         "video": "Videos",
         "music": "Music"
       },
+      "languages": {
+        "label": "Languages",
+        "all": "All languages",
+        "kouri_vini": "Kouri-Vini",
+        "louisiana_french": "Louisiana French",
+        "louisiana_spanish": "Louisiana Spanish"
+      },
       "learn": {
-        "title": "Learn Kouri-Vini",
-        "body": "Resources for learning the language",
-        "empty": "No learning resources yet"
+        "title": "Learn a language",
+        "body": "Lessons, dictionaries and more for Kouri-Vini, Louisiana French and Louisiana Spanish",
+        "empty": "No learning resources yet",
+        "noneInLanguage": "No learning resources in this language yet"
       },
       "empty": {
         "title": "No resources yet",

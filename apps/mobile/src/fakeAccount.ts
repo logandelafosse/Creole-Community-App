@@ -130,6 +130,30 @@ function sampleComments(now: Date) {
   ];
 }
 
+/** English sample library resources, in title order; examples of each type and language. */
+const SAMPLE_RESOURCES = [
+  { type_code: 'book', title: 'Sample Anthology', languages: ['kouri_vini', 'louisiana_french'] },
+  { type_code: 'learning', title: 'Sample Dictionary', languages: ['louisiana_french'] },
+  { type_code: 'learning', title: 'Sample Glossary', languages: ['louisiana_spanish'] },
+  { type_code: 'learning', title: 'Sample Lessons', languages: ['kouri_vini'] },
+  { type_code: 'music', title: 'Sample Playlist', languages: ['kouri_vini'] },
+  { type_code: 'video', title: 'Sample Story Hour', languages: [] },
+].map((r, i) => ({
+  ...r,
+  resource_id: `fake-resource-${i + 1}`,
+  description: 'A sample resource for device tests.',
+  url: 'https://example.com/sample',
+  image_url: null,
+  post_id: null,
+  next_cursor: null,
+}));
+
+/** The sample resources of a type and a language, or of all; the fake ignores the search. */
+const resourcesOf = (type: unknown, language: unknown) =>
+  SAMPLE_RESOURCES.filter(
+    (r) => (!type || r.type_code === type) && (!language || r.languages.includes(String(language))),
+  );
+
 type GroupRow = {
   group_id: string;
   name: string;
@@ -594,6 +618,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       state === 'active'
         ? ok(groups.filter((g) => roles.has(g.group_id)).map(groupCard))
         : err('not_active'),
+    search_resources: (args) => ok(resourcesOf(args.type, args.language)),
+    list_learning_resources: (args) => ok(resourcesOf('learning', args.language)),
+    get_resource: (args) => ok(SAMPLE_RESOURCES.filter((r) => r.resource_id === args.resource)),
     search_groups: (args) => {
       if (state !== 'active') return err('not_active');
       const term = String(args.search ?? '').toLowerCase();

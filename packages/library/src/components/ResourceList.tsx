@@ -1,30 +1,39 @@
-// The Library tab (K79): search, type filters and the resources, with a
-// one-tap entry to the Kouri-Vini learning resources (US-44). Titles and
-// descriptions are Nouzòt's own data; type names and the rest are app text.
+// The Library tab (K79): search, language and type filters and the resources,
+// with a one-tap entry to the learning resources (US-44), which filter by
+// language too. Titles and descriptions are Nouzòt's own data; type and
+// language names and the rest are app text.
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { softShadow } from '@kv/ui';
 import { Button, Chip, EmptyState, ErrorState, Input, ScreenTop, Text } from '@kv/ui/native';
-import { useEffect, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import {
+  LIBRARY_LANGUAGES,
   RESOURCE_TYPES,
   useResources,
+  type LibraryLanguage,
   type Resource,
   type ResourceFilter,
   type ResourceType,
 } from '../index';
-import { ResourceImage, typeLabel } from './ResourceParts';
+import { languageLabel, ResourceImage, typeLabel } from './ResourceParts';
 
 type OpenProps = { client: Client | null; onOpenResource: (resource: Resource) => void };
 export type LibraryListProps = OpenProps & { onOpenLearning: () => void };
 export type LearningListProps = OpenProps & { onBack: () => void };
 
-/** A resource as one screen-reader element: title, type and description. */
+/** A resource's type, then its languages, as labels. */
+const kinds = (r: Resource): Shown[] => [
+  ...(r.type ? [typeLabel(r.type)] : []),
+  ...r.languages.map(languageLabel),
+];
+
+/** A resource as one screen-reader element: title, type, languages and description. */
 const rowLabel = (r: Resource) =>
-  [r.title, r.type && typeLabel(r.type), r.description]
+  [r.title, ...kinds(r), r.description]
     .filter((part): part is Shown => !!part)
     .map(shownLabel)
     .join('. ');
@@ -48,9 +57,14 @@ function Row({ resource, onOpen }: { resource: Resource; onOpen: () => void }) {
         >
           {resource.title}
         </Text>
-        {resource.type ? (
+        {kinds(resource).length > 0 ? (
           <Text variant="caption" tone="muted">
-            <ShownText value={typeLabel(resource.type)} />
+            {kinds(resource).map((label, i) => (
+              <Fragment key={i}>
+                {i > 0 ? ' · ' : null}
+                <ShownText value={label} />
+              </Fragment>
+            ))}
           </Text>
         ) : null}
         {resource.description ? (
@@ -77,6 +91,52 @@ function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
     </View>
   );
 }
+
+type ChipRowProps<Code extends string> = {
+  label: string;
+  /** The first chip, which shows every resource. */
+  all: Shown;
+  codes: readonly Code[];
+  labelOf: (code: Code) => Shown;
+  value: Code | null;
+  onChange: (code: Code | null) => void;
+};
+
+/** One row of filter chips: all, or one code. */
+function ChipRow<Code extends string>(props: ChipRowProps<Code>) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={props.label}
+      className="-mx-4"
+      contentContainerClassName="gap-2 px-4 py-1"
+    >
+      {[null, ...props.codes].map((code) => (
+        <Chip
+          key={code ?? 'all'}
+          role="radio"
+          label={code ? props.labelOf(code) : props.all}
+          selected={props.value === code}
+          onPress={() => props.onChange(code)}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+type LanguageChipsProps = Pick<ChipRowProps<LibraryLanguage>, 'value' | 'onChange'>;
+
+const LanguageChips = (props: LanguageChipsProps) => (
+  <ChipRow
+    label={t('screens.library.languages.label')}
+    all={term('screens.library.languages.all')}
+    codes={LIBRARY_LANGUAGES}
+    labelOf={languageLabel}
+    {...props}
+  />
+);
 
 const Gap = () => <View className="h-3" />;
 
@@ -157,6 +217,7 @@ function Library({
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [type, setType] = useState<ResourceType | null>(null);
+  const [language, setLanguage] = useState<LibraryLanguage | null>(null);
   // The search follows the box once typing pauses, or at once on the search key.
   useEffect(() => {
     const timer = setTimeout(() => setSearch(text), 300);
@@ -166,8 +227,9 @@ function Library({
     setText('');
     setSearch('');
     setType(null);
+    setLanguage(null);
   };
-  const filtered = type !== null || search.trim() !== '';
+  const filtered = type !== null || language !== null || search.trim() !== '';
 
   const header = (
     <View className="gap-3 px-4 pt-2">
@@ -196,24 +258,15 @@ function Library({
         returnKeyType="search"
         autoCorrect={false}
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t('screens.library.types.label')}
-        className="-mx-4"
-        contentContainerClassName="gap-2 px-4 py-1"
-      >
-        {[null, ...RESOURCE_TYPES].map((code) => (
-          <Chip
-            key={code ?? 'all'}
-            role="radio"
-            label={code ? typeLabel(code) : term('screens.library.types.all')}
-            selected={type === code}
-            onPress={() => setType(code)}
-          />
-        ))}
-      </ScrollView>
+      <LanguageChips value={language} onChange={setLanguage} />
+      <ChipRow
+        label={t('screens.library.types.label')}
+        all={term('screens.library.types.all')}
+        codes={RESOURCE_TYPES}
+        labelOf={typeLabel}
+        value={type}
+        onChange={setType}
+      />
     </View>
   );
 
@@ -232,7 +285,7 @@ function Library({
   return (
     <Resources
       client={client}
-      filter={{ kind: 'search', type, search }}
+      filter={{ kind: 'search', type, language, search }}
       header={header}
       empty={empty}
       onOpenResource={onOpenResource}
@@ -246,25 +299,35 @@ export function LibraryList({ client, ...props }: LibraryListProps) {
   return client ? <Library client={client} {...props} /> : unavailable;
 }
 
-const LEARNING: ResourceFilter = { kind: 'learning' };
-
-/** The Kouri-Vini learning resources (US-44), opened from the Library tab. */
+/** The learning resources (US-44), in one language or all, opened from the Library tab. */
 export function LearningList({ client, onOpenResource, onBack }: LearningListProps) {
+  const [language, setLanguage] = useState<LibraryLanguage | null>(null);
   if (!client) return unavailable;
   const header = (
-    <View className="gap-1">
+    <View className="gap-2">
       <ScreenTop title={LEARN} onBack={onBack} backLabel={term('screens.library.back')} />
       <Text tone="muted" className="px-4">
         <ShownText value={LEARN_BODY} />
       </Text>
+      <View className="px-4">
+        <LanguageChips value={language} onChange={setLanguage} />
+      </View>
     </View>
+  );
+  const empty = language ? (
+    <EmptyState
+      title={term('screens.library.learn.noneInLanguage')}
+      action={{ label: term('screens.library.languages.all'), onPress: () => setLanguage(null) }}
+    />
+  ) : (
+    <EmptyState title={term('screens.library.learn.empty')} />
   );
   return (
     <Resources
       client={client}
-      filter={LEARNING}
+      filter={{ kind: 'learning', language }}
       header={header}
-      empty={<EmptyState title={term('screens.library.learn.empty')} />}
+      empty={empty}
       onOpenResource={onOpenResource}
     />
   );

@@ -4,10 +4,14 @@ import { t, term } from '@kv/localization';
 import { useCallback, useState } from 'react';
 import { Image, View } from 'react-native';
 
-import type { Resource, ResourceType } from '../index';
+import type { LibraryLanguage, Resource, ResourceType } from '../index';
 
 /** A type's label; the server stores codes only. */
 export const typeLabel = (type: ResourceType) => term(`screens.library.types.${type}`);
+
+/** A language's label; the server stores codes only. */
+export const languageLabel = (language: LibraryLanguage) =>
+  term(`screens.library.languages.${language}`);
 
 /** The resource's picture, or the design's sand placeholder, labeled as no picture. */
 export function ResourceImage({ resource, wide }: { resource: Resource; wide?: boolean }) {

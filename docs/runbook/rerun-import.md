@@ -2,6 +2,10 @@
 
 Owner: Logan.
 
+## The library file (no functions needed)
+
+`node scripts/db/import-library.mjs --env dev` loads `data/library/nouzot.json` into the library and the directory, with the same `.env.dev` as `migrate.mjs`. Apply the migrations first. It prints how many resources each language has. Edit the file and run it again to change or add rows; a row taken out of the file stays in the library. For prod, `--env prod`, and type the prod ref back.
+
 ## The Nouzòt import (no schedule)
 
 1. Check its export address: `select config ->> 'export_url' from sources.sources where source_key = 'nouzot';`

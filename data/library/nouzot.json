@@ -1,0 +1,1820 @@
+{
+  "resources": [
+    {
+      "external_id": "lc-bk-0878057099",
+      "title": "Cajun and Creole Folktales: The French Oral Tradition of South Louisiana",
+      "type": "book",
+      "url": "https://www.amazon.com/Cajun-Creole-Folktales-Tradition-Louisiana/dp/0878057099/",
+      "description": "By Barry Jean Ancelet",
+      "image_url": "https://m.media-amazon.com/images/I/41e4LFd523L._SY445_SX342_ML2_.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-bk-0975424459",
+      "title": "Contes et Récits de la Louisiane créole, Tome I",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/contes1",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-bk-1387374486",
+      "title": "Le Langaj a Lèspwa",
+      "type": "book",
+      "url": "https://www.amazon.com/Langaj-L%C3%A8spwa-French-Creole/dp/1387374486/",
+      "description": "By Taalib Pierre-Auguste",
+      "image_url": "https://m.media-amazon.com/images/I/41t26EhT67L._SY445_SX342_ML2_.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-bk-1387391380",
+      "title": "Koushma: Kondamé-la",
+      "type": "book",
+      "url": "https://www.amazon.com/Koushma-Kondam%C3%A9-French-Taalib-Pierre-Auguste/dp/1387391380/",
+      "description": "By Taalib Pierre-Auguste",
+      "image_url": "https://m.media-amazon.com/images/I/41joOQscS5L._SY445_SX342_ML2_.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-bk-1935754106",
+      "title": "Louisiana Folktales: Lupin Bouki and Other Creole Stories in French Dialect and English Translation",
+      "type": "book",
+      "url": "https://www.amazon.com/Louisiana-Folktales-Stories-Dialect-Translation/dp/1935754106/",
+      "description": "By Alcée Fortier",
+      "image_url": "https://m.media-amazon.com/images/I/41jFxgN92XL._SY445_SX342_ML2_.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-bk-9780979323089",
+      "title": "Contes et Récits de la Louisiane créole, Tome II",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/antho2",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-bk-9781732092570",
+      "title": "Contes et Récits de la Louisiane créole, Tome III",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/contes3",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-bk-9781735360546",
+      "title": "Févi",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/fvi",
+      "description": "Published by Centenary College of Louisiana Press",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-bk-9798987353646",
+      "title": "Contes et Récits de la Louisiane créole, Tome IV",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/anthoiv",
+      "image_url": "https://images.squarespace-cdn.com/content/v1/5de6c95a6afddc171fc75417/1718206591431-V2LSZJJY9WJYCUYRGV8Q/antho-4-sq.png",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-bk-9798993188904",
+      "title": "Kréyol dan la gazèt",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/gazet",
+      "description": "By Taalib Pierre-Auguste",
+      "image_url": "https://images.squarespace-cdn.com/content/v1/5de6c95a6afddc171fc75417/ea76725b-5c24-41f5-909c-42cd80310fdc/gazet-sq.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-bk-9798993188997",
+      "title": "Contes et Récits de la Louisiane créole, Tome V",
+      "type": "book",
+      "url": "https://www.editionstintamarre.com/catalogue/contes-5",
+      "image_url": "https://images.squarespace-cdn.com/content/v1/5de6c95a6afddc171fc75417/44934eeb-e544-4cde-a23b-2ae5eeed404f/antho5-ss.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-sp-0RhEYuPUXQNRd3UDW84RRN",
+      "title": "Mizik dan kv",
+      "type": "music",
+      "url": "https://open.spotify.com/playlist/0RhEYuPUXQNRd3UDW84RRN",
+      "description": "Spotify playlist",
+      "image_url": "https://mosaic.scdn.co/300/ab67616d00001e022a619dcf00d00f1d4beca1b0ab67616d00001e0283b17bfeeaaad285c03f1713ab67616d00001e0285c7b30d02db1af2e33b203aab67616d00001e02e63db8e85384b440fe6b886b",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-sp-5XNwwEU5WsKk3zAAJgu8OE",
+      "title": "Kréyòl Lalwizyan",
+      "type": "music",
+      "url": "https://open.spotify.com/playlist/5XNwwEU5WsKk3zAAJgu8OE",
+      "description": "Spotify playlist",
+      "image_url": "https://mosaic.scdn.co/300/ab67616d00001e025d44bb2e78eab8022f2bb5e6ab67616d00001e027314f4f37345afb934b11798ab67616d00001e0279c5e0ecd475ad67566a13fcab67616d00001e028f345e6496400de09296d81a",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-sp-6reyFCt8zrKv5dJNjRKlih",
+      "title": "Kouri-vini",
+      "type": "music",
+      "url": "https://open.spotify.com/playlist/6reyFCt8zrKv5dJNjRKlih",
+      "description": "Spotify playlist",
+      "image_url": "https://mosaic.scdn.co/300/ab67656300005f1f26249c80b9064c0286f7b598ab67656300005f1f836dda83622b2b62215d8095ab67656300005f1f86b14209b71cebe001ce3176ab67656300005f1ff138ab072f467c496a45b50b",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-web-ti-liv-kreyol",
+      "title": "Ti liv Kréyòl",
+      "type": "learning",
+      "url": "https://sites.google.com/view/learnlouisianacreole/",
+      "description": "By Adrien Guillory-Chatman, Oliver Mayeux, Nathan Wendte, and Herbert J. Wiltz",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt--ocIfjydeYA",
+      "title": "A Gumbo Ingredients List in Kouri-Vini",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=-ocIfjydeYA",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/-ocIfjydeYA/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-0Eq9mkAegf4",
+      "title": "The Sound of the Kouri-Vini / Louisiana Creole language (Numbers, Greetings, Words & Sample Text)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=0Eq9mkAegf4",
+      "description": "Video by ILoveLanguages!",
+      "image_url": "https://i.ytimg.com/vi/0Eq9mkAegf4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-0dw7EKAUuHQ",
+      "title": "LACréole Show 2",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=0dw7EKAUuHQ",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/0dw7EKAUuHQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-0xr8fqA5nYg",
+      "title": "Frwi",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=0xr8fqA5nYg",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/0xr8fqA5nYg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-1Hnz-_lGBFo",
+      "title": "Kouri-vini 101 | The History and Development of Louisiana Creole + Greetings",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=1Hnz-_lGBFo",
+      "description": "Video by Louisiana Public Broadcasting",
+      "image_url": "https://i.ytimg.com/vi/1Hnz-_lGBFo/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-1L3x2GMMzgs",
+      "title": "Louisiana Creole (Kouri-vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=1L3x2GMMzgs",
+      "description": "Video by Digital Boondocks",
+      "image_url": "https://i.ytimg.com/vi/1L3x2GMMzgs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-1kADeg3eyXQ",
+      "title": "Lapin é ti Négrès Kongó",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=1kADeg3eyXQ",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/1kADeg3eyXQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-2hFskEc4ZUc",
+      "title": "Kraemer/Bayou Boeuf Creole - Vickie Clement and George Clement. PT 1",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=2hFskEc4ZUc",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/2hFskEc4ZUc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-2iKAqEDkldc",
+      "title": "Louisiana Creole Alphabet (Updated)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=2iKAqEDkldc",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/2iKAqEDkldc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-33AI7o2QrfM",
+      "title": "Kouri-Vini 101 | Sentence Structure and Personal Pronouns | Episode 2",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=33AI7o2QrfM",
+      "description": "Video by Louisiana Public Broadcasting",
+      "image_url": "https://i.ytimg.com/vi/33AI7o2QrfM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-3rA2BWYEvjs",
+      "title": "Jimmy Peters | Jiré | Mizik Kréyòl Lalwizyàn | Depression Era",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=3rA2BWYEvjs",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/3rA2BWYEvjs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-4McWfCFCwbk",
+      "title": "St. Martinville discrimination story (Louisiana Creole)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=4McWfCFCwbk",
+      "description": "Video by Tom Klingler",
+      "image_url": "https://i.ytimg.com/vi/4McWfCFCwbk/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-4fLStVYk96k",
+      "title": "Bon 4 jwiyè!",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=4fLStVYk96k",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/4fLStVYk96k/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-6CKL37EsHP0",
+      "title": "Subject Pronouns/Present Tense in Kouri-Vini(Louisiana Creole)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=6CKL37EsHP0",
+      "description": "Video by AlonParlé(Kouri-Vini Lessons)",
+      "image_url": "https://i.ytimg.com/vi/6CKL37EsHP0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-6HMJe2goIuI",
+      "title": "Koté laplaj-la",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=6HMJe2goIuI",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/6HMJe2goIuI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-6QskhWaJdpY",
+      "title": "Kathleen Davis, Cecilia (Louisiana Creole)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=6QskhWaJdpY",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/6QskhWaJdpY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-6ZCcQZXo4uI",
+      "title": "Un tempèt ap vini.",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=6ZCcQZXo4uI",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/6ZCcQZXo4uI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-7312ipPZc68",
+      "title": "#TeeBelle Talks #Scandal",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=7312ipPZc68",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/7312ipPZc68/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-8CWqsHmP3fY",
+      "title": "LACréole Show 1",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=8CWqsHmP3fY",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/8CWqsHmP3fY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-8WBzL2wfduw",
+      "title": "Hiram Sampy I Mô Kèr Kassé I Mizik Kréyòl Lalwizyàn I Post Vietnam Era",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=8WBzL2wfduw",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/8WBzL2wfduw/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-9HVeCu96a3E",
+      "title": "Learn Louisiana Creole (Kouri-Vini) Lesson 1",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=9HVeCu96a3E",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/9HVeCu96a3E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-9lnrMQfx8vE",
+      "title": "Févi: Prémiyé liv ékri é pibliyé 100% en Kouri-Vini! Parti 2.",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=9lnrMQfx8vE",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/9lnrMQfx8vE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-9qtiaSTLSzg",
+      "title": "Why Accent Marks Matter in KV: Homophones & Homonyms (English & KV)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=9qtiaSTLSzg",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/9qtiaSTLSzg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-9tDA5PaOcuU",
+      "title": "#TeeBelle 's #DaysOfOurLives update in #Creole #LouisianaFrench #French",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=9tDA5PaOcuU",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/9tDA5PaOcuU/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-Al6VNcKBobM",
+      "title": "LACréole Show S2E15 : Herbert Wiltz",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Al6VNcKBobM",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/Al6VNcKBobM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-B1MjRWctWhg",
+      "title": "Torti",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=B1MjRWctWhg",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/B1MjRWctWhg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-BgtkyBI3Xuk",
+      "title": "In fiy yé pèl Dañèl",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=BgtkyBI3Xuk",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/BgtkyBI3Xuk/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-CJ5WQ_oshHE",
+      "title": "Bouki & Lapin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=CJ5WQ_oshHE",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/CJ5WQ_oshHE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-CmpGAvmrOEc",
+      "title": "Kompè Bouki é Makàk-yé",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=CmpGAvmrOEc",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/CmpGAvmrOEc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-DGrNv_S19yg",
+      "title": "Gumb-Oh! Là Là: Herbert Wiltz",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=DGrNv_S19yg",
+      "description": "Video by CODOFIL Louisiane",
+      "image_url": "https://i.ytimg.com/vi/DGrNv_S19yg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Dggvm9JISW4",
+      "title": "\"Zozo Mokœr\" (Louisiana Creole poem)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Dggvm9JISW4",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/Dggvm9JISW4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ErZC7WOtxzo",
+      "title": "LACréole Show S3E2 : Bryan Dupree (Beausoleil Books)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ErZC7WOtxzo",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/ErZC7WOtxzo/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-F-cS__nqd6A",
+      "title": "LACreole S2E3: Drake LeBlanc et Will McGrew avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=F-cS__nqd6A",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/F-cS__nqd6A/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-G0GQh0s-suE",
+      "title": "\"Parès-la\" (Poem in Kouri-Vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=G0GQh0s-suE",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/G0GQh0s-suE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-GVypBf2WnS0",
+      "title": "LACréole Show S2E9: Rachel Doherty avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=GVypBf2WnS0",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/GVypBf2WnS0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-H78_lc_xFeM",
+      "title": "Cajun French (Creole dialect): \"C'est Sophie Guidry\" by: Emily Lopez, LSU",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=H78_lc_xFeM",
+      "description": "Video by Emily Lopez",
+      "image_url": "https://i.ytimg.com/vi/H78_lc_xFeM/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-HuhNYr_p9g8",
+      "title": "The Louisiana Creole language, casually spoken | Taalib speaking Kouri-Vini | Wikitongues",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=HuhNYr_p9g8",
+      "description": "Video by Wikitongues",
+      "image_url": "https://i.ytimg.com/vi/HuhNYr_p9g8/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-I2ewk8zefHQ",
+      "title": "Sean Ardoin on the LACréole Show: \"Our language is who I am, it's my culture.\"",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=I2ewk8zefHQ",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/I2ewk8zefHQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-I3bFbhoG1aY",
+      "title": "Lesson 1: Basics in Louisiana Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=I3bFbhoG1aY",
+      "description": "Video by Taalib Pierre-Auguste",
+      "image_url": "https://i.ytimg.com/vi/I3bFbhoG1aY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ILDJ42fI0zs",
+      "title": "Kompè Lapin é mishy Din",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ILDJ42fI0zs",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/ILDJ42fI0zs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-IVxrHYrVJwA",
+      "title": "Emotions in Louisiana Creole (no background music)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=IVxrHYrVJwA",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/IVxrHYrVJwA/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-IXlXCnvcBjY",
+      "title": "Oral History Forum I Mô Garçon",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=IXlXCnvcBjY",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/IXlXCnvcBjY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-IlbHQJfHIN4",
+      "title": "Dr Herbert Wiltz (La Lang Kreyol Lwizyané)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=IlbHQJfHIN4",
+      "description": "Video by Cedric Watson",
+      "image_url": "https://i.ytimg.com/vi/IlbHQJfHIN4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Iv-zsC8EJ_I",
+      "title": "Kid Ory | Eh, La Bas! | Mizik Kréyòl Lalwizyàn | Post World War II",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=Iv-zsC8EJ_I",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/Iv-zsC8EJ_I/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-J697J47onwg",
+      "title": "LACréole Show S2E12 : Lawson Ota avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=J697J47onwg",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/J697J47onwg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-JGd3zr1Kggs",
+      "title": "Nonc Pierre - koté lékòl",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=JGd3zr1Kggs",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/JGd3zr1Kggs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-JLWXWt7z0fs",
+      "title": "m'apé soufri un ti brin",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=JLWXWt7z0fs",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/JLWXWt7z0fs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-JdgduAkp_-s",
+      "title": "Kraemer/Bayou Boeuf Creole - Vickie Clement and George Clement. PT 2",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=JdgduAkp_-s",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/JdgduAkp_-s/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-KOCQ6NoI5es",
+      "title": "Viv ak COVID-19 - Life with COVID-19 (KV & English)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=KOCQ6NoI5es",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/KOCQ6NoI5es/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-KnEpi7FxAaE",
+      "title": "Shin avè Tig (kont dan kouri-vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=KnEpi7FxAaE",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/KnEpi7FxAaE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-KxCMjd83h1w",
+      "title": "Accent Marks (Diacritics) in Louisiana Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=KxCMjd83h1w",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/KxCMjd83h1w/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-LN5ISmceeWI",
+      "title": "Vive la Louisiane-la Louisiane fait la Ronde-M. Robin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=LN5ISmceeWI",
+      "description": "Video by Susan Spillman",
+      "image_url": "https://i.ytimg.com/vi/LN5ISmceeWI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Laslrkl6Yt4",
+      "title": "Parlé en Kréyòl Lalwizyàn e Kréyòl Ayisyin pendan Fèstival Intærnasyonal 2019",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Laslrkl6Yt4",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/Laslrkl6Yt4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-MTgBnoJH00E",
+      "title": "Lakriz COVID-la – komen mo rès aktif",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=MTgBnoJH00E",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/MTgBnoJH00E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-MYSN9_wkUvM",
+      "title": "Animals & Insects",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=MYSN9_wkUvM",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/MYSN9_wkUvM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-NIm7LPt2rdY",
+      "title": "\"Mé kofær t’olé aprenn ça?\" (Poem in Kouri-Vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=NIm7LPt2rdY",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/NIm7LPt2rdY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-NMBVCEq8TLU",
+      "title": "Michael speaking Kouri-Vini | Louisiana Creole language | Wikitongues",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=NMBVCEq8TLU",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/NMBVCEq8TLU/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Ol6d63myjvU",
+      "title": "LACreole Show S2E5: Jay Schexnaydre avec Taalib Auguste et Beau Brown",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Ol6d63myjvU",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/Ol6d63myjvU/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-PeB2cSOt1Is",
+      "title": "Learn Louisiana Creole (Kouri-Vini) Lesson 2",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=PeB2cSOt1Is",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/PeB2cSOt1Is/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-QYRoqe4liGM",
+      "title": "Edier Segura | Un Té Pa Gain de L'air | Mizik Kréyòl Lalwizyàn | Interwar Period",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=QYRoqe4liGM",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/QYRoqe4liGM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-QodpvU-Z2PI",
+      "title": "Le bijou sur le Bayou Teche",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=QodpvU-Z2PI",
+      "description": "Video by Tom Klingler",
+      "image_url": "https://i.ytimg.com/vi/QodpvU-Z2PI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-QrPD1m5Q1kQ",
+      "title": "Parès-la (Laziness) - Poem in Louisiana Creole",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=QrPD1m5Q1kQ",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/QrPD1m5Q1kQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Rf7s40NbAiI",
+      "title": "Lafranchi lépisod 2: Négritid, Afro-Kréyol v. Afro-Mérikin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Rf7s40NbAiI",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/Rf7s40NbAiI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-SHz_HKAyuoM",
+      "title": "Kouri-Vini. 10/5/22. raw/unedited conversation.",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=SHz_HKAyuoM",
+      "description": "Video by Bible of New Orleans",
+      "image_url": "https://i.ytimg.com/vi/SHz_HKAyuoM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Ss694YMBVFs",
+      "title": "Louisiana Creole/ Kouri-Vini| Fi Di Kulcha- Episode 41 ft @rouganou2651",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Ss694YMBVFs",
+      "description": "Video by CharisMaggietv",
+      "image_url": "https://i.ytimg.com/vi/Ss694YMBVFs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-TBs-owBNk1w",
+      "title": "Fraz-yé dan kouri-vini",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=TBs-owBNk1w",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/TBs-owBNk1w/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-TLkhTPf9ieE",
+      "title": "Mo surmont -- Maya Angelou",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=TLkhTPf9ieE",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/TLkhTPf9ieE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Ta-ePqsKaO0",
+      "title": "#TeeBelle 's #SCANDAL UPDATE, in #Creole #French #LouisianaFrench",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Ta-ePqsKaO0",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/Ta-ePqsKaO0/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-Ta5vjEkrggU",
+      "title": "Ben Guine \"Fivar,Fever\"",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Ta5vjEkrggU",
+      "description": "Video by Dr. Barry Ancelet",
+      "image_url": "https://i.ytimg.com/vi/Ta5vjEkrggU/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-UZVR6ALQkmw",
+      "title": "To wa Wawaron",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=UZVR6ALQkmw",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/UZVR6ALQkmw/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-UkFdjMO8Y-w",
+      "title": "gombo filé",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=UkFdjMO8Y-w",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/UkFdjMO8Y-w/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-UlgDw28v64c",
+      "title": "LACreole Show S2E4: André Philippe et Brian Costello avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=UlgDw28v64c",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/UlgDw28v64c/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-UzIDMG9asu0",
+      "title": "Lève ta main! / Lévé tô lamin! / Raise your hand!",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=UzIDMG9asu0",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/UzIDMG9asu0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-VHxcwUWZXs4",
+      "title": "Sint-Marí [The Hail Mary in Louisiana Creole]",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=VHxcwUWZXs4",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/VHxcwUWZXs4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-VmWqtZaHXS8",
+      "title": "Fats Domino | Hé Làba | Mizik Kréyòl Lalwizyàn | Post World War II",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=VmWqtZaHXS8",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/VmWqtZaHXS8/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-W5nFroKqHP4",
+      "title": "Kouri-Vini, Haitian and Mauritius Creole Language Comparison",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=W5nFroKqHP4",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/W5nFroKqHP4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Xf8X2nLCGAo",
+      "title": "#TeeBelle answers students from Henry Heights Elementary, a French Immersion school in Lake Charles",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Xf8X2nLCGAo",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/Xf8X2nLCGAo/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Xj_AtDj-LT4",
+      "title": "\"Allons Manger\" Cajun French with Creole dialect",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Xj_AtDj-LT4",
+      "description": "Video by Emily Lopez",
+      "image_url": "https://i.ytimg.com/vi/Xj_AtDj-LT4/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-Y5to-91Ax-g",
+      "title": "Pointe Coupee Creoles | La Veillée",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Y5to-91Ax-g",
+      "description": "Video by Louisiana Public Broadcasting",
+      "image_url": "https://i.ytimg.com/vi/Y5to-91Ax-g/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-YOjRWIwIi5s",
+      "title": "Lon zoréy-yé a Lapin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=YOjRWIwIi5s",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/YOjRWIwIi5s/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-YkGKZuSkhBA",
+      "title": "Brenda Thibodaux Lalonde",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=YkGKZuSkhBA",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/YkGKZuSkhBA/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-Z9EsH6UoYFM",
+      "title": "LACréole Show S2E14 : Père Jason Vidrine",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=Z9EsH6UoYFM",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/Z9EsH6UoYFM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ZZU2ZwpVUBc",
+      "title": "Mishé Makak, marié",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ZZU2ZwpVUBc",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/ZZU2ZwpVUBc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-_O1qcBOskFI",
+      "title": "#TeeBelle offers #JustinBieber some advice, in #French. #Creole #LouisianaFrench",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=_O1qcBOskFI",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/_O1qcBOskFI/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-_g-1ZcpqpAQ",
+      "title": "Mwa Léritaj Kréyòl",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=_g-1ZcpqpAQ",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/_g-1ZcpqpAQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-_kZ_Qsank0c",
+      "title": "Lesson 3: Louisiana Creole, The ,This,That,Those,These",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=_kZ_Qsank0c",
+      "description": "Video by Taalib Pierre-Auguste",
+      "image_url": "https://i.ytimg.com/vi/_kZ_Qsank0c/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-aTM7rFwRVdM",
+      "title": "Cédric Watson sur le LACréole Show : « Notre musique ça garde la langue, la culture, les idées. »",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=aTM7rFwRVdM",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/aTM7rFwRVdM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-bLRgVlnr0EY",
+      "title": "LACréole Show Episode 5",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=bLRgVlnr0EY",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/bLRgVlnr0EY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-bnUao_IH0ZM",
+      "title": "Lizzie Miles | Un Bon Nòmm | Mizik Kréyòl Lalwizyàn | Interwar Period",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=bnUao_IH0ZM",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/bnUao_IH0ZM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-bySyhbGRdV0",
+      "title": "Korish & Lapin (conversation in Louisiana Creole, created using Scratch)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=bySyhbGRdV0",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/bySyhbGRdV0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-cA8WBM28ts4",
+      "title": "Tou kalité shin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=cA8WBM28ts4",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/cA8WBM28ts4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-cG37xc5xIDc",
+      "title": "Mishyè Makàk Mari",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=cG37xc5xIDc",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/cG37xc5xIDc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-cHLfZWS50I4",
+      "title": "Lesson 2: Basics in Louisiana Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=cHLfZWS50I4",
+      "description": "Video by Taalib Pierre-Auguste",
+      "image_url": "https://i.ytimg.com/vi/cHLfZWS50I4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-caVQuZfDaK8",
+      "title": "LACréole Show S2E11: Sam Craft avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=caVQuZfDaK8",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/caVQuZfDaK8/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ccgZbfD44-A",
+      "title": "LACréole Show S2E7: Beau Brown et Amélie Dunn avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ccgZbfD44-A",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/ccgZbfD44-A/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-cjM6SUmmbbQ",
+      "title": "Le Créole Louisianais: Une Langue à Part | La Veillée",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=cjM6SUmmbbQ",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/cjM6SUmmbbQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-dwJLZYOpSzc",
+      "title": "Kompè Lapin & Kompè Koshon",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=dwJLZYOpSzc",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/dwJLZYOpSzc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-fDCStuBQqRk",
+      "title": "#TeeBelle reminisces about Thanksgiving as a child, while cleaning my kitchen. This is in 2013.",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=fDCStuBQqRk",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/fDCStuBQqRk/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-fWkJx4IB7eU",
+      "title": "Shènn & Rozo – Jil Choppin",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=fWkJx4IB7eU",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/fWkJx4IB7eU/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-fosu5wb6J6E",
+      "title": "Galopé pou shérif | Eddie St. Marie - \"Galopay\" (subtitles in Kouri-Vini and English coming soon)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=fosu5wb6J6E",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/fosu5wb6J6E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-hF_OEU9OCj4",
+      "title": "Fier d'être Cadien / Proud To Be Cajun",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=hF_OEU9OCj4",
+      "description": "Video by VoyageTonFlag",
+      "image_url": "https://i.ytimg.com/vi/hF_OEU9OCj4/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-hqk3IyGRLUc",
+      "title": "Vacherie Creole French 7",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=hqk3IyGRLUc",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/hqk3IyGRLUc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-hyZYD98GT4g",
+      "title": "Arthur Roger Gallery, Artist Chronicles: Jonathan Mayers, June 2020 | Kouri-Vini / Louisiana Creole",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=hyZYD98GT4g",
+      "description": "Video by radbwa faroush",
+      "image_url": "https://i.ytimg.com/vi/hyZYD98GT4g/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-i_fbzNLslnE",
+      "title": "Mashwaron é Wawaron (Catfish & Frog)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=i_fbzNLslnE",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/i_fbzNLslnE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-j9t6WmR_6ZQ",
+      "title": "Un ti boug de China",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=j9t6WmR_6ZQ",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/j9t6WmR_6ZQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-j_hwM7mYrdQ",
+      "title": "Dézòs Ki Shant",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=j_hwM7mYrdQ",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/j_hwM7mYrdQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-k6Ks3KI5kQM",
+      "title": "Kasi Lemmons I Eve's Bayou I Kréyòl Lalwizyàn I Late Twentieth Century Visual Cultural Fiction",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=k6Ks3KI5kQM",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/k6Ks3KI5kQM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-l_HGizbHH7M",
+      "title": "Nouzòt Popá [The Our Father in Louisiana Creole]",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=l_HGizbHH7M",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/l_HGizbHH7M/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-m6yN3D2MutI",
+      "title": "Kouri Vini Grammar",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=m6yN3D2MutI",
+      "description": "Video by Alons Aprann!",
+      "image_url": "https://i.ytimg.com/vi/m6yN3D2MutI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-mgZUL4sxyyg",
+      "title": "Swa de Rougarou-la",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=mgZUL4sxyyg",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/mgZUL4sxyyg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-nVuuXIeQTGo",
+      "title": "Mo jolimen las!",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=nVuuXIeQTGo",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/nVuuXIeQTGo/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-n_9mfQDC5No",
+      "title": "Shiniy-la Ki Té Bokou Fim (The Hungry Caterpillar) by Eric Carle in Louisiana Creole",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=n_9mfQDC5No",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/n_9mfQDC5No/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-oSbA8jp5XuM",
+      "title": "Kompè Lapin é dézèf Zozo",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=oSbA8jp5XuM",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/oSbA8jp5XuM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-oo_WpaQbKHE",
+      "title": "LACréole Show S2E1 : Hannah Bergeron avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=oo_WpaQbKHE",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/oo_WpaQbKHE/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-oshAZ6rXBik",
+      "title": "What is Kouri-Vini?",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=oshAZ6rXBik",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/oshAZ6rXBik/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-pVA7WovxVrs",
+      "title": "COVID-19 Era Empty Downtown Salt Lake City and Temple Square (in Kouri-Vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=pVA7WovxVrs",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/pVA7WovxVrs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-q2NLUxe6XMk",
+      "title": "#TeeBelle explains how she came up with the name Jackie for me. #French #LouisianaFrench #Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=q2NLUxe6XMk",
+      "description": "Video by Jackie Simien",
+      "image_url": "https://i.ytimg.com/vi/q2NLUxe6XMk/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lc-yt-qPAnxP_xt0g",
+      "title": "Quana demonstrating short nasals in Louisiana Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=qPAnxP_xt0g",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/qPAnxP_xt0g/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-r1oFP550p9o",
+      "title": "Baby Name Ideas in Kouri-Vini (updated)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=r1oFP550p9o",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/r1oFP550p9o/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-rKAxzdvojeM",
+      "title": "Greetings and Salutations 2",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=rKAxzdvojeM",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/rKAxzdvojeM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-rUvKskaNtOI",
+      "title": "Paré Pou Lékòl (Ready for School) Louisiana Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=rUvKskaNtOI",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/rUvKskaNtOI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-r_SJMV3sriw",
+      "title": "Louisiana math pun (requires knowledge of French or Creole)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=r_SJMV3sriw",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/r_SJMV3sriw/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-rnsamAjz8GI",
+      "title": "Mo malad - Joe Massey (1934)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=rnsamAjz8GI",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/rnsamAjz8GI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ruWXEHvYg4E",
+      "title": "Tense Markers - Past Present and Future | Kouri-Vini 101",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=ruWXEHvYg4E",
+      "description": "Video by Louisiana Public Broadcasting",
+      "image_url": "https://i.ytimg.com/vi/ruWXEHvYg4E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-sc90A8F4brQ",
+      "title": "DIY Repurpose household items for gardening | Brikolaj pou jaddinaj (Kouri-Vini & English)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=sc90A8F4brQ",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/sc90A8F4brQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-shWMgOi3pDA",
+      "title": "Rencontre au Acadian village de Lafayette en Louisiane",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=shWMgOi3pDA",
+      "description": "Video by Etolane B.",
+      "image_url": "https://i.ytimg.com/vi/shWMgOi3pDA/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-tEFdfDa4c8E",
+      "title": "LACréole Show S3E1 : Syd Horn and Olivia Perillo",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=tEFdfDa4c8E",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/tEFdfDa4c8E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-tRVCxUYfLps",
+      "title": "Kashkash-Nikola",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=tRVCxUYfLps",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/tRVCxUYfLps/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-tYGEoyY_flg",
+      "title": "LACréole Show S3E3 : Charles Larroque",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=tYGEoyY_flg",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/tYGEoyY_flg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-uPeg-2tZa7k",
+      "title": "Ms. Gail Hurst, One of the Last Native Speakers of Louisiana Creole in Pointe Coupée | La Veillée",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=uPeg-2tZa7k",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/uPeg-2tZa7k/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-uenm0EfrkTg",
+      "title": "Louisiana Creole Woman speaking Creole French",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=uenm0EfrkTg",
+      "description": "Video by Louisiana French",
+      "image_url": "https://i.ytimg.com/vi/uenm0EfrkTg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ufDUirN0cNI",
+      "title": "Irving Bernard sur le LACréole Show: « Asteur le monde parle plus créole, ils parlent américain. »",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ufDUirN0cNI",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/ufDUirN0cNI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-vsGZKqBzk68",
+      "title": "Benoit and Hicks | Là-Bas Chez Moreau | Mizik Kréyòl Lalwizyàn | Depression Era",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=vsGZKqBzk68",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/vsGZKqBzk68/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-vz59hkAEWZc",
+      "title": "Gou é Gèt 2023 – De Ladjèl o Shaval: apré Lotograf Kouri-Vini (about the Kouri-Vini Orthography)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=vz59hkAEWZc",
+      "description": "Video by Chinbo, Inc.",
+      "image_url": "https://i.ytimg.com/vi/vz59hkAEWZc/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-w1Y2CaAE4Is",
+      "title": "LACréole Show Episode 7",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=w1Y2CaAE4Is",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/w1Y2CaAE4Is/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-wGOjNbuchCI",
+      "title": "Making Roux for Gumbo (in English and Kouri-Vini)",
+      "type": "learning",
+      "url": "https://www.youtube.com/watch?v=wGOjNbuchCI",
+      "description": "Video by Christophe Landry, Ph.D.",
+      "image_url": "https://i.ytimg.com/vi/wGOjNbuchCI/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-wUQYIRGwJXM",
+      "title": "Soulyé a Lyon",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=wUQYIRGwJXM",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/wUQYIRGwJXM/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-wiVtKug3ZpQ",
+      "title": "Lafranchi lépisod 1: Byinvini",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=wiVtKug3ZpQ",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/wiVtKug3ZpQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-wzDPH9T6EYU",
+      "title": "LACréole Show Episode 4",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=wzDPH9T6EYU",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/wzDPH9T6EYU/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-wzrbhDdGFu0",
+      "title": "LACréole Show Episode 3",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=wzrbhDdGFu0",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/wzrbhDdGFu0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-xzW-ZwDCLrs",
+      "title": "LACreole Show S2E2: Nathan Wendte et Joseph Dunn avec Taalib Auguste",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=xzW-ZwDCLrs",
+      "description": "Video by Télé-Louisiane",
+      "image_url": "https://i.ytimg.com/vi/xzW-ZwDCLrs/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-yJa1inqpUkY",
+      "title": "LACréole Show Episode 6",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=yJa1inqpUkY",
+      "description": "Video by Rouganou",
+      "image_url": "https://i.ytimg.com/vi/yJa1inqpUkY/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-yN32J54pgCA",
+      "title": "Ènn fenm ki tourné makak — Louisiana Folktales (story in Kouri-Vini)",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=yN32J54pgCA",
+      "description": "Video by Louisianish",
+      "image_url": "https://i.ytimg.com/vi/yN32J54pgCA/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-ypa_dhwG7io",
+      "title": "Mamzèl Mokœr, Mishyè Mokœr, é Mishyé ibou",
+      "type": "video",
+      "url": "https://www.youtube.com/watch?v=ypa_dhwG7io",
+      "description": "Video by Skip Oubre",
+      "image_url": "https://i.ytimg.com/vi/ypa_dhwG7io/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lc-yt-zNvOKgFgjZg",
+      "title": "Hilda Harris | Dansé Conni Conné | Mizik Kréyòl Lalwizyàn | Depression Era",
+      "type": "music",
+      "url": "https://www.youtube.com/watch?v=zNvOKgFgjZg",
+      "description": "Video by Mo Creole",
+      "image_url": "https://i.ytimg.com/vi/zNvOKgFgjZg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-dictionary-louisiana-creole",
+      "title": "Dictionary of Louisiana Creole PDF",
+      "type": "learning",
+      "url": "https://drive.google.com/file/d/1f9V5ohLVUtBPa6_4qLR0kPeGxK79tr0r/view",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-folklore-figures",
+      "title": "Folklore Figures of French and Creole Louisiana",
+      "type": "book",
+      "url": "https://www.amazon.com/Folklore-Figures-French-Creole-Louisiana/dp/0807174815",
+      "description": "By Nathan J. Rabalais",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "nz-africans-in-colonial-louisiana",
+      "title": "Africans in Colonial Louisiana: The Development of Afro-Creole Culture in the Eighteenth Century",
+      "type": "book",
+      "url": "https://lsupress.org/9780807119990/africans-in-colonial-louisiana/",
+      "description": "By Gwendolyn Midlo Hall",
+      "languages": []
+    },
+    {
+      "external_id": "nz-cinderella-in-america",
+      "title": "Cinderella in America: A Book of Folk and Fairy Tales",
+      "type": "book",
+      "url": "https://www.amazon.com/Cinderella-America-Book-Fairy-Tales/dp/1578069599/",
+      "description": "Compiled and edited by William Bernard McCarthy",
+      "languages": []
+    },
+    {
+      "external_id": "nz-uoflc-patreon",
+      "title": "University of Louisiana Creole Patreon",
+      "type": "learning",
+      "url": "https://www.patreon.com/cw/UofLC",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-jou-jordi",
+      "title": "Jou Jòrdi",
+      "type": "learning",
+      "url": "https://joujordi.org/",
+      "description": "Newsletter in Kouri-Vini and English",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-lhcv",
+      "title": "Louisiana Historic & Cultural Vistas",
+      "type": "learning",
+      "url": "https://www.mylhcv.com/",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-orthography-guide",
+      "title": "Guide to Louisiana Creole Orthography",
+      "type": "learning",
+      "url": "https://www.scribd.com/doc/294653590/Guide-to-Louisiana-Creole-Orthography",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-skip-oubre",
+      "title": "Skip Oubre",
+      "type": "video",
+      "url": "https://www.youtube.com/@skipoubre5552",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/8YwzQOdlEgg/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-rouganou",
+      "title": "Rouganou",
+      "type": "video",
+      "url": "https://www.youtube.com/@rouganou2651",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/aw90m6Tzy4E/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-tom-klingler",
+      "title": "Tom Klingler",
+      "type": "video",
+      "url": "https://www.youtube.com/@tomklingler6428",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/WE5qbJZpnW0/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-louisianish",
+      "title": "Louisianish",
+      "type": "video",
+      "url": "https://www.youtube.com/@Louisianish",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/_DnrMCOepsQ/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-christophe-landry",
+      "title": "Christophe Landry, Ph.D.",
+      "type": "learning",
+      "url": "https://www.youtube.com/@ChristopheLandryPhD",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/BsoBXIRf92g/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-chinbo",
+      "title": "Chinbo, Inc.",
+      "type": "video",
+      "url": "https://www.youtube.com/@chinboinc",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/cjBxUUFRbxo/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-tele-louisiane",
+      "title": "Télé-Louisiane",
+      "type": "video",
+      "url": "https://www.youtube.com/@T%C3%A9l%C3%A9-Louisiane",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/vRQ5Od1VbDo/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "nz-channel-radbwa",
+      "title": "radbwa faroush",
+      "type": "video",
+      "url": "https://www.youtube.com/@feralopossum",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/hyZYD98GT4g/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-channel-jackie-simien",
+      "title": "Jackie Simien",
+      "type": "video",
+      "url": "https://www.youtube.com/@jsimieniea",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/tRvHWIwfO8w/hqdefault.jpg",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "nz-channel-mo-creole",
+      "title": "Mo Creole",
+      "type": "learning",
+      "url": "https://www.youtube.com/@mocreole",
+      "description": "YouTube channel",
+      "image_url": "https://i.ytimg.com/vi/vsGZKqBzk68/hqdefault.jpg",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-jermaine-apple-music",
+      "title": "Jermaine's Apple Music",
+      "type": "music",
+      "url": "https://music.apple.com/us/artist/jermaine-dusud/1824788129",
+      "description": "Jermaine Dusud",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-jermaine-patreon",
+      "title": "Jermaine's Patreon",
+      "type": "music",
+      "url": "https://www.patreon.com/JermainefromTheSouth/about",
+      "description": "Jermaine Dusud",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-jermaine-spotify",
+      "title": "Jermaine's Spotify",
+      "type": "music",
+      "url": "https://open.spotify.com/artist/5Fb2YurRpOy2a3cJltn2oA",
+      "description": "Jermaine Dusud",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-jermaine-tiktok",
+      "title": "Jermaine's TikTok",
+      "type": "music",
+      "url": "https://www.tiktok.com/@jermaine.dusud",
+      "description": "Jermaine Dusud",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-clif-instagram",
+      "title": "Clif's Instagram",
+      "type": "music",
+      "url": "https://www.instagram.com/clifthemyth/",
+      "description": "Clif St. Laurent",
+      "languages": []
+    },
+    {
+      "external_id": "nz-clif-soundcloud",
+      "title": "Clif's SoundCloud",
+      "type": "music",
+      "url": "https://soundcloud.com/iamclifstlaurent",
+      "description": "Clif St. Laurent",
+      "languages": []
+    },
+    {
+      "external_id": "nz-clif-spotify",
+      "title": "Clif's Spotify",
+      "type": "music",
+      "url": "https://open.spotify.com/artist/18j3Fe5aQoCbtNJmsxlbUV",
+      "description": "Clif St. Laurent",
+      "languages": []
+    },
+    {
+      "external_id": "nz-links-christophe",
+      "title": "Christophe's Links",
+      "type": "learning",
+      "url": "https://www.mylhcv.com/languages/2/",
+      "description": "A list of links",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "nz-links-aliza",
+      "title": "Aliza's Links",
+      "type": "learning",
+      "url": "https://linktr.ee/DaCreoleResources",
+      "description": "A list of links",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-landry-kv-vlog",
+      "title": "Christophe Landry KV Vlog",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PLDLbbLWw-SZaw4_Nu4fD5jBRh-v0AnujN",
+      "description": "YouTube playlist",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-learn-kv-playlist",
+      "title": "Learn Louisiana Creole/Kouri-Vini",
+      "type": "learning",
+      "url": "https://www.youtube.com/playlist?list=PL3B6NWpHPSC6yGt6B14ZxQHCvGQO-71BY",
+      "description": "YouTube playlist of lessons",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-kv-memrise",
+      "title": "Kouri-Vini Memrise",
+      "type": "learning",
+      "url": "https://community-courses.memrise.com/community/course/1046984/kouri-vini-louisiana-creole-language/",
+      "description": "Vocabulary course; opening it needs a Memrise account",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-yod-university",
+      "title": "Yod University: Kouri Vini",
+      "type": "learning",
+      "url": "https://www.skool.com/kouri-vini-learners-2660/about",
+      "description": "Paid lessons, study guides and live community chats, run by Joseph Mayo",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-kv-youtube-playlist",
+      "title": "Kouri-Vini",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PLKxY301Sb1TMtKUytk9Aocn-l3t6tFyPQ",
+      "description": "YouTube playlist",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-living-dictionary",
+      "title": "Louisiana Creole (Kouri-Vini) Living Dictionary",
+      "type": "learning",
+      "url": "https://livingdictionaries.app/louisiana-creole",
+      "description": "Online dictionary",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-webonary",
+      "title": "Louisiana Creole (Kouri-Vini) Dictionary",
+      "type": "learning",
+      "url": "https://www.webonary.org/louisiana-creole",
+      "description": "Online dictionary on Webonary",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-lataer-lev",
+      "title": "Latær lèv",
+      "type": "book",
+      "url": "https://vilajbonjwa.wixsite.com/vilaj-bonjwa/product-page/lat%C3%A6r-l%C3%A8v",
+      "description": "Children's picture book in rhyme with a Kouri-Vini and English glossary, from Vilaj Bonjwa",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "lt-beginners-louisiana-french",
+      "title": "BEGINNERS LOUISIANA FRENCH",
+      "type": "learning",
+      "url": "https://www.youtube.com/playlist?list=PLx7t2TgzB-rMu_UhcmPXVm9A1lxJR2Z30",
+      "description": "YouTube course for adults by Kirby Jambon",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-cajun-french-classes",
+      "title": "Online Louisiana French Classes",
+      "type": "learning",
+      "url": "https://www.cajun-french.com/",
+      "description": "Paid online classes from Cajun-French.com",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-af-lafayette-courses",
+      "title": "Learn French at Alliance Française de Lafayette",
+      "type": "learning",
+      "url": "https://www.aflafayette.org/courses",
+      "description": "Group courses and private lessons, with Louisiana French and Louisiana Creole among them",
+      "languages": ["kouri_vini", "louisiana_french"]
+    },
+    {
+      "external_id": "lt-lsu-oral-histories",
+      "title": "Louisiana French Oral Histories: témoignages du passé, tremplins vers l'avenir",
+      "type": "learning",
+      "url": "https://lib.lsu.edu/sites/all/files/oralhistory/presentations/LFOH/about.html",
+      "description": "Interviews with native and heritage speakers, by LSU students and instructors",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-lsu-cajun-french",
+      "title": "Louisiana French - Le français louisianais",
+      "type": "learning",
+      "url": "https://www.lsu.edu/hss/french/undergraduate_program/cajun_french/index.php",
+      "description": "Introduction, vocabulary, grammar and glossaries from the LSU Department of French Studies",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-dictionary-louisiana-french",
+      "title": "Dictionary of Louisiana French: As Spoken in Cajun, Creole, and American Indian Communities",
+      "type": "book",
+      "url": "https://www.upress.state.ms.us/Books/D/Dictionary-of-Louisiana-French",
+      "description": "Edited by Albert Valdman and Kevin J. Rottet",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-meaux-du-jour",
+      "title": "Meaux du Jour",
+      "type": "learning",
+      "url": "https://www.youtube.com/playlist?list=PLRy6k7Y9O1jUtkcj2X4EYsQTIiMNzOFXi",
+      "description": "YouTube playlist of short word lessons from AOC Community Media",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-boudini",
+      "title": "Les Aventures De Boudini Et Ses Amis",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PL7YPMkCACwzwXwWaNhSnaNmzUaRnX8A93",
+      "description": "Cartoon playlist on YouTube from Louisiana Public Broadcasting, Télé-Louisiane and Creole Cartoon Company",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-louisiana-french-playlist",
+      "title": "Louisiana French",
+      "type": "video",
+      "url": "https://www.youtube.com/playlist?list=PLKxY301Sb1TOCKqXQfaqxmEr9TKsBRcX-",
+      "description": "YouTube playlist",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "lt-codofil-tables",
+      "title": "French Tables",
+      "type": "learning",
+      "url": "https://codofil.org/tables",
+      "description": "Free community meetups for practicing French, Louisiana French and Louisiana Creole, listed by CODOFIL",
+      "languages": ["kouri_vini", "louisiana_french"]
+    }
+  ],
+  "organizations": [
+    {
+      "external_id": "nz-codofil",
+      "name": "CODOFIL",
+      "type": "language",
+      "contact": {
+        "website": "https://codofil.org/learn/"
+      }
+    },
+    {
+      "external_id": "nz-morgan-bissant",
+      "name": "Morgan Bissant",
+      "type": "business",
+      "description": "Graphic Designer & Illustrator",
+      "contact": {
+        "website": "https://www.teepublic.com/user/morg-city"
+      },
+      "links": ["https://ko-fi.com/morgcity"]
+    }
+  ]
+}
