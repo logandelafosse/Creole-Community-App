@@ -89,7 +89,7 @@ select ok(pg_temp.claim(:'low_id', :'page_id', pg_temp.photos(:'low_id', 'claim'
   'and so does one with a recent warning');
 
 -- Profile and group photos.
-select isnt(pg_temp.photos(:'new_id', 'avatar', 1) || pg_temp.photos(:'new_id', 'group', 1), null,
+select ok(pg_temp.photos(:'new_id', 'avatar', 1) like '{%' and pg_temp.photos(:'new_id', 'group', 1) like '{%',
   'a profile and a group photo register');
 select is(array[pg_temp.used(:'new_id', 'profile'), pg_temp.used(:'new_id', 'group'),
                 pg_temp.used(:'new_id', 'photo')],
@@ -108,8 +108,11 @@ select is(
          >= (kernel.config('moderation.limit_post_' || t) ->> 'count')::integer
               * kernel.config_int('content.max_photos', 0)
           + (kernel.config('moderation.limit_claim_' || t) ->> 'count')::integer
-              * kernel.config_int('actors.claim_max_photos', 0)),
-  array['low', 'new', 'standard'], 'every tier has photos enough for its posts and claims');
+              * kernel.config_int('actors.claim_max_photos', 0)
+     and kernel.config('moderation.limit_photo_' || t) -> 'period_seconds'
+         = all (array[kernel.config('moderation.limit_post_' || t) -> 'period_seconds',
+                      kernel.config('moderation.limit_claim_' || t) -> 'period_seconds'])),
+  array['low', 'new', 'standard'], 'every tier has photos enough for its posts and claims, over the same time');
 
 select * from finish();
 rollback;

@@ -189,6 +189,10 @@ try {
   );
   check(exp - iat === 15 * 60, 'a photo link lasts 15 minutes');
   const file = new URL(link).pathname.replace('/storage/v1/object/sign/posts/', '');
+  check(
+    stored.some((f) => file.endsWith(`/${f.id}/feed.jpg`)),
+    'the link is for the photo just posted',
+  );
   const plain = await fetch(`${API}/storage/v1/object/public/posts/${file}`);
   const visitor = createClient(API, KEY, { auth: { persistSession: false } });
   const signed = await visitor.storage.from('posts').createSignedUrl(file, 60);
@@ -196,7 +200,7 @@ try {
 
   // A file that is no picture: the reason under it, and nothing posted.
   await go('/home');
-  await write('Not a picture', [
+  await write(`Not a picture ${run}`, [
     { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') },
   ]);
   await page.getByText("That photo couldn't be read. Try another one.").waitFor();
@@ -204,6 +208,9 @@ try {
   await shoot('refused');
   await page.getByText('Discard draft', { exact: true }).click();
   await page.getByText('Cancel', { exact: true }).click();
+  await post.waitFor();
+  const refused = page.getByTestId('feed-item').filter({ hasText: `Not a picture ${run}` });
+  check((await refused.count()) === 0, 'and its post is not in the feed');
 
   // The connection drops halfway, then Post is pressed again.
   let offline = true;

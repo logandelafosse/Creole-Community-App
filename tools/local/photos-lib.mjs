@@ -48,7 +48,7 @@ export function inspectJpeg(bytes) {
   for (let i = 2; i + 4 <= bytes.length && bytes[i] === 0xff;) {
     const marker = bytes[i + 1];
     if (marker === 0xda) break;
-    if (marker === 0xfe || (marker > 0xe0 && marker < 0xee)) metadata = true;
+    if (marker === 0xfe || (marker > 0xe0 && marker <= 0xef && marker !== 0xee)) metadata = true;
     // SOF0 to SOF15, without DHT, JPG and DAC.
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
       size = { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) };
@@ -58,7 +58,7 @@ export function inspectJpeg(bytes) {
   return { ...size, metadata };
 }
 
-/** `<bucket>` and `<size>.jpg` of an upload's address, or null for any other request. */
+/** The bucket, media id and `<size>.jpg` of an upload's address, or null for any other request. */
 export function uploadOf(method, url) {
   if (method !== 'POST') return null;
   const m = /\/storage\/v1\/object\/(media|posts|claims|feedback)\/[^/]+\/([^/]+)\/([^/?]+)/.exec(

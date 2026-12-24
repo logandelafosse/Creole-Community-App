@@ -18,6 +18,8 @@ on:
       - packages/media/**
       - apps/mobile/src/compose/**
       - apps/mobile/src/media/**
+      - apps/mobile/src/actor/**
+      - tools/ui-evidence/**
 
 permissions:
   contents: read
