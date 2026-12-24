@@ -6,11 +6,21 @@ import { Platform } from 'react-native';
 import { addToPhoneCalendar, icsFileName } from '../addToCalendar';
 import type { CalendarEvent } from '../../index';
 
-jest.mock('@kv/kernel/native', () => ({ inExpoGo: jest.fn(() => false), openExternal: jest.fn() }));
-// A build made before expo-calendar was added: loading the module throws.
+// noCalendarModule: a build made before expo-calendar was added.
+type BuildFlags = { noCalendarModule?: boolean; fatalErrors?: string[] };
+jest.mock('@kv/kernel/native', () => ({
+  inExpoGo: jest.fn(() => false),
+  hasNativeModule: (name: string) =>
+    name === 'ExpoCalendar' && !(globalThis as BuildFlags).noCalendarModule,
+  openExternal: jest.fn(),
+}));
+// Requiring the package without its native module, as Metro does it from a
+// press: a fatal error (the red screen), and require returns undefined.
 jest.mock('expo-calendar/legacy', () => {
-  if ((globalThis as { noCalendarModule?: boolean }).noCalendarModule) {
-    throw new Error("Cannot find native module 'ExpoCalendar'");
+  const g = globalThis as BuildFlags;
+  if (g.noCalendarModule) {
+    g.fatalErrors?.push("Cannot find native module 'ExpoCalendar'");
+    return undefined;
   }
   return {
     createEventInCalendarAsync: jest.fn(),
@@ -201,11 +211,12 @@ test('icsFileName keeps letters and digits', () => {
   expect(icsFileName('!!!')).toBe('event.ics');
 });
 
-// Last: it starts a fresh module registry, so the module can fail to load.
+// Last: it starts a fresh module registry, so the package loads anew.
 /* eslint-disable @typescript-eslint/no-require-imports */
 test('a build without the calendar module falls back to the Google page too', async () => {
-  const g = globalThis as { noCalendarModule?: boolean };
+  const g = globalThis as BuildFlags;
   g.noCalendarModule = true;
+  g.fatalErrors = [];
   try {
     jest.resetModules();
     const rn = require('react-native') as typeof import('react-native');
@@ -217,8 +228,10 @@ test('a build without the calendar module falls back to the Google page too', as
     // The Google page's own failure is passed on.
     expect(await mod.addToPhoneCalendar(event)).toEqual({ ok: false, code: 'open_failed' });
     expect(native.openExternal).toHaveBeenCalledTimes(1);
+    expect(g.fatalErrors).toEqual([]);
   } finally {
     delete g.noCalendarModule;
+    delete g.fatalErrors;
   }
 });
 /* eslint-enable @typescript-eslint/no-require-imports */
