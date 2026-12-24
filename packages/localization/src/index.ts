@@ -7,7 +7,7 @@ import { catalogs, checked, en, UI_LANGUAGES, type UiLanguage } from '@kv/catalo
 import { createInstance } from 'i18next';
 import { useSyncExternalStore } from 'react';
 
-import { formatDateIn, type DateStyle } from './format';
+import { formatDateIn, monthNamesIn, readMonthIn, type DateStyle } from './format';
 import { makeRenderMessage, type RenderMessage } from './render';
 
 export { UI_LANGUAGES, type UiLanguage } from '@kv/catalogs';
@@ -158,6 +158,16 @@ export function formatDate(
   timeZone?: string,
 ): string {
   return formatDateIn(lang, date, style, timeZone);
+}
+
+/** The twelve month names in the UI language, January first. */
+export function monthNames(lang: UiLanguage = current): string[] {
+  return monthNamesIn(lang);
+}
+
+/** The month (1 to 12) typed as a number or a name, in full or in part; null when unclear. */
+export function readMonth(text: string, lang: UiLanguage = current): number | null {
+  return readMonthIn(lang, text);
 }
 
 export { dateLocale, type DateStyle } from './format';

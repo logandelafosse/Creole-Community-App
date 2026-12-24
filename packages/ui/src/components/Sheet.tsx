@@ -2,7 +2,7 @@ import { shownLabel, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import * as DialogPrimitive from '@rn-primitives/dialog';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { cn } from '../cn';
 import { OnCardProvider } from './OnCard';
@@ -15,12 +15,22 @@ export type SheetProps = {
   title: Shown;
   description?: Shown;
   children?: ReactNode;
+  /** For content that may be taller than the screen, such as a list of choices at a large text size. */
+  scrolls?: boolean;
   className?: string;
 };
 
 // A panel that slides up from the bottom. Put a Button with a close label in
 // children; tapping outside also closes it.
-export function Sheet({ open, onOpenChange, title, description, children, className }: SheetProps) {
+export function Sheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  scrolls = false,
+  className,
+}: SheetProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -31,6 +41,7 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
             accessibilityViewIsModal
             className={cn(
               'gap-3 rounded-t-sheet bg-card px-4 pb-10 pt-2.5 dark:bg-card-dark',
+              scrolls && 'max-h-full',
               className,
             )}
           >
@@ -56,7 +67,11 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
               </DialogPrimitive.Description>
             ) : null}
             <OnCardProvider value>
-              <View className="gap-3">{children}</View>
+              {scrolls ? (
+                <ScrollView contentContainerClassName="gap-3">{children}</ScrollView>
+              ) : (
+                <View className="gap-3">{children}</View>
+              )}
             </OnCardProvider>
           </DialogPrimitive.Content>
         </DialogPrimitive.Overlay>

@@ -130,6 +130,9 @@ look needs to change.
   white row in a list.
 - `Input`: white, fully rounded, a 1.5 point muted purple-grey border (the one border
   the design keeps, so fields read as fields).
+- `PickInput`: an `Input` with a round chevron button at its end that opens a
+  short list of choices as radio chips in a `Sheet`, two a row (one a row at
+  large text sizes). People can type or pick; the birth month uses it.
 - `Tabs`: a lavender pill track with the selected tab as a white pill. A selected
   pill that is under 3:1 against its surroundings (this one, the current tab,
   the chosen language) also has a `foreground` edge; others keep a transparent

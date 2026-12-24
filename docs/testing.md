@@ -144,7 +144,7 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 
 1. On the first screen, pick a language and press Continue.
 2. Press Continue with email, enter `tester@example.com`, press Send code, enter `000000`, press Continue.
-3. Enter a birth month and a year at least 18 years back, press Continue.
+3. Press the arrow in Month and pick a month (then try typing one, such as `10` or `Oct`), type a year at least 18 years back, press Continue.
 4. Enter `TEST-INVITE`, press Continue.
 5. Scroll the rules, press I agree.
 6. Enter a name (Tester), press Save; on the suggestions step press the finish button at the bottom. You see the tabs and Home with the sample posts.

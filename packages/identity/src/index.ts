@@ -1,5 +1,5 @@
 // Identity: platform-neutral entry (API client, hooks, types). No react-native imports here.
-export { noStoreSignal, parseBirthMonth, signalFromRange, submitAgeCheck } from './age';
+export { noStoreSignal, parseBirthYear, signalFromRange, submitAgeCheck } from './age';
 export type { AgeSignalReader, BirthMonth, StoreAgeSignal } from './age';
 export {
   EMAIL_CODE_RESEND_SECONDS,
