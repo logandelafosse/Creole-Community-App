@@ -37,10 +37,16 @@ describe('ResourceDetail', () => {
     expect(screen.getByText('Learning')).toBeTruthy();
     expect(screen.getByText('Louisiana French')).toBeTruthy();
     expect(screen.getByText('A description.')).toBeTruthy();
-    expect(screen.getByLabelText('No picture for this resource')).toBeTruthy();
+    expect(screen.getByRole('image', { name: 'Website' })).toBeTruthy();
     const json = (await view).toJSON();
     expect(unlabeledControls(json)).toEqual([]);
     expect(smallTouchTargets(json)).toEqual([]);
+  });
+
+  test('its picture says what the resource is', async () => {
+    show(ok([{ ...ROW, type_code: 'video', image_url: 'https://example.com/i.jpg' }]));
+    await waitFor(() => expect(screen.getByRole('image', { name: 'Video' })).toBeTruthy());
+    expect(screen.getByTestId('resource-image-r1')).toBeTruthy();
   });
 
   test("Open resource opens its link in the phone's browser", async () => {

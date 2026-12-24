@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { getResource, listLearningResources, searchResources } from '../index';
+import { getResource, listLearningResources, resourceFormat, searchResources } from '../index';
 
 type Rpc = jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
 
@@ -112,5 +112,28 @@ describe('getResource', () => {
 
   it('passes refusals through', async () => {
     expect(await getResource(fakeClient(err('not_found')).client, 'r1')).toEqual(err('not_found'));
+  });
+});
+
+describe('resourceFormat', () => {
+  test.each([
+    // The type settles these, wherever they are.
+    ['book', 'https://example.com/study.pdf', 'book'],
+    ['music', 'https://www.youtube.com/watch?v=x', 'music'],
+    ['video', 'https://example.com/programs', 'video'],
+    // A learning resource goes by its link.
+    ['learning', 'https://www.youtube.com/watch?v=x', 'video'],
+    ['learning', 'https://youtu.be/x', 'video'],
+    ['learning', 'https://podcasts.apple.com/us/podcast/x/id1', 'audio'],
+    ['learning', 'https://example.com/a/Guide.PDF?download=1', 'document'],
+    ['learning', 'https://drive.google.com/file/d/x/view', 'document'],
+    ['learning', 'https://example.com/?file=x.pdf', 'website'],
+    ['learning', 'https://notyoutube.com/x', 'website'],
+    ['learning', 'not a link', 'website'],
+    // A type this build doesn't know goes by its link too.
+    [null, 'https://YouTube.com/x', 'video'],
+    [null, 'https://example.com', 'website'],
+  ] as const)('%s at %s is %s', (type, url, format) => {
+    expect(resourceFormat({ type, url })).toBe(format);
   });
 });

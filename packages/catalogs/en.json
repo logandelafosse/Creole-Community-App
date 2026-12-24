@@ -172,7 +172,14 @@
       "noMatch": "No resources match your search",
       "clear": "Clear search",
       "loadMore": "Loading more resources",
-      "noImage": "No picture for this resource",
+      "formats": {
+        "book": "Book",
+        "document": "Document",
+        "video": "Video",
+        "audio": "Audio",
+        "music": "Music",
+        "website": "Website"
+      },
       "back": "Back",
       "open": "Open resource",
       "openHint": "Opens the resource in your browser"
