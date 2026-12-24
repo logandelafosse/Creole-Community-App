@@ -78,13 +78,13 @@ A new project also needs invite codes, a first admin, and community rules. See [
 
 Each folder in `supabase/functions/` is one function, except `_shared`.
 
-1. Deploy a function:
+1. Deploy every function, or add a name after `deploy` for one:
 
    ```sh
-   supabase functions deploy <name> --no-verify-jwt --project-ref <project ref>
+   supabase functions deploy --use-api --project-ref <project ref>
    ```
 
-   The `--no-verify-jwt` flag turns off the check at the gateway, because scheduled jobs don't have a user token. Each function checks its caller itself.
+   `supabase/config.toml` has the settings for each function. They turn off the check at the gateway, because scheduled jobs don't have a user token. Each function checks its caller itself.
 
 2. If the function needs a secret, set it. For the names, see [Server-only secrets](agents/session-facts.md#server-only-secrets-supabase-function-secrets).
 3. The first time you deploy to a project, store the two Vault secrets that scheduled jobs use. See [Turning on the outbox dispatcher](agents/session-facts.md#turning-on-the-outbox-dispatcher-per-hosted-project-not-done-yet).

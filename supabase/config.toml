@@ -69,3 +69,61 @@ content_path = "./supabase/templates/email-code.html"
 [auth.email.template.confirmation]
 subject = "Your Nouzòt sign-in code"
 content_path = "./supabase/templates/email-code.html"
+
+# Deploy settings for every Edge Function (`supabase functions deploy --use-api`), hosted
+# projects included. verify_jwt is off because cron calls carry no JWT: each function
+# checks its caller itself (docs/agents/functions.md). import_map is the shared deno.json;
+# without it the CLI uploads no import map and the bundle can't resolve its packages.
+# tools/__tests__/functions-config.test.js fails when a function is missing here.
+
+[functions.apple-token]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.delete-account]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.dispatch-events]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.feedback-erase]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.health]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.health-watch]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.media-cleanup]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.ping]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.screen-content]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.send-feedback]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.send-push]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.sync-sources]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.unfurl-link]
+verify_jwt = false
+import_map = "./functions/deno.json"
