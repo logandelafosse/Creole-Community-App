@@ -1,4 +1,4 @@
--- 0090 ops: health alerts reach a person (monitoring plan v2, M6, and the health
+-- 0091 ops: health alerts reach a person (monitoring plan v2, M6, and the health
 -- endpoint of M7; sections 2.2 F0, 3.6 and 4.4).
 --
 -- Each 5 minutes cron calls the health-watch function. It reads api.health_alerts(), sends
