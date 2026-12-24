@@ -213,6 +213,12 @@ export async function listNotifications(
     : ok({ items, ...raw });
 }
 
+/** Whether any of my newest notifications (one page) is unseen, for the bell. */
+export async function hasUnseen(client: Client): Promise<Result<boolean>> {
+  const res = await client.rpc('list_notifications', {});
+  return res.ok ? ok(res.value.some((r) => !r.seen_at)) : res;
+}
+
 /** Mark `upTo` and every older notification of mine seen. */
 export async function markSeen(client: Client, upTo: string): Promise<Result<null>> {
   const res = await client.rpc('mark_seen', { up_to: upTo });

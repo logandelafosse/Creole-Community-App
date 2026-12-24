@@ -18,12 +18,12 @@ const routes = Object.fromEntries(
 );
 
 // The screens here render plain text, so every button on screen but the
-// header's language and settings buttons is a tab.
+// header's language, notifications and settings buttons is a tab.
 function tabLabels() {
   return screen
     .getAllByRole('button')
     .map((t) => t.props.accessibilityLabel)
-    .filter((label) => !/^(Settings|App language)/.test(String(label)));
+    .filter((label) => !/^(Settings|Notifications|App language)/.test(String(label)));
 }
 
 describe('tab bar', () => {

@@ -1,15 +1,13 @@
-import { shownLabel, term } from '@kv/localization';
-import { ShownText } from '@kv/localization/native';
+import { term } from '@kv/localization';
 import type { NotificationTarget } from '@kv/notifications';
 import { NotificationList } from '@kv/notifications/native';
-import { Text } from '@kv/ui/native';
+import { ScreenTop } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { goBack } from '@/components/Placeholder';
 import { useAskForPush } from '@/push';
 import { getClient } from '@/session';
-
-const TITLE = term('screens.notifications.title');
 
 // Each notification opens its subject; that screen shows when it is gone.
 function open(target: NotificationTarget) {
@@ -21,25 +19,19 @@ function open(target: NotificationTarget) {
   else router.push(`/group/manage/${target.id}`);
 }
 
-// My notifications (K72). The first visit asks for push (K71), as Messages does.
+// My notifications (K72), from the bell in the app header. The first visit asks
+// for push (K71), as Messages does.
 export default function NotificationsScreen() {
   useAskForPush();
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <NotificationList
-        client={getClient()}
-        onOpen={open}
-        header={
-          <Text
-            variant="display"
-            className="mb-4"
-            accessibilityRole="header"
-            accessibilityLabel={shownLabel(TITLE)}
-          >
-            <ShownText value={TITLE} />
-          </Text>
-        }
+      <ScreenTop
+        title={term('screens.notifications.title')}
+        onBack={goBack}
+        backLabel={term('screens.back')}
+        backTestID="screen-back"
       />
+      <NotificationList client={getClient()} onOpen={open} />
     </SafeAreaView>
   );
 }

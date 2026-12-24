@@ -194,6 +194,7 @@ test('a moderator sees the staff section, without Admin', async () => {
   await open();
   expect(await screen.findByRole('header', { name: 'Community staff' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Review reports' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Page claims' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
 });
 

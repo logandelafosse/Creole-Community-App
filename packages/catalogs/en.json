@@ -675,6 +675,7 @@
       "editProfile": "Edit profile",
       "admin": "Admin",
       "moderation": "Review reports",
+      "claims": "Page claims",
       "sections": {
         "account": "Account",
         "appearance": "Light or dark",

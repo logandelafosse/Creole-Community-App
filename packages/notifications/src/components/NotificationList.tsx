@@ -2,7 +2,7 @@ import { ageText } from '@kv/content/native';
 import { ok, type Client, type Result } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { Badge, Button, EmptyState, ErrorState, ListRow, Text } from '@kv/ui/native';
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 
 import {
@@ -18,8 +18,6 @@ export type NotificationListProps = {
   /** Null in a build with no backend: an error shows instead of the list. */
   client: Client | null;
   onOpen: (target: NotificationTarget) => void;
-  /** Shown above the items, scrolling with them. */
-  header?: ReactElement;
   /** For tests: the time that "5 min ago" counts from. */
   now?: Date;
 };
@@ -73,7 +71,7 @@ const Separator = () => <View className="h-2" />;
  * it shows seen; the New markers stay until the next visit. A tap opens the
  * subject, whose own screen says when it is no longer available.
  */
-export function NotificationList({ client, onOpen, header, now }: NotificationListProps) {
+export function NotificationList({ client, onOpen, now }: NotificationListProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [shownFor, setShownFor] = useState(client);
   const [attempt, setAttempt] = useState(0);
@@ -163,7 +161,6 @@ export function NotificationList({ client, onOpen, header, now }: NotificationLi
       keyExtractor={(n) => n.id}
       initialNumToRender={NOTIFICATION_PAGE}
       contentContainerClassName="gap-0 p-4"
-      ListHeaderComponent={header}
       ListEmptyComponent={
         <EmptyState
           title={term('notifications.empty.title')}

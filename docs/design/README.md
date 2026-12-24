@@ -108,7 +108,8 @@ is read instead.
 Two kinds, and only two:
 
 - Tab screens (Home, News, Community, Library, Messages): the app header with
-  the app's name, the language and Settings, then the screen's large title.
+  the app's name, the language, Notifications (a bell, with a dot while
+  something is unseen) and Settings, then the screen's large title.
 - Every screen opened from another one: the kit's `ScreenTop`, a round white
   Back button with a soft shadow, the screen's name as a heading, and an
   optional text action at the end (Cancel, Leave chat). `Placeholder` draws it
@@ -209,8 +210,7 @@ The design was drawn as a web page. These parts change in the app:
 - `text-wrap: balance` on headings has no React Native equivalent; long
   headings wrap normally.
 - Hover colours have no meaning on a phone; pressed states replace them.
-- The mockup's header has a notifications bell. Until notifications are built,
-  the header keeps the Settings button there. The app's name is a working name
-  until the name decision is made.
+- The mockup's header has a notifications bell where the app also needs
+  Settings, so the header has both.
 - The mockup's Kouri-Vini words came from Nouzòt and Jou Jòrdi. In the app all
   Kouri-Vini text still comes only from checked catalog entries (ADR 0007).

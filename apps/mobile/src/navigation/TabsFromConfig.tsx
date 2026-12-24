@@ -34,6 +34,8 @@ type Props = {
   tabs: TabItem[];
   /** A count shown on a tab, such as unread messages; none at zero. */
   badges?: Partial<Record<Section, number>>;
+  /** Whether the header's bell shows its dot. */
+  unseen?: boolean;
 };
 
 /**
@@ -41,7 +43,7 @@ type Props = {
  * their route but get no tab (href: null). Styled as in docs/design/README.md:
  * a white bar with rounded top corners and a gold pill behind the current tab.
  */
-export function TabsFromConfig({ tabs, badges = {} }: Props) {
+export function TabsFromConfig({ tabs, badges = {}, unseen = false }: Props) {
   // Re-render the tab bar's names when the UI language changes.
   useUiLanguage();
   const scheme = useColorScheme();
@@ -64,7 +66,7 @@ export function TabsFromConfig({ tabs, badges = {} }: Props) {
           ...softShadowUp,
           ...(grow > 0 ? { height: BAR + insets.bottom + grow } : {}),
         },
-        header: () => <AppHeader />,
+        header: () => <AppHeader unseen={unseen} />,
       }}
     >
       {tabs.map((tab) => {
