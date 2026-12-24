@@ -159,10 +159,14 @@ look needs to change.
 - Messages: other people's bubbles are white with a shadow; mine are purple.
 - Photos: show members' and groups' photos in round frames or `rounded-row`
   frames. With no photo, show a lavender (`bg-muted`) placeholder, never a drawing.
+- Library resources: an icon says what each one is (book, document, video, audio,
+  music or website): large on the lavender tile when there is no picture, and in a
+  small card-coloured circle on the picture when there is one (Logan, 2026-12-24).
 - Toasts (`Toast`): an ink pill above the tab bar with a small gold dot. It
   slides up, stays 8 seconds and leaves on its own; taps go through it.
 - The dev version (`apps/mobile/src/dev/DevVersion.tsx`, never the one members
-  use): a gold "Dev version" pill at the foot of the status bar, over every screen, and a toast after each sign-in that what you do there isn't
+  use): a gold "Dev version" pill at the foot of the status bar, over every
+  screen, and a toast after each sign-in that what you do there isn't
   permanent. Both lie over the screens, so the layout is the one members get.
 
 ## App icon

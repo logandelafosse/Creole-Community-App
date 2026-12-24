@@ -101,6 +101,8 @@ const nonTextPairs = [
   ['destructive', 'input'],
   ['muted-foreground', 'card'],
   ['primary', 'card'],
+  // A library resource's icon on its lavender tile.
+  ['primary', 'muted'],
   ['selected', 'card'],
   ['selected', 'background'],
   ['foreground', 'card'],
