@@ -297,7 +297,7 @@ select pg_temp.post(:'a_id', 'zzheld words') as id \gset hp_
 select is(pg_temp.screen('post', :'hp_id', pg_temp.hash('zzheld words'), 'pass'), 'passed',
   'a post held for a word is screened');
 select is(array[pg_temp.post_row(:'hp_id'), pg_temp.queued(:'hp_id')],
-  array['(held,passed)', '(0,0)'], 'but a pass does not release it');
+  array['(held,passed)', '(1,1)'], 'but a pass does not release it; it has its case already');
 
 -- Nothing the provider can read ---------------------------------------------------------
 select pg_temp.post(:'l_id', null, 'https://example.org/a') as id \gset ln_

@@ -17,6 +17,10 @@ Only global authority restores what a global moderator (or screening) hid; a gro
 2. Restore it as your own account, so the log names you: `select moderation.act('<your account id>', '{"subject_type": "post", "subject_id": "<id>"}', 'restore', '<why>');` (types: `post`, `comment`, `message`, `profile`).
 3. Check: the row is gone from `moderation.hidden_subjects`, and `select * from moderation.actions order by action_id desc limit 1;` shows the restore.
 
+## Held content
+
+Restore also publishes a post or comment that was held, by the word filter (`held_term`) or for its author's recent warning (`held_for_review`), and sends its publish event again. Nothing else publishes held content but a screening pass. To list what is held: `select post_id, hold_reason, created_at from content.posts where state = 'held' order by created_at;` (and `content.comments`, by `comment_id`).
+
 ## What cannot be restored
 
 - Content its author deleted (`state = 'deleted'`): the author must post it again.
