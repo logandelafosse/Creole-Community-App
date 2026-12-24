@@ -5,6 +5,8 @@ import {
   errorText,
   formatDate,
   isUiLanguage,
+  monthNames,
+  readMonth,
   t,
   UI_LANGUAGES,
   uiLanguage,
@@ -73,5 +75,47 @@ describe('formatDate', () => {
 
   it('uses the UI language by default', () => {
     expect(formatDate(date, 'date', undefined, 'UTC')).toBe(formatDate(date, 'date', 'en', 'UTC'));
+  });
+});
+
+describe('months', () => {
+  it('names the twelve months in order', () => {
+    const names = monthNames('en');
+    expect(names).toHaveLength(12);
+    expect(names[0]).toBe('January');
+    expect(names[11]).toBe('December');
+  });
+
+  it.each(UI_LANGUAGES)('gives twelve different names in %s and reads each back', (lang) => {
+    const names = monthNames(lang);
+    expect(new Set(names).size).toBe(12);
+    names.forEach((name, i) => {
+      expect(readMonth(name, lang)).toBe(i + 1);
+      expect(readMonth(name.toUpperCase(), lang)).toBe(i + 1);
+      // Without accents, as people type on a phone.
+      expect(readMonth(name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), lang)).toBe(i + 1);
+    });
+  });
+
+  it.each([
+    ['10', 10],
+    ['04', 4],
+    [' oct ', 10],
+    ['Sept.', 9],
+    ['o', 10],
+    ['May', 5],
+  ])('reads %j as month %i', (text, month) => {
+    expect(readMonth(text, 'en')).toBe(month);
+  });
+
+  it.each(['', ' ', '.', '0', '13', '100', '010', 'j', 'ma', 'ju', 'Octember', '1o', '-1'])(
+    'does not guess from %j',
+    (text) => {
+      expect(readMonth(text, 'en')).toBeNull();
+    },
+  );
+
+  it.each(UI_LANGUAGES)('reads English names in %s too', (lang) => {
+    expect(readMonth('October', lang)).toBe(10);
   });
 });
