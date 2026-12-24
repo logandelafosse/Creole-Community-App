@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { parseLookupArgs } from '../../tools/feedback/feedback-lib.mjs';
-import { checkTarget, envNames, redact } from '../../tools/db/migrate-lib.mjs';
+import { checkTarget, connectHint, envNames, redact } from '../../tools/db/migrate-lib.mjs';
 import { loadEnvFile, pgConfig, pgErrorText } from '../../tools/db/pg-lib.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -40,7 +40,7 @@ export async function openLookup(argv) {
   try {
     await client.connect();
   } catch (err) {
-    fail(`Could not connect to the database: ${err.message}`);
+    fail(`Could not connect to the database: ${err.message}\n${connectHint(err, url)}`.trim());
   }
   const query = async (text, values) => {
     try {
