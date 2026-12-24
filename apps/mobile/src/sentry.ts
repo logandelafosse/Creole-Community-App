@@ -8,6 +8,9 @@ import * as Sentry from '@sentry/react-native';
 const CONTEXTS = ['app', 'device', 'os', 'react_native_context', 'runtime'];
 const TAGS: (keyof SafeContext)[] = ['route', 'module', 'code'];
 
+/** Scrubbed text; anything that isn't text is left out. */
+const clean = (value: unknown) => (typeof value === 'string' ? scrubText(value) : undefined);
+
 /**
  * What leaves the app: the scrubbed error, its stack, our three tags, and facts
  * about the phone and version. Everything else the SDK gathers (addresses that
@@ -22,7 +25,8 @@ export function safeEvent(
   // What the SDK caught by itself can be a thrown value that isn't an Error, which
   // may be the member's own text: only its type is sent, as kernel.report does.
   const thrown = hint?.originalException;
-  const unsafe = thrown != null && !(thrown instanceof Error) ? scrubError(thrown) : null;
+  const unsafe =
+    hint && 'originalException' in hint && !(thrown instanceof Error) ? scrubError(thrown) : null;
   const { contexts, exception, tags, user } = event;
   const { name: _name, ...device } = contexts?.device ?? {};
   return {
@@ -36,11 +40,12 @@ export function safeEvent(
     environment: event.environment,
     sdk: event.sdk,
     debug_meta: event.debug_meta,
-    message: unsafe || event.message === undefined ? undefined : scrubText(event.message),
+    message: unsafe ? undefined : clean(event.message),
     exception: exception && {
-      values: exception.values?.map((e) => ({
-        type: unsafe ? unsafe.name : e.type && scrubText(e.type),
-        value: unsafe ? unsafe.message : e.value && scrubText(e.value),
+      // After the first come the error's causes; one without a stack was not an Error.
+      values: exception.values?.map((e, i) => ({
+        type: unsafe ? unsafe.name : clean(e.type),
+        value: unsafe ? unsafe.message : i > 0 && !e.stacktrace ? undefined : clean(e.value),
         mechanism: e.mechanism && { type: e.mechanism.type, handled: e.mechanism.handled },
         stacktrace: e.stacktrace,
       })),
@@ -53,12 +58,21 @@ export function safeEvent(
   };
 }
 
+/** An event that can't be made safe is not sent: when beforeSend throws, Sentry sends its own. */
+function safeOrNothing(...args: Parameters<typeof safeEvent>): Sentry.ErrorEvent | null {
+  try {
+    return safeEvent(...args);
+  } catch {
+    return null;
+  }
+}
+
 export function sentryOptions(dsn: string, environment: string): Sentry.ReactNativeOptions {
   return {
     dsn,
     environment,
     sendDefaultPii: false,
-    beforeSend: safeEvent,
+    beforeSend: safeOrNothing,
     // Breadcrumbs hold request addresses and console text. The number also turns
     // them off in the native SDKs, whose crash reports don't pass beforeSend.
     maxBreadcrumbs: 0,

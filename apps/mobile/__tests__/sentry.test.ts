@@ -144,14 +144,38 @@ describe('Sentry', () => {
   test('sends only the type of a thrown value that is not an Error', async () => {
     const sent = startCollecting();
     startSentry(DSN, 'dev');
-    for (const thrown of ['private post text', { note: 'private post text' }]) {
+    Sentry.setExtra('extra', 'private');
+    for (const thrown of ['private post text', { note: 'private post text' }, null]) {
       Sentry.captureException(thrown);
     }
     await flush();
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     expect(sent[0]).toContain('Thrown value of type string');
     expect(sent[1]).toContain('Thrown value of type object');
     expect(sent.join()).not.toContain('private');
+  });
+
+  test('leaves out the text of a cause or message that is not from an Error', async () => {
+    const sent = startCollecting();
+    startSentry(DSN, 'dev');
+    Sentry.captureException(new Error('outer', { cause: 'private post text' }));
+    const odd = new Error('x');
+    odd.message = { note: 'private post text' } as unknown as string;
+    Sentry.captureException(odd);
+    await flush();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain('outer');
+    expect(sent.join()).not.toContain('private');
+  });
+
+  test('sends nothing when an event cannot be made safe', () => {
+    const event = {
+      type: undefined,
+      get message(): string {
+        throw new Error('unreadable');
+      },
+    };
+    expect(sentryOptions(DSN, 'dev').beforeSend?.(event, {})).toBeNull();
   });
 
   test('scrubs a message sent without an error', () => {

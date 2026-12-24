@@ -42,7 +42,7 @@ const PATTERNS: [RegExp, string][] = [
   [/\b(sb_(?:secret|publishable)_|sk-)[\w-]+/g, '[key]'],
   // Account, post and conversation ids are UUIDs. The one in an iOS stack trace is the
   // app's own folder, and stays: Sentry reads the file names around it.
-  [/(?<!\/Application\/)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '[id]'],
+  [/(?<!\/Application\/)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi, '[id]'],
   [/([?&](?:token|access_token|refresh_token|code|key)=)[^&\s]+/gi, '$1[token]'],
 ];
 
