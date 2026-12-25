@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 
 import { getClient } from './session';
 
-/** The EAS project id (app.config.ts, from EAS_PROJECT_ID); push needs it. */
+/** The EAS project id (app.config.ts); push needs it. */
 export function easProjectId(): string | undefined {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: unknown } } | undefined;
   const id = extra?.eas?.projectId;

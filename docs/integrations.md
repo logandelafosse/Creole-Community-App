@@ -17,7 +17,7 @@ The following table shows the state of each integration on December 24, 2026.
 | [Google sign-in](#google-sign-in) | Signing in | Built, needs hosted setup |
 | [Apple sign-in](#apple-sign-in) | Signing in, and ending the link when an account is deleted | Built, needs hosted setup |
 | [App store age signals](#app-store-age-signals) | Checking that a person is an adult | Built, needs store setup |
-| [Expo](#expo) | Builds and push notifications | Built, no Expo project yet |
+| [Expo](#expo) | Builds and push notifications | Built, no build yet |
 | [Content screening](#content-screening) | Checking posts and comments for harmful text | Built, no provider confirmed |
 | [Link previews](#link-previews) | Showing the title and picture of a link | Built, not deployed |
 | [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, waiting for the feed addresses |
@@ -135,8 +135,8 @@ Push works as follows:
 
 - **Data it receives:** the push token, the notification's text, such as "Ana sent you a message," and the IDs that open the right screen. The text can include a member's or a group's name. It never includes what a message says.
 - **Code:** `packages/notifications/src/components/push.ts` for the client, and `supabase/functions/send-push/` for the server.
-- **Settings:** `EAS_PROJECT_ID` in the build environment, and Apple and Firebase keys in EAS. The function secret `EXPO_ACCESS_TOKEN` is optional. See [Turning on push](agents/session-facts.md#turning-on-push-needs-logan-not-done-yet).
-- **Status:** built. There's no Expo project yet, so there are no builds and no push. The list of notifications inside the app doesn't need this service.
+- **Settings:** the EAS project ID in `apps/mobile/app.config.ts`, and Apple and Firebase keys in EAS. The function secret `EXPO_ACCESS_TOKEN` is optional. See [Turning on push](agents/session-facts.md#turning-on-push-needs-logan-not-done-yet).
+- **Status:** built. There's no build yet, and the Apple and Firebase keys aren't set, so there's no push. The list of notifications inside the app doesn't need this service.
 
 ## Content screening
 

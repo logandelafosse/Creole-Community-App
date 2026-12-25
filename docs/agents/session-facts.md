@@ -50,7 +50,7 @@ Expo Go also runs the development variant's JavaScript (`npx expo start --go`), 
 
 The dev and prod apps have different bundle IDs, schemes (`nouzot-dev`, `nouzot`) and icons (the dev icon has a red band), so they install side by side. Logan chose the app name Nouzòt and the bundle ID `app.nouzot.community` (iOS bundle ID and Android package) on 2026-12-19; a bundle ID can't change after the first store upload.
 
-EAS project: not created yet. When it exists, set `EAS_PROJECT_ID` (or run `eas init`, which writes `extra.eas.projectId`).
+EAS project: created by Logan on 2026-12-24. Its ID is `EAS_PROJECT_ID` in `apps/mobile/app.config.ts`; it is public. An `EAS_PROJECT_ID` value in the shell or an EAS environment overrides it.
 
 ## Client configuration (EAS environments)
 
@@ -83,8 +83,8 @@ To turn it on (Logan), in each EAS environment that builds an app to share (`pre
 
 ## Turning on push (needs Logan; not done yet)
 
-1. Make the EAS project and set `EAS_PROJECT_ID` in the build environment (the app asks Expo for a push token with it).
-2. Android: a Firebase project for each app variant (`app.nouzot.community.dev`, `app.nouzot.community`), and its FCM v1 service account key uploaded with `eas credentials` (Android, Push Notifications). [verify] in the Expo docs for SDK 58.
+1. The EAS project: done, its ID is in `app.config.ts` (the app asks Expo for a push token with it).
+2. Android: a Firebase project for each app variant (`app.nouzot.community.dev`, `app.nouzot.community`), and its FCM v1 service account key uploaded with `eas credentials` (Android, Push Notifications). Each app also needs its Firebase `google-services.json`, named by `android.googleServicesFile` in `app.config.ts`, which isn't set yet: without it the app gets no push token on Android. ([Expo: FCM v1 credentials](https://docs.expo.dev/push-notifications/fcm-credentials/))
 3. iOS: an APNs key from the Apple Developer account, added with `eas credentials` (iOS, Push Notifications) for both bundle identifiers.
 4. Deploy `send-push` with gateway JWT checks off, like the other functions: `supabase functions deploy send-push --no-verify-jwt`, then redeploy `dispatch-events` (it has the new routes). [verify] that the deploy bundles the files `send-push` imports from `packages/catalogs` and `packages/localization/src/render.ts`.
 5. Optional: if the Expo project requires an access token for sending, set the function secret `EXPO_ACCESS_TOKEN`.

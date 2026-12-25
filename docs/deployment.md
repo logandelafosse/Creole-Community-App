@@ -108,9 +108,11 @@ cd apps/mobile
 eas build --profile preview --platform android
 ```
 
-The Supabase address and publishable key come from the EAS environment with the same name as the profile. For the names, see [App keys](setup/auth.md#app-keys).
+The Supabase address and publishable key come from the EAS environment with the same name as the profile. For the names, see [App keys](setup/auth.md#app-keys). When `apps/mobile/.env.local` holds the dev project's two values and nothing else, `eas env:push preview` copies them.
 
-The Expo project doesn't exist yet, so these builds don't work today. For the full path from an Expo account to testers, including the App Store and Google Play, see [Beta: from zero to testers posting](beta/README.md).
+The first Android build asks to generate a keystore. Say yes: Expo keeps it, and later builds install as updates only when they use the same one.
+
+The Expo project exists, but no build has been made yet. For the full path from an Expo account to testers, including the App Store and Google Play, see [Beta: from zero to testers posting](beta/README.md).
 
 ## Build the web app
 

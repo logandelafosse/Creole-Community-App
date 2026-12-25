@@ -79,6 +79,8 @@ a stand-in account that keeps sample data in memory.
    would wait for a development build instead (press `s` in the terminal to
    switch to Expo Go). On Windows PowerShell, run
    `$env:EXPO_PUBLIC_FAKE_ACCOUNT=1` first, then `npx expo start --go`.
+   If the terminal asks you to log in to Expo, choose "Proceed anonymously":
+   you don't need an account.
 4. Scan the QR code: with the Camera app on iPhone, with Expo Go's own scanner
    on Android. The phone and computer must be on the same Wi-Fi; if the phone
    can't connect (guest or office Wi-Fi), stop the server and start it again
