@@ -58,7 +58,12 @@ export function webBaseUrl(value: string | undefined): string | undefined {
   return v;
 }
 
-export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: string): ExpoConfig {
+export function makeConfig(
+  variant: Variant,
+  easProjectId?: string,
+  baseUrl?: string,
+  sentryUpload = false,
+): ExpoConfig {
   const v = VARIANTS[variant];
   return {
     name: v.name,
@@ -97,6 +102,17 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
       output: 'single',
     },
     plugins: [
+      // Crash reports (src/reporting.ts). The build uploads what turns a stack
+      // trace back into our code when it has SENTRY_AUTH_TOKEN, an EAS secret;
+      // without the token it skips the upload instead of failing.
+      [
+        '@sentry/react-native/expo',
+        {
+          organization: 'logan-delafosse',
+          project: 'creole-community-app',
+          disableAutoUpload: !sentryUpload,
+        },
+      ],
       // No /_sitemap screen: it would list every route outside the gate.
       ['expo-router', { sitemap: false }],
       'expo-apple-authentication',
@@ -158,4 +174,5 @@ export default makeConfig(
   variantOf(process.env.APP_VARIANT),
   process.env.EAS_PROJECT_ID,
   webBaseUrl(process.env.WEB_BASE_URL),
+  !!process.env.SENTRY_AUTH_TOKEN,
 );

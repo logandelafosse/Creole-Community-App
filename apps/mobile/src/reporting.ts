@@ -1,18 +1,38 @@
 import { configureReporting, type ReportProvider } from '@kv/kernel';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
-// The one file that names the error-reporting provider.
-// None is connected yet: the tech spec assumes Sentry, which needs a project
-// and DSN from Logan's account. Until then reports go nowhere.
-const provider: ReportProvider | null = null;
+// Which provider errors are reported to: Sentry (sentry.ts), in phone builds that
+// have EXPO_PUBLIC_SENTRY_DSN, an EAS environment value. A build without it sends
+// nothing, and the bundler leaves Sentry out of it. So it is with the web app: Sentry
+// would add more than half to what a browser loads. Expo Go never loads it either,
+// unless it runs a non-development bundle, and then without native crashes.
+
+/** The names health-watch uses too, so Sentry shows one list of environments. */
+const ENVIRONMENTS: Record<string, string> = { development: 'dev', production: 'prod' };
+
+function makeProvider(environment: string): ReportProvider | null {
+  if (process.env.EXPO_PUBLIC_SENTRY_DSN && Platform.OS !== 'web') {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const sentry = require('./sentry') as typeof import('./sentry');
+      return sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
+    } catch {
+      // Reporting must never stop the app from opening.
+    }
+  }
+  return null;
+}
 
 /** Reporting is off in local development and in Jest. */
 export function startReporting(isDev: boolean = __DEV__): void {
   const config = Constants.expoConfig;
+  const variant = String(config?.extra?.variant ?? 'unknown');
+  const environment = ENVIRONMENTS[variant] ?? variant;
   configureReporting({
-    provider,
+    provider: isDev ? null : makeProvider(environment),
     release: config?.version ?? 'unknown',
-    environment: String(config?.extra?.variant ?? 'unknown'),
+    environment,
     enabled: !isDev,
   });
 }

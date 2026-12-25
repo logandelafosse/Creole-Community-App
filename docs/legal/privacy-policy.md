@@ -37,7 +37,9 @@ Nouzòt is a community app for people connected to Louisiana Creole language and
 
 **Photos.** The app shrinks each photo and removes its metadata (such as location and camera details) before upload.
 
-**What we do not collect.** The app does not use advertising or analytics tools. It does not track you across other apps or websites. [TODO(owner): confirm this line again before publishing. Crash reporting is not connected yet; if Sentry or a similar tool is turned on before launch, add it here.]
+**Crash and error reports.** When the phone app crashes or hits an error, it sends us a report: the error and where in the app's code it happened, the app's version, and facts about your phone (such as its model and system version). It also sends when the app is opened and closed, so we can see how often a version crashes. These reports carry a random number for this install of the app. We do not add your name, email address, account, posts or messages to them. The text of an error is technical, and we remove email addresses, sign-in keys and account identifiers that we recognize in it. When the phone's own system code crashes, or the app stops answering, the report goes out without that step. [TODO(owner): confirm before publishing. Reports are sent only by builds with crash reporting turned on.]
+
+**What we do not collect.** The app does not use advertising or analytics tools. It does not track you across other apps or websites. [TODO(owner): confirm this line again before publishing.]
 
 ## 2. Why we use it
 
@@ -62,8 +64,9 @@ We do not sell your data.
 - **Google and Apple** provide sign-in, and (on supported phones) the age signal.
 - **An outside screening provider** [TODO(owner): provider name] checks the text of new and edited **posts and comments** (including the text of an event you create, which is screened through its announcement post) for harmful content. The text is sent to this provider. **Private messages are never sent to screening.** Until a provider is switched on, no text is sent.
 - **Link previews and outside images.** When you add a link to a post, our server visits that web page to read its title, picture and site name. The page's owner may see a visit from our server. The picture itself is not copied: your phone loads it straight from the other site when a preview, an outside article or a library resource is shown. That site can then see your IP address and your device. The same is true for readers of your post.
+- **Sentry** receives the phone app's crash and error reports (section 1), in the United States. [TODO(owner): confirm that crash reporting is on at launch, that Sentry does not store IP addresses, and how long it keeps reports.]
 
-[TODO(owner): list any other service added before launch, for example error reporting.]
+[TODO(owner): list any other service added before launch.]
 
 ## 5. Reports, evidence, and safety records
 

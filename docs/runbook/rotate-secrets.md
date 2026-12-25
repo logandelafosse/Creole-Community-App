@@ -33,4 +33,4 @@ Edge Functions get `SUPABASE_SERVICE_ROLE_KEY` from Supabase itself. Rotating it
 
 ## Later secrets
 
-The Sentry auth token (source maps) and the Apple sign-in revocation key, get the same treatment: new value, set it, revoke the old one, check the health query.
+The Sentry auth token (`SENTRY_AUTH_TOKEN`, an EAS secret for source maps) and the Apple sign-in revocation key get the same treatment: new value, set it, revoke the old one, check the health query.

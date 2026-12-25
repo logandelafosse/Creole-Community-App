@@ -71,10 +71,24 @@ describe('app variants', () => {
     );
   });
 
-  test('the config reads no environment value but the variant and EAS project id', () => {
+  test('Sentry uploads what makes a trace readable only when the build has its token', () => {
+    const plugin = (config: ReturnType<typeof makeConfig>) =>
+      config.plugins?.find((p) => Array.isArray(p) && p[0] === '@sentry/react-native/expo')?.[1];
+    expect(plugin(makeConfig('production'))).toMatchObject({ disableAutoUpload: true });
+    expect(plugin(makeConfig('production', undefined, undefined, true))).toMatchObject({
+      disableAutoUpload: false,
+    });
+  });
+
+  test('the config reads no environment value but these, and only whether the token is set', () => {
     const source = fs.readFileSync(path.join(appDir, 'app.config.ts'), 'utf8');
     const names = [...source.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]);
-    expect(new Set(names)).toEqual(new Set(['APP_VARIANT', 'EAS_PROJECT_ID', 'WEB_BASE_URL']));
+    expect(new Set(names)).toEqual(
+      new Set(['APP_VARIANT', 'EAS_PROJECT_ID', 'WEB_BASE_URL', 'SENTRY_AUTH_TOKEN']),
+    );
+    expect(source.match(/.*process\.env\.SENTRY_AUTH_TOKEN.*/g)).toEqual([
+      '  !!process.env.SENTRY_AUTH_TOKEN,',
+    ]);
   });
 });
 

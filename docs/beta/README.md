@@ -38,7 +38,7 @@ Do each step on dev, try it with a dev build or Expo Go, then repeat on prod.
 
 ## D. Builds
 
-18. **EAS environment values** (Logan): in the `production` environment, `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` of the prod project, and `EXPO_PUBLIC_LINK_DOMAIN` once decided ([App keys](../setup/auth.md#app-keys)). Public values only.
+18. **EAS environment values** (Logan): in the `production` environment, `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` of the prod project, and `EXPO_PUBLIC_LINK_DOMAIN` once decided ([App keys](../setup/auth.md#app-keys)). For crash reports, also `EXPO_PUBLIC_SENTRY_DSN` and the secret `SENTRY_AUTH_TOKEN` ([Error reporting](../agents/session-facts.md#error-reporting)). All but that secret are public values.
 19. **Push keys** (Logan): an APNs key and an FCM v1 service account key for each bundle ID, added with `eas credentials`, then deploy `send-push` ([Turning on push](../agents/session-facts.md#turning-on-push-needs-logan-not-done-yet)).
 20. **Device checks** (Logan, or an agent on a build it can run): the iOS journeys by hand and the screen reader pass ([iOS, by hand](../testing.md#ios-by-hand), [Screen reader pass](../testing.md#screen-reader-pass)). The Android journeys run in the `smoke` workflow ([Device tests](../testing.md#device-tests)).
 21. **Build** (Logan): `cd apps/mobile && eas build --profile production --platform all`. On the first iOS build EAS asks you to sign in to Apple and makes the signing certificate and profile; on the first Android build it makes the upload keystore and keeps it. Version numbers are kept by EAS (`appVersionSource: remote`, `autoIncrement`).

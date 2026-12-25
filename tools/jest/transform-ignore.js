@@ -8,7 +8,7 @@ const transpile = [
   '@expo-google-fonts/.*',
   'react-navigation',
   '@react-navigation/.*',
-  '@sentry/react-native',
+  '@sentry/.*',
   'native-base',
   'react-native-svg',
   '@rn-primitives/.*',
