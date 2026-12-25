@@ -1,5 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
+import backends from './backends.json';
+
 // Which app this build is. EAS build profiles set APP_VARIANT (see eas.json);
 // local runs default to development. App name and bundle identifiers are
 // Logan's (2026-12-19, docs/agents/session-facts.md); a bundle identifier
@@ -50,6 +52,29 @@ export function variantOf(value: string | undefined): Variant {
   const v = value ?? 'development';
   if (v in VARIANTS) return v as Variant;
   throw new Error(`Unknown APP_VARIANT "${v}". Use one of: ${Object.keys(VARIANTS).join(', ')}.`);
+}
+
+/**
+ * Stops a build or a dev server that would mix dev and live: the app members
+ * use connects only to the live project, and the dev version never does. No
+ * address is fine (sample data, CI), and so is any other one in the dev version
+ * (the local stack, someone's own project). Both addresses are in backends.json.
+ */
+export function checkBackend(variant: Variant, url: string | undefined): void {
+  const v = (url ?? '').trim();
+  if (!v) return;
+  const host = URL.canParse(v) ? new URL(v).host : v;
+  const live = new URL(backends.production.url).host;
+  if ((variant === 'production') === (host === live)) return;
+  const what =
+    variant === 'production'
+      ? `This is the live app (APP_VARIANT=production), but it would connect to ${host}, not the live database.`
+      : 'This is the dev version, but it would connect to the live database.';
+  throw new Error(
+    `${what} Use npm run dev, live, build:dev or build:live from the top folder; ` +
+      'for the web app, set APP_VARIANT and EXPO_PUBLIC_SUPABASE_URL to the same one. ' +
+      "If Expo's settings are wrong, npm run setup:keys fixes them (docs/deployment.md).",
+  );
 }
 
 /**
@@ -176,6 +201,8 @@ export function makeConfig(
     },
   };
 }
+
+checkBackend(variantOf(process.env.APP_VARIANT), process.env.EXPO_PUBLIC_SUPABASE_URL);
 
 export default makeConfig(
   variantOf(process.env.APP_VARIANT),

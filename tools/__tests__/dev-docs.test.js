@@ -17,7 +17,7 @@ const DOCS = [
   'docs/operations.md',
 ];
 // Made by a command, so not in a fresh checkout.
-const GENERATED = ['apps/mobile/.env.local', 'apps/mobile/dist/web'];
+const GENERATED = ['apps/mobile/.env.keys', 'apps/mobile/.env.local', 'apps/mobile/dist/web'];
 
 /** The text without fenced code, so samples and diagrams are not read as prose. */
 const prose = (file) => read(file).replace(/^ *```[\s\S]*?^ *```/gm, '');

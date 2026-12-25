@@ -9,6 +9,11 @@
     "node": "^22.13.0 || ^24.3.0 || ^26.0.0"
   },
   "scripts": {
+    "dev": "node tools/app/app.mjs run dev",
+    "live": "node tools/app/app.mjs run live",
+    "build:dev": "node tools/app/app.mjs build dev",
+    "build:live": "node tools/app/app.mjs build live",
+    "setup:keys": "node tools/app/app.mjs setup",
     "lint": "eslint . --max-warnings 0 && npm run lint:cycles && npm run lint:db",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "jest",

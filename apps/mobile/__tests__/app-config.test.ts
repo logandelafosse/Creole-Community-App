@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import appConfig, {
+  checkBackend,
   EAS_PROJECT_ID,
   makeConfig,
   variantOf,
   VARIANTS,
   webBaseUrl,
 } from '../app.config';
+import backends from '../backends.json';
 
 const appDir = path.resolve(__dirname, '..');
 const eas = JSON.parse(fs.readFileSync(path.join(appDir, 'eas.json'), 'utf8'));
@@ -97,11 +99,62 @@ describe('app variants', () => {
     const source = fs.readFileSync(path.join(appDir, 'app.config.ts'), 'utf8');
     const names = [...source.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]);
     expect(new Set(names)).toEqual(
-      new Set(['APP_VARIANT', 'EAS_PROJECT_ID', 'WEB_BASE_URL', 'SENTRY_AUTH_TOKEN']),
+      new Set([
+        'APP_VARIANT',
+        'EAS_PROJECT_ID',
+        'EXPO_PUBLIC_SUPABASE_URL',
+        'WEB_BASE_URL',
+        'SENTRY_AUTH_TOKEN',
+      ]),
     );
     expect(source.match(/.*process\.env\.SENTRY_AUTH_TOKEN.*/g)).toEqual([
       '  !!process.env.SENTRY_AUTH_TOKEN,',
     ]);
+  });
+});
+
+describe('dev and live never mix', () => {
+  const dev = backends.development.url;
+  const live = backends.production.url;
+
+  test('each version may use its own database, or none', () => {
+    expect(new URL(dev).host).not.toBe(new URL(live).host);
+    expect(() => checkBackend('development', dev)).not.toThrow();
+    expect(() => checkBackend('production', live)).not.toThrow();
+    expect(() => checkBackend('production', `${live}/`)).not.toThrow();
+    for (const none of [undefined, '', ' ']) {
+      expect(() => checkBackend('development', none)).not.toThrow();
+      expect(() => checkBackend('production', none)).not.toThrow();
+    }
+  });
+
+  test('the dev version may use a local stack or another project, never live', () => {
+    for (const url of ['http://127.0.0.1:54321', 'http://10.0.2.2:54321', 'https://x.example']) {
+      expect(() => checkBackend('development', url)).not.toThrow();
+    }
+    expect(() => checkBackend('development', live)).toThrow('connect to the live database');
+    expect(() => checkBackend('development', ` ${live}/ `)).toThrow('setup:keys');
+  });
+
+  test('the live app refuses every other address', () => {
+    for (const url of [dev, 'http://127.0.0.1:54321', 'https://x.example', 'not an address']) {
+      expect(() => checkBackend('production', url)).toThrow('not the live database');
+    }
+  });
+
+  test('loading the config checks the two settings', () => {
+    const before = { ...process.env };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const load = () => jest.isolateModules(() => void require('../app.config'));
+    try {
+      process.env.APP_VARIANT = 'production';
+      process.env.EXPO_PUBLIC_SUPABASE_URL = dev;
+      expect(load).toThrow('not the live database');
+      process.env.EXPO_PUBLIC_SUPABASE_URL = live;
+      expect(load).not.toThrow();
+    } finally {
+      process.env = before;
+    }
   });
 });
 

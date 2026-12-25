@@ -14,7 +14,42 @@ Nothing deploys on its own. CI checks each pull request, and merging to `main` d
 
 The two apps have different names, icons, bundle IDs, and link schemes, so one phone can have both. The `APP_VARIANT` setting picks which one a build makes. `apps/mobile/app.config.ts` defines them.
 
-Nouzòt (Dev) says so in the app: "Dev version" shows at the top of every screen, and after you sign in, a message tells you that what you do there isn't permanent. Local runs, including Expo Go, are the dev version unless you set `APP_VARIANT`. This follows `APP_VARIANT`, not the Supabase project that the app connects to.
+Nouzòt (Dev) says so in the app: "Dev version" shows at the top of every screen, and after you sign in, a message tells you that what you do there isn't permanent. Local runs, including Expo Go, are the dev version unless you set `APP_VARIANT`. This follows `APP_VARIANT`, and the app config refuses to pair the dev version with the production project, or the other way around.
+
+## Switch between dev and live
+
+Run these commands in the repository's top folder. "Dev" is the hosted development project, and "live" is the hosted production project.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the app on dev, in Expo Go |
+| `npm run live` | Runs the app on live, in Expo Go |
+| `npm run build:dev` | Builds Nouzòt (Dev) on Expo, for Android |
+| `npm run build:live` | Builds the store app on Expo, for Android |
+
+- For another platform, add it at the end: `npm run build:dev -- ios`, or `-- all`.
+- To pass options to Expo, add them the same way: `npm run dev -- --tunnel`.
+- The live commands ask you to type `live` first.
+- A command stops if the project refuses the saved key, or doesn't have the migrations yet.
+- The build commands check the settings on Expo first, and build nothing if they belong to the other project.
+- In Expo Go, "Dev version" at the top of the screen means dev. Live has no mark. Sign in to live with an email code, because Google and Apple sign-in can't return to Expo Go there.
+
+### Set up the keys once
+
+1. If a build is running on Expo, wait until it finishes.
+2. In the top folder, run:
+
+   ```sh
+   npm run setup:keys
+   ```
+
+3. When it asks for a key, open the page that it shows, copy the publishable key, and paste it.
+
+The command tests each key and saves both in `apps/mobile/.env.keys`, which Git ignores. Then it sets the two Supabase values in Expo's environments: `production` gets live, and `preview` and `development` get dev. It replaces only those two values, and checks the result. If it stops partway, or to check the settings again later, run it again. To change a key, delete `apps/mobile/.env.keys` first.
+
+The publishable keys are safe to ship in an app, but the project owner keeps them out of this public repository. The project addresses are in `apps/mobile/backends.json`. For a copy of the app with its own projects, change them there.
+
+Don't use `eas integrations:supabase:connect` for this project. It writes one address for all of Expo's environments, so production would use dev. If someone runs it, run `npm run setup:keys` afterward.
 
 ## Order of a release
 
@@ -101,14 +136,13 @@ EAS, Expo's build service, builds the apps. `apps/mobile/eas.json` defines three
 | `preview` | Nouzòt (Dev) | An installable test build |
 | `production` | Nouzòt | A store build |
 
-To start a build, run the following commands:
+To start a `preview` build for Android, run the following command. For a store build, use `build:live`. See [Switch between dev and live](#switch-between-dev-and-live).
 
 ```sh
-cd apps/mobile
-eas build --profile preview --platform android
+npm run build:dev
 ```
 
-The Supabase address and publishable key come from the EAS environment with the same name as the profile. For the names, see [App keys](setup/auth.md#app-keys). When `apps/mobile/.env.local` holds the dev project's two values and nothing else, `eas env:push preview` copies them.
+The Supabase address and publishable key come from the EAS environment with the same name as the profile. `npm run setup:keys` sets them. You can also run `eas build` yourself in `apps/mobile`: it refuses settings that belong to the other project, but it doesn't notice missing ones.
 
 The first Android build asks to generate a keystore. Say yes: Expo keeps it, and later builds install as updates only when they use the same one.
 

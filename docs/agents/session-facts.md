@@ -54,8 +54,7 @@ EAS project: created by Logan on 2026-12-24. Its ID is `EAS_PROJECT_ID` in `apps
 
 ## Client configuration (EAS environments)
 
-- `EXPO_PUBLIC_SUPABASE_URL`
-- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: set by `npm run setup:keys` (Logan's Mac), `production` to prod, `preview` and `development` to dev. The addresses are in `apps/mobile/backends.json`; `checkBackend` in `app.config.ts` stops a version that would use the other project. Logan keeps both keys out of the repo (2026-12-24): never write one in code, docs, tests or a PR. Day to day: `npm run dev`, `live`, `build:dev`, `build:live` ([Switch between dev and live](../deployment.md#switch-between-dev-and-live)).
 - `EXPO_PUBLIC_SENTRY_DSN`: optional; turns on error reports ([Error reporting](#error-reporting)).
 - `EXPO_PUBLIC_LINK_DOMAIN`: optional override of the share link domain. The domain is decided: `links.nouzot.app` (Decision K62), and unset, share links use it. Read in one place, `LINK_DOMAIN` in `packages/kernel/src/links.ts`. Still to do (Logan): point DNS for `links.nouzot.app` at the link site host. Not built yet: the link site (K63), iOS associated domains and Android app links. They must use the same domain.
 
