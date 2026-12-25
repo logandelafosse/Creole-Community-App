@@ -43,7 +43,7 @@
     "eslint-config-expo": "~58.0.4",
     "eslint-plugin-i18next": "6.1.5",
     "eslint-plugin-react-native-a11y": "^3.5.1",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.18",
     "pg": "8.23.1",
