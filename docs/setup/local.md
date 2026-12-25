@@ -99,9 +99,9 @@ after changing an `EXPO_PUBLIC_*` value.
   writes `apps/mobile/.env.local`; then `cd apps/mobile && npx expo start --go`
   without the fake account flag, and follow "Try it in a browser" above for
   the code (mail catcher at `http://<your computer's IP>:54324`).
-- The hosted dev project, once it exists: put `EXPO_PUBLIC_SUPABASE_URL` and
-  `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `apps/mobile/.env.local` and start
-  with `npx expo start --go`. The email code works as set up in
+- The hosted dev project: `npm run dev`, after `npm run setup:keys` once
+  (`docs/deployment.md`, "Switch between dev and live"). It needs the project's
+  key, which only the owner has. The email code works as set up in
   `docs/setup/auth.md`. Google and Apple also need `exp://**` in the dev
   project's redirect URLs (`docs/setup/auth.md`), because in Expo Go a sign-in
   returns to an `exp://` address, not the app's own scheme. Never add it to

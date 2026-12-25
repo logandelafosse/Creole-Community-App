@@ -1,0 +1,10 @@
+{
+  "development": {
+    "name": "dev",
+    "url": "https://llubcuglktmufqjbllvv.supabase.co"
+  },
+  "production": {
+    "name": "live",
+    "url": "https://wvrcauxtrqdyqtwryadz.supabase.co"
+  }
+}

@@ -108,7 +108,7 @@ Change text only in the English catalog. For the reason, see [Language rules](co
 The app picks its backend when the development server starts:
 
 1. If `EXPO_PUBLIC_FAKE_ACCOUNT` is `1`, it uses the stand-in account.
-2. Otherwise, if `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are set, it uses that Supabase project. `npm run local:start` sets them in `apps/mobile/.env.local`.
+2. Otherwise, if `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are set, it uses that Supabase project. `npm run local:start` sets them in `apps/mobile/.env.local`. `npm run dev` and `npm run live` set them for the hosted projects, and need keys that only the project owner has.
 3. Otherwise, it has no backend. The app opens without sign-in, and its screens have no data.
 
 After you change one of these settings, restart the development server.

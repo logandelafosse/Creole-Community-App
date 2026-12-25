@@ -56,8 +56,9 @@ Authentication > URL Configuration > Redirect URLs:
 
 ## App keys
 
-Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in
-each EAS environment. A build without them shows "Sign-in isn't set up in this
+`npm run setup:keys` sets `EXPO_PUBLIC_SUPABASE_URL` and
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in each EAS environment
+(`docs/deployment.md`, "Switch between dev and live"). A build without them shows "Sign-in isn't set up in this
 build yet."
 
 ## Turning a method off
