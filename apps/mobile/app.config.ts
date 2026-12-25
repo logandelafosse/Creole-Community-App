@@ -25,6 +25,13 @@ export const VARIANTS = {
   },
 } as const;
 
+/**
+ * Logan's project on Expo, which holds the builds and gives phones their push
+ * tokens. Public, not a secret; both variants share it. EAS_PROJECT_ID overrides
+ * it, for a copy of the app that belongs to another Expo account.
+ */
+export const EAS_PROJECT_ID = '596356d0-50f5-4f10-818d-9ad1eac9cc60';
+
 export type Variant = keyof typeof VARIANTS;
 
 // The night blue behind the app icon's iris. The splash uses it in light and
@@ -156,6 +163,6 @@ export function makeConfig(variant: Variant, easProjectId?: string, baseUrl?: st
 
 export default makeConfig(
   variantOf(process.env.APP_VARIANT),
-  process.env.EAS_PROJECT_ID,
+  process.env.EAS_PROJECT_ID || EAS_PROJECT_ID,
   webBaseUrl(process.env.WEB_BASE_URL),
 );

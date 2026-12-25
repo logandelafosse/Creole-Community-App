@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { makeConfig, variantOf, VARIANTS, webBaseUrl } from '../app.config';
+import appConfig, {
+  EAS_PROJECT_ID,
+  makeConfig,
+  variantOf,
+  VARIANTS,
+  webBaseUrl,
+} from '../app.config';
 
 const appDir = path.resolve(__dirname, '..');
 const eas = JSON.parse(fs.readFileSync(path.join(appDir, 'eas.json'), 'utf8'));
@@ -47,6 +53,13 @@ describe('app variants', () => {
   test('the EAS project id is only set when given', () => {
     expect(makeConfig('production').extra).toEqual({ variant: 'production' });
     expect(makeConfig('production', 'abc').extra?.eas).toEqual({ projectId: 'abc' });
+  });
+
+  test("a build with no setting of its own belongs to Logan's Expo project", () => {
+    expect(EAS_PROJECT_ID).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(appConfig.extra?.eas).toEqual({
+      projectId: process.env.EAS_PROJECT_ID || EAS_PROJECT_ID,
+    });
   });
 
   test('Add to calendar: English usage strings for iOS, no calendar permission on Android', () => {
