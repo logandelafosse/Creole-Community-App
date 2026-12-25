@@ -22,6 +22,7 @@ import {
   KEY_NAME,
   TARGETS,
   URL_NAME,
+  alreadyGone,
   appEnv,
   buildArgs,
   envProblems,
@@ -38,9 +39,20 @@ const KEYS = path.join(APP, '.env.keys');
 const LAST = path.join(APP, '.expo', 'last-database');
 const backends = JSON.parse(readFileSync(path.join(APP, 'backends.json'), 'utf8'));
 
-function fail(message) {
+/** `check` ends with this when Expo's values are wrong; any other failure means it couldn't look. */
+const WRONG = 3;
+
+/** True from the first setting removed on Expo until all of them are right again. */
+let incomplete = false;
+
+function fail(message, status = 1) {
   console.error(`\n${message}`);
-  process.exit(1);
+  if (incomplete) {
+    console.error(
+      "\nExpo's settings are incomplete now. Don't build yet. To finish, run: npm run setup:keys",
+    );
+  }
+  process.exit(status);
 }
 
 const readEnv = (file) => (existsSync(file) ? parseEnvFile(readFileSync(file, 'utf8')) : {});
@@ -70,6 +82,9 @@ async function ask(question) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return (await rl.question(question)).trim();
+  } catch {
+    // Control+C or Control+D.
+    return fail('Stopped.');
   } finally {
     rl.close();
   }
@@ -86,16 +101,23 @@ function savedKey(name) {
   return key;
 }
 
-/** Live needs its tables and a typed yes, so nobody opens or builds it by accident. */
-async function confirmLive(what) {
-  const { schemas, error } = await readExposedSchemas(backends.production.url, savedKey('live'));
-  if (schemas && !schemas.includes('api')) {
+/** Stops when the database refuses the key or doesn't have the app's tables yet. */
+async function checkReady(name, key) {
+  const answer = await readExposedSchemas(backends[TARGETS[name].variant].url, key);
+  if (keyVerdict(answer) === 'wrong') {
+    fail(`The ${name} database refused the saved key. To save a new one, run: npm run setup:keys`);
+  }
+  if (answer.schemas && !answer.schemas.includes('api')) {
     fail(
-      "The live database isn't set up yet, so the app can't work on it. " +
+      `The ${name} database isn't set up yet, so the app can't work on it. ` +
         'Apply the migrations first (docs/deployment.md, "Apply migrations").',
     );
   }
-  if (error) console.warn(`Could not check whether live is ready: ${error}`);
+  if (answer.error) console.warn(`Could not check whether ${name} is ready: ${answer.error}`);
+}
+
+/** Live needs a typed yes, so nobody opens or builds it by accident. */
+async function confirmLive(what) {
   console.log(`\nThis ${what} the LIVE database, the one members use.`);
   if ((await ask('Type live to go on: ')) !== 'live') fail('Stopped. Nothing was started.');
 }
@@ -113,7 +135,9 @@ function switched(name) {
 
 async function run(name, args) {
   const { variant } = TARGETS[name];
-  const env = appEnv(backends[variant], variant, savedKey(name));
+  const key = savedKey(name);
+  const env = appEnv(backends[variant], variant, key);
+  await checkReady(name, key);
   if (name === 'live') await confirmLive('opens the app on');
   console.log(`\nStarting the app on ${name.toUpperCase()} (${env[URL_NAME]}).\n`);
   // A setting in the shell wins over apps/mobile/.env.local, so that file can
@@ -123,18 +147,31 @@ async function run(name, args) {
   process.exit(res.status ?? 0);
 }
 
-/** Whether an Expo environment holds this database's values. */
-function expoIsRight(name, environment, quiet) {
+/** Whether an Expo environment holds this database's values. Stops when it can't tell. */
+function expoIsRight(name, environment) {
   const command = `node ../../tools/app/app.mjs check ${name}`;
-  return eas(['env:exec', environment, command, '--non-interactive'], { quiet }).ok;
+  const args = ['env:exec', environment, command, '--non-interactive'];
+  const res = eas(args, { quiet: true });
+  if (!res.ok && res.status !== WRONG) {
+    // In this mode eas says nothing about its own errors.
+    fail(
+      `Could not read the ${environment} settings on Expo. Check your connection, and that you ` +
+        `are signed in (npx eas-cli@latest whoami).\n${res.text}`.trimEnd(),
+    );
+  }
+  if (!res.ok) console.log(res.text.trim());
+  return res.ok;
 }
 
 async function build(name, args) {
   const { profile, environments } = TARGETS[name];
+  // Building on dev works without the key on this computer; live always needs it.
+  const key = name === 'live' ? savedKey(name) : readEnv(KEYS)[TARGETS[name].savedAs];
+  if (key) await checkReady(name, key);
   if (name === 'live') await confirmLive('builds the store app for');
   console.log(`\nChecking that Expo builds on ${name.toUpperCase()}...`);
-  if (!expoIsRight(name, environments[0], false)) {
-    fail("Nothing was built. If Expo's settings are wrong, this fixes them: npm run setup:keys");
+  if (!expoIsRight(name, environments[0])) {
+    fail("Nothing was built. To fix Expo's settings, run: npm run setup:keys");
   }
   process.exit(eas(buildArgs(profile, args)).status ?? 1);
 }
@@ -143,8 +180,7 @@ async function build(name, args) {
 function check(name) {
   const { variant, savedAs } = TARGETS[name];
   const problems = envProblems(backends[variant], process.env, readEnv(KEYS)[savedAs]);
-  if (problems.length) fail(`Expo isn't set to ${name}:\n  ${problems.join('\n  ')}`);
-  console.log(`Expo is set to ${name}.`);
+  if (problems.length) fail(`Expo isn't set to ${name}:\n  ${problems.join('\n  ')}`, WRONG);
 }
 
 /** This database's key: saved before, already in .env.local, or pasted now. */
@@ -187,21 +223,24 @@ async function setup() {
   const pairs = Object.entries(TARGETS).flatMap(([name, t]) =>
     t.environments.map((environment) => [name, environment]),
   );
-  if (!pairs.every(([name, environment]) => expoIsRight(name, environment, true))) {
+  if (!pairs.every(([name, environment]) => expoIsRight(name, environment))) {
+    console.log("\nFixing Expo's settings...");
+    // Control+C ends the eas command that is running; then fail() says what is left to do.
+    process.on('SIGINT', () => {});
     const { remove, set } = expoChanges(backends, keys);
     for (const args of remove) {
+      incomplete = true;
       const res = eas(args, { quiet: true });
-      if (!res.ok && !/not found/i.test(res.text)) fail(`Expo refused a change:\n${res.text}`);
+      if (!res.ok && !alreadyGone(args, res.text)) fail(`A change on Expo failed:\n${res.text}`);
     }
     for (const args of set) {
       const res = eas(args, { quiet: true });
-      if (!res.ok) fail(`Expo refused a change. Run npm run setup:keys again:\n${res.text}`);
+      if (!res.ok) fail(`A change on Expo failed:\n${res.text}`);
     }
     for (const [name, environment] of pairs) {
-      if (!expoIsRight(name, environment, false)) {
-        fail(`Expo's ${environment} environment is still wrong. Nothing should be built yet.`);
-      }
+      if (!expoIsRight(name, environment)) fail(`The ${environment} settings are still wrong.`);
     }
+    incomplete = false;
   }
   console.log('\nDone. On Expo, production uses live; preview and development use dev.');
   console.log('  npm run dev         run the app on dev');

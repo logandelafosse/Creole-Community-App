@@ -29,7 +29,8 @@ Run these commands in the repository's top folder. "Dev" is the hosted developme
 
 - For another platform, add it at the end: `npm run build:dev -- ios`, or `-- all`.
 - To pass options to Expo, add them the same way: `npm run dev -- --tunnel`.
-- The live commands ask you to type `live` first. They stop if the production project doesn't have the migrations yet.
+- The live commands ask you to type `live` first.
+- A command stops if the project refuses the saved key, or doesn't have the migrations yet.
 - The build commands check the settings on Expo first, and build nothing if they belong to the other project.
 - In Expo Go, "Dev version" at the top of the screen means dev. Live has no mark. Sign in to live with an email code, because Google and Apple sign-in can't return to Expo Go there.
 
@@ -44,7 +45,7 @@ Run these commands in the repository's top folder. "Dev" is the hosted developme
 
 3. When it asks for a key, open the page that it shows, copy the publishable key, and paste it.
 
-The command tests each key and saves both in `apps/mobile/.env.keys`, which Git ignores. Then it sets the two Supabase values in Expo's environments: `production` gets live, and `preview` and `development` get dev. It replaces only those two values, and checks the result. To check the settings again later, or to repair them, run it again. To change a key, delete `apps/mobile/.env.keys` first.
+The command tests each key and saves both in `apps/mobile/.env.keys`, which Git ignores. Then it sets the two Supabase values in Expo's environments: `production` gets live, and `preview` and `development` get dev. It replaces only those two values, and checks the result. If it stops partway, or to check the settings again later, run it again. To change a key, delete `apps/mobile/.env.keys` first.
 
 The publishable keys are safe to ship in an app, but the project owner keeps them out of this public repository. The project addresses are in `apps/mobile/backends.json`. For a copy of the app with its own projects, change them there.
 

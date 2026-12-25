@@ -94,6 +94,23 @@ describe('app command helpers', () => {
     ]);
   });
 
+  test('takes the platform as an option too, once', () => {
+    for (const args of [['--platform', 'ios'], ['-p', 'ios'], ['--platform=ios']]) {
+      expect(call('buildArgs', 'preview', args)).toEqual([
+        'build',
+        '--profile',
+        'preview',
+        ...args,
+      ]);
+    }
+  });
+
+  test('only a missing variable counts as already deleted', () => {
+    const args = ['env:delete', '--variable-name', URL_NAME];
+    expect(call('alreadyGone', args, `Variable "${URL_NAME}" not found.`)).toBe(true);
+    expect(call('alreadyGone', args, 'npm error 404 Not Found - eas-cli')).toBe(false);
+  });
+
   test('clears both settings everywhere before it sets each environment', () => {
     const keys = { DEV_PUBLISHABLE_KEY: DEV, LIVE_PUBLISHABLE_KEY: LIVE };
     const { remove, set } = call('expoChanges', backends, keys);
@@ -140,6 +157,11 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls.jsonl'))},
   JSON.stringify({ args, env, cwd: process.cwd() }) + '\\n');
 const all = (name) => args.filter((_, i) => args[i - 1] === name);
 const command = args[2];
+const broken = process.env.BREAK;
+if (broken && broken === command + ' ' + (all('--variable-environment')[0] ?? '')) {
+  console.error('network timeout');
+  process.exit(1);
+}
 if (command === 'env:exec') {
   const values = vars.filter((v) => v.environments.includes(args[3]));
   const res = spawnSync(args[4], { shell: true, stdio: 'inherit', env: {
@@ -178,10 +200,12 @@ if (command === 'env:exec') {
       : [];
 
   // fetch is replaced so that no test reaches a hosted project.
-  function app(args, { schemas = ['api'], env = {} } = {}) {
-    const fake = `globalThis.fetch = async () => ({ status: 406, text: async () => JSON.stringify({
+  function app(args, { schemas = ['api'], status = 406, env = {} } = {}) {
+    const refused = `globalThis.fetch = async () => ({ status: 401, text: async () =>
+      JSON.stringify({ message: 'Invalid API key' }) });`;
+    const listed = `globalThis.fetch = async () => ({ status: 406, text: async () => JSON.stringify({
       code: 'PGRST106', message: 'x', hint: 'Only the following schemas are exposed: ${schemas.join(', ')}' }) });`;
-    fs.writeFileSync(file('fetch.mjs'), fake);
+    fs.writeFileSync(file('fetch.mjs'), status === 401 ? refused : listed);
     const res = spawnSync(
       process.execPath,
       ['--import', file('fetch.mjs'), file('tools/app/app.mjs'), ...args],
@@ -233,6 +257,16 @@ if (command === 'env:exec') {
     const res = app(['run', 'live'], { schemas: ['public', 'graphql_public'] });
     expect(res.status).toBe(1);
     expect(res.text).toContain("isn't set up yet");
+    expect(calls()).toEqual([]);
+  });
+
+  test.each(['dev', 'live'])('a key that %s refuses stops the run and the build', (name) => {
+    saveKeys();
+    for (const command of ['run', 'build']) {
+      const res = app([command, name], { status: 401 });
+      expect(res.status).toBe(1);
+      expect(res.text).toContain('refused the saved key');
+    }
     expect(calls()).toEqual([]);
   });
 
@@ -296,6 +330,33 @@ if (command === 'env:exec') {
     expect(app(['setup']).status).toBe(0);
     expect(calls().some((c) => /env:(set|delete)/.test(c.args.join(' ')))).toBe(false);
   });
+
+  test("setup changes nothing on Expo when it can't read the settings", () => {
+    saveKeys();
+    const vars = [{ name: URL_NAME, value: 'https://x.example', environments: ['production'] }];
+    setExpo(vars);
+    const res = app(['setup'], { env: { BREAK: 'env:exec ' } });
+    expect(res.status).toBe(1);
+    expect(res.text).toContain('Could not read');
+    expect(res.text).not.toContain('incomplete');
+    expect(JSON.parse(fs.readFileSync(file('expo.json'), 'utf8'))).toEqual(vars);
+  });
+
+  test.each(['env:delete preview', 'env:set '])(
+    'setup that stops at "%s" says Expo is incomplete, and a second run finishes it',
+    (step) => {
+      saveKeys();
+      setExpo([
+        { name: URL_NAME, value: backends.development.url, environments: ['production'] },
+        { name: KEY_NAME, value: DEV, environments: ['preview'] },
+      ]);
+      const res = app(['setup'], { env: { BREAK: step } });
+      expect(res.status).toBe(1);
+      expect(res.text).toContain("settings are incomplete now. Don't build yet.");
+      expect(res.text).not.toContain('Done.');
+      expect(app(['setup']).text).toContain('Done.');
+    },
+  );
 
   test("setup takes dev's key from .env.local, and asks for the one it can't find", () => {
     fs.writeFileSync(

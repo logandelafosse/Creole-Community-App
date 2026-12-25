@@ -144,6 +144,7 @@ describe('dev and live never mix', () => {
 
   test('loading the config checks the two settings', () => {
     const before = { ...process.env };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const load = () => jest.isolateModules(() => void require('../app.config'));
     try {
       process.env.APP_VARIANT = 'production';

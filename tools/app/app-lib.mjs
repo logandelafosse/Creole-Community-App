@@ -79,18 +79,24 @@ export function startArgs(args) {
   return ['expo', 'start', ...(chosen ? [] : ['--go']), ...args];
 }
 
-/** Arguments of `eas build`: Android, unless ios or all comes first. */
+/** Arguments of `eas build`: Android, unless ios or all comes first or --platform is given. */
 export function buildArgs(profile, args) {
   const [first, ...rest] = args;
   const named = ['android', 'ios', 'all'].includes(first);
+  const flagged = args.some((a) => /^(--platform|-p)(=|$)/.test(a));
+  const platform = named ? first : 'android';
   return [
     'build',
-    '--platform',
-    named ? first : 'android',
+    ...(flagged && !named ? [] : ['--platform', platform]),
     '--profile',
     profile,
     ...(named ? rest : args),
   ];
+}
+
+/** Whether `eas env:delete` failed only because there is no such variable. */
+export function alreadyGone(args, text) {
+  return text.includes(`Variable "${args[args.indexOf('--variable-name') + 1]}" not found`);
 }
 
 /** The eas commands that make each Expo environment hold its own database's values. */

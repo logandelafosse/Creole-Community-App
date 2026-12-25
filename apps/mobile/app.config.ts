@@ -71,7 +71,8 @@ export function checkBackend(variant: Variant, url: string | undefined): void {
       ? `This is the live app (APP_VARIANT=production), but it would connect to ${host}, not the live database.`
       : 'This is the dev version, but it would connect to the live database.';
   throw new Error(
-    `${what} Use npm run dev, live, build:dev or build:live from the top folder. ` +
+    `${what} Use npm run dev, live, build:dev or build:live from the top folder; ` +
+      'for the web app, set APP_VARIANT and EXPO_PUBLIC_SUPABASE_URL to the same one. ' +
       "If Expo's settings are wrong, npm run setup:keys fixes them (docs/deployment.md).",
   );
 }
