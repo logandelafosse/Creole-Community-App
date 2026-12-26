@@ -1,4 +1,4 @@
-import type { Client } from '@kv/kernel';
+import { useRequestGate, type Client, type Result } from '@kv/kernel';
 import {
   parseBirthYear,
   submitAgeCheck,
@@ -50,6 +50,7 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
   const yearField = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const requests = useRequestGate();
 
   const chosen = typed === null ? month : readMonth(typed);
 
@@ -76,14 +77,24 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
     setError(null);
     // The keyboard would cover a refusal, which shows under the button.
     Keyboard.dismiss();
-    const signal = await readSignal();
-    const res = await submitAgeCheck(client, birth, signal);
+    // Signed out meanwhile, the screen is gone: neither the signal nor the
+    // answer is for the next account.
+    await requests.latest('signal', readSignal, (signal) => {
+      void requests.latest(
+        'check',
+        () => submitAgeCheck(client, birth, signal),
+        (res) => void answered(client, res),
+      );
+    });
+  }
+
+  async function answered(c: Client, res: Result<AccessState>) {
     if (!res.ok) {
       setBusy(false);
       return setError(res.code);
     }
     if (res.value === 'age_ineligible') {
-      await signOutOfApp(client);
+      await signOutOfApp(c);
       onIneligible();
     } else {
       onDone(res.value);
