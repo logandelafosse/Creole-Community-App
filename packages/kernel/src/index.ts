@@ -14,7 +14,14 @@ export type {
   ReportTags,
   SafeContext,
 } from './report';
-export { buildShareLink, LINK_DOMAIN, parseLink, shareOnWeb, webLink } from './links';
+export {
+  buildShareLink,
+  LINK_DOMAIN,
+  parseLink,
+  SHARE_LINKS_ON,
+  shareOnWeb,
+  webLink,
+} from './links';
 export type { LinkKind, LinkRoute, ShareOutcome } from './links';
 export { err, errorCode, ok, thrownCode } from './result';
 export { RequestGate, useRequestGate } from './requests';
