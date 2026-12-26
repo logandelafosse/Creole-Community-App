@@ -192,6 +192,18 @@ describe('ClaimsQueue', () => {
     expect(page).toBe(2);
   });
 
+  test('more claims that fail to load say why, keep the list, and load on the next press', async () => {
+    const pages = [ok([claimRow('c1', 'p1', 'k')]), err('network'), ok([claimRow('c2', 'p2')])];
+    const { client } = fakeClient(() => pages.shift());
+    await render(<ClaimsQueue client={client} onOpenPage={jest.fn()} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more claims' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
+    expect(screen.getByText('Proof c1')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more claims' }));
+    expect(await screen.findByText('Proof c2')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('a note that is too long is marked on the field and not sent', async () => {
     const { client, rpc } = fakeClient(() => ok([claimRow('c1', 'p1')]));
     await render(<ClaimsQueue client={client} onOpenPage={jest.fn()} />);

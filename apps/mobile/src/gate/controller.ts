@@ -268,7 +268,11 @@ export function createGateController({
       error = null;
       reads += 1;
     }
-    if (!now) accountId = null;
+    if (!now) {
+      accountId = null;
+      // A screen that account opened is not the next one's to open.
+      resumePath = null;
+    }
     update();
     if (!now) return;
     await refresh();
