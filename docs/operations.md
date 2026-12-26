@@ -53,9 +53,55 @@ The public `health` function answers `GET https://<project ref>.supabase.co/func
 | Feedback doesn't arrive | [Feedback not sent](runbook/feedback.md) |
 | Content was hidden by mistake | [Restoring hidden content](runbook/restore-hidden-content.md) |
 | A wave of spam accounts | [Pausing sign-ups](runbook/pause-sign-ups.md) |
+| A member was deleted with **Delete user** in the Supabase dashboard | [After a dashboard delete](runbook/purge-failure.md#after-a-dashboard-delete) |
 | A secret may have leaked | [Rotating secrets](runbook/rotate-secrets.md) |
 
 For everyday moderation work, see [Moderation duty](runbook/moderation-duty.md).
+
+## Remove a member
+
+Never use **Delete user** in the Supabase dashboard (Authentication, Users) on anyone who has signed up. It removes the sign-in record and the rows that hang from it, but it skips the steps that erase an account:
+
+- The member's photos and other files stay in Storage.
+- Groups that they owned have no owner, and a page that only they managed can't be claimed again.
+- Evidence from reports about them has no end date.
+- It doesn't check whether the person is the last admin.
+
+Use one of these instead:
+
+| You want to | Do this |
+| --- | --- |
+| Stop someone from taking part for a while | Suspend them in the app. See [Moderation duty](runbook/moderation-duty.md) |
+| Help someone who wants to leave | Ask them to use **Delete account** in the app's settings |
+| Delete an account yourself, for someone who can't sign in, or one that stopped partway through signing up | Request the deletion for them, as follows |
+
+To request a deletion for someone else, make sure that the request comes from the person whose account it is, and then do the following in the SQL editor:
+
+1. Find the account's ID:
+
+   ```sql
+   select a.account_id, a.access_state
+   from identity.accounts a
+   join auth.users u on u.id = a.account_id
+   where u.email = 'EMAIL_ADDRESS';
+   ```
+
+2. Request the deletion. The answer is the date when the account is erased.
+
+   ```sql
+   select identity.request_deletion('ACCOUNT_ID');
+   ```
+
+From here, it's the same as a deletion in the app: the profile and posts stop showing, every session ends, and the `delete-account` function erases the account after 14 days. Until then, the member can sign in and cancel. For what is erased and what remains, see [Account deletion](data-and-security.md#account-deletion).
+
+If the person doesn't want to wait, end the waiting period. Nobody can cancel after this, and the next daily run erases the account for good:
+
+```sql
+update identity.accounts set purge_at = now()
+where account_id = 'ACCOUNT_ID' and access_state = 'deletion_pending';
+```
+
+Nothing is erased until the `delete-account` function and the Vault secrets are in place.
 
 ## Scheduled jobs
 
