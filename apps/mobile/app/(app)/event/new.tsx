@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { setPostedNotice } from '@/compose/posted';
+import { setPostedNotice, setUnsureNotice } from '@/compose/posted';
 import { NewEvent } from '@/events/NewEvent';
 import { getClient } from '@/session';
 
@@ -13,6 +13,7 @@ export default function NewEventScreen() {
       client={getClient()}
       onCreated={(e) => setPostedNotice({ id: e.postId, state: e.state, reason: e.reason })}
       onOpen={(postId) => router.replace(`/post/${postId}`)}
+      onUnsure={setUnsureNotice}
       onCancel={() => (router.canGoBack() ? router.back() : router.replace('/events'))}
     />
   );

@@ -28,7 +28,11 @@ jest.mock('@kv/kernel', () =>
     get: () => mockShareOn,
   }),
 );
-jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
+jest.mock('@kv/kernel/native', () => ({
+  ...jest.requireActual('@kv/kernel/native'),
+  shareUrl: jest.fn(),
+  openExternal: jest.fn(),
+}));
 const shareSheet = shareUrl as jest.MockedFunction<typeof shareUrl>;
 
 const postRow = (over: Record<string, unknown> = {}) => ({

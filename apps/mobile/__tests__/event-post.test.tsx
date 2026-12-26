@@ -4,7 +4,11 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { EventPost } from '@/post/EventPost';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
-jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
+jest.mock('@kv/kernel/native', () => ({
+  ...jest.requireActual('@kv/kernel/native'),
+  shareUrl: jest.fn(),
+  openExternal: jest.fn(),
+}));
 
 const nav = () => ({ onBack: jest.fn(), onOpenAuthor: jest.fn() });
 

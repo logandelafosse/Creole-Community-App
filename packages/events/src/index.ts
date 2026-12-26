@@ -189,9 +189,14 @@ export async function getEvent(client: Client, eventId: string): Promise<Result<
  * Creates an event and its announcing post. Refusals: `forbidden` (acting as
  * someone else, or a group the caller can't post in), `invalid` (bad times or
  * zone, an event already over, a missing place or https link), and admit's
- * codes (`blocked_term`, `rate_limited`, `suspended`, ...).
+ * codes (`blocked_term`, `rate_limited`, `suspended`, ...). A repeat with the same
+ * `key` answers the first result and makes nothing.
  */
-export async function createEvent(client: Client, input: NewEvent): Promise<Result<CreatedEvent>> {
+export async function createEvent(
+  client: Client,
+  input: NewEvent,
+  key?: string,
+): Promise<Result<CreatedEvent>> {
   const res = await client.rpc('create_event', {
     input: {
       title: input.title,
@@ -206,6 +211,7 @@ export async function createEvent(client: Client, input: NewEvent): Promise<Resu
       acting_as: input.actingAs ?? null,
       content_language: input.contentLanguage,
     },
+    ...(key ? { key } : {}),
   });
   if (!res.ok) return res;
   const row = res.value[0];

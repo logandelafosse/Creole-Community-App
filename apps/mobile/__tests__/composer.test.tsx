@@ -97,11 +97,13 @@ async function open(
   const { storage, data } = memoryStorage(storageStart);
   const onDone = more.onDone ?? jest.fn();
   const onCancel = jest.fn();
+  const onUnsure = jest.fn();
   const view = await render(
     <Composer
       client={client}
       store={composeStore(storage)}
       onDone={onDone}
+      onUnsure={onUnsure}
       onCancel={onCancel}
       onBackground={onBackground}
       initialGroupId={more.initialGroupId}
@@ -109,7 +111,7 @@ async function open(
     />,
   );
   if (client) await screen.findByRole('radio', { name: 'Everyone' });
-  return { view, data, storage, onDone, onCancel };
+  return { view, data, storage, onDone, onCancel, onUnsure };
 }
 
 const write = (text: string) => fireEvent.changeText(screen.getByLabelText('Your post'), text);
@@ -786,6 +788,7 @@ describe('composer', () => {
           client={client}
           store={{ ...store, loadDraft: async (who) => (await read, store.loadDraft(who)) }}
           onDone={jest.fn()}
+          onUnsure={jest.fn()}
           onCancel={jest.fn()}
           onBackground={onBackground}
         />,
@@ -831,7 +834,7 @@ describe('composer', () => {
     expect(posts()).toHaveLength(1);
   });
 
-  test('Cancel waits while posting, and a closed composer does not navigate', async () => {
+  test('Cancel works while posting, and a closed composer does not navigate', async () => {
     let finish: () => void = () => undefined;
     const { client } = fakeClient({
       handlers: {
@@ -845,9 +848,9 @@ describe('composer', () => {
     await write('Leaving early');
     await send();
     const cancel = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancel.props.accessibilityState?.disabled).toBe(true);
+    expect(cancel.props.accessibilityState?.disabled).not.toBe(true);
     await fireEvent.press(cancel);
-    expect(onCancel).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
     await view.unmount();
     await act(async () => finish());
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -921,6 +924,27 @@ describe('composer', () => {
     expect(data.has('kv.compose.language')).toBe(false);
   });
 
+  test('Cancel while my sign-in is checked posts nothing and keeps a newer draft', async () => {
+    const { client, posts } = fakeClient();
+    const { data, view, onDone } = await open(client);
+    await write('First');
+    let checked: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (checked = resolve));
+    const auth = (client as unknown as { auth: { getSession: () => Promise<unknown> } }).auth;
+    const read = auth.getSession;
+    const getSession = jest.fn(async () => (await slow, read()));
+    auth.getSession = getSession;
+    await send();
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
+    await view.unmount();
+    data.set('kv.compose.draft', draftOf({ text: 'Second' }));
+    await act(async () => checked());
+    for (let i = 0; i < 20; i++) await act(async () => Promise.resolve());
+    expect(posts()).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(JSON.parse(data.get('kv.compose.draft') ?? '{}')).toMatchObject({ text: 'Second' });
+  });
+
   test('while posting, the text and every choice wait', async () => {
     let finish: () => void = () => undefined;
     const { client } = fakeClient({
@@ -957,6 +981,7 @@ describe('composer', () => {
         client={client}
         store={composeStore(memoryStorage().storage)}
         onDone={jest.fn()}
+        onUnsure={jest.fn()}
         onCancel={jest.fn()}
         onBackground={onBackground}
       />,

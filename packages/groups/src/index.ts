@@ -291,8 +291,15 @@ export type NewGroup = {
   joinPolicy: JoinPolicy;
 };
 
-/** Start a group; I become its owner. Returns the new group's id. */
-export async function createGroup(client: Client, group: NewGroup): Promise<Result<string>> {
+/**
+ * Start a group; I become its owner. Returns the new group's id; a repeat with the same
+ * `key`, the first one's.
+ */
+export async function createGroup(
+  client: Client,
+  group: NewGroup,
+  key?: string,
+): Promise<Result<string>> {
   const description = group.description?.trim();
   const res = await client.rpc('create_group', {
     name: group.name.trim(),
@@ -300,6 +307,7 @@ export async function createGroup(client: Client, group: NewGroup): Promise<Resu
     ...(group.photoId ? { photo: group.photoId } : {}),
     visibility: group.visibility,
     join_policy: group.joinPolicy,
+    ...(key ? { key } : {}),
   });
   if (!res.ok) return res;
   return typeof res.value === 'string' ? ok(res.value) : err('unknown');

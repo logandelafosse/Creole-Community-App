@@ -14,7 +14,8 @@ import {
   type JoinPolicy,
   type Visibility,
 } from '@kv/groups';
-import type { Client } from '@kv/kernel';
+import { isLostAnswer, type Client } from '@kv/kernel';
+import { useSendKey } from '@kv/kernel/native';
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { pickPhoto, uploadFromDevice } from '@kv/media/native';
@@ -34,8 +35,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
   client: Client | null;
-  /** Made: the new group's id. */
-  onCreated: (groupId: string) => void;
+  /** Made: the new group's id; `open` is false once the screen closed. */
+  onCreated: (groupId: string, open: boolean) => void;
+  /** No answer came and the screen is closed: the group may be there. */
+  onUnsure: () => void;
   onCancel: () => void;
 };
 
@@ -80,7 +83,11 @@ function Choices({ label, children }: { label: TermRef; children: ReactNode }) {
   );
 }
 
-function Form({ client, onCreated }: { client: Client; onCreated: (id: string) => void }) {
+function Form({
+  client,
+  onCreated,
+  onUnsure,
+}: Pick<Props, 'onCreated' | 'onUnsure'> & { client: Client }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<Visibility>('public');
@@ -93,6 +100,10 @@ function Form({ client, onCreated }: { client: Client; onCreated: (id: string) =
   // Set before the call, before busy disables the button, so a second quick
   // press makes no second group; left set once made, as the screen leaves.
   const creating = useRef(false);
+  const sendKey = useSendKey();
+  // Cancel or Back while creating: the lists still read again, but nothing opens.
+  const open = useRef(true);
+  useEffect(() => () => void (open.current = false), []);
   const uploading = photo !== null && photo.id === null;
   // The choice made for a public group comes back when Public does.
   const asks = visibility === 'private';
@@ -123,19 +134,24 @@ function Form({ client, onCreated }: { client: Client; onCreated: (id: string) =
     if (Object.keys(found).length > 0) return;
     creating.current = true;
     setBusy(true);
-    const res = await createGroup(client, {
+    const group = {
       name,
       description,
       photoId: photo?.id ?? null,
       visibility,
       joinPolicy: policy,
-    });
+    };
+    const res = await sendKey.send(group, (key) => createGroup(client, group, key));
     if (!res.ok) {
       creating.current = false;
+      if (!open.current) {
+        if (isLostAnswer(res.code)) onUnsure();
+        return;
+      }
       setBusy(false);
       return setFormError(res.code);
     }
-    onCreated(res.value);
+    onCreated(res.value, open.current);
   }
 
   const shown = messages(errors);
@@ -241,7 +257,7 @@ function Form({ client, onCreated }: { client: Client; onCreated: (id: string) =
   );
 }
 
-export function NewGroup({ client, onCreated, onCancel }: Props) {
+export function NewGroup({ client, onCreated, onUnsure, onCancel }: Props) {
   const [check, setCheck] = useState<Check>({ kind: 'loading' });
 
   const [attempt, setAttempt] = useState(0);
@@ -293,7 +309,7 @@ export function NewGroup({ client, onCreated, onCancel }: Props) {
         />
       </View>
     );
-  } else body = <Form client={client} onCreated={onCreated} />;
+  } else body = <Form client={client} onCreated={onCreated} onUnsure={onUnsure} />;
 
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">

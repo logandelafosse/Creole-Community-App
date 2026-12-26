@@ -226,7 +226,12 @@ function counts(v: unknown): ReactionCounts {
 const isSubjectType = (v: unknown): v is SubjectRef['type'] =>
   v === 'article' || v === 'event' || v === 'resource';
 
-export async function createPost(client: Client, input: NewPost): Promise<Result<CreatedPost>> {
+/** Publish a post. A repeat with the same `key` answers the first result and posts nothing. */
+export async function createPost(
+  client: Client,
+  input: NewPost,
+  key?: string,
+): Promise<Result<CreatedPost>> {
   const res = await client.rpc('create_post', {
     acting_as: input.actingAs,
     content_language: input.contentLanguage,
@@ -234,6 +239,7 @@ export async function createPost(client: Client, input: NewPost): Promise<Result
     ...(input.photoIds?.length ? { photo_ids: input.photoIds } : {}),
     ...(input.link ? { link: input.link } : {}),
     ...(input.groupId ? { group: input.groupId } : {}),
+    ...(key ? { key } : {}),
   });
   if (!res.ok) return res;
   const row = res.value[0];
@@ -358,14 +364,17 @@ export async function shareLink(client: Client, postId: string): Promise<Result<
   }
 }
 
+/** Comment on a post. A repeat with the same `key` answers the first result and adds nothing. */
 export async function addComment(
   client: Client,
   input: NewComment,
+  key?: string,
 ): Promise<Result<CreatedComment>> {
   const res = await client.rpc('add_comment', {
     post: input.postId,
     text: input.text,
     acting_as: input.actingAs,
+    ...(key ? { key } : {}),
   });
   if (!res.ok) return res;
   const row = res.value[0];

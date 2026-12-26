@@ -104,6 +104,7 @@ Every screen and component follows the approved design in `docs/design/README.md
 ## Requests in hooks and screens
 
 - Make requests through `useRequestGate(accountId)` from `@kv/kernel`: `latest` for reads that can be superseded, `shared` for the same read asked by several rows, `serial` for taps that send in order. It drops results after the screen closes or another account signs in.
+- A form that adds something each time it is sent (a post, a message) sends through `useSendKey()` from `@kv/kernel/native`, so a second try after a lost answer adds nothing (`docs/architecture.md`, "Weak connections"). A new call that adds something takes a `key` (`docs/agents/sql.md`) and joins `ADDS` in `packages/kernel/src/timeLimit.ts`.
 - Don't call `setState` synchronously in an effect body (the `react-hooks` lint rule fails). Derive the value during render, set it in the request's callback, or key the component so it remounts with the new value.
 
 ## Kouri-Vini and French text

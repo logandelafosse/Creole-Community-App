@@ -19,15 +19,15 @@ export type Photo = DraftPhoto & {
 const make = (key: number, p: DraftPhoto): Photo => ({
   key,
   uri: p.uri,
-  id: null,
-  status: 'waiting',
+  id: p.id ?? null,
+  status: p.id ? 'done' : 'waiting',
   error: null,
 });
 
 export function usePhotos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const nextKey = useRef(0);
-  /** Photos from a saved draft (uploaded again when sent), or none. */
+  /** Photos from a saved draft (uploaded when sent, unless it kept their media ids), or none. */
   const restore = useCallback(
     (list: DraftPhoto[]) => setPhotos(list.map((p) => make(nextKey.current++, p))),
     [],

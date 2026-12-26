@@ -20,6 +20,7 @@ import {
   type PostEdit,
 } from '@kv/content';
 import type { Client } from '@kv/kernel';
+import { useSendKey } from '@kv/kernel/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useHiddenPeople } from '@/changes';
@@ -187,11 +188,16 @@ export function usePostDetail(client: Client, postId: string) {
     [likePost, likeComment],
   );
 
-  /** Adds my comment; true when the server took it (the draft can be cleared). */
+  const sendKey = useSendKey();
+  /**
+   * Adds my comment; true when the server took it (the draft can be cleared). The same
+   * comment again after a lost answer adds one.
+   */
   const addComment = useCallback(
     async (text: string, actingAs: MyActor) => {
       setActionError(null);
-      const res = await sendComment(client, { postId, text, actingAs: actingAs.id });
+      const comment = { postId, text, actingAs: actingAs.id };
+      const res = await sendKey.send(comment, (key) => sendComment(client, comment, key));
       if (!res.ok) {
         setActionError(res.code);
         return false;
@@ -218,11 +224,15 @@ export function usePostDetail(client: Client, postId: string) {
       update((r) => ({
         ...r,
         comments: [...r.comments.filter((c) => c.id !== mine.id), mine],
-        post: { ...r.post, commentCount: r.post.commentCount + 1 },
+        post: {
+          ...r.post,
+          // Already here when a refresh brought it before the repeat's answer.
+          commentCount: r.post.commentCount + (r.comments.some((c) => c.id === mine.id) ? 0 : 1),
+        },
       }));
       return true;
     },
-    [client, postId, update],
+    [client, postId, sendKey, update],
   );
 
   const deleteComment = useCallback(

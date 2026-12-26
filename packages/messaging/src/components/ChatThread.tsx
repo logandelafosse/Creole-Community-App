@@ -1,4 +1,5 @@
 import type { Client } from '@kv/kernel';
+import { useSendKey } from '@kv/kernel/native';
 import { errorText, t, term } from '@kv/localization';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -78,6 +79,7 @@ function Thread({
   const [sending, setSending] = useState(false);
   // Set at once, so a second tap before the re-render can't send twice.
   const inFlight = useRef(false);
+  const sendKey = useSendKey();
   const [sendError, setSendError] = useState<string | null>(null);
   // Keeping the thread live failed (say, a network error): offer a reload.
   const [liveError, setLiveError] = useState<string | null>(null);
@@ -148,6 +150,12 @@ function Thread({
     setCursor(res.value.cursor);
   };
 
+  // A message typed again is a new one, even with the same words: "ok" can be said twice.
+  const type = (text: string) => {
+    sendKey.renew();
+    setDraft(text);
+  };
+
   const ready = load.kind === 'ready';
 
   const submit = async () => {
@@ -156,7 +164,7 @@ function Thread({
     const text = draft;
     setSending(true);
     setSendError(null);
-    const res = await send(client, id, text);
+    const res = await sendKey.send([id, text], (key) => send(client, id, text, key));
     inFlight.current = false;
     setSending(false);
     if (!res.ok) {
@@ -255,7 +263,7 @@ function Thread({
           testID="chat-composer"
           label={term('messaging.thread.composer')}
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={type}
           editable={ready && !stopped}
           maxLength={MAX_MESSAGE}
           multiline

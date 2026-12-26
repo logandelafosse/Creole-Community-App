@@ -25,6 +25,8 @@ export {
 export type { LinkKind, LinkRoute, ShareOutcome } from './links';
 export { err, errorCode, ok, thrownCode } from './result';
 export { RequestGate, useRequestGate } from './requests';
+export { isLostAnswer, SendKey } from './sendKey';
+export type { UnansweredSend } from './sendKey';
 export type { DbError, Result } from './result';
 export type { Page, SubjectRef } from './types';
 export { createClient, storageErrorCode } from './supabase';

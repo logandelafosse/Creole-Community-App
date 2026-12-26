@@ -2,7 +2,9 @@
 // who posts it. Checks the post with validatePost, uploads picked photos
 // through media, then makes one call to send: content.createPost. A refusal keeps the draft; the draft is also kept on the
 // device, for the signed-in account, while writing and when the app goes to
-// the background, and read back when the composer opens.
+// the background, and read back when the composer opens. A post whose answer
+// never came keeps its key in the draft, so sending the same draft again, here
+// or after the composer opens again, posts it once.
 import { listMyActors, type MyActor } from '@kv/actors';
 import {
   CONTENT_LANGUAGE_KEYS,
@@ -18,7 +20,8 @@ import {
 } from '@kv/content';
 import { listPostableGroups, type PostableGroup } from '@kv/groups';
 import { signedInAccount } from '@kv/identity';
-import type { Client } from '@kv/kernel';
+import { isLostAnswer, type Client } from '@kv/kernel';
+import { useSendKey } from '@kv/kernel/native';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, ErrorState, FormScroll, Input, Text, ScreenTop } from '@kv/ui/native';
@@ -43,6 +46,8 @@ type Props = {
   store: ComposeStore;
   /** Sent: the post's id and whether it is up or held; `open` is false once the screen closed. */
   onDone: (created: CreatedPost, open: boolean) => void;
+  /** No answer came and the screen is closed: the post may be up. The draft is kept. */
+  onUnsure: () => void;
   onCancel: () => void;
   /** Calls the listener when the app leaves the foreground. Tests pass their own. */
   onBackground?: (listener: () => void) => () => void;
@@ -106,6 +111,7 @@ export function Composer({
   client,
   store,
   onDone,
+  onUnsure,
   onCancel,
   onBackground = appBackground,
   initialGroupId = null,
@@ -135,6 +141,7 @@ export function Composer({
   const [restored, setRestored] = useState(!client);
   const account = useRef<DraftOwner | null>(null);
   const sending = useRef(false);
+  const sendKey = useSendKey();
   const sent = useRef(false);
   const open = useRef(true);
   useEffect(
@@ -193,7 +200,7 @@ export function Composer({
     groupId,
     actingAs,
     language,
-    photos: photos.map((p) => ({ uri: p.uri })),
+    photos: photos.map((p) => ({ uri: p.uri, id: p.id })),
   };
   const latest = useRef(draft);
   // Saved only once the restored draft has rendered: before that, latest is the empty form.
@@ -204,9 +211,11 @@ export function Composer({
   });
   const save = useCallback(() => {
     if (restoreShown.current && account.current && !sent.current) {
-      void store.saveDraft(account.current, latest.current);
+      const { unanswered } = sendKey;
+      const kept = latest.current.photos.map((p) => (unanswered ? p : { uri: p.uri }));
+      void store.saveDraft(account.current, { ...latest.current, photos: kept, unanswered });
     }
-  }, [store]);
+  }, [store, sendKey]);
 
   // The account's draft and the language it used last, read once.
   useEffect(() => {
@@ -227,6 +236,7 @@ export function Composer({
         setLink(saved.link);
         setLinkOpen(saved.link !== '');
         restore(saved.photos);
+        sendKey.resume(saved.unanswered ?? null);
         // Written text keeps where it was aimed: a group page doesn't move it.
         const keep = !isEmptyDraft(saved) && saved.groupId !== initialGroupId;
         setGroupId(initialGroupId === null || keep ? saved.groupId : initialGroupId);
@@ -241,7 +251,7 @@ export function Composer({
     return () => {
       live = false;
     };
-  }, [client, store, restore, initialGroupId, initialActingAs]);
+  }, [client, store, restore, sendKey, initialGroupId, initialActingAs]);
 
   // Kept on the device a moment after each change, when the app leaves the
   // foreground, and when the screen closes.
@@ -278,6 +288,7 @@ export function Composer({
     restore([]);
     setErrors({});
     setFormError(null);
+    sendKey.renew();
     void store.clearDraft();
   }
 
@@ -292,7 +303,8 @@ export function Composer({
     // Asked for beside the photos: Post can be tapped with the cursor still in the link.
     const address = addressOf(link);
     const photoIds = await uploadAll(client);
-    if (!photoIds) {
+    // Closed while the photos went up: nothing was posted yet, so nothing is.
+    if (!photoIds || !open.current) {
       sending.current = false;
       if (!open.current) return;
       setBusy(false);
@@ -301,22 +313,35 @@ export function Composer({
     }
     const sentLink = await address;
     // Another account signed in since the composer opened: the post isn't theirs.
-    if ((await signedInAccount(client)) !== account.current?.account) {
+    // Closed while that was read: another composer may hold a newer draft by now.
+    const who = await signedInAccount(client);
+    if (who !== account.current?.account || !open.current) {
       sending.current = false;
       if (open.current) setBusy(false);
       return;
     }
-    const res = await createPost(client, {
+    const post = {
       actingAs: actingAs ?? me.id,
       contentLanguage: language,
       text: text.trim() || null,
       photoIds,
       link: sentLink,
       groupId,
-    });
+    };
+    const answer = sendKey.send(post, (key) => createPost(client, post, key));
+    // The draft has its key before the answer comes, if the app is closed meanwhile.
+    const posted = { ...draft, photos: photos.map((p, i) => ({ uri: p.uri, id: photoIds[i] })) };
+    latest.current = posted;
+    save();
+    const res = await answer;
     sending.current = false;
+    // Signed out meanwhile: the draft and the note are no longer this account's.
+    if (account.current && account.current.epoch !== composeEpoch()) return;
     if (!res.ok) {
-      if (!open.current) return;
+      if (!open.current) {
+        if (isLostAnswer(res.code)) onUnsure();
+        return;
+      }
       setBusy(false);
       // The photos may be what was refused (gone, or not this account's): upload again.
       if (res.code === 'invalid' && photoIds.length > 0) forgetUploads();
@@ -327,7 +352,9 @@ export function Composer({
       return reload();
     }
     sent.current = true;
-    await store.clearDraft();
+    // Once closed, another composer may have saved a newer draft: that one stays.
+    if (open.current || !account.current) await store.clearDraft();
+    else await store.clearSent(account.current, posted);
     if (account.current) await store.saveLanguage(account.current, language);
     onDone(res.value, open.current);
   }
@@ -356,7 +383,7 @@ export function Composer({
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
       <ScreenTop
         title={term('screens.compose.title')}
-        action={{ label: term('screens.compose.cancel'), onPress: onCancel, disabled: busy }}
+        action={{ label: term('screens.compose.cancel'), onPress: onCancel }}
       />
       <FormScroll testID="compose-scroll" contentContainerClassName="gap-5 px-4 pb-10 pt-3">
         {body}

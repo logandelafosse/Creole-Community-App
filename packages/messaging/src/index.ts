@@ -171,15 +171,20 @@ export async function openDirect(client: Client, actorId: string): Promise<Resul
   return client.rpc('open_direct', { actor: actorId });
 }
 
-/** Write in a conversation. Gives the new message's id. */
+/** Write in a conversation. Gives the new message's id; a repeat with the same `key`, the first's. */
 export async function send(
   client: Client,
   conversationId: string,
   text: string,
+  key?: string,
 ): Promise<Result<string>> {
   const clean = text.trim();
   if (!clean || clean.length > MAX_MESSAGE) return err('invalid');
-  return client.rpc('send', { conversation: conversationId, text: clean });
+  return client.rpc('send', {
+    conversation: conversationId,
+    text: clean,
+    ...(key ? { key } : {}),
+  });
 }
 
 /**

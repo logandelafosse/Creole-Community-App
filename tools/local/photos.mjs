@@ -227,7 +227,7 @@ try {
     offline ? route.abort() : route.continue(),
   );
   await write(`Sent again ${run}`, [four[0]]);
-  await page.getByText("The photo didn't upload. Please try again.").waitFor();
+  await page.getByText('You seem to be offline. Check your connection and try again.').waitFor();
   offline = false;
   await page.getByTestId('compose-send').click();
   const again = page.getByTestId('feed-item').filter({ hasText: `Sent again ${run}` });
