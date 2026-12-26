@@ -72,7 +72,7 @@ Paths are under the repository root.
 | Reports on group content also reach the group's queue | `0057_group_moderation.sql` (header) |
 | Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |
 | Directory pages (organizations, shops) and library resources from the Nouzòt import | `0048_nouzot_import.sql`, `0047_directory.sql` |
-| Push token also dropped when Expo reports the device gone | `apps/mobile/src/signOut.ts` |
+| Push token also dropped when Expo reports the device gone, or after ten newer devices | `apps/mobile/src/signOut.ts`, `0144_push_token_limit.sql` (`notifications.max_devices`) |
 | Photo path is the account id plus a random media id (not guessable) | `0011_media.sql` (header), `packages/media/src/native.ts` (`Crypto.randomUUID`) |
 | A deleted post's photos are removed by the daily cleanup after the grace period, unless kept evidence (a report on the post or one of its comments) refers to the post; then they stay until the account purge | `0076_deleted_post_photos.sql` (`content.live_post_photos`, `media.referrers`), `0011_media.sql` (`media.orphan_grace_hours`), `0059_account_purge.sql` (`moderation.expire_evidence` removes only tombstoned evidence) |
 | Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |
