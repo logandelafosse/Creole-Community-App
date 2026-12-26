@@ -113,7 +113,6 @@ insert into checked values
 -- Reads where the caller may see a hidden member, with the reason.
 create temp table allowed (fn text primary key, reason text not null);
 insert into allowed values
-  ('api.media_view', 'Picture files by id for rendering; it names no one, and a hidden profile''s picture id is given out nowhere else.'),
   ('api.list_pending_accounts()', 'Admins approve sign-ups and must see who is asking.'),
   ('api.list_actions(jsonb,text)', 'The moderation log names who was acted on.'),
   ('api.list_staff(text)', 'Admins manage staff by name.'),

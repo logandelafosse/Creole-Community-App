@@ -168,7 +168,7 @@ For names and places, see [Where settings and secrets go](integrations.md#where-
 
 ## Known limits
 
-- Profile, page, and group photos are in a public bucket. Their addresses can't be guessed, but anyone who has one can open it, even after the account asks for deletion.
+- Profile, page, and group photos are in a public bucket. Their addresses can't be guessed, and the app gives one only to members who can see the profile or group. But anyone who has an address can open it, even after the account asks for deletion.
 - The link preview function checks an address before it opens it, but a site that changes its address between the two steps isn't caught. See [Link previews](agents/functions.md#link-previews-unfurl-link).
 
 For the last full review, see [Security and performance review, December 2026](security/review-2026-12.md).
