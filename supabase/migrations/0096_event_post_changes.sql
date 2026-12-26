@@ -1,14 +1,44 @@
 -- 0096 event posts: an event's announcing post follows its event.
 --
--- * content.delete_post and content.edit_post refuse a post whose subject is an
---   event (kv:invalid). The organizer changes the event with api.update_event
---   and calls it off with api.cancel_event: both keep the post in step
---   (content.revise_subject_post) and tell the people going.
+-- * content.edit_post refuses a post whose subject is an event (kv:invalid). The
+--   organizer changes the event with api.update_event, which keeps the post in step
+--   (content.revise_subject_post) and tells the people going.
+-- * content.delete_post refuses it (kv:invalid) while the event is on. The organizer
+--   calls the event off with api.cancel_event. Its author deletes the post once the
+--   event is over, or once it is cancelled and the notice of that has gone out: a
+--   notice is made only for people who can still open the post.
+-- * That rule is the events module's: content asks the function registered for the
+--   subject type in content.subject_texts, as it does for the text to screen.
 -- * Unchanged, as they don't go through these two functions: a moderator's or
 --   organizer's hide and restore (moderation.hidden_subjects), the account
 --   purge (deletes the rows), and a source's own events.
 -- * Both functions are written out from their newest versions (0019 and 0023);
 --   the grants stay.
+
+-- Whether the author may delete the post about this subject now; null: always.
+alter table content.subject_texts add column removable_fn regprocedure;
+
+-- An event's post can go when the event is over, or cancelled with the notice out. An
+-- event.cancelled row that is parked (its attempts used up, kernel.mark_failed) no longer
+-- holds the post, nor does an event that isn't there.
+create function events.removable(event uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select not exists (
+    select from events.events e
+    where e.event_id = removable.event
+      and events.ends(e.starts_at, e.ends_at) >= now()
+      and (e.state <> 'cancelled' or exists (
+        select from kernel.domain_events d
+        where d.event_type = 'event.cancelled' and d.delivered_at is null and d.parked_at is null
+          and d.payload ->> 'event_id' = e.event_id::text)))
+$$;
+revoke execute on function events.removable(uuid) from public, anon, authenticated;
+
+update content.subject_texts set removable_fn = 'events.removable(uuid)' where subject_type = 'event';
 
 create or replace function content.delete_post(account uuid, post uuid)
 returns void
@@ -17,15 +47,21 @@ set search_path = ''
 as $$
 declare
   gone content.posts;
+  fn regprocedure;
+  subject uuid;
+  removable boolean;
 begin
   perform identity.require_participant(delete_post.account);
-  -- An event leaves through events.cancel_event, which tells the people going.
-  if exists (
-    select from content.posts p
-    where p.post_id = delete_post.post and p.account_id = delete_post.account
-      and p.state <> 'deleted' and p.subject_type = 'event'
-  ) then
-    raise exception 'kv:invalid';
+  -- An event that is on leaves through events.cancel_event, which tells the people going.
+  select t.removable_fn, p.subject_id into fn, subject
+  from content.posts p join content.subject_texts t on t.subject_type = p.subject_type
+  where p.post_id = delete_post.post and p.account_id = delete_post.account
+    and p.state <> 'deleted';
+  if fn is not null then
+    execute format('select %s($1)', fn::regproc) into removable using subject;
+    if not removable then
+      raise exception 'kv:invalid';
+    end if;
   end if;
   update content.posts p set state = 'deleted', deleted_at = now()
   where p.post_id = delete_post.post and p.account_id = delete_post.account

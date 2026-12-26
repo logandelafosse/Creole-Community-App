@@ -1064,19 +1064,99 @@ describe('post detail', () => {
     expect(n.onEditEvent).toHaveBeenCalledWith('e1');
   });
 
-  test("my event's post has no menu: Edit and Cancel are on the event's card", async () => {
-    const event = { subject_type: 'event', subject_id: 'e1', subject_preview: { title: 'Dance' } };
-    const { client } = fakeClient({ get_post: () => ok([postRow({ ...event, mine: true })]) });
-    await show(client);
-    await screen.findByText('Comment c1');
-    expect(screen.queryByRole('button', { name: "More options for Rosa Fontenot's post" })).toBe(
-      null,
-    );
-    // The body's screen reader actions don't offer it either.
-    const actions = screen.getByTestId('feed-item').props.accessibilityActions;
-    expect(actions.map((a: { name: string }) => a.name)).not.toContain('more');
-    // A comment keeps its menu.
-    expect(moreFor("Jules Guidry's comment")).toBeTruthy();
+  describe("my event's post", () => {
+    const DAY = 86_400_000;
+    const subject = {
+      subject_type: 'event',
+      subject_id: 'e1',
+      subject_preview: { title: 'Dance' },
+    };
+    const eventRow = (over: Record<string, unknown> = {}) => ({
+      event_id: 'e1',
+      post_id: 'p1',
+      organizer_actor_id: 'a1',
+      organizer_kind: 'member',
+      organizer_name: 'Rosa Fontenot',
+      title: 'Dance',
+      starts_at: new Date(Date.now() + 7 * DAY).toISOString(),
+      ends_at: null,
+      time_zone: 'America/Chicago',
+      event_mode: 'in_person',
+      place: 'Hall',
+      state: 'scheduled',
+      going_count: 0,
+      going: false,
+      mine: true,
+      ...over,
+    });
+    const post = () => ok([postRow({ ...subject, mine: true })]);
+    const more = () =>
+      screen.queryByRole('button', { name: "More options for Rosa Fontenot's post" });
+
+    test('has no menu while the event is on: Edit and Cancel are on its card', async () => {
+      const { client } = fakeClient({ get_post: post, get_event: () => ok([eventRow()]) });
+      await show(client);
+      await screen.findByText('Comment c1');
+      expect(await screen.findByTestId('event-cancel')).toBeTruthy();
+      expect(more()).toBe(null);
+      // The body's screen reader actions don't offer it either.
+      const actions = screen.getByTestId('feed-item').props.accessibilityActions;
+      expect(actions.map((a: { name: string }) => a.name)).not.toContain('more');
+      // A comment keeps its menu.
+      expect(moreFor("Jules Guidry's comment")).toBeTruthy();
+    });
+
+    test('has none when the event could not be read', async () => {
+      const { client } = fakeClient({ get_post: post, get_event: () => err('network') });
+      await show(client);
+      await screen.findByText('Comment c1');
+      expect(more()).toBe(null);
+    });
+
+    test('can be deleted, not edited, right after Cancel event', async () => {
+      let state = 'scheduled';
+      const { client, calls } = fakeClient({
+        // The post's own copy still says scheduled, as it did when the screen opened.
+        get_post: post,
+        get_event: () => ok([eventRow({ state })]),
+        cancel_event: () => {
+          state = 'cancelled';
+          return ok(null);
+        },
+        delete_post: () => ok(null),
+      });
+      const { n } = await show(client);
+      await fireEvent.press(await screen.findByTestId('event-cancel'));
+      expect(more()).toBe(null);
+      await fireEvent.press(screen.getByRole('button', { name: 'Yes, cancel it' }));
+      await fireEvent.press(
+        await screen.findByRole('button', { name: "More options for Rosa Fontenot's post" }),
+      );
+      expect(await screen.findByRole('button', { name: 'Delete post' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Edit post' })).toBe(null);
+      await fireEvent.press(screen.getByRole('button', { name: 'Delete post' }));
+      await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+      await waitFor(() => expect(n.onDeleted).toHaveBeenCalled());
+      expect(calls).toContainEqual(['delete_post', { post: 'p1' }]);
+    });
+
+    test('can be deleted when the event is over, and a refusal says to try later', async () => {
+      const past = new Date(Date.now() - DAY).toISOString();
+      const { client } = fakeClient({
+        get_post: post,
+        get_event: () => ok([eventRow({ starts_at: past })]),
+        delete_post: () => err('invalid'),
+      });
+      const { n } = await show(client);
+      await fireEvent.press(
+        await screen.findByRole('button', { name: "More options for Rosa Fontenot's post" }),
+      );
+      expect(screen.queryByRole('button', { name: 'Edit post' })).toBe(null);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Delete post' }));
+      await fireEvent.press(await screen.findByTestId('post-delete-confirm'));
+      expect(await screen.findByText(/^This post can't be deleted yet\./)).toBeTruthy();
+      expect(n.onDeleted).not.toHaveBeenCalled();
+    });
   });
 
   test("someone else's event post still offers Report", async () => {
