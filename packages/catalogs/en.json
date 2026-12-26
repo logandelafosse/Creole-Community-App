@@ -105,11 +105,12 @@
         "title": "Give the event a title of up to {{max}} characters.",
         "description": "A description can be up to {{max}} characters.",
         "date": "Enter the date as year-month-day, such as 2027-03-14.",
+        "dateTooFar": "An event can start up to two years from now.",
         "time": "Enter a time such as 18:30 or 6:30 PM.",
         "endBeforeStart": "The end time must be after the start time.",
         "place": "Say where the event is, in up to {{max}} characters.",
         "link": "Enter a web address starting with https://, of up to {{max}} characters.",
-        "invalid": "Check the date, times and time zone. An event that is already over can't be added."
+        "invalid": "Check the date, times and time zone. An event can start up to two years from now, and one that is already over can't be added."
       }
     },
     "community": {
@@ -620,7 +621,9 @@
       "errors": {
         "required": "Fill this in.",
         "time": "Write the time like 2030-01-31 18:30.",
+        "tooFar": "An event can start up to two years from now.",
         "endBeforeStart": "The end must be after the start.",
+        "lastsTooLong": "An event can last up to 31 days.",
         "link": "Use a link that starts with https://",
         "tooLong": "This is too long."
       }

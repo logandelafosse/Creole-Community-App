@@ -4,6 +4,8 @@
 -- ordinary post is still its author's to edit or delete.
 begin;
 select plan(32);
+-- The events here are years ahead.
+update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$

@@ -38,6 +38,10 @@ const show = (client: Client, onSaved = jest.fn()) =>
 const field = (id: string) => screen.getByTestId(`event-edit-${id}`);
 const updates = (rpc: jest.Mock) => rpc.mock.calls.filter(([name]) => name === 'update_event');
 
+// The event is a few months away: how far ahead one may start is counted from now.
+beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2030-01-01T12:00:00Z')));
+afterEach(() => jest.restoreAllMocks());
+
 describe('EventEdit (K85)', () => {
   test("starts from the event as it is, its times on the event's own clock", async () => {
     const view = await show(fakeClient().client);
@@ -100,6 +104,20 @@ describe('EventEdit (K85)', () => {
     expect(updates(rpc)).toEqual([
       ['update_event', { event: 'e1', patch: { ends_at: '2030-03-06 01:00' } }],
     ]);
+  });
+
+  test('names a start too far ahead and an event too long', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('ends'), '2030-05-05 21:00');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('An event can last up to 31 days.')).toBeTruthy();
+    await fireEvent.changeText(field('starts'), '2032-03-05 19:00');
+    await fireEvent.changeText(field('ends'), '');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('An event can start up to two years from now.')).toBeTruthy();
+    expect(updates(rpc)).toEqual([]);
   });
 
   test('an online event edits its link, which must be https', async () => {
