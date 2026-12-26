@@ -154,6 +154,8 @@ look needs to change.
   `KeyboardAvoidingView` with `behavior="padding"` instead, and a long text there
   scrolls in its box, so the button stays in view.
 - `Avatar`: round. With no photo it shows initials on lavender.
+- `CoveredPhoto`: a photo in a moderation case. A dashed frame with a button until the
+  person asks to see it, then the whole photo.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
 
 ## Screen patterns

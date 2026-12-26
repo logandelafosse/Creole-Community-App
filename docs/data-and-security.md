@@ -74,6 +74,7 @@ In the following table, *members* means active accounts that accepted the curren
 | Profiles and pages | Members |
 | Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined |
 | A reported message | Also moderators, with up to five messages before it |
+| The photos named in a moderation case | Also the moderators, admins, and group organizers who can open the case, even when the post is held, hidden, or in a private group they aren't in |
 | Reports | Moderators see who reported. The reported member never does. An organizer sees reports about their group without the reporter's name |
 | The proof sent with a page claim | Moderators. The person who made the claim can open only the photos they sent |
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
@@ -104,7 +105,7 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 | An account after its owner asks to delete it | 14 days | `identity.deletion_grace_days` |
 | An account that failed the age check | 30 days | `identity.age_ineligible_retention_days` |
 | An account that passed the age check but never entered an invite code | 7 days | `identity.pending_invite_days` |
-| An uploaded photo that nothing uses | 24 hours | `media.orphan_grace_hours` |
+| An uploaded photo that nothing uses. An open moderation case that names it counts as a use | 24 hours | `media.orphan_grace_hours` |
 | Evidence about an erased account | 365 days | `moderation.evidence_retention_days` |
 | Notifications in the app's list, seen or not | 90 days | `notifications.keep_days` |
 | Delivered events (IDs only) | 90 days | `kernel.events_keep_days` |
