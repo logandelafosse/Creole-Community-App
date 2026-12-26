@@ -90,6 +90,10 @@ jest.mock('expo-crypto', () => ({
   randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,
 }));
 
+// These have their own tests.
+jest.mock('@/push', () => ({ PushSetup: () => null }));
+jest.mock('@/feedback/ask', () => ({ AskToSendFeedback: () => null }));
+
 let mockGate: GateController;
 jest.mock('@/gate/appGate', () => {
   const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
@@ -103,7 +107,9 @@ jest.mock('@/gate/appGate', () => {
 });
 
 /* eslint-disable import/first -- the layout loads after the mocks above */
+import AppLayout from '../app/(app)/_layout';
 import GateLayout from '../app/(gate)/_layout';
+import Index from '../app/index';
 /* eslint-enable import/first */
 
 function Root() {
@@ -129,8 +135,10 @@ async function open(initialUrl: string) {
   await renderRouter(
     {
       _layout: Root,
-      index: stub('start'),
+      index: Index,
+      '(app)/_layout': AppLayout,
       '(app)/home': stub('home'),
+      '(app)/settings': stub('settings'),
       '(gate)/_layout': GateLayout,
       '(gate)/approval': require('../app/(gate)/approval').default,
       '(gate)/deletion': require('../app/(gate)/deletion').default,
@@ -199,6 +207,27 @@ describe('an account waiting for approval', () => {
       reply_email: null,
     });
     expect(mockData.has(DEVICE_ID_KEY)).toBe(false);
+    // Done goes back to the step, not to Settings, which this account can't open yet.
+    expect(screen.queryByRole('button', { name: 'Back to settings' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Go back' }));
+    await screen.findByRole('header', { name: 'Almost there' });
+    expect(mockGate.resume()).toBeNull();
+    // Once through, the app opens at Home.
+    mockState = 'active';
+    await act(() => mockGate.refresh());
+    expect(await screen.findByText('home stand-in')).toBeTruthy();
+  });
+
+  test('kept for later, the item is saved and its step is back on screen', async () => {
+    mockInvoke.mockResolvedValueOnce(err('network'));
+    await open('/approval');
+    await fireEvent.press(await link());
+    await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Still waiting');
+    await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Okay' }));
+    await screen.findByRole('header', { name: 'Almost there' });
+    expect(mockGate.resume()).toBeNull();
   });
 
   test('hidden while feedback is off', async () => {
