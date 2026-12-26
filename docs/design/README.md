@@ -118,7 +118,8 @@ Two kinds, and only two:
   and the feedback screens use it directly; forms that make something (a post,
   an event, a group, a group chat) show their name with Cancel and no Back.
 
-The gate's steps keep the large title with no Back.
+The gate's steps keep the large title with no Back. Under the step of an
+account with a session are Sign out and the link to the team.
 
 ## Kit components
 
