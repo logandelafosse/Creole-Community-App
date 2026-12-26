@@ -178,7 +178,7 @@ select case when to_regclass('storage.objects') is null
   else is(
     (select count(*)::integer from pg_policies
      where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
-    5, 'Storage has the upload and read policies')
+    6, 'Storage has the upload and read policies')
   end;
 
 select * from finish();

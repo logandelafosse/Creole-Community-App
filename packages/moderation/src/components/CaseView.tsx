@@ -11,7 +11,7 @@
 import type { Client } from '@kv/kernel';
 import { errorText, formatDate, t, term, type TermRef } from '@kv/localization';
 import { Button, Card, Chip, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import {
@@ -251,9 +251,18 @@ export type CaseViewProps = {
   onOpenActor: (actorId: string) => void;
   /** The queue it was opened from: a group's offers an organizer's actions only. */
   scope?: Scope['kind'];
+  /** Draws the photos a snapshot names; without it only their number shows. */
+  renderPhotos?: (ids: string[]) => ReactNode;
 };
 
-export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global' }: CaseViewProps) {
+export function CaseView({
+  client,
+  caseId,
+  onDone,
+  onOpenActor,
+  scope = 'global',
+  renderPhotos,
+}: CaseViewProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -302,6 +311,7 @@ export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global'
             subjectType={detail.subjectType}
             snapshot={held.snapshot}
             onOpenActor={onOpenActor}
+            renderPhotos={renderPhotos}
           />
         </>
       ) : null}
@@ -314,6 +324,7 @@ export function CaseView({ client, caseId, onDone, onOpenActor, scope = 'global'
             subjectType={detail.subjectType}
             snapshot={detail.evidence[0]?.snapshot ?? null}
             onOpenActor={onOpenActor}
+            renderPhotos={renderPhotos}
           />
         </>
       ) : null}
