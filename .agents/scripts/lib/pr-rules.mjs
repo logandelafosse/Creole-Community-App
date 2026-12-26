@@ -129,7 +129,7 @@ const ALWAYS_VISIBLE = [
 export function checkDesignLine(body, files, { isAgent }) {
   const ui = files.filter((f) => isUiPath(f.path));
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No design line needed.' };
-  if (/^design:\s*\S/im.test(stripComments(body))) {
+  if (/^design:[^\S\r\n]*\S/im.test(stripComments(body))) {
     return { level: 'ok', message: 'Design line present.' };
   }
   return {
@@ -145,7 +145,7 @@ export function checkUiEvidence(body, files, { isAgent }) {
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No UI evidence needed.' };
   const verification = stripComments(sections(body).get('verification')?.join('\n') ?? '');
   const visible = ui.some((f) => ALWAYS_VISIBLE.some((re) => re.test(f.path)));
-  if (!visible && /^no ui change:\s*\S/im.test(verification)) {
+  if (!visible && /^no ui change:[^\S\r\n]*\S/im.test(verification)) {
     return { level: 'ok', message: 'No UI change, with a reason.' };
   }
   const shots = countScreenshots(verification);

@@ -11,6 +11,7 @@ const isDir = (file) => fs.statSync(file, { throwIfNoEntry: false })?.isDirector
 function operands(words) {
   const found = [];
   for (let i = 1; i < words.length; i += 1) {
+    if (/^\d$/.test(words[i].text) && words[i + 1]?.redirect) continue; // The 2 of 2>/dev/null.
     if (words[i].redirect) i += 1;
     else if (!words[i].text.startsWith('-')) found.push(words[i].text);
   }

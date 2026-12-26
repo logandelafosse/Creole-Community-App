@@ -144,6 +144,8 @@ describe('UI evidence', () => {
     expect(call('checkUiEvidence', tags, ui, { isAgent: true }).level).toBe('ok');
     const noChange = fullBody + '\nNo UI change: only a test id was added.';
     expect(call('checkUiEvidence', noChange, ui, { isAgent: true }).level).toBe('ok');
+    const noReason = fullBody + '\nNo UI change:\n\nMore text.';
+    expect(call('checkUiEvidence', noReason, ui, { isAgent: true }).level).toBe('error');
   });
 
   test('linked screenshots count, each address once', () => {
@@ -250,6 +252,8 @@ describe('design line', () => {
     expect(call('checkDesignLine', fullBody, ui, { isAgent: true }).level).toBe('error');
     const named = fullBody + '\nDesign: profile card, rounded white card on the warm ground.';
     expect(call('checkDesignLine', named, ui, { isAgent: true }).level).toBe('ok');
+    const empty = fullBody + '\nDesign:\n\nMore text.';
+    expect(call('checkDesignLine', empty, ui, { isAgent: true }).level).toBe('error');
     expect(
       call('checkDesignLine', fullBody + '\n<!-- Design: x -->', ui, { isAgent: true }).level,
     ).toBe('error');

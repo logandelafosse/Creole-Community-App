@@ -136,6 +136,8 @@ describe('PreToolUse path guard', () => {
     'cat x.yml | tee .github/workflows/ci.yml',
     'cp /tmp/ci.yml .github/workflows/',
     'cp /tmp/ci.yml .github/workflows',
+    'cp /tmp/ci.yml .github/workflows/ci.yml 2>/dev/null',
+    'cp /tmp/ci.yml .github/workflows/ci.yml 2> /dev/null',
     'mv .github/workflows/ci.yml /tmp/',
     'git rm -q .github/workflows/ci.yml',
     'git mv .github/workflows/ci.yml .github/workflows/main.yml',
