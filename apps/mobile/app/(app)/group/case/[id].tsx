@@ -3,6 +3,7 @@ import { CaseView } from '@kv/moderation/native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { CasePhotos } from '@/moderation/CasePhotos';
 import { getClient } from '@/session';
 
 // One report in a group (K89): an organizer hides, restores or dismisses.
@@ -19,6 +20,7 @@ export default function GroupCaseScreen() {
         scope="group"
         onDone={back}
         onOpenActor={(actorId) => router.push(`/actor/${actorId}`)}
+        renderPhotos={(ids) => <CasePhotos client={getClient()} ids={ids} />}
       />
     </Placeholder>
   );

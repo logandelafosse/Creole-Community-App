@@ -74,6 +74,7 @@ In the following table, *members* means active accounts that accepted the curren
 | Profiles and pages | Members |
 | Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined |
 | A reported message | Also moderators, with up to five messages before it |
+| The photos named in a moderation case | Also the moderators, admins, and group organizers who can open the case, even when the post is held, hidden, or in a private group they aren't in |
 | Reports | Moderators see who reported. The reported member never does. An organizer sees reports about their group without the reporter's name |
 | The proof sent with a page claim | Moderators. The person who made the claim can open only the photos they sent |
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
@@ -88,7 +89,7 @@ People who run the hosted project are outside these rules. Anyone with the datab
 
 Content passes through these stages:
 
-1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
+1. **Before it's saved.** `moderation.admit` rejects blocked words in any text except the note on a report, which may quote what was said. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
 2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension, and closes its case. See [Content screening](integrations.md#content-screening).
 3. **When a member reports it.** The database saves a copy as evidence and opens a case, or adds the report to an open one.
 4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. Each action needs a note and is recorded in a log that can't be edited. A member who is warned, and the author of a hidden post or comment, get a notice that doesn't say who decided. They can't turn these notices off.
@@ -104,7 +105,7 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 | An account after its owner asks to delete it | 14 days | `identity.deletion_grace_days` |
 | An account that failed the age check | 30 days | `identity.age_ineligible_retention_days` |
 | An account that passed the age check but never entered an invite code | 7 days | `identity.pending_invite_days` |
-| An uploaded photo that nothing uses | 24 hours | `media.orphan_grace_hours` |
+| An uploaded photo that nothing uses. An open moderation case that names it counts as a use | 24 hours | `media.orphan_grace_hours` |
 | Evidence about an erased account | 365 days | `moderation.evidence_retention_days` |
 | Notifications in the app's list, seen or not | 90 days | `notifications.keep_days` |
 | Delivered events (IDs only) | 90 days | `kernel.events_keep_days` |
@@ -119,7 +120,7 @@ Some data has no time limit:
 - Private messages stay until the account of the person who wrote them is erased. A direct conversation goes, with both people's messages, when either account is erased.
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased. An event's post can't be edited, and can't be deleted while the event is on: the member changes or cancels the event, and the people going are told. Once the event is over, or it's cancelled and the notice has gone out, the member can delete the post, and the event goes with it.
-- An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
+- An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it. To delete one, see [Remove a member](operations.md#remove-a-member).
 - Evidence from reports, and from holds, stays as long as the account exists. The 365 days start when the account is erased.
 - The feedback settings cover the records in the database. The GitHub issue that holds the text has no time limit. The app asks for it to be erased only when the member's account is erased.
 
@@ -147,6 +148,8 @@ These things remain after an account is erased:
 - The edit history of the member's feedback issues, until a person removes it. See [GitHub for feedback](integrations.md#github-for-feedback).
 
 The last admin can't delete their account.
+
+**Delete user** in the Supabase dashboard skips all of this. Don't use it on a member. See [Remove a member](operations.md#remove-a-member).
 
 If you add a table that holds member data, register a purge step for it in the same migration. For the pattern, see [ADR 0005](adr/0005-registries.md).
 
