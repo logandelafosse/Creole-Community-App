@@ -163,6 +163,101 @@ as $$
         and content.visible_to(visible_comment_count.viewer, p))
 $$;
 
+-- Commenting ----------------------------------------------------------------------------
+
+-- As 0023. The post is now open to staff whom its author blocks, so the block is asked for
+-- the account as well as for the actor it comments as: they can't answer it as a page either.
+create or replace function content.add_comment(account uuid, acting_as uuid, post uuid, body text)
+returns table (comment_id uuid, state text, reason text)
+language plpgsql
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  clean text := nullif(btrim(add_comment.body), '');
+  gate moderation.admission;
+  new_state text;
+  post_account uuid;
+  post_actor uuid;
+  new_id uuid;
+begin
+  gate := moderation.admit('comment', clean);
+  new_state := case when moderation.require(gate) = 'hold' then 'held' else 'published' end;
+
+  if not coalesce(actors.can_act_as(add_comment.account, add_comment.acting_as), false) then
+    raise exception 'kv:forbidden';
+  end if;
+  select p.account_id, p.author_actor_id into post_account, post_actor
+  from content.posts p where p.post_id = add_comment.post;
+  if not content.target_open_to(add_comment.account, 'post', add_comment.post)
+     or coalesce(graph.hidden_between(actors.actor_of(add_comment.account), post_actor), false)
+     or coalesce(graph.hidden_between(add_comment.acting_as, post_actor), false) then
+    raise exception 'kv:not_found';
+  end if;
+  if clean is null then
+    raise exception 'kv:invalid';
+  end if;
+
+  insert into content.comments as c
+    (post_id, author_actor_id, account_id, text, state, hold_reason)
+  values (add_comment.post, add_comment.acting_as, add_comment.account, clean, new_state,
+          case when new_state = 'held' then gate.reason_code end)
+  returning c.comment_id into new_id;
+
+  perform kernel.emit('comment.created', jsonb_build_object(
+    'comment_id', new_id, 'post_id', add_comment.post,
+    'author_actor_id', add_comment.acting_as, 'state', new_state,
+    'recipients', case
+      when new_state = 'published' and post_account is not null
+           and post_account <> add_comment.account
+        then jsonb_build_array(jsonb_build_object('account', post_account, 'role', 'post_author'))
+      else '[]'::jsonb
+    end));
+
+  return query select new_id, new_state,
+    case when new_state = 'held' then gate.reason_code end;
+exception
+  when check_violation or not_null_violation then
+    raise exception 'kv:invalid';
+end
+$$;
+
+-- As 0092, with the same check: publishing a held comment tells the post's author only if
+-- neither the commenter's account nor its page is hidden from them.
+create or replace function content.release_comment(comment uuid)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  c content.comments;
+  post_account uuid;
+  post_actor uuid;
+begin
+  update content.comments x set state = 'published', hold_reason = null
+  where x.comment_id = release_comment.comment and x.state = 'held'
+  returning x.* into c;
+  if not found then
+    return false;
+  end if;
+  select p.account_id, p.author_actor_id into post_account, post_actor
+  from content.posts p where p.post_id = c.post_id;
+  perform kernel.emit('comment.created', jsonb_build_object(
+    'comment_id', c.comment_id, 'post_id', c.post_id,
+    'author_actor_id', c.author_actor_id, 'state', 'published',
+    'recipients', case
+      when post_account is not null and post_account <> c.account_id
+           and content.target_open_to(c.account_id, 'post', c.post_id)
+           and not coalesce(
+             graph.hidden_between(actors.actor_of(c.account_id), post_actor), true)
+           and not coalesce(graph.hidden_between(c.author_actor_id, post_actor), true)
+        then jsonb_build_array(jsonb_build_object('account', post_account, 'role', 'post_author'))
+      else '[]'::jsonb
+    end));
+  return true;
+end
+$$;
+
 -- Member lists --------------------------------------------------------------------------
 
 -- As 0031, but for the member's block.

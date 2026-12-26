@@ -2,7 +2,7 @@
 -- Cal is that member, with posts and comments outside groups, in a public group and in a
 -- private one. Every viewer below is blocked by Cal; each check reads what they see.
 begin;
-select plan(48);
+select plan(58);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -174,6 +174,14 @@ select is(
   pg_temp.as_account(pg_temp.id('mod'), format(
     'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
   '3', 'a moderator sees the groups on it');
+select is(
+  pg_temp.as_account(pg_temp.id('member'), format(
+    'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
+  '0', 'which a member of two of them does not');
+select is(
+  pg_temp.as_account(pg_temp.id('owner'), format(
+    'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
+  '0', 'nor their owner');
 select pg_temp.call('cal', 'follow', 'away_mod') as done \gset
 select is(
   pg_temp.as_account(pg_temp.id('mod'), format(
@@ -193,6 +201,47 @@ select is(
   pg_temp.as_account(pg_temp.id('mod'), format(
     'select state from api.add_comment(%L, ''Hello'', %L)', :'open_post', pg_temp.actor('mod'))),
   'kv:not_found', 'or comment on their post');
+
+-- The same through a page they manage, which Cal has not blocked.
+insert into actors.actors (kind) values ('page') returning actor_id as page \gset
+insert into actors.pages (actor_id, name) values (:'page', 'Porch page');
+insert into actors.page_roles (page_actor_id, account_id)
+values (:'page', pg_temp.id('mod')), (:'page', pg_temp.id('organizer')),
+       (:'page', pg_temp.id('away_mod'));
+create function pg_temp.page_comment(who text, on_post uuid, page uuid) returns text
+language sql as $$
+  select pg_temp.as_account(pg_temp.id(who), format(
+    'select state from api.add_comment(%L, ''Hello'', %L)', on_post, page))
+$$;
+select is(pg_temp.page_comment('mod', :'open_post', :'page'), 'kv:not_found',
+  'nor can a moderator comment on it as a page they manage');
+select is(pg_temp.page_comment('mod', :'pub_post', :'page'), 'kv:not_found', 'in a group either');
+select is(pg_temp.page_comment('organizer', :'pub_post', :'page'), 'kv:not_found',
+  'nor a group''s organizer');
+select is(pg_temp.page_comment('mod', :'thread_open', :'page'), 'published',
+  'the page still comments on a post by someone else');
+select is(pg_temp.page_comment('away_mod', :'open_post', :'page'), 'published',
+  'and on Cal''s, when written by a manager Cal has not blocked');
+
+-- A comment held since before the block is published later: Cal is not told of it.
+create function pg_temp.told_on_release(who text, as_actor uuid) returns jsonb
+language plpgsql as $$
+declare
+  held uuid;
+begin
+  insert into content.comments (post_id, author_actor_id, account_id, text, state, hold_reason)
+  select p.post_id, as_actor, pg_temp.id(who), 'Held', 'held', 'held_for_review'
+  from content.posts p where p.text = 'cal pub'
+  returning comment_id into held;
+  perform content.release_comment(held);
+  return (select jsonb_agg(r -> 'account') from kernel.domain_events e,
+            jsonb_array_elements(e.payload -> 'recipients') r
+          where e.event_type = 'comment.created' and e.payload ->> 'comment_id' = held::text);
+end $$;
+select is(pg_temp.told_on_release('mod', :'page'), null, 'not one a moderator wrote as their page');
+select is(pg_temp.told_on_release('organizer', :'page'), null, 'nor an organizer''s');
+select is(pg_temp.told_on_release('away_mod', :'page'), jsonb_build_array(pg_temp.id('cal')),
+  'only one by a manager Cal has not blocked');
 
 -- A block or mute the staff member made still hides.
 select pg_temp.call('mod', 'mute', 'cal') as done \gset
