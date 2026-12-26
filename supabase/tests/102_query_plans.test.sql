@@ -5,7 +5,7 @@
 -- scripts/db/perf-baseline.sql runs the same seed at launch size and prints
 -- time and buffers per call.
 begin;
-select plan(8);
+select plan(10);
 
 \set n_members 200
 \set n_posts 4000
@@ -74,6 +74,38 @@ select ok(:'m1_r'::jsonb @> '{"rows": 30, "messages_seq": 0}'
 select ok((:'m1_r'::jsonb ->> 'messages_conversation')::int >= 1
           and (:'m2_r'::jsonb ->> 'messages_conversation')::int >= 1,
   'and read through messages_conversation');
+
+-- The list of whom I mute (0097): 10,000 mutes, of which the viewer made 99.
+insert into graph.mutes (muter_actor_id, muted_actor_id, created_at)
+select a.actor_id, b.actor_id, '2026-12-01'::timestamptz + b.n * interval '1 minute'
+from (select actor_id, row_number() over (order by actor_id) as n from actors.actors) a
+join (select actor_id, row_number() over (order by actor_id) as n from actors.actors) b
+  on b.actor_id <> a.actor_id
+where a.n <= 100 or a.actor_id = actors.actor_of(:'v_id')
+order by b.n, a.n
+limit 10000;
+analyze graph.mutes;
+
+create function pg_temp.mute_reads(account uuid, sql text) returns jsonb
+language plpgsql as $$
+declare
+  n integer;
+  seq bigint := pg_stat_get_xact_numscans('graph.mutes'::regclass);
+  idx bigint := pg_stat_get_xact_numscans('graph.mutes_recent'::regclass);
+begin
+  perform tests.set_member(account);
+  execute format('select count(*) from (%s) q', sql) into n;
+  perform tests.reset_role();
+  return jsonb_build_object('rows', n,
+    'seq', pg_stat_get_xact_numscans('graph.mutes'::regclass) - seq,
+    'recent', pg_stat_get_xact_numscans('graph.mutes_recent'::regclass) - idx);
+end $$;
+
+select is(pg_temp.mute_reads(:'v_id', 'select * from api.my_muted()'),
+  '{"rows": 30, "seq": 0, "recent": 1}', 'the list of whom I mute reads one page through mutes_recent');
+select is(pg_temp.mute_reads(:'v_id', format('select * from api.my_muted(%L, %L, 10)',
+    '2026-12-01 00:40Z', gen_random_uuid())),
+  '{"rows": 10, "seq": 0, "recent": 1}', 'and the next one from its cursor');
 
 select * from finish();
 rollback;

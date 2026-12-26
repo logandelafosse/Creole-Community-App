@@ -1,9 +1,9 @@
 import { shownLabel, term, type Shown } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { ScreenTop, Text } from '@kv/ui/native';
+import { FormScroll, ScreenTop, Text } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { createContext, useContext, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IrisHero } from './IrisMark';
@@ -33,7 +33,8 @@ export function goBack() {
  * The generic screen container: safe area, scrolling, and the screen's top,
  * with the screen's content below. A screen opened from another one gets the
  * kit's ScreenTop (round Back and the name); a tab or gate screen shows its name
- * as a large title. A footer stays at the bottom, under the scrolling part.
+ * as a large title. The scrolling part ends above the keyboard. A footer stays at
+ * the bottom, under the scrolling part and behind the keyboard.
  */
 export function Placeholder({
   title,
@@ -63,7 +64,8 @@ export function Placeholder({
           backTestID="screen-back"
         />
       ) : null}
-      <ScrollView
+      <FormScroll
+        testID="screen-scroll"
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}
       >
@@ -74,7 +76,7 @@ export function Placeholder({
           </Text>
         )}
         {children}
-      </ScrollView>
+      </FormScroll>
       {shown ? <View className="px-6 pb-7 pt-2">{shown}</View> : null}
     </SafeAreaView>
   );

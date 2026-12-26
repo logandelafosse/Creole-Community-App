@@ -1,7 +1,7 @@
 import { term, type Shown } from '@kv/localization';
 import { ScreenTop } from '@kv/ui/native';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 
 export type FeedbackTopProps = {
   title: Shown;
@@ -31,8 +31,11 @@ export function FeedbackLayout({
   children: ReactNode;
 }) {
   return (
+    // Padding on both phones: Android draws edge to edge, so the window doesn't
+    // shrink for the keyboard.
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      testID="feedback-keyboard"
+      behavior="padding"
       className="bg-background dark:bg-background-dark flex-1"
     >
       {top}

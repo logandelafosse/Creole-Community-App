@@ -10,7 +10,7 @@
 -- is read whole, unless `allowed` lists it. A new function fails this file until it
 -- is added to one of the two.
 begin;
-select plan(5);
+select plan(6);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -82,6 +82,7 @@ insert into checked values
      format('select to_jsonb(r) from api.followers(%L) r', :'v_actor')),
   ('api.following(uuid,timestamp with time zone,uuid,integer)',
      format('select to_jsonb(r) from api.following(%L) r', :'v_actor')),
+  ('api.my_muted(timestamp with time zone,uuid,integer)', 'select to_jsonb(r) from api.my_muted() r'),
   ('api.list_conversations(timestamp with time zone,uuid)',
      'select to_jsonb(r) from api.list_conversations() r'),
   ('api.group_members(uuid,timestamp with time zone,uuid,integer)',
@@ -111,6 +112,7 @@ insert into allowed values
   ('api.list_pending_accounts()', 'Admins approve sign-ups and must see who is asking.'),
   ('api.list_actions(jsonb,text)', 'The moderation log names who was acted on.'),
   ('api.list_staff(text)', 'Admins manage staff by name.'),
+  ('api.list_invite_uses(bigint)', 'Admins see who joined with an invite code.'),
   ('api.list_claims(text)', 'Admins decide page claims and must see the claimant.');
 
 -- Every api view members can read, whole.
@@ -160,6 +162,14 @@ select is(
   pg_temp.as_account(:'h_id', format(
     'select count(*)::text from api.get_post(%L) where author_name = %L', :'h_post', :'marker')),
   '1', 'the hidden member still sees their own name');
+
+-- A mute takes the hidden member out of the viewer's other lists, so it comes last.
+select pg_temp.as_account(:'v_id', format('select api.mute(%L)::text', :'h_actor')) as _ \gset
+select is(
+  pg_temp.as_account(:'v_id', format(
+    'select string_agg(row(name, avatar_media_id)::text, '';'') from api.my_muted()
+     where actor_id = %L', :'h_actor')),
+  '(,)', 'the list of whom I mute keeps a hidden member''s row, without a name or picture');
 
 -- Coverage: every api function members can call that returns a person's name
 -- or picture is checked above or listed as staff-only.
