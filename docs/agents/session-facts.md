@@ -28,7 +28,7 @@ The owner runs these against hosted projects. Agents don't, and they don't use w
 Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrdi, Nouzòt and Chinbo, groups Music and Louisiana History, the suggestion list, a starter word filter, every config key) comes with the migrations, last `0061_seed_beta.sql`, whose header lists every placeholder value under "Placeholders for Logan". Do dev first, then prod with `--env prod` (the prod ref is typed back, as for `migrate.mjs`).
 
 1. `node scripts/db/migrate.mjs apply --env dev`, then `verify --env dev`.
-2. Invite codes: `node scripts/db/bootstrap.mjs invites --env dev --count 25` (add `--max-uses <n>` for a code several people share). The codes are printed once and only their hashes are stored, so keep them somewhere safe right away.
+2. Invite codes: `node scripts/db/bootstrap.mjs invites --env dev --count 25` (add `--max-uses <n>` for a code several people share). The codes are printed once and only their hashes are stored, so keep them somewhere safe right away. Codes from this script never expire. Once you are an admin, the admin screen lists them, shows who used each one, and can cancel them; codes made on that screen expire after 14 days unless you change it (`identity.invite_default_days`).
 3. Sign up in the dev app with one of the codes, through the rules step.
 4. `node scripts/db/bootstrap.mjs admin --env dev --email <the email you signed in with>`: your account becomes the admin and the owner of Music and Louisiana History. It is refused once another account is admin; name later admins on the admin screen.
 5. On the admin screen, publish the community's rules (version 1 is placeholder text) and check the word filter, before anyone else joins.

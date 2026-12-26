@@ -11,13 +11,17 @@ export {
   verifyEmailCode,
 } from './emailCode';
 export {
+  cancelInviteCode,
   COMMUNITY_ROLES,
+  getInviteDefaultDays,
   getMyRoles,
   getSignupMode,
   INVITE_LIMITS,
   INVITE_PAGE_SIZE,
+  INVITE_USES_LIMIT,
   isSignupMode,
   listInviteCodes,
+  listInviteUses,
   listPendingAccounts,
   listStaff,
   parseInviteForm,
@@ -29,6 +33,7 @@ export type {
   InviteField,
   InviteForm,
   InviteRequest,
+  InviteUse,
   PendingAccount,
   StaffMember,
 } from './admin';
