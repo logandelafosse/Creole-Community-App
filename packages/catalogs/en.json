@@ -345,6 +345,8 @@
         "newNote": "These codes are shown only this once. Share or copy them now.",
         "share": "Share codes",
         "hide": "Hide the new codes",
+        "hideConfirm": "Have you shared or copied these codes? Once hidden, they can't be shown again.",
+        "hideYes": "Yes, hide them",
         "listTitle": "Codes made",
         "row": "Code {{id}}",
         "usage": "Used {{uses}} of {{max}} times",

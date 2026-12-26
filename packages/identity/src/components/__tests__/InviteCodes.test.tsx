@@ -1,6 +1,6 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { deferred } from '../../../../../tools/jest/deferred';
@@ -62,6 +62,8 @@ describe('a new batch', () => {
   }
   const QUESTION =
     "Have you shared or copied the new codes below? New ones take their place, and they can't be shown again.";
+  const HIDE_QUESTION =
+    "Have you shared or copied these codes? Once hidden, they can't be shown again.";
 
   test('expires after the days the server gives, unless the admin changes or clears them', async () => {
     const { client, calls } = fakeClient({ create_invite_codes: maker() });
@@ -160,6 +162,86 @@ describe('a new batch', () => {
     // The second batch has not been shared.
     await press('Make codes');
     expect(screen.getByText(QUESTION)).toBeTruthy();
+  });
+
+  test('on Android, opening the share sheet does not answer the question', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const { client, calls } = fakeClient({ create_invite_codes: maker() });
+    // Android answers "shared" as soon as the sheet opens.
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await render(<InviteCodes client={client} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make codes' })).toBeEnabled());
+    await press('Make codes');
+    await screen.findByText('AAAAA-00001');
+    await press('Share codes');
+    expect(share).toHaveBeenCalledWith({ message: 'AAAAA-00001' });
+    await press('Make codes');
+    expect(screen.getByText(QUESTION)).toBeTruthy();
+    expect(screen.getByText('AAAAA-00001')).toBeTruthy();
+    expect(calls('create_invite_codes')).toHaveLength(1);
+  });
+
+  test('hiding the codes asks first when they were not shared', async () => {
+    const { client } = fakeClient({ create_invite_codes: maker() });
+    const view = await render(<InviteCodes client={client} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make codes' })).toBeEnabled());
+    await press('Make codes');
+    await screen.findByText('AAAAA-00001');
+
+    await press('Hide the new codes');
+    expect(screen.getByText(HIDE_QUESTION)).toBeTruthy();
+    expect(screen.getByText('AAAAA-00001')).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
+    // One question at a time.
+    await press('Make codes');
+    expect(screen.getByText(QUESTION)).toBeTruthy();
+    expect(screen.queryByText(HIDE_QUESTION)).toBeNull();
+
+    await press('Hide the new codes');
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await press('Keep these');
+    expect(screen.queryByText(HIDE_QUESTION)).toBeNull();
+    expect(screen.getByText('AAAAA-00001')).toBeTruthy();
+
+    await press('Hide the new codes');
+    await press('Yes, hide them');
+    expect(screen.queryByText('AAAAA-00001')).toBeNull();
+  });
+
+  test('shared codes are hidden without a question', async () => {
+    const { client } = fakeClient({ create_invite_codes: maker() });
+    jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await render(<InviteCodes client={client} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make codes' })).toBeEnabled());
+    await press('Make codes');
+    await screen.findByText('AAAAA-00001');
+    await press('Share codes');
+    await press('Hide the new codes');
+    expect(screen.queryByText(HIDE_QUESTION)).toBeNull();
+    expect(screen.queryByText('AAAAA-00001')).toBeNull();
+  });
+
+  test('a question about hiding the old codes ends when new ones arrive', async () => {
+    const second = deferred<Result<unknown>>();
+    let made = 0;
+    const { client } = fakeClient({
+      create_invite_codes: () => (++made === 1 ? ok(['AAAAA-00001']) : second.promise),
+    });
+    await render(<InviteCodes client={client} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make codes' })).toBeEnabled());
+    await press('Make codes');
+    await screen.findByText('AAAAA-00001');
+    await press('Make codes');
+    await press('Yes, make more');
+    await press('Hide the new codes');
+    await act(() => second.resolve(ok(['AAAAA-00002'])));
+    expect(await screen.findByText('AAAAA-00002')).toBeTruthy();
+    expect(screen.queryByText(HIDE_QUESTION)).toBeNull();
   });
 
   test('a lost answer says the codes may exist, and lists them to cancel', async () => {
@@ -358,6 +440,23 @@ describe('who used a code', () => {
     await act(() => first.resolve(ok([person('a2', 'Bea')])));
     expect(screen.getByText('Rosa')).toBeTruthy();
     expect(screen.queryByText('Bea')).toBeNull();
+  });
+
+  test('a list that arrives while closed shows nobody', async () => {
+    const uses = deferred<Result<unknown>>();
+    const watch = watchGate('uses');
+    const { client } = fakeClient({
+      list_invite_codes: () => ok([codeRow(4)]),
+      list_invite_uses: () => uses.promise,
+    });
+    await render(<InviteCodes client={client} />);
+    await press('Who used code 4');
+    await press('Who used code 4');
+    await act(() => uses.resolve(ok([person('a1', 'Rosa')])));
+    await expect(watch.outcomes[0]).resolves.toBe(true);
+    expect(watch.applied).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByTestId('invite-use')).toHaveLength(0);
+    expect(screen.queryByText('Rosa')).toBeNull();
   });
 
   test('nothing is applied after the screen closed', async () => {

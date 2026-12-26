@@ -2,10 +2,10 @@
 // only their hashes), share or copy them, and list every code with its uses,
 // who used it and a way to cancel it (InviteCodeRow).
 import { useRequestGate, type Client } from '@kv/kernel';
-import { errorText, t, term } from '@kv/localization';
+import { errorText, t, term, type TermRef } from '@kv/localization';
 import { Button, Card, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Share, View } from 'react-native';
+import { ActivityIndicator, Platform, Share, View } from 'react-native';
 
 import {
   getInviteDefaultDays,
@@ -35,6 +35,23 @@ const FIELD_MAX: Record<InviteField, number> = {
   days: INVITE_LIMITS.days,
 };
 
+/** Asked before codes that weren't shared go off the screen for good. */
+function KeepOrLose(props: { text: string; yes: TermRef; onYes: () => void; onKeep: () => void }) {
+  return (
+    <View className="gap-2">
+      <Text accessibilityLiveRegion="polite">{props.text}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="destructive" label={props.yes} onPress={props.onYes} />
+        <Button
+          variant="secondary"
+          label={term('screens.admin.codes.replaceNo')}
+          onPress={props.onKeep}
+        />
+      </View>
+    </View>
+  );
+}
+
 export function InviteCodes({ client }: { client: Client }) {
   const gate = useRequestGate();
   // `days` is null until the admin types in it: the server's default shows.
@@ -47,7 +64,8 @@ export function InviteCodes({ client }: { client: Client }) {
   const [bad, setBad] = useState<InviteField[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  // The question on screen before unshared codes go away.
+  const [asking, setAsking] = useState<'replace' | 'hide' | null>(null);
   const [fresh, setFresh] = useState<string[]>([]);
   // The batch that was shared: `fresh` itself, not an older one.
   const [shared, setShared] = useState<string[] | null>(null);
@@ -61,6 +79,7 @@ export function InviteCodes({ client }: { client: Client }) {
   const sending = useRef(false);
 
   const days = form.days ?? defaultDays;
+  const unshared = fresh.length > 0 && shared !== fresh;
 
   useEffect(() => {
     void gate.latest(
@@ -82,17 +101,17 @@ export function InviteCodes({ client }: { client: Client }) {
     if (sending.current || days === null) return;
     const parsed = parseInviteForm({ ...form, days });
     if (!parsed.ok) {
-      setAsking(false);
+      setAsking(null);
       setBad(parsed.fields);
       return;
     }
     setBad([]);
-    if (fresh.length > 0 && shared !== fresh && !replace) {
-      setAsking(true);
+    if (unshared && !replace) {
+      setAsking('replace');
       return;
     }
     sending.current = true;
-    setAsking(false);
+    setAsking(null);
     setBusy(true);
     setError(null);
     const { count, maxUses, expiresAt } = parsed.value;
@@ -103,21 +122,29 @@ export function InviteCodes({ client }: { client: Client }) {
     );
     sending.current = false;
     setBusy(false);
-    if (res.ok) setFresh(res.value);
-    else setError(res.code);
+    if (res.ok) {
+      setFresh(res.value);
+      setAsking(null);
+    } else setError(res.code);
     if (res.ok || LOST_ANSWER.includes(res.code)) reload();
   };
 
   const share = async () => {
     try {
       const res = await Share.share({ message: fresh.join('\n') });
-      if (res.action !== Share.dismissedAction) {
+      // Android answers "shared" as soon as the sheet opens, even when nothing is sent.
+      if (Platform.OS !== 'android' && res.action !== Share.dismissedAction) {
         setShared(fresh);
-        setAsking(false);
+        setAsking(null);
       }
     } catch {
       // Nothing to share with here: the codes can still be selected and copied.
     }
+  };
+
+  const hide = () => {
+    setFresh([]);
+    setAsking(null);
   };
 
   const more = async () => {
@@ -172,22 +199,13 @@ export function InviteCodes({ client }: { client: Client }) {
       {error && LOST_ANSWER.includes(error) ? (
         <Text>{t('screens.admin.codes.lostAnswer')}</Text>
       ) : null}
-      {asking ? (
-        <View className="gap-2">
-          <Text accessibilityLiveRegion="polite">{t('screens.admin.codes.replaceConfirm')}</Text>
-          <View className="flex-row flex-wrap gap-2">
-            <Button
-              variant="destructive"
-              label={term('screens.admin.codes.replaceYes')}
-              onPress={() => void make(true)}
-            />
-            <Button
-              variant="secondary"
-              label={term('screens.admin.codes.replaceNo')}
-              onPress={() => setAsking(false)}
-            />
-          </View>
-        </View>
+      {asking === 'replace' ? (
+        <KeepOrLose
+          text={t('screens.admin.codes.replaceConfirm')}
+          yes={term('screens.admin.codes.replaceYes')}
+          onYes={() => void make(true)}
+          onKeep={() => setAsking(null)}
+        />
       ) : (
         <Button
           label={term('screens.admin.codes.create')}
@@ -212,14 +230,20 @@ export function InviteCodes({ client }: { client: Client }) {
             label={term('screens.admin.codes.share')}
             onPress={() => void share()}
           />
-          <Button
-            variant="ghost"
-            label={term('screens.admin.codes.hide')}
-            onPress={() => {
-              setFresh([]);
-              setAsking(false);
-            }}
-          />
+          {asking === 'hide' ? (
+            <KeepOrLose
+              text={t('screens.admin.codes.hideConfirm')}
+              yes={term('screens.admin.codes.hideYes')}
+              onYes={hide}
+              onKeep={() => setAsking(null)}
+            />
+          ) : (
+            <Button
+              variant="ghost"
+              label={term('screens.admin.codes.hide')}
+              onPress={() => (unshared ? setAsking('hide') : hide())}
+            />
+          )}
         </View>
       ) : null}
 
