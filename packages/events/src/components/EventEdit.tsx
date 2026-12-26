@@ -58,6 +58,14 @@ function Form({ client, event, onSaved }: FormProps) {
     else onSaved();
   };
 
+  const fields = {
+    title: field('title'),
+    description: field('description'),
+    starts: field('starts'),
+    ends: field('ends'),
+    where: field('where'),
+  };
+
   if (held) {
     const reason = heldReasonKey(held);
     const status = contentStatusKey(held);
@@ -70,14 +78,6 @@ function Form({ client, event, onSaved }: FormProps) {
       </View>
     );
   }
-
-  const fields = {
-    title: field('title'),
-    description: field('description'),
-    starts: field('starts'),
-    ends: field('ends'),
-    where: field('where'),
-  };
 
   return (
     <View className="gap-4">
