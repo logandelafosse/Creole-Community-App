@@ -223,7 +223,7 @@ select is(pg_temp.page_comment('mod', :'thread_open', :'page'), 'published',
 select is(pg_temp.page_comment('away_mod', :'open_post', :'page'), 'published',
   'and on Cal''s, when written by a manager Cal has not blocked');
 
--- A comment held since before the block is published later: Cal is not told of it.
+-- A comment held since before the block passes its screening: Cal is not told of it.
 create function pg_temp.told_on_release(who text, as_actor uuid) returns jsonb
 language plpgsql as $$
 declare

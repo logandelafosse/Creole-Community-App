@@ -222,8 +222,9 @@ exception
 end
 $$;
 
--- As 0092, with the same check: publishing a held comment tells the post's author only if
--- neither the commenter's account nor its page is hidden from them.
+-- As 0092, with the same check on the account: a held comment that passes its screening tells
+-- the post's author only while neither the account nor the page and the author are hidden from
+-- each other.
 create or replace function content.release_comment(comment uuid)
 returns boolean
 language plpgsql
