@@ -99,7 +99,8 @@ begin
   end case;
   -- Late, as after an outage: only what still matters makes a notice.
   if ev.created_at < now() - make_interval(
-       hours => greatest(1, kernel.config_int('notifications.max_event_age_hours', 24)))
+       -- At least an hour, at most ten years: a far larger number has no date.
+       hours => least(greatest(1, kernel.config_int('notifications.max_event_age_hours', 24)), 87600))
      and not (case ev.event_type
        when 'claim.decided' then true
        when 'claim.submitted' then exists (

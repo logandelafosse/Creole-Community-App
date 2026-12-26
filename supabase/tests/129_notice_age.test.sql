@@ -2,7 +2,7 @@
 -- was emitted makes a notice only when it still matters: a decided claim, a
 -- claim or a join request still waiting, a change to an event still ahead.
 begin;
-select plan(23);
+select plan(24);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -113,6 +113,10 @@ select is(pg_temp.deliver(pg_temp.aged('follow.created', 25)), '1', 'the age is 
 update kernel.config set value = '0' where key = 'notifications.max_event_age_hours';
 select pg_temp.follow(:'a_id', :'ba_id') as x \gset ignored_
 select is(pg_temp.deliver(pg_temp.aged('follow.created', 0)), '1', 'which is never under an hour');
+update kernel.config set value = '2000000000' where key = 'notifications.max_event_age_hours';
+select pg_temp.follow(:'mod_id', :'aa_id') as x \gset ignored_
+select is(pg_temp.deliver(pg_temp.aged('follow.created', 21 * 24)), '1',
+  'nor over ten years, so a very large one means no limit');
 update kernel.config set value = '24' where key = 'notifications.max_event_age_hours';
 
 -- The dispatcher's own steps, on one old event that makes no notice.
