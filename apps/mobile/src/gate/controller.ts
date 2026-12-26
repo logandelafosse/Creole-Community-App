@@ -260,10 +260,7 @@ export function createGateController({
             if (res.ok && gate && accountId === owner) gate = { ...gate, uiLanguage: lang };
           });
         });
-        onFront(() => {
-          recheck();
-          void recordDay();
-        });
+        onFront(recheck);
         watchRefusals(onRefused);
         watchSession(client, (now, account) => void onSession(now, account));
         const session = await hasSession(client);
