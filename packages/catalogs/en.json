@@ -905,6 +905,7 @@
     "unblockNamed": "Unblock {{name}}",
     "blockConfirmTitle": "Block {{name}}?",
     "blockConfirmBody": "You won't see each other's posts or messages, and any follows between you are removed. They aren't told.",
+    "blockStaffNote": "If you block a moderator or an admin, they can still see your profile and posts. A group's organizers can still see what you post in their group.",
     "cancel": "Cancel",
     "close": "Close",
     "noName": "No name",
