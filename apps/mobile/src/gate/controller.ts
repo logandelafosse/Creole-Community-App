@@ -78,12 +78,15 @@ type Deps = {
   languageStore: LanguageStore;
   /** Forgets what this phone kept for the account (drafts, notes): at sign-out and deletion. */
   forgetAccount?: () => void;
+  /** Forgets the emailed code that is out: once someone signs in, and at sign-out. */
+  forgetSentCode?: () => void;
 };
 
 export function createGateController({
   client,
   languageStore,
   forgetAccount = () => undefined,
+  forgetSentCode = () => undefined,
 }: Deps): GateController {
   const listeners = new Set<() => void>();
   let started = false;
@@ -231,6 +234,8 @@ export function createGateController({
     if (now && account) accountId = account;
     // Token refreshes report "signed in" again; nothing changed then.
     if (!switched && now === signedIn && (!now || gate)) return;
+    // Not when a phone nobody is signed in on starts: the code may still be typed.
+    if (now || signedIn) forgetSentCode();
     signedIn = now;
     if (!now || switched) {
       // Photos were looked up, and posts deleted, as the account that left,
