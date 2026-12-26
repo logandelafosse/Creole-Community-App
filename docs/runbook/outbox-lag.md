@@ -21,4 +21,5 @@ Check `outbox_lag`. Owner: Logan. Level: page (ticket for events in retry backof
 - Vault secrets missing (the tick does nothing without them): store `kv_functions_url` and `kv_cron_secret` as in `docs/agents/session-facts.md`.
 - A route keeps failing for one event type: fix that route, then let the retries run. An event retries with backoff up to `kernel.dispatch_max_attempts` (8), then it is parked.
 - Parked events, once the cause is fixed: put them back in the queue: `update kernel.domain_events set parked_at = null, attempts = 0, next_attempt_at = now() where parked_at is not null and id in (...);` Routes are idempotent, so a second delivery is safe.
+- Events that waited longer than `notifications.max_event_age_hours` (24) are delivered and screened like the rest, but messages, comments, follows and reminders that old make no notice: nobody gets last week's activity as today's. Claims and join requests still waiting, claim decisions, and changes to an event still ahead do.
 - Once the dispatcher runs again, the lag falls within a few minutes; the check passes when the oldest waiting event is younger than 5 minutes.
