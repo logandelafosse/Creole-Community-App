@@ -297,7 +297,7 @@ Do this before a beta build, on one Android phone, one iPhone and one desktop br
 
 **TalkBack (Android).** Settings, Accessibility, TalkBack, on. On each screen, swipe right through everything:
 - every control says what it is and what it does (button, switch, checkbox, radio, tab), and its state (on, off, checked, selected);
-- a post in a feed reads as one item (author, time, language, text, counts), and its actions menu (three-finger tap or the TalkBack menu, Actions) offers Like, Open author, More, Share and, for a posted link, Open the link;
+- a post in a feed reads as one item (author, time, language, text, counts), and its actions menu (three-finger tap or the TalkBack menu, Actions) offers Like, Open author, More, Share (once `SHARE_LINKS_ON` is on) and, for a posted link, Open the link;
 - a message's actions offer Report for other people's messages;
 - an error says so as soon as it shows (alert), and a sheet keeps focus inside it until it closes.
 
@@ -306,7 +306,7 @@ Do this before a beta build, on one Android phone, one iPhone and one desktop br
 **Web (desktop browser).** Use a screen reader (NVDA or Narrator on Windows, VoiceOver on macOS) and the keyboard alone:
 - Tab reaches every control in reading order, and each has a visible focus ring;
 - each control's name and state is read (on the web the kit gives states as `aria-*`, which react-native-web passes on);
-- a feed card's author, More, Like and Share buttons and its link are reachable (the web has no screen-reader actions, so they are not hidden there), and Like is read as a pressed or not pressed button;
+- a feed card's author, More, Like and Share (once `SHARE_LINKS_ON` is on) buttons and its link are reachable (the web has no screen-reader actions, so they are not hidden there), and Like is read as a pressed or not pressed button;
 - known gaps, filed: reporting a message, and the header button's current language ([#166](https://github.com/logandelafosse/creole-community-app/issues/166)).
 
 Record each device run (phone, system version, date, what failed) in the PR or issue that fixes what it found.
