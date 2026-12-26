@@ -251,6 +251,7 @@ describe('InviteCodes', () => {
   test('makes codes, shows them once with a share button, and lists them', async () => {
     let made = false;
     const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(0),
       list_invite_codes: () =>
         ok(made ? [codeRow(2, { uses: 0, max_uses: 2 }), codeRow(1)] : [codeRow(1)]),
       create_invite_codes: () => {
@@ -282,7 +283,10 @@ describe('InviteCodes', () => {
   });
 
   test('names a field that is out of range and calls nothing', async () => {
-    const { client, rpc } = fakeClient({ list_invite_codes: () => ok([]) });
+    const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(14),
+      list_invite_codes: () => ok([]),
+    });
     await render(<InviteCodes client={client} />);
     expect(await screen.findByText('No codes yet.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('How many codes'), '0');
@@ -294,6 +298,7 @@ describe('InviteCodes', () => {
   test('pages through the list', async () => {
     const first = Array.from({ length: 50 }, (_, i) => codeRow(100 - i));
     const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(14),
       list_invite_codes: (a) => ok(a.before_id ? [codeRow(1)] : first),
     });
     await render(<InviteCodes client={client} />);

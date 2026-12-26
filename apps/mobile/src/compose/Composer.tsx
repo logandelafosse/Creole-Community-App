@@ -21,9 +21,9 @@ import { signedInAccount } from '@kv/identity';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Chip, ErrorState, Input, Text, ScreenTop } from '@kv/ui/native';
+import { Button, Chip, ErrorState, FormScroll, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, ScrollView, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -353,10 +353,10 @@ export function Composer({
         title={term('screens.compose.title')}
         action={{ label: term('screens.compose.cancel'), onPress: onCancel, disabled: busy }}
       />
-      <ScrollView
+      <FormScroll
+        testID="compose-scroll"
         contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
         {body}
         {ready ? (
@@ -533,7 +533,7 @@ export function Composer({
             </View>
           </>
         ) : null}
-      </ScrollView>
+      </FormScroll>
     </SafeAreaView>
   );
 }

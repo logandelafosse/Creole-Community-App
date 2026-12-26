@@ -67,6 +67,11 @@ const library = (client: Client, more: Partial<Parameters<typeof LibraryList>[0]
   );
 
 describe('LibraryList', () => {
+  test('on iOS the list ends above the keyboard', async () => {
+    await library(fakeClient().client);
+    expect(screen.getByTestId('resource-list').props.automaticallyAdjustKeyboardInsets).toBe(true);
+  });
+
   test('lists resources with their type and description', async () => {
     const { client } = fakeClient();
     const view = await library(client);

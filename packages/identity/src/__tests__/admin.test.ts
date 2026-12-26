@@ -1,10 +1,13 @@
 import { err, ok, type Client } from '@kv/kernel';
 
 import {
+  cancelInviteCode,
+  getInviteDefaultDays,
   getMyRoles,
   getSignupMode,
   INVITE_PAGE_SIZE,
   listInviteCodes,
+  listInviteUses,
   listPendingAccounts,
   listStaff,
   parseInviteForm,
@@ -54,6 +57,7 @@ describe('listInviteCodes', () => {
     uses: 1,
     expires_at: id === 9 ? '2027-01-31T00:00:00Z' : null,
     created_at: '2026-12-01T00:00:00Z',
+    cancelled_at: id === 8 ? '2026-12-02T00:00:00Z' : null,
   });
 
   it('shapes the rows and has no next page when the page is short', async () => {
@@ -69,6 +73,7 @@ describe('listInviteCodes', () => {
             uses: 1,
             expiresAt: '2027-01-31T00:00:00Z',
             expired: false,
+            cancelledAt: null,
             createdAt: '2026-12-01T00:00:00Z',
           },
           {
@@ -77,6 +82,7 @@ describe('listInviteCodes', () => {
             uses: 1,
             expiresAt: null,
             expired: false,
+            cancelledAt: '2026-12-02T00:00:00Z',
             createdAt: '2026-12-01T00:00:00Z',
           },
         ],
@@ -99,6 +105,57 @@ describe('listInviteCodes', () => {
     expect(res.ok && res.value.next).toBe(200 - INVITE_PAGE_SIZE + 1);
     expect(rpc).toHaveBeenCalledWith('list_invite_codes', { before_id: 251 });
   });
+});
+
+test.each([true, false])('cancelInviteCode passes on %s', async (cancelled) => {
+  const { client, rpc } = clientReturning(ok(cancelled));
+  await expect(cancelInviteCode(client, 7)).resolves.toEqual(ok(cancelled));
+  expect(rpc).toHaveBeenCalledWith('cancel_invite_code', { code_id: 7 });
+});
+
+describe('listInviteUses', () => {
+  const row = (access_state: string, name: string | null = null) => ({
+    account_id: access_state,
+    name,
+    access_state,
+    used_at: '2026-12-01T00:00:00Z',
+  });
+
+  it('shapes the rows and says where each person stands', async () => {
+    const states = ['active', 'suspended', 'pending_rules', 'pending_invite', 'deletion_pending'];
+    const { client, rpc } = clientReturning(
+      ok([row('active', 'Rosa'), ...states.slice(1).map((s) => row(s))]),
+    );
+    const res = await listInviteUses(client, 7);
+    expect(rpc).toHaveBeenCalledWith('list_invite_uses', { code_id: 7 });
+    expect(res.ok && res.value[0]).toEqual({
+      accountId: 'active',
+      name: 'Rosa',
+      standing: 'member',
+      usedAt: '2026-12-01T00:00:00Z',
+    });
+    expect(res.ok && res.value.map((u) => u.standing)).toEqual([
+      'member',
+      'member',
+      'joining',
+      'joining',
+      'leaving',
+    ]);
+  });
+
+  it('passes on a refusal', async () => {
+    const { client } = clientReturning(err('forbidden'));
+    await expect(listInviteUses(client, 7)).resolves.toEqual(err('forbidden'));
+  });
+});
+
+test.each([
+  [14, '14'],
+  [0, ''],
+  [9999, '365'],
+])('getInviteDefaultDays shows the setting %d as "%s"', async (setting, shown) => {
+  const { client } = clientReturning(ok(setting));
+  await expect(getInviteDefaultDays(client)).resolves.toEqual(ok(shown));
 });
 
 describe('listPendingAccounts', () => {

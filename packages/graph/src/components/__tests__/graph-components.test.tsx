@@ -4,7 +4,14 @@ import { useState } from 'react';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { NO_RELATIONSHIP, type Relationship } from '../../index';
-import { ActorMenu, BlockedList, FollowButton, FollowCounts, FollowList } from '../../native';
+import {
+  ActorMenu,
+  BlockedList,
+  FollowButton,
+  FollowCounts,
+  FollowList,
+  MutedList,
+} from '../../native';
 
 describe('FollowButton', () => {
   test('follows, follows back and unfollows', async () => {
@@ -78,7 +85,7 @@ describe('ActorMenu', () => {
     expect(screen.getByText('Mute Rosa?')).toBeTruthy();
     expect(
       screen.getByText(
-        "You won't see their posts any more. They aren't told, and you can unmute any time.",
+        "You won't see their posts any more. They aren't told, and you can unmute any time in Settings.",
       ),
     ).toBeTruthy();
     await fireEvent.press(screen.getByTestId('actor-menu-mute-confirm'));
@@ -91,6 +98,12 @@ describe('ActorMenu', () => {
     const view = await render(<MenuHarness start={NO_RELATIONSHIP} onBlock={onBlock} />);
     await fireEvent.press(screen.getByTestId('actor-menu-block'));
     expect(screen.getByText('Block Rosa?')).toBeTruthy();
+    // It says who a block does not hide the member from (0100).
+    expect(
+      screen.getByText(
+        "If you block a moderator or an admin, they can still see your profile and posts. A group's organizers can still see what you post in their group.",
+      ),
+    ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(onBlock).not.toHaveBeenCalled();
 
@@ -100,6 +113,22 @@ describe('ActorMenu', () => {
     expect(screen.getByRole('button', { name: 'Unblock' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
     expect(unlabeledControls(view.toJSON())).toEqual([]);
+  });
+});
+
+describe('ActorMenu for a page that cannot be muted', () => {
+  const source = { ...NO_RELATIONSHIP, canMute: false };
+
+  test('offers Block and no Mute', async () => {
+    await render(<MenuHarness start={source} onBlock={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Block' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull();
+  });
+
+  test('offers Unmute to someone who muted it earlier, and no Mute after', async () => {
+    await render(<MenuHarness start={{ ...source, muting: true }} onBlock={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unmute' }));
+    expect(screen.queryByTestId('actor-menu-mute')).toBeNull();
   });
 });
 
@@ -202,6 +231,36 @@ describe('BlockedList unblock', () => {
     await view.rerender(<BlockedList items={[]} onUnblock={jest.fn()} />);
     await view.rerender(<BlockedList items={[rosa]} onUnblock={jest.fn()} />);
     expect(screen.getByText('Rosa')).toBeTruthy();
+  });
+});
+
+describe('MutedList', () => {
+  const rosa = { id: 'a', kind: 'member' as const, name: 'Rosa', avatarMediaId: null, since: 't' };
+  const hidden = { ...rosa, id: 'b', name: null };
+
+  test('shows an empty state', async () => {
+    await render(<MutedList items={[]} onUnmute={jest.fn()} />);
+    expect(screen.getByText("You haven't muted anyone")).toBeTruthy();
+  });
+
+  test('unmutes by name, and a row without a name too', async () => {
+    const onUnmute = jest.fn();
+    const view = await render(<MutedList items={[rosa, hidden]} onUnmute={onUnmute} />);
+    expect(unlabeledControls(view.toJSON())).toEqual([]);
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unmute Rosa' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Unmute No name' }));
+    expect(onUnmute.mock.calls).toEqual([['a'], ['b']]);
+    expect(screen.getByText("You haven't muted anyone")).toBeTruthy();
+  });
+
+  test('is not empty while there is more to show', async () => {
+    const onMore = jest.fn();
+    await render(<MutedList items={[rosa]} onUnmute={jest.fn()} onMore={onMore} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unmute Rosa' }));
+    expect(screen.queryByText("You haven't muted anyone")).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more' }));
+    expect(onMore).toHaveBeenCalled();
   });
 });
 

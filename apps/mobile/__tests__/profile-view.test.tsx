@@ -541,6 +541,35 @@ describe('report from a profile', () => {
     expect(screen.queryByText('Block Rosa?')).toBeNull();
   });
 
+  test('a page News comes from offers no Mute, in the menu or after a report', async () => {
+    const base = fakeClient().client.rpc as unknown as Rpc;
+    const { client } = fakeClient({
+      rpc: (name, args) =>
+        name === 'relationship'
+          ? Promise.resolve(
+              ok([
+                {
+                  following: false,
+                  followed_by: false,
+                  blocking: false,
+                  muting: false,
+                  can_mute: false,
+                },
+              ]),
+            )
+          : base(name, args),
+    });
+    await renderProfile(client);
+    await fireEvent.press(await screen.findByTestId('profile-more'));
+    expect(await screen.findByTestId('actor-menu-block')).toBeTruthy();
+    expect(screen.queryByTestId('actor-menu-mute')).toBeNull();
+    await fireEvent.press(screen.getByTestId('actor-menu-report'));
+    await fireEvent.press(await screen.findByTestId('report-reason-spam'));
+    await fireEvent.press(screen.getByTestId('report-send'));
+    expect(await screen.findByTestId('report-then-block')).toBeTruthy();
+    expect(screen.queryByTestId('report-then-mute')).toBeNull();
+  });
+
   test('reports, then offers Mute, which asks first and then mutes', async () => {
     const { client, rpc } = fakeClient();
     await renderProfile(client);

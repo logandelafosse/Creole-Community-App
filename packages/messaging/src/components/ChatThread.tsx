@@ -2,7 +2,7 @@ import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, View } from 'react-native';
 
 import {
   GAP,
@@ -166,10 +166,9 @@ function Thread({
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    // Padding on both phones: Android draws edge to edge, so the window doesn't
+    // shrink for the keyboard.
+    <KeyboardAvoidingView testID="chat-keyboard" className="flex-1" behavior="padding">
       {top ? (
         top(title)
       ) : (
@@ -255,6 +254,8 @@ function Thread({
           editable={ready && !stopped}
           maxLength={MAX_MESSAGE}
           multiline
+          // A long message scrolls in its box, so Send stays above the keyboard.
+          className="max-h-36"
           error={sendError ? errorText(sendError) : undefined}
         />
         <Button

@@ -118,7 +118,8 @@ Two kinds, and only two:
   and the feedback screens use it directly; forms that make something (a post,
   an event, a group, a group chat) show their name with Cancel and no Back.
 
-The gate's steps keep the large title with no Back.
+The gate's steps keep the large title with no Back. Under the step of an
+account with a session are Sign out and the link to the team.
 
 ## Kit components
 
@@ -144,7 +145,14 @@ look needs to change.
   pill that is under 3:1 against its surroundings (this one, the current tab,
   the chosen language) also has a `foreground` edge; others keep a transparent
   edge of the same width, so nothing shifts.
-- `Sheet`: white, `rounded-sheet` top corners, a small grab handle.
+- `Sheet`: white, `rounded-sheet` top corners, a small grab handle. It moves above
+  the keyboard; one with a text field uses `scrolls`, so its buttons can be reached.
+- `FormScroll`: the scrolling part of a screen with text fields. It ends above the
+  keyboard on both phones. `Placeholder` uses it, and so do the forms that draw their
+  own top. A search tab passes `headerHeight`; around a list, use `KeyboardRoom`. A
+  screen with a bar at its bottom (chat, comments, feedback) uses React Native's
+  `KeyboardAvoidingView` with `behavior="padding"` instead, and a long text there
+  scrolls in its box, so the button stays in view.
 - `Avatar`: round. With no photo it shows initials on lavender.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
 

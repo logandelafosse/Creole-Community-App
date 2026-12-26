@@ -6,7 +6,7 @@ import { Placeholder } from '@/components/Placeholder';
 
 const BODY = term('screens.gate.closed.body');
 
-/** Shown after the age gate closes an account. There is nothing to press. */
+/** Shown after the age gate closes an account. The screen itself has nothing to press. */
 export function Closed() {
   return (
     <Placeholder title={term('screens.gate.closed.title')}>
