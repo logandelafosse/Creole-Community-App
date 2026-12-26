@@ -3,7 +3,7 @@
 -- "/" for no path, no default port, no #part), and a post keeps the address as
 -- it was sent.
 begin;
-select plan(19);
+select plan(22);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -26,6 +26,8 @@ select title from api.save_link_preview('https://example.com/', 'Example home') 
 select title from api.save_link_preview('https://example.com/Page?q=A', 'A page') \gset ignored_
 select title from api.save_link_preview('https://example.com/?q=1', 'A search') \gset ignored_
 select title from api.save_link_preview('http://example.org/', 'Example org') \gset ignored_
+select title from api.save_link_preview('https://site-a.example/', 'Site A') \gset ignored_
+select title from api.save_link_preview('https://site-a.example/@site-b.example', 'Site A too') \gset ignored_
 select tests.reset_role();
 
 select is(content.link_title('https://example.com/'), 'Example home', 'the stored address');
@@ -33,6 +35,8 @@ select is(content.link_title('https://example.com'), 'Example home', 'no path');
 select is(content.link_title('https://Example.COM'), 'Example home', 'capitals in the site');
 select is(content.link_title('https://example.com:443/'), 'Example home', 'the default port');
 select is(content.link_title('http://example.org:80'), 'Example org', 'the default port of http');
+select is(content.link_title('https://example.com:/'), 'Example home', 'an empty port');
+select is(content.link_title('http://example.org:'), 'Example org', 'an empty port of http');
 select is(content.link_title('https://example.com#top'), 'Example home', 'a #part and no path');
 select is(content.link_title('https://EXAMPLE.com/Page?q=A#dates'), 'A page', 'a #part of a page');
 select is(content.link_title('https://example.com?q=1'), 'A search', 'a question and no path');
@@ -44,6 +48,8 @@ select is(content.link_title('http://example.com/'), null, 'http and https are t
 select is(content.link_title('https://example.com:80/'), null, 'another port is another address');
 select is(content.link_title('https://example.com.example.org/'), null, 'and so is another site');
 select is(content.link_title(null), null, 'no link has no title');
+select is(content.link_title('https://site-a.example:443@site-b.example'), null,
+  'an address with a user part is not looked up under the name before it');
 
 -- The address as it was sent comes first.
 select tests.set_service();
