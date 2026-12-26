@@ -80,17 +80,34 @@ function decode(text: string, names: Record<string, string>): string {
   });
 }
 
-/** CDATA swapped for markers (its markup can't end an element), comments and NULs removed. */
+// The readers below go forward only: each looks for a closing mark once and stops when there
+// is none, so the time to read a badly formed feed grows with its size and no faster.
+
+/** Every `open...close` replaced by what `swap` makes of the text between. */
+function swapSpans(s: string, open: string, close: string, swap: (inner: string) => string) {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const start = s.indexOf(open, at);
+    const end = start === -1 ? -1 : s.indexOf(close, start + open.length);
+    if (end === -1) return out + s.slice(at);
+    out += s.slice(at, start) + swap(s.slice(start + open.length, end));
+    at = end + close.length;
+  }
+}
+
+/** CDATA swapped for markers (its markup can't end an element), comments removed. */
 function mask(xml: string): { body: string; cdata: string[] } {
   const cdata: string[] = [];
-  const body = xml
-    .replaceAll('\u0000', '') // jsonb refuses U+0000, which would fail the whole RPC.
-    .replace(
-      /<!\[CDATA\[([\s\S]*?)\]\]>/g,
-      (_, raw: string) => `\ue000${cdata.push(raw) - 1}\ue001`,
-    )
-    .replace(/<!--[\s\S]*?-->/g, '');
-  return { body, cdata };
+  // jsonb refuses U+0000, which would fail the whole RPC; the other two are the markers.
+  const clean = xml.replaceAll('\u0000', '').replace(/[\ue000\ue001]/g, '');
+  const marked = swapSpans(
+    clean,
+    '<![CDATA[',
+    ']]>',
+    (raw) => `\ue000${cdata.push(raw) - 1}\ue001`,
+  );
+  return { body: swapSpans(marked, '<!--', '-->', () => ''), cdata };
 }
 
 function text(masked: string, cdata: string[]): string {
@@ -100,22 +117,46 @@ function text(masked: string, cdata: string[]): string {
     .join('');
 }
 
-/** The inner text of every `<name>` child, in order. */
-function children(body: string, name: string): string[] {
-  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}\\s*>`, 'g');
-  return Array.from(body.matchAll(re), (m) => m[1] ?? '');
+/** Where the next match of a global pattern starts and ends, from `at` on. */
+function find(re: RegExp, s: string, at: number): { start: number; end: number } | undefined {
+  re.lastIndex = at;
+  const m = re.exec(s);
+  return m ? { start: m.index, end: re.lastIndex } : undefined;
+}
+
+/** The inner text of the first `max` `<name>` children, in order. */
+function children(body: string, name: string, max = Infinity): string[] {
+  const open = new RegExp(`<${name}(?=[\\s>])`, 'g');
+  const close = new RegExp(`</${name}\\s*>`, 'g');
+  const found: string[] = [];
+  for (let at = 0; found.length < max;) {
+    const tag = find(open, body, at);
+    const inner = tag ? body.indexOf('>', tag.end) + 1 : 0;
+    const end = inner > 0 ? find(close, body, inner) : undefined;
+    if (end === undefined) break;
+    found.push(body.slice(inner, end.start));
+    at = end.end;
+  }
+  return found;
 }
 
 /** The attributes of every `<name ...>` tag, open or self-closing. */
 function tags(body: string, name: string): Array<Record<string, string>> {
-  const re = new RegExp(`<${name}(\\s[^>]*?)?/?>`, 'g');
-  return Array.from(body.matchAll(re), (m) => {
+  const open = new RegExp(`<${name}(?=\\s|/?>)`, 'g');
+  const found: Array<Record<string, string>> = [];
+  for (let at = 0; ;) {
+    const tag = find(open, body, at);
+    const end = tag ? body.indexOf('>', tag.end) : -1;
+    if (tag === undefined || end === -1) return found;
     const attrs: Record<string, string> = {};
-    for (const a of (m[1] ?? '').matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    // The lookbehind starts a name only at its first letter, not again at each later one.
+    const pairs = /(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    for (const a of body.slice(tag.end, end).matchAll(pairs)) {
       attrs[(a[1] ?? '').toLowerCase()] = decode(a[2] ?? a[3] ?? '', XML_ENTITIES);
     }
-    return attrs;
-  });
+    found.push(attrs);
+    at = end + 1;
+  }
 }
 
 const isLink = (s: string | undefined): s is string =>
@@ -124,10 +165,35 @@ const isImage = (s: string | undefined): s is string => isLink(s) && /^https:/i.
 
 // Items ---------------------------------------------------------------------------------
 
+/** Every closed `<script>` and `<style>` with what it holds, swapped for a space. */
+function withoutCode(html: string): string {
+  const open = /<(script|style)\b/gi;
+  const close: Record<string, RegExp> = {
+    script: /<\/script\s*>/gi,
+    style: /<\/style\s*>/gi,
+  };
+  let out = '';
+  let at = 0;
+  for (let tag = open.exec(html); tag; tag = open.exec(html)) {
+    const name = (tag[1] ?? '').toLowerCase();
+    const end = close[name] && find(close[name], html, open.lastIndex);
+    if (!end) {
+      delete close[name]; // None is left for a later tag of this name either.
+      continue;
+    }
+    out += `${html.slice(at, tag.index)} `;
+    at = open.lastIndex = end.end;
+  }
+  return out + html.slice(at);
+}
+
 /** Plain text of an HTML description, cut on a word to TEASER_MAX characters. */
 export function teaserOf(html: string): string | undefined {
+  const text = withoutCode(html);
+  // No tag ends after the last `>`, so nothing after it is looked at for one.
+  const tagged = text.lastIndexOf('>') + 1;
   const plain = decode(
-    html.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' '),
+    text.slice(0, tagged).replace(/<[^>]*>/g, ' ') + text.slice(tagged),
     HTML_ENTITIES,
   )
     .replace(/\s+/g, ' ')
@@ -160,7 +226,7 @@ function itemOf(
   sections: Record<string, string>,
 ): ArticleItem | Left {
   const first = (name: string) => {
-    const raw = children(body, name)[0];
+    const raw = children(body, name, 1)[0];
     const value = raw === undefined ? '' : text(raw, cdata).trim();
     return value === '' ? undefined : value;
   };
@@ -203,11 +269,11 @@ export function parseFeed(
   sections: Record<string, string>,
 ): Result<{ items: ArticleItem[]; skips: Skip[] }> {
   const { body, cdata } = mask(xml);
-  const channel = children(body, 'channel')[0];
+  const channel = children(body, 'channel', 1)[0];
   if (!/<rss[\s>]/.test(body) || channel === undefined) return err('not_rss');
   const items: ArticleItem[] = [];
   const skips: Skip[] = [];
-  for (const [index, itemBody] of children(channel, 'item').slice(0, MAX_ITEMS).entries()) {
+  for (const [index, itemBody] of children(channel, 'item', MAX_ITEMS).entries()) {
     const item = itemOf(itemBody, cdata, sections);
     if ('reason' in item) skips.push({ index, ...item });
     else items.push(item);
@@ -299,7 +365,11 @@ export async function handleFeed(
   adapter: SyncAdapter,
 ): Promise<Result<SyncResult>> {
   const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
-  const feed = await adapter.fetchFeed(input.feed_url, { timeoutMs, maxBytes });
+  // Members read the feed as the source's own words, so it only comes over https. An http
+  // address is recorded like a failed fetch, so the source check names it.
+  const feed = isHttps(input.feed_url)
+    ? await adapter.fetchFeed(input.feed_url, { timeoutMs, maxBytes, httpsOnly: true })
+    : err<string>('not_https');
   if (!feed.ok) return failed(adapter, input.source_key, `fetch:${feed.code}`, feed.code);
   const parsed = parseFeed(feed.value, input.sections);
   if (!parsed.ok) return failed(adapter, input.source_key, `parse:${parsed.code}`, parsed.code);

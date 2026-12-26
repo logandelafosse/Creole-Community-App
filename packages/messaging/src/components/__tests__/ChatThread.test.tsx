@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { keyboardRoom, onPhone, PHONES } from '../../../../../tools/jest/keyboard-helpers';
 import { MAX_MESSAGE, sharedConversations } from '../../index';
 import { ChatThread } from '../../native';
 import { when } from '../when';
@@ -134,6 +135,21 @@ const composer = () => screen.getByTestId('chat-composer');
 const sends = (rpc: jest.Mock) => rpc.mock.calls.filter((c) => c[0] === 'send');
 
 describe('ChatThread', () => {
+  describe('with the keyboard open', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each(PHONES)('%s: the message box and Send move above it', async (os) => {
+      onPhone(os);
+      await open(fakeClient().client);
+      expect(await keyboardRoom('chat-keyboard', os)).toBe(300);
+    });
+
+    test('a long message scrolls in its box, so Send stays in view', async () => {
+      await open(fakeClient().client);
+      expect(composer().props.className).toMatch(/\bmax-h-36\b/);
+    });
+  });
+
   test('marks the conversation read up to the newest message and clears its unread count', async () => {
     const { client, rpc } = fakeClient();
     const store = sharedConversations(client);

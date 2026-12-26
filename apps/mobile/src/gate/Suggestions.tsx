@@ -8,7 +8,7 @@ import { finishSuggestions, getSuggestions, type Suggestion } from '@kv/feed';
 import { follow } from '@kv/graph';
 import { join } from '@kv/groups';
 import { GroupSummary } from '@kv/groups/native';
-import type { Client, Result } from '@kv/kernel';
+import { useRequestGate, type Client, type Result } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Avatar, Button, Card, ErrorState, Text } from '@kv/ui/native';
@@ -96,6 +96,7 @@ export function Suggestions({ client, onDone }: Props) {
   // Guards against a second press before the state above re-renders.
   const sending = useRef(new Set<string>());
   const closing = useRef(false);
+  const requests = useRequestGate();
   const photo = useAvatarUrls(
     client,
     list?.flatMap((s) => (s.kind === 'group' ? [s.group.photoMediaId] : [])) ?? [],
@@ -146,11 +147,17 @@ export function Suggestions({ client, onDone }: Props) {
     closing.current = true;
     setFinishing(true);
     setFinishError(null);
-    const res = await finishSuggestions(client);
-    closing.current = false;
-    setFinishing(false);
-    if (res.ok) onDone();
-    else setFinishError(res.code);
+    // Signed out meanwhile, the screen is gone: the next account's step is its own.
+    await requests.latest(
+      'finish',
+      () => finishSuggestions(client),
+      (res) => {
+        closing.current = false;
+        setFinishing(false);
+        if (res.ok) onDone();
+        else setFinishError(res.code);
+      },
+    );
   }
 
   const skipping = (list?.length ?? 0) > 0 && !list?.some(chosen);

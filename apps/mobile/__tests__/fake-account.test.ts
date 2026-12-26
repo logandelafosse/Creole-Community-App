@@ -45,8 +45,10 @@ import {
   getRelationship,
   listBlocked,
   listFollowing,
+  listMuted,
   mute,
   unblock,
+  unmute,
 } from '@kv/graph';
 import { report } from '@kv/moderation';
 import {
@@ -648,7 +650,7 @@ describe('fake account client', () => {
     const client = await activeClient();
     expect(await getRelationship(client, 'fake-member')).toEqual({
       ok: true,
-      value: { following: false, followedBy: false, blocking: false, muting: false },
+      value: { following: false, followedBy: false, blocking: false, muting: false, canMute: true },
     });
     expect((await getFollowCounts(client, 'fake-member')).ok).toBe(true);
     expect(await report(client, 'profile', 'fake-member', 'spam')).toEqual({
@@ -671,6 +673,23 @@ describe('fake account client', () => {
     ]);
     expect(await unblock(client, 'fake-member')).toEqual({ ok: true, value: null });
     expect(await listBlocked(client)).toEqual({ ok: true, value: [] });
+  });
+
+  test('lists whom it mutes, and refuses to mute the page News comes from (0097)', async () => {
+    const client = await activeClient();
+    expect(await listMuted(client)).toEqual({ ok: true, value: { items: [], next: null } });
+    expect(await mute(client, 'fake-member')).toEqual({ ok: true, value: null });
+    const muted = await listMuted(client);
+    expect(muted.ok && muted.value.items.map((a) => [a.id, a.name])).toEqual([
+      ['fake-member', 'Sample Member'],
+    ]);
+    expect(await unmute(client, 'fake-member')).toEqual({ ok: true, value: null });
+    expect(await listMuted(client)).toEqual({ ok: true, value: { items: [], next: null } });
+    expect(await mute(client, 'fake-page')).toEqual({ ok: false, code: 'invalid' });
+    expect(await getRelationship(client, 'fake-page')).toMatchObject({
+      ok: true,
+      value: { canMute: false },
+    });
   });
 
   test('lists a sample event, opens it from its post and says going (K101)', async () => {

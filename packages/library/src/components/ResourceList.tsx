@@ -199,6 +199,8 @@ function Resources({ client, filter, header, empty, onOpenResource }: ListProps)
       ListFooterComponent={footer}
       contentContainerClassName="pb-6"
       keyboardShouldPersistTaps="handled"
+      // iOS; the Library tab makes the room on Android (KeyboardRoom).
+      automaticallyAdjustKeyboardInsets
       onEndReachedThreshold={0.5}
       onEndReached={() => {
         if (!list.failedMore && list.hasMore) void list.loadMore();

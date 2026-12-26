@@ -5,13 +5,13 @@ import { err, ok, type Client, type Result } from '@kv/kernel';
 
 export type ActorKind = 'member' | 'page';
 
-/** One person or page in a follower, following or blocked list. */
+/** One person or page in a follower, following, blocked or muted list. */
 export type ListedActor = {
   id: string;
   kind: ActorKind;
   name: string | null;
   avatarMediaId: string | null;
-  /** When they followed, or when the caller blocked them. */
+  /** When they followed, or when the caller blocked or muted them. */
   since: string;
 };
 
@@ -26,6 +26,8 @@ export type Relationship = {
   followedBy: boolean;
   blocking: boolean;
   muting: boolean;
+  /** False for a page News or the calendar is published from: Mute isn't offered. */
+  canMute: boolean;
 };
 
 export const NO_RELATIONSHIP: Relationship = {
@@ -33,6 +35,7 @@ export const NO_RELATIONSHIP: Relationship = {
   followedBy: false,
   blocking: false,
   muting: false,
+  canMute: true,
 };
 
 export const PAGE_SIZE = 30;
@@ -87,7 +90,10 @@ export async function unblock(client: Client, actorId: string): Promise<Result<n
   return done(await client.rpc('unblock', { actor: actorId }));
 }
 
-/** Mute quietly: their posts stop showing to the caller, and they aren't told. */
+/**
+ * Mute quietly: their posts stop showing to the caller, and they aren't told.
+ * `invalid` for a page that can't be muted (`canMute` is false).
+ */
 export async function mute(client: Client, actorId: string): Promise<Result<null>> {
   return done(await client.rpc('mute', { actor: actorId }));
 }
@@ -139,6 +145,17 @@ export async function listBlocked(client: Client): Promise<Result<ListedActor[]>
   return ok(listed(res.value.map((r) => ({ ...r, since: r.blocked_at }))));
 }
 
+/** The people and pages the caller mutes, newest first: the way back to unmute them. */
+export async function listMuted(
+  client: Client,
+  after?: Cursor | null,
+  size = PAGE_SIZE,
+): Promise<Result<Page>> {
+  const res = await client.rpc('my_muted', { page_size: size, ...cursorArgs(after) });
+  if (!res.ok) return res;
+  return ok(page(listed(res.value.map((r) => ({ ...r, since: r.muted_at }))), size));
+}
+
 export async function getRelationship(
   client: Client,
   actorId: string,
@@ -153,6 +170,8 @@ export async function getRelationship(
           followedBy: row.followed_by ?? false,
           blocking: row.blocking ?? false,
           muting: row.muting ?? false,
+          // A server without the column refuses no mute.
+          canMute: row.can_mute ?? true,
         }
       : NO_RELATIONSHIP,
   );

@@ -81,6 +81,31 @@ Deno.test(
   },
 );
 
+// Functions that answer a browser on an origin in KV_WEB_ORIGINS (`_shared/cors.ts`):
+// the ones the web app calls. The app calls `apple-token` on iOS only.
+const WEB_FUNCTIONS: readonly string[] = ['send-feedback', 'unfurl-link'];
+
+Deno.test(
+  'only the listed functions answer browsers, and none that takes cron or service',
+  async () => {
+    const web: string[] = [];
+    for (const name of await functionDirs()) {
+      const spec = (await facts(name)).handler.spec as {
+        callers: readonly CallerKind[];
+        web?: boolean;
+      };
+      if (!spec.web) continue;
+      web.push(name);
+      assertEquals(
+        spec.callers.filter((c) => c === 'cron' || c === 'service'),
+        [],
+        name,
+      );
+    }
+    assertEquals(web, WEB_FUNCTIONS);
+  },
+);
+
 const good: FunctionFacts = {
   name: 'sample',
   files: ['index.ts', 'handler.ts', 'adapter.ts'],

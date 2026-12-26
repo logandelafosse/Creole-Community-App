@@ -59,6 +59,7 @@ export function HideSheet({
         subjectType === 'post' ? 'moderation.hide.postTitle' : 'moderation.hide.commentTitle',
       )}
       description={term('moderation.hide.body')}
+      scrolls
     >
       <View className="gap-3">
         <Input

@@ -35,6 +35,8 @@ export type InviteCode = {
   expiresAt: string | null;
   /** True when the expiry had passed when the list was read. */
   expired: boolean;
+  /** When an admin cancelled it, or null. */
+  cancelledAt: string | null;
   createdAt: string;
 };
 
@@ -55,10 +57,58 @@ export async function listInviteCodes(
     uses: r.uses,
     expiresAt: r.expires_at ?? null,
     expired: r.expires_at ? new Date(r.expires_at).getTime() <= now.getTime() : false,
+    cancelledAt: r.cancelled_at ?? null,
     createdAt: r.created_at,
   }));
   const last = items[items.length - 1];
   return ok({ items, next: items.length >= INVITE_PAGE_SIZE && last ? last.id : null });
+}
+
+/**
+ * Cancels a code, so nobody else can join with it. False when there was
+ * nothing to cancel: it is already cancelled, expired or used up.
+ */
+export async function cancelInviteCode(client: Client, codeId: number): Promise<Result<boolean>> {
+  return client.rpc('cancel_invite_code', { code_id: codeId });
+}
+
+/** The most uses the server lists for one code. */
+export const INVITE_USES_LIMIT = 200;
+
+/** Someone who joined with a code. */
+export type InviteUse = {
+  accountId: string;
+  /** Null until they have a profile name, and while their account is being deleted. */
+  name: string | null;
+  /** `leaving`: they asked to delete the account. `joining`: they haven't finished signing up. */
+  standing: 'member' | 'joining' | 'leaving';
+  usedAt: string;
+};
+
+function standing(state: string): InviteUse['standing'] {
+  if (state === 'deletion_pending') return 'leaving';
+  return state.startsWith('pending_') ? 'joining' : 'member';
+}
+
+/** Who joined with a code, the first use first. An erased account is not listed. */
+export async function listInviteUses(client: Client, codeId: number): Promise<Result<InviteUse[]>> {
+  const res = await client.rpc('list_invite_uses', { code_id: codeId });
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((r) => ({
+      accountId: r.account_id,
+      name: r.name ?? null,
+      standing: standing(r.access_state),
+      usedAt: r.used_at,
+    })),
+  );
+}
+
+/** The expiry in days for a new batch, as the form shows it: empty when the setting is 0. */
+export async function getInviteDefaultDays(client: Client): Promise<Result<string>> {
+  const res = await client.rpc('get_invite_default_days', {});
+  if (!res.ok) return res;
+  return ok(res.value >= 1 ? String(Math.min(res.value, INVITE_LIMITS.days)) : '');
 }
 
 /** An account waiting for approval. It has no profile yet. */

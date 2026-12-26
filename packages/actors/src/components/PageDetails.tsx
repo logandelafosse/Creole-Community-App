@@ -1,5 +1,6 @@
 import { term, type Shown } from '@kv/localization';
 import { ShownText, Term } from '@kv/localization/native';
+import { webLink } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
 import { Button, Card, Text } from '@kv/ui/native';
 import { View } from 'react-native';
@@ -27,13 +28,30 @@ export function organizationTypeLabel(code: string): Shown {
   return known ? term(`pages.types.${known}`) : code;
 }
 
+/** About one line of the card; the site itself is never cut. */
+const LINK_MAX = 32;
+
+/**
+ * A link as members read it: the site `openExternal` opens, then what follows it, cut
+ * short, so that two links to one site differ. Never the address as typed, which can
+ * start with a user name.
+ */
+function linkText(url: string): string {
+  const link = webLink(url);
+  if (!link) return url;
+  const rest = Array.from(link.href.replace(/^https?:\/\/[^/]*/i, '').replace(/\/$/, ''));
+  const room = Math.max(LINK_MAX - link.site.length, 1);
+  if (rest.length <= room) return `${link.site}${rest.join('')}`;
+  return `${link.site}${rest.slice(0, room - 1).join('')}\u2026`;
+}
+
 function Link({ url }: { url: string }) {
   return (
     <Button
       variant="ghost"
       accessibilityRole="link"
       className="self-start"
-      label={url}
+      label={linkText(url)}
       onPress={() => void openExternal(url)}
     />
   );

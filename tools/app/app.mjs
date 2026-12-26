@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { readExposedSchemas } from '../db/migrate-lib.mjs';
 import { parseEnvFile } from '../db/pg-lib.mjs';
 import {
+  EAS_CLI,
   KEY_NAME,
   TARGETS,
   URL_NAME,
@@ -75,7 +76,7 @@ function npx(args, { env = {}, quiet = false } = {}) {
   };
 }
 
-const eas = (args, options) => npx(['--yes', 'eas-cli@latest', ...args], options);
+const eas = (args, options) => npx(['--yes', EAS_CLI, ...args], options);
 
 async function ask(question) {
   if (!process.stdin.isTTY) fail('This needs an answer. Run it yourself in a terminal.');
@@ -156,7 +157,7 @@ function expoIsRight(name, environment) {
     // In this mode eas says nothing about its own errors.
     fail(
       `Could not read the ${environment} settings on Expo. Check your connection, and that you ` +
-        `are signed in (npx eas-cli@latest whoami).\n${res.text}`.trimEnd(),
+        `are signed in (npx ${EAS_CLI} whoami).\n${res.text}`.trimEnd(),
     );
   }
   if (!res.ok) console.log(res.text.trim());

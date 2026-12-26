@@ -168,7 +168,7 @@ Jou Jòrdi is an outside publication. Its headlines fill the News tab, and its e
 - **Service:** an RSS feed for articles, and an iCalendar feed for events.
 - **Data exchanged:** the app only reads. It keeps each article's headline, teaser, author, date, picture address, section, and link. It never stores the article's text. Reading an article opens Jou Jòrdi's site in the browser. Pictures aren't copied. Each reader's device loads them from the site that hosts them, and that site can see the reader's IP address.
 - **Code:** `supabase/functions/sync-sources/` for the server, and `packages/sources/` and `packages/events/` for the client.
-- **Settings:** `feed_url` and `events_url` in the source's row in `sources.sources`, and `sources.sync_interval_minutes` in `kernel.config`, which is 30 minutes.
+- **Settings:** `feed_url` and `events_url` in the source's row in `sources.sources`, and `sources.sync_interval_minutes` in `kernel.config`, which is 30 minutes. Both addresses must start with `https://`.
 - **Status:** built. The addresses in the database are placeholders at `example.com` until the real ones are set. If scheduled jobs are turned on before then, each sync fails and a health check reports it.
 
 The first sync of events adds them without announcing them, so that members don't get a feed full of old news.

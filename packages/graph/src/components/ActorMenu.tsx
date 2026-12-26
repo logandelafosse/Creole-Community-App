@@ -1,5 +1,6 @@
 import { term } from '@kv/localization';
-import { Button, Sheet } from '@kv/ui/native';
+import { Term } from '@kv/localization/native';
+import { Button, Sheet, Text } from '@kv/ui/native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -83,6 +84,9 @@ export function ActorMenu({
         title={term('graph.blockConfirmTitle', { name })}
         description={term('graph.blockConfirmBody')}
       >
+        <Text tone="muted">
+          <Term k="graph.blockStaffNote" />
+        </Text>
         <View className="gap-2">
           <Button
             testID="actor-menu-block-confirm"
@@ -113,13 +117,16 @@ export function ActorMenu({
           />
         ) : (
           <>
-            <Button
-              testID="actor-menu-mute"
-              variant="secondary"
-              label={term(relationship.muting ? 'graph.unmute' : 'graph.mute')}
-              disabled={busy}
-              onPress={relationship.muting ? onUnmute : () => setChosen('mute')}
-            />
+            {/* A page that can't be muted still offers Unmute to whoever muted it earlier. */}
+            {relationship.muting || relationship.canMute ? (
+              <Button
+                testID="actor-menu-mute"
+                variant="secondary"
+                label={term(relationship.muting ? 'graph.unmute' : 'graph.mute')}
+                disabled={busy}
+                onPress={relationship.muting ? onUnmute : () => setChosen('mute')}
+              />
+            ) : null}
             <Button
               testID="actor-menu-block"
               variant="destructive"
