@@ -1,6 +1,6 @@
 -- 0121: an event's dates are near today, however it is written, and the list pages over any date.
 begin;
-select plan(19);
+select plan(20);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -122,6 +122,9 @@ select is(pg_temp.pages(:'o_id'), '4 pages, 76 rows, 76 events, in order: true',
 select is(pg_temp.as_account(:'o_id',
   'select count(*)::text from api.list_events(cursor => ''--1_00000000-0000-0000-0000-000000000000'')'),
   'kv:invalid', 'a cursor that is no cursor is still refused');
+select is(pg_temp.as_account(:'o_id', format(
+  'select count(*)::text from api.list_events(cursor => ''-%s_00000000-0000-0000-0000-000000000000'')',
+  repeat('9', 18))), 'kv:invalid', 'and so is one from before any date there is');
 
 select * from finish();
 rollback;

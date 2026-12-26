@@ -367,11 +367,7 @@ export function NewEvent({ client, onCancel, ...props }: Props) {
         title={term('screens.eventNew.title')}
         action={{ label: term('screens.eventNew.cancel'), onPress: onCancel }}
       />
-      <FormScroll
-        testID="event-new-scroll"
-        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll testID="event-new-scroll" contentContainerClassName="gap-5 px-4 pb-10 pt-3">
         {client ? (
           <Form client={client} {...props} />
         ) : (

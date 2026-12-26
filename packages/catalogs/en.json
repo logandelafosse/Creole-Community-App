@@ -610,7 +610,7 @@
       "title": "Edit event",
       "name": "Name of the event",
       "description": "Description (optional)",
-      "timeHint": "Times are on the event's clock ({{zone}}), written like 2030-01-31 18:30.",
+      "timeHint": "Times are on the event's clock ({{zone}}), written like 2027-03-14 18:30.",
       "starts": "Starts",
       "ends": "Ends (optional)",
       "place": "Place",
@@ -620,7 +620,7 @@
       "cannotBody": "Only its organizer can edit an event, and only before it ends.",
       "errors": {
         "required": "Fill this in.",
-        "time": "Write the time like 2030-01-31 18:30.",
+        "time": "Write the time like 2027-03-14 18:30.",
         "tooFar": "An event can start up to two years from now.",
         "endBeforeStart": "The end must be after the start.",
         "lastsTooLong": "An event can last up to 31 days.",
@@ -1085,7 +1085,14 @@
       "join": "Join group",
       "askToJoin": "Ask to join",
       "requested": "Requested",
+      "requestedHint": "Lets you withdraw your request",
       "public": "Public group"
+    },
+    "withdraw": {
+      "title": "Withdraw your request to join {{name}}?",
+      "body": "You can ask again later.",
+      "yes": "Withdraw request",
+      "no": "Keep it"
     },
     "role": {
       "member": "Member",
@@ -1376,6 +1383,7 @@
       "listed": "It's listed under Your feedback in Settings.",
       "back": "Back to settings",
       "backToSignIn": "Back to sign-in",
+      "backToStep": "Go back",
       "history": "See your feedback"
     },
     "history": {

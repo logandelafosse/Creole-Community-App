@@ -78,8 +78,12 @@ begin
       raise exception 'kv:invalid';
     end if;
     -- Whole hours first: one large multiple of a microsecond is rounded.
-    after_at := 'epoch'::timestamptz + (parts[1]::bigint / 3600000000) * interval '1 hour'
-                + (parts[1]::bigint % 3600000000) * interval '1 microsecond';
+    begin
+      after_at := 'epoch'::timestamptz + (parts[1]::bigint / 3600000000) * interval '1 hour'
+                  + (parts[1]::bigint % 3600000000) * interval '1 microsecond';
+    exception when datetime_field_overflow then
+      raise exception 'kv:invalid';
+    end;
     after_id := parts[2]::uuid;
   end if;
 

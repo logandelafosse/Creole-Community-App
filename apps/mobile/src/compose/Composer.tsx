@@ -353,11 +353,7 @@ export function Composer({
         title={term('screens.compose.title')}
         action={{ label: term('screens.compose.cancel'), onPress: onCancel, disabled: busy }}
       />
-      <FormScroll
-        testID="compose-scroll"
-        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll testID="compose-scroll" contentContainerClassName="gap-5 px-4 pb-10 pt-3">
         {body}
         {ready ? (
           <>
