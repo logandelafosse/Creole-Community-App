@@ -297,6 +297,10 @@ describe('group page', () => {
         asked = true;
         return ok('requested');
       },
+      leave: () => {
+        asked = false;
+        return ok(null);
+      },
     });
     await show(client);
     expect(await screen.findByText('Private group')).toBeTruthy();
@@ -305,6 +309,10 @@ describe('group page', () => {
     expect(await screen.findByRole('button', { name: 'Requested' })).toBeTruthy();
     expect(calls.some(([name]) => name === 'get_timeline' || name === 'group_members')).toBe(false);
     expect(screen.queryByRole('tab', { name: 'Members' })).toBeNull();
+    // Taking the request back offers Ask to join again.
+    await fireEvent.press(screen.getByRole('button', { name: 'Requested' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Withdraw request' }));
+    expect(await screen.findByRole('button', { name: 'Ask to join' })).toBeEnabled();
   });
 
   test('a refused join is explained', async () => {

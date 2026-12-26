@@ -1,6 +1,6 @@
 import { AdminOnly } from '@kv/identity/native';
-import { term } from '@kv/localization';
-import { EmptyState } from '@kv/ui/native';
+import { errorText, term } from '@kv/localization';
+import { EmptyState, ErrorState } from '@kv/ui/native';
 import { Stack } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
@@ -19,6 +19,15 @@ export default function AdminLayout() {
           <EmptyState title={term('screens.admin.notAllowed')} />
         </Placeholder>
       }
+      failed={(code, retry) => (
+        <Placeholder title={term('screens.admin.title')}>
+          <ErrorState
+            title={errorText(code)}
+            retryLabel={term('app.error.retry')}
+            onRetry={retry}
+          />
+        </Placeholder>
+      )}
     >
       <Stack screenOptions={{ headerShown: false }} />
     </AdminOnly>
