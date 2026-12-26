@@ -11,7 +11,7 @@ export const OWNER_FILES = [
     why: 'The code owners file needs a person to change it.',
   },
   {
-    test: (rel) => /invariant_exemptions/.test(rel),
+    test: (rel) => rel === 'supabase/invariant_exemptions.sql',
     why: 'The invariant exemption list is owner-reviewed.',
   },
 ];

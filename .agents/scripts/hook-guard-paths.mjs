@@ -4,10 +4,36 @@
  * whether the call is an edit tool's or a shell command that plainly writes the file.
  * Reads the hook payload from stdin. Exit 2 blocks the tool call and shows stderr to the agent.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OWNER_FILES } from './lib/protected.mjs';
 import { shellWrites } from './lib/shell-writes.mjs';
+
+const MIGRATIONS = 'supabase/migrations/';
+
+/**
+ * Whether main already has the migration: a branch may still edit, rename or renumber one it adds.
+ * In a checkout that doesn't know origin/main, whether the file is there. A pattern (*.sql) stands
+ * for each file it matches.
+ */
+function onBase(rel, abs, root) {
+  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  const known = git('rev-parse', '--verify', '--quiet', 'origin/main^{commit}').status === 0;
+  if (!/[*?[]/.test(rel)) {
+    return known ? git('cat-file', '-e', `origin/main:${rel}`).status === 0 : fs.existsSync(abs);
+  }
+  const folder = path.join(root, MIGRATIONS);
+  const files = known
+    ? git('ls-tree', '--name-only', 'origin/main', MIGRATIONS).stdout.split('\n')
+    : fs.existsSync(folder)
+      ? fs.readdirSync(folder).map((name) => MIGRATIONS + name)
+      : [];
+  const pattern = rel.replace(/\[[^\]]*\]|[.*+?^${}()|[\]\\]/g, (m) =>
+    m === '*' ? '.*' : m === '?' || m.length > 1 ? '.' : `\\${m}`,
+  );
+  return files.some((file) => new RegExp(`^${pattern}$`).test(file));
+}
 
 export const PROTECTED = [
   ...OWNER_FILES,
@@ -16,9 +42,7 @@ export const PROTECTED = [
     why: 'Generated file. Regenerate it with the project script.',
   },
   {
-    // A pattern (*.sql) stands for files that are there.
-    test: (rel, abs) =>
-      rel.startsWith('supabase/migrations/') && (/[*?[]/.test(rel) || fs.existsSync(abs)),
+    test: (rel, abs, root) => rel.startsWith(MIGRATIONS) && onBase(rel, abs, root),
     why: 'Existing migrations are immutable. Add a new migration file instead.',
   },
 ];
@@ -46,7 +70,7 @@ export function check(payload, cwd = process.cwd()) {
     const root = checkoutOf(abs);
     if (!root) continue;
     const rel = path.relative(root, abs).split(path.sep).join('/');
-    const hit = PROTECTED.find((p) => p.test(rel, abs));
+    const hit = PROTECTED.find((p) => p.test(rel, abs, root));
     if (hit) return `Refused: ${rel} is protected. ${hit.why}`;
   }
   return null;

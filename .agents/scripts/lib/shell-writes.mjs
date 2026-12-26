@@ -1,7 +1,7 @@
 // The files a shell call plainly writes, moves or removes: redirects, tee, sed -i, cp, mv, rm and
-// the like. What a program or script writes by itself can't be seen here; the PR gates check the
-// files a branch changed, however they were changed.
+// the like. The PR gates check the files a branch changed.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { simpleCommands } from './shell.mjs';
 
@@ -11,7 +11,7 @@ const isDir = (file) => fs.statSync(file, { throwIfNoEntry: false })?.isDirector
 function operands(words) {
   const found = [];
   for (let i = 1; i < words.length; i += 1) {
-    if (/^[<>]$/.test(words[i].text)) i += 1;
+    if (words[i].redirect) i += 1;
     else if (!words[i].text.startsWith('-')) found.push(words[i].text);
   }
   return found;
@@ -24,14 +24,37 @@ function copied(all, resolve) {
   return isDir(resolve(to)) ? all.slice(0, -1).map((f) => path.join(to, path.basename(f))) : [to];
 }
 
+// The option that carries a sed or perl script, with the script attached or as the next word.
+const SCRIPT = {
+  sed: /^(?:-[nrEsuz]*[ef]|--expression|--file)(=?.*)$/s,
+  perl: /^-[aclnpswW0-7]*[eE](.*)$/s,
+};
+
+/** The files sed or perl is given: its operands without the script. */
+function scripted(name, words) {
+  const kept = [];
+  let given = false;
+  for (let i = 0; i < words.length; i += 1) {
+    const script = i > 0 && SCRIPT[name].exec(words[i].text);
+    if (!script) kept.push(words[i]);
+    else {
+      given = true;
+      if (!script[1]) i += 1;
+    }
+  }
+  // `sed -i '' ...` passes an empty suffix on macOS.
+  const files = operands(kept).filter(Boolean);
+  return given ? files : files.slice(1);
+}
+
 const inPlace = (words) => words.some((w) => /^(-\w*i|--in-place)/.test(w.text));
 
 /** The files one command changes, as written in it. */
 function targets(words, resolve) {
   const files = [];
-  words.forEach(({ text }, i) => {
-    const next = words[i + 1]?.text;
-    if (text === '>' && next && next !== '>') files.push(next);
+  words.forEach(({ text, redirect }, i) => {
+    const next = words[i + 1];
+    if (redirect && text === '>' && next && !next.redirect) files.push(next.text);
   });
   const rest = operands(words);
   switch (path.basename(words[0].text)) {
@@ -56,7 +79,7 @@ function targets(words, resolve) {
       break;
     case 'sed':
     case 'perl':
-      if (inPlace(words)) files.push(...rest);
+      if (inPlace(words)) files.push(...scripted(path.basename(words[0].text), words));
       break;
     case 'dd':
       files.push(...rest.filter((w) => w.startsWith('of=')).map((w) => w.slice(3)));
@@ -71,9 +94,14 @@ function bare(words) {
   return at === -1 ? [] : words.slice(at);
 }
 
+/** The folder a variable names: its value here, the temporary folder, or else the root of the repo. */
+function folderOf(name, root) {
+  return process.env[name] || (/^(TMPDIR|TMP|TEMP)$/.test(name) ? os.tmpdir() : root);
+}
+
 /**
- * The absolute paths a Bash call writes, from the folder it starts in. A variable at the start of
- * a path is read as the root of the repo (`$CLAUDE_PROJECT_DIR/...`, `$ROOT/...`).
+ * The absolute paths a Bash call writes, from the folder it starts in. A variable may stand at the
+ * start of a path (`$CLAUDE_PROJECT_DIR/...`, `$TMPDIR/...`).
  */
 export function shellWrites(command, cwd, root) {
   const files = [];
@@ -83,9 +111,9 @@ export function shellWrites(command, cwd, root) {
     if (!words.length) continue;
     const dir = dirs.get(shells.findLast((shell) => dirs.has(shell)));
     const resolve = (file) => {
-      const fromRoot = /^\$(\w+|\{\w+\})\//.exec(file);
-      return fromRoot
-        ? path.resolve(root, file.slice(fromRoot[0].length))
+      const variable = /^\$(?:(\w+)|\{(\w+)\})\//.exec(file);
+      return variable
+        ? path.resolve(folderOf(variable[1] ?? variable[2], root), file.slice(variable[0].length))
         : path.resolve(dir, file);
     };
     if (words[0].text === 'cd' && words[1]) dirs.set(shells.at(-1), resolve(words[1].text));

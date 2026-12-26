@@ -100,6 +100,8 @@ describe('protected files', () => {
   test('an empty line or one in a comment does not count', () => {
     const files = change('.github/workflows/ci.yml');
     expect(gate(`${fullBody}\nOwner approved:  `, files).level).toBe('error');
+    expect(gate(`${fullBody}\nOwner approved:\n\nMore text.`, files).level).toBe('error');
+    expect(gate(`${fullBody}\r\nOwner approved: \r\nMore text.`, files).level).toBe('error');
     expect(gate(`${fullBody}\n<!-- Owner approved: yes -->`, files).level).toBe('error');
   });
 

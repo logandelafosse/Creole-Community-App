@@ -170,7 +170,7 @@ export function checkProtectedFiles(body, files) {
     .flatMap((f) => namedPaths(f.path))
     .filter((p) => OWNER_FILES.some((o) => o.test(p)));
   if (!changed.length) return { level: 'ok', message: 'No protected file changed.' };
-  if (/^owner approved:\s*\S/im.test(stripComments(body || ''))) {
+  if (/^owner approved:[^\S\r\n]*\S/im.test(stripComments(body || ''))) {
     return { level: 'ok', message: `Protected files changed, with the owner's approval named.` };
   }
   return {

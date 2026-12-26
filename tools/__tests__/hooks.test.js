@@ -20,24 +20,75 @@ describe('PreToolUse path guard', () => {
   test.each([
     '.github/workflows/ci.yml',
     'packages/kernel/src/database.types.ts',
-    'supabase/tests/invariant_exemptions.sql',
+    'supabase/invariant_exemptions.sql',
   ])('refuses %s', (file) => {
     const result = edit(file);
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(/Refused/);
   });
 
-  test('refuses an edit to an existing migration and allows a new one', () => {
-    const dir = path.join(root, 'supabase', 'migrations');
-    fs.mkdirSync(dir, { recursive: true });
-    const existing = path.join(dir, '00000000000000_hook_test.sql');
-    fs.writeFileSync(existing, '-- test\n');
+  /** A small checkout of the repo with one migration on main and one the branch adds. */
+  function withCheckout(run) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+    const git = (...args) => {
+      const res = spawnSync(
+        'git',
+        ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        { encoding: 'utf8' },
+      );
+      if (res.status !== 0) throw new Error(res.stderr);
+    };
+    const write = (file) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), '-- test\n');
+    };
     try {
-      expect(edit('supabase/migrations/00000000000000_hook_test.sql').status).toBe(2);
-      expect(edit('supabase/migrations/99999999999999_new.sql').status).toBe(0);
+      git('init', '-q');
+      write('.agents/scripts/hook-guard-paths.mjs');
+      write('supabase/migrations/0001_first.sql');
+      git('add', '-A');
+      git('commit', '-qm', 'first', '--no-gpg-sign');
+      write('supabase/migrations/0002_mine.sql');
+      const tool = (tool_input) => runHook('hook-guard-paths.mjs', { cwd: dir, tool_input }).status;
+      run({
+        git,
+        change: (name) => tool({ file_path: `supabase/migrations/${name}` }),
+        shell: (command) => tool({ command: `cd supabase/migrations && ${command}` }),
+      });
     } finally {
-      fs.rmSync(existing);
+      fs.rmSync(dir, { recursive: true });
     }
+  }
+
+  test('a migration main has stays as it is; a branch may change the one it adds', () => {
+    withCheckout(({ git, change, shell }) => {
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      git('add', '-A');
+      git('commit', '-qm', 'second', '--no-gpg-sign');
+      expect(change('0001_first.sql')).toBe(2);
+      expect(change('0002_mine.sql')).toBe(0);
+      expect(change('0003_new.sql')).toBe(0);
+      expect(shell('git mv 0002_mine.sql 0003_mine.sql')).toBe(0);
+      expect(shell('mv 0002_mine.sql 0002_renamed.sql')).toBe(0);
+      expect(shell('sed -i s/a/b/ 0002_*.sql')).toBe(0);
+      expect(shell('git mv 0001_first.sql 0003_first.sql')).toBe(2);
+      expect(shell('mv 0002_mine.sql 0001_first.sql')).toBe(2);
+      expect(shell('sed -i s/a/b/ 000?_*.sql')).toBe(2);
+      // Gone here, still on main.
+      git('rm', '-q', 'supabase/migrations/0001_first.sql');
+      expect(change('0001_first.sql')).toBe(2);
+    });
+  });
+
+  test('where origin/main is not known, a migration that is there stays as it is', () => {
+    withCheckout(({ change, shell }) => {
+      expect(change('0001_first.sql')).toBe(2);
+      expect(change('0002_mine.sql')).toBe(2);
+      expect(change('0003_new.sql')).toBe(0);
+      expect(shell('sed -i s/a/b/ *.sql')).toBe(2);
+      expect(shell('sed -i s/a/b/ 0003_*.sql')).toBe(0);
+      expect(shell('sed -i s/a/b/ 000[1-9]_*.sql')).toBe(2);
+    });
   });
 
   test('allows an ordinary source file', () => {
@@ -95,6 +146,11 @@ describe('PreToolUse path guard', () => {
     `sed -i s/a/b/ supabase/migrations/${migration}`,
     'sed -i s/a/b/ supabase/migrations/*.sql',
     'npx x > packages/kernel/src/database.types.ts',
+    "sed -i '' s/a/b/ .github/workflows/ci.yml",
+    'sed -i -e s/a/b/ -e s/c/d/ .github/workflows/ci.yml',
+    'sed --in-place --expression=s/a/b/ .github/workflows/ci.yml',
+    'perl -i -pe s/a/b/ .github/workflows/ci.yml',
+    'grep ">" docs/a.md > .github/workflows/ci.yml',
   ])('refuses a shell command that writes a protected file: %s', (command) => {
     const result = bash(command);
     expect([result.status, result.stderr]).toEqual([2, expect.stringMatching(/^Refused: .+ is/)]);
@@ -118,6 +174,16 @@ describe('PreToolUse path guard', () => {
     'cp /tmp/new.sql supabase/migrations/9999_new.sql',
     'echo "select 1;" > supabase/migrations/9999_new.sql',
     'npm run types:gen',
+    'grep ">" .github/workflows/ci.yml',
+    "grep -c '>' supabase/invariant_exemptions.sql",
+    'sed -i supabase/invariant_exemptions.sql docs/x.md',
+    'sed -i -e "s/../.github/workflows/ci.yml/" docs/x.md',
+    'sed -i "/x/../../.github/workflows/ci.yml" docs/x.md',
+    'perl -pi -e "s/../.github/workflows/ci.yml/" docs/x.md',
+    'cp .github/workflows/ci.yml "$TMPDIR/.github/workflows/ci.yml"',
+    'echo x > ${TMPDIR}/supabase/invariant_exemptions.sql',
+    'echo x > docs/invariant_exemptions.md',
+    'sed -i s/a/b/ supabase/tests/invariant_exemptions.sql',
     'echo "an open quote',
   ])('allows a shell command that does not: %s', (command) => {
     expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
