@@ -42,6 +42,7 @@ export {
 export type { SignupMode } from './invite';
 export {
   ACCESS_STATES,
+  communityDay,
   getGate,
   isAccessState,
   isParticipant,
