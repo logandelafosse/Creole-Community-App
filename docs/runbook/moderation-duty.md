@@ -6,7 +6,7 @@ Owner: Logan, and every moderator he names. Goal: every report resolved within 2
 
 1. Open Moderation, Queue in the app. Cases are oldest first, with how long each has waited and the reasons given. Only moderators and admins see it; group organizers see their own group's queue.
 2. Open each case. It shows the evidence (the subject as it stood at the first report, even if the author deleted it since), the reports and the subject's past actions. Reporters are never shown to the member the case is about.
-3. Act with one of: hide, restore, warn, suspend (needs an end date), dismiss. A note is required; it is the moderator's record. Acting closes the case. A held post, comment or event is published only by Publish (a restore in the log); the other actions leave it held. Every action goes to the log (Admin, Log; `api.list_actions`).
+3. Act with one of: hide, restore, warn, suspend (needs an end date), dismiss. A note is required; it is the moderator's record. Acting closes the case. The case of a held post, comment or event closes only when it is published (Publish, a restore in the log) or hidden: Dismiss isn't offered, and after a warning or a suspension the case stays open. Every action goes to the log (Admin, Log; `api.list_actions`).
 4. Page claims: Settings, Page claims (`api.list_claims`, `api.decide_claim`). Approve only with proof that the person runs the organization.
 5. Accounts waiting for approval (only in the `approval` sign-up mode): Admin, "Waiting for approval" (`api.list_pending_accounts`, `api.approve_account`).
 
