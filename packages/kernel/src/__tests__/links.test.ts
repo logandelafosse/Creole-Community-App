@@ -4,6 +4,7 @@ import {
   parseLink,
   SHARE_LINKS_ON,
   shareOnWeb,
+  webLink,
   type LinkKind,
 } from '../index';
 import { readLinkDomain } from '../links';
@@ -153,5 +154,62 @@ describe('sharing on the web', () => {
 
   test('fails when the browser can neither share nor copy', async () => {
     await expect(shareOnWeb(url, {})).rejects.toThrow();
+  });
+});
+
+describe('webLink', () => {
+  test.each([
+    ['https://example.com/A?b=C#D', 'example.com', 'https://example.com/A?b=C#D'],
+    ['https://WWW.Example.COM/A', 'www.example.com', 'https://www.example.com/A'],
+    ['HTTPS://Example.com:8080/', 'example.com', 'HTTPS://example.com:8080/'],
+    ['https://my_page.example/', 'my_page.example', 'https://my_page.example/'],
+    ['https://[2001:DB8::1]:8080/a', '[2001:db8::1]', 'https://[2001:db8::1]:8080/a'],
+    ['https://a%2Eexampl%45/x', 'a.example', 'https://a.example/x'],
+    ['https://caf\u00c9.example/', 'caf%C3%A9.example', 'https://caf%C3%A9.example/'],
+    ['https://caf%C3%89.example/', 'caf%C3%A9.example', 'https://caf%C3%A9.example/'],
+    // A fraction slash, a dot of another script and a mark with no width.
+    ['https://a.example\u2044b.example', 'a.example%E2%81%84b.example'],
+    ['https://a.example\u3002b.example', 'a.example%E3%80%82b.example'],
+    ['https://a\u200b.example', 'a%E2%80%8B.example'],
+    ['https://a.example%2Fb.example', 'a.example%2Fb.example'],
+    ['https://a.example%40b.example', 'a.example%40b.example'],
+    ['https://a.example%3A80', 'a.example%3A80'],
+    ['https://a:b.example', 'a%3Ab.example'],
+    ['https://a(b)*.example', 'a%28b%29%2A.example'],
+    ['https://a%zz.example', 'a%25zz.example'],
+  ])('%s shows the host that opens, %s', (url, site, href = `https://${site}`) => {
+    expect(webLink(url)).toEqual({ href, site });
+  });
+
+  // The URL standard reads the name as its own host, or as no host at all.
+  test.each([
+    'https://WWW.Example.COM/A',
+    'https://my_page.example/',
+    'https://[2001:DB8::1]:8080/a',
+    'https://a%2Eexampl%45/x',
+    'https://caf\u00c9.example/',
+    'https://a.example\u2044b.example',
+    'https://a.example\u3002b.example',
+    'https://a\u200b.example',
+    'https://a.example%2Fb.example',
+    'https://a.example%40b.example',
+    'https://a.example%3A80',
+    'https://a:b.example',
+    'https://a(b)*.example',
+    'https://a%zz.example',
+  ])('%s opens where the URL standard takes it', (url) => {
+    const hostOf = (link: string) => {
+      try {
+        return new URL(link).host;
+      } catch {
+        return null;
+      }
+    };
+    expect(hostOf('https://caf\u00c9.example')).toBe('xn--caf-dma.example');
+    expect(hostOf(webLink(url)!.href)).toBe(hostOf(url));
+  });
+
+  test('half of a character pair names no site', () => {
+    expect(webLink('https://a\ud800.example')).toBeNull();
   });
 });

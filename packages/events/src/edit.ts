@@ -2,6 +2,8 @@
 // what changed. Times are typed on the event's own clock, "2030-01-10 18:00";
 // the server reads a time without an offset in the event's zone.
 
+import { dayAfter, parseDate } from './form';
+
 /** What the form edits of an event (a CommunityEvent has all of it). */
 export type EditableEvent = {
   title: string;
@@ -79,9 +81,27 @@ export function draftOf(event: EditableEvent): EditDraft {
   };
 }
 
+/**
+ * The end meant, when it is typed on the start's date but earlier on the clock:
+ * the same time the next day. Null when the end stands as typed. Times nobody
+ * edited stand too: across the hour that repeats when the clocks go back, a
+ * later end can read earlier.
+ */
+export function nextDayEnd(event: EditableEvent, draft: EditDraft): string | null {
+  const was = draftOf(event);
+  const starts = draft.starts.trim().replace('T', ' ');
+  const ends = draft.ends.trim().replace('T', ' ');
+  if (!WALL.test(starts) || !WALL.test(ends)) return null;
+  if (starts === was.starts && ends === was.ends) return null;
+  const day = parseDate(ends.slice(0, 10));
+  if (!day || !starts.startsWith(day) || ends >= starts) return null;
+  return `${dayAfter(day)}${ends.slice(10)}`;
+}
+
 /** The draft's problems, by field; empty when it can be sent. Limits as the server's. */
 export function checkDraft(event: EditableEvent, draft: EditDraft): EditDraftErrors {
   const errors: EditDraftErrors = {};
+  const was = draftOf(event);
   const title = draft.title.trim();
   const where = draft.where.trim();
   const starts = draft.starts.trim();
@@ -93,10 +113,11 @@ export function checkDraft(event: EditableEvent, draft: EditDraft): EditDraftErr
   else if (!TIME.test(starts)) errors.starts = 'time';
   if (ends && !TIME.test(ends)) errors.ends = 'time';
   else if (
-    ends &&
     WALL.test(starts) &&
     WALL.test(ends) &&
-    ends.replace('T', ' ') <= starts.replace('T', ' ')
+    ends.replace('T', ' ') <= starts.replace('T', ' ') &&
+    !nextDayEnd(event, draft) &&
+    !(starts === was.starts && ends === was.ends)
   ) {
     errors.ends = 'endBeforeStart';
   }
@@ -113,7 +134,7 @@ export function patchOf(event: EditableEvent, draft: EditDraft): EventPatch {
     title: draft.title.trim(),
     description: draft.description.trim(),
     starts: draft.starts.trim(),
-    ends: draft.ends.trim(),
+    ends: nextDayEnd(event, draft) ?? draft.ends.trim(),
     where: draft.where.trim(),
   };
   const patch: EventPatch = {};
