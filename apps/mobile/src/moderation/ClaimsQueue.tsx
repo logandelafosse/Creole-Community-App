@@ -14,7 +14,13 @@ type Props = { client: Client | null; onOpenPage: (pageId: string) => void };
 type State =
   | { kind: 'loading' }
   | { kind: 'error'; code: string }
-  | { kind: 'ready'; items: PendingClaim[]; next: string | null; more: boolean };
+  | {
+      kind: 'ready';
+      items: PendingClaim[];
+      next: string | null;
+      more: boolean;
+      moreError?: string;
+    };
 
 /** Short-lived links to a claim's photos; photos that can't be read are left out. */
 function ClaimPhotos({ client, ids }: { client: Client; ids: string[] }) {
@@ -161,14 +167,14 @@ export function ClaimsQueue({ client, onOpenPage }: Props) {
 
   const more = async () => {
     if (!state.next) return;
-    setState({ ...state, more: true });
+    setState({ ...state, more: true, moreError: undefined });
     const res = await listClaims(client, state.next);
     setState((s) =>
       s.kind !== 'ready'
         ? s
         : res.ok
           ? { ...s, items: [...s.items, ...res.value.items], next: res.value.next, more: false }
-          : { ...s, more: false },
+          : { ...s, more: false, moreError: res.code },
     );
   };
 
@@ -198,6 +204,11 @@ export function ClaimsQueue({ client, onOpenPage }: Props) {
           }}
         />
       ))}
+      {state.moreError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(state.moreError)}
+        </Text>
+      ) : null}
       {state.next ? (
         <Button
           variant="secondary"

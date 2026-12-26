@@ -47,6 +47,49 @@ const codeRow = (id: number, over: Record<string, unknown> = {}) => ({
 });
 
 describe('AdminOnly', () => {
+  test('when the roles cannot be read it says so, not that the person is no admin, and tries again', async () => {
+    const answers: Result<unknown>[] = [err('network'), err('network'), ok(['admin'])];
+    const { client, calls } = fakeClient({ get_my_roles: () => answers.shift()! });
+    await render(
+      <AdminOnly
+        client={client}
+        fallback={<Text>Not for you</Text>}
+        loading={<Text>Wait</Text>}
+        failed={(code, retry) => <Text onPress={retry}>{`Failed: ${code}`}</Text>}
+      >
+        <Text>Admin tools</Text>
+      </AdminOnly>,
+    );
+    expect(await screen.findByText('Failed: network')).toBeTruthy();
+    expect(screen.queryByText('Not for you')).toBeNull();
+    await fireEvent.press(screen.getByText('Failed: network'));
+    expect(await screen.findByText('Failed: network')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Failed: network'));
+    expect(await screen.findByText('Admin tools')).toBeTruthy();
+    expect(calls('get_my_roles')).toBe(3);
+  });
+
+  test('a read that comes back after another client took over is dropped', async () => {
+    const slow = deferred<Result<unknown>>();
+    const first = fakeClient({ get_my_roles: () => slow.promise });
+    const second = fakeClient({ get_my_roles: () => ok([]) });
+    const show = (client: Client) => (
+      <AdminOnly
+        client={client}
+        fallback={<Text>Not for you</Text>}
+        failed={() => <Text>Failed</Text>}
+      >
+        <Text>Admin tools</Text>
+      </AdminOnly>
+    );
+    const view = await render(show(first.client));
+    await view.rerender(show(second.client));
+    expect(await screen.findByText('Not for you')).toBeTruthy();
+    await act(() => slow.resolve(err('network')));
+    expect(screen.queryByText('Failed')).toBeNull();
+    expect(screen.getByText('Not for you')).toBeTruthy();
+  });
+
   test('shows its children to an admin', async () => {
     const { client } = fakeClient({ get_my_roles: () => ok(['admin']) });
     await render(
