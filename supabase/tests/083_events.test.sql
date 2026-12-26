@@ -96,7 +96,7 @@ select ok(
   'only the server can import events');
 select ok(
   not has_function_privilege('anon', 'api.list_events(text,uuid,text)', 'execute')
-  and not has_function_privilege('anon', 'api.create_event(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'api.create_event(jsonb,uuid)', 'execute')
   and not has_function_privilege('anon', 'api.set_going(uuid,boolean)', 'execute'),
   'visitors who are not signed in cannot read or write events');
 
