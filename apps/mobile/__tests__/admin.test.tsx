@@ -4,10 +4,12 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
 let mockRoles: string[] = [];
+/** Reads of the roles that fail before one works. */
+let mockRoleFailures = 0;
 
 const mockClient = {
   rpc: async (name: string) => {
-    if (name === 'get_my_roles') return ok(mockRoles);
+    if (name === 'get_my_roles') return mockRoleFailures-- > 0 ? err('network') : ok(mockRoles);
     if (name === 'get_signup_mode') return ok('approval');
     if (name === 'list_invite_codes') return ok([]);
     if (name === 'get_invite_default_days') return ok(14);
@@ -96,6 +98,21 @@ test.each(['/admin/word-filter', '/admin/rules'])('a moderator cannot open %s', 
   expect(await screen.findByText('Only admins can open this screen.')).toBeTruthy();
   expect(screen.queryByText('No terms yet.')).toBeNull();
   expect(screen.queryByText('Current version: 2')).toBeNull();
+});
+
+test.each([
+  ['/admin/word-filter', 'Admin', 'No terms yet.'],
+  ['/moderation/claims', 'Moderation', 'Claims'],
+])('%s says when the roles cannot be read, and Try again opens it', async (url, title, inside) => {
+  mockRoles = ['admin'];
+  mockRoleFailures = 1;
+  await open(url);
+  expect(await screen.findByText(/You seem to be offline/)).toBeTruthy();
+  expect(screen.getByRole('header', { name: title })).toBeTruthy();
+  expect(screen.queryByText(/can open this screen/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(inside)).toBeTruthy();
+  expect(screen.queryByText(/You seem to be offline/)).toBeNull();
 });
 
 test('the Action log button opens the action log', async () => {
