@@ -192,7 +192,7 @@ function Thread({
             setAttempt((n) => n + 1);
           }}
         />
-      ) : messages.length === 0 ? (
+      ) : messages.length === 0 && !cursor ? (
         // Outside the list: an inverted list would show it upside down.
         <View className="flex-1 px-6">
           <EmptyState title={term('messaging.thread.empty')} />

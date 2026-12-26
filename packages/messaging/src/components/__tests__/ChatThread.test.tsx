@@ -14,7 +14,7 @@ import {
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { keyboardRoom, onPhone, PHONES } from '../../../../../tools/jest/keyboard-helpers';
-import { MAX_MESSAGE, sharedConversations } from '../../index';
+import { MAX_MESSAGE, MESSAGE_PAGE, sharedConversations } from '../../index';
 import { ChatThread } from '../../native';
 import { when } from '../when';
 
@@ -122,6 +122,7 @@ function groupClient(closed = false) {
   };
   return {
     client: { rpc, auth, realtime: { listen: () => () => undefined } } as unknown as Client,
+    rpc,
   };
 }
 
@@ -393,6 +394,30 @@ describe('ChatThread', () => {
     // A direct conversation keeps what was said.
     await render(thread(fakeClient().client, 'c1', new Set(['b1'])));
     expect(await screen.findByTestId('message-m1')).toBeTruthy();
+  });
+
+  test('when all that was loaded was theirs, earlier messages can still be loaded', async () => {
+    const { client, rpc } = groupClient();
+    const all = rpc.getMockImplementation()!;
+    // A full page, so there may be earlier messages.
+    const full = Array.from({ length: MESSAGE_PAGE }, (_, i) => ({
+      ...msg(1, false, 'Good morning'),
+      message_id: `p${i}`,
+    }));
+    let reads = 0;
+    rpc.mockImplementation(async (name) =>
+      name === 'list_messages' && reads++ === 0 ? ok(full) : all(name),
+    );
+    await render(
+      <ChatThread
+        client={client}
+        conversationId="g1"
+        onReport={jest.fn()}
+        blocked={new Set(['b1'])}
+      />,
+    );
+    await fireEvent.press(await screen.findByTestId('chat-earlier'));
+    expect(await screen.findByTestId('message-g1m3')).toBeTruthy();
   });
 
   test('without a client says it is not set up', async () => {

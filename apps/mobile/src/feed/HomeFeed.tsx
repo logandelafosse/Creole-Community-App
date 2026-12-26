@@ -185,11 +185,12 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
     [reactions.items, removed, hidden],
   );
   // All that was loaded left: the next page follows, as it would under a full list.
+  // Asked again when the items change, since a call during another load does nothing.
   const { loadMore } = tl;
   const nextInstead = items.length === 0 && tl.hasMore && !tl.failed;
   useEffect(() => {
     if (nextInstead) void loadMore();
-  }, [nextInstead, loadMore]);
+  }, [nextInstead, loadMore, tl.items]);
   const { toggle: toggleLike } = reactions;
   const toggle = useCallback(
     (id: string) => {

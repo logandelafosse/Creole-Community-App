@@ -2,6 +2,7 @@
 // mute, my likes, and how many comments a post has.
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
+import { measureParentSize } from '@shopify/flash-list/dist/recyclerview/utils/measureLayout';
 import {
   act,
   configure,
@@ -165,7 +166,9 @@ async function pick(what: 'block' | 'mute') {
 const hide = (now: { blocking?: boolean; muting?: boolean }, id = 'rosa') =>
   act(async () => hidingChanged(id, now, moment()));
 
+const size = jest.mocked(measureParentSize).getMockImplementation()!;
 beforeEach(() => {
+  jest.mocked(measureParentSize).mockImplementation(size);
   clearChanges();
   setMyProfile({
     actorId: 'me',
@@ -218,6 +221,37 @@ describe('someone I block or mute', () => {
     await hide({ blocking: true });
     expect(await screen.findByText('Post p9')).toBeTruthy();
     expect(screen.queryByText('Post p1')).toBeNull();
+  });
+
+  test('when a refresh from before the block brings only theirs, Home still reads the next page', async () => {
+    const late = deferred<Result<unknown>>();
+    const theirs = ok([post('p1', 'rosa', { next_cursor: 'more' })]);
+    const first: (Result<unknown> | Promise<Result<unknown>>)[] = [theirs, late.promise];
+    const { client, rpc } = fakeClient({
+      get_timeline: (a) => (a.cursor ? ok([post('p9', 'jules')]) : first.shift()!),
+    });
+    // Under another screen the list has no size, so it never says its end was reached.
+    jest.mocked(measureParentSize).mockReturnValue({ width: 0, height: 0 });
+    await show(home(client));
+    await waitFor(() => expect(screen.getByTestId('home-feed').props.refreshControl).toBeTruthy());
+    await act(async () => {
+      screen.getByTestId('home-feed').props.refreshControl.props.onRefresh();
+    });
+    await hide({ blocking: true });
+    await act(() => late.resolve(theirs));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith('get_timeline', { kind: 'everyone', cursor: 'more' }),
+    );
+  });
+
+  test('blocking reads the conversation list again', async () => {
+    const { client, rpc } = fakeClient();
+    await show(profile(client));
+    await screen.findByTestId('profile-more');
+    const reads = () => rpc.mock.calls.filter(([n]) => n === 'list_conversations').length;
+    const before = reads();
+    await pick('block');
+    await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
   test('leaves a post’s comments and its count, and a post of theirs is gone', async () => {
@@ -353,6 +387,21 @@ describe('counts', () => {
     expect(liked()).toEqual([true]);
     await act(() => late.resolve(ok(null)));
     expect(liked()).toEqual([true]);
+  });
+
+  test('a refused tap goes back to a like that came from elsewhere meanwhile', async () => {
+    const late = deferred<Result<unknown>>();
+    const { client } = fakeClient({
+      get_timeline: () => ok([post('p2', 'jules')]),
+      react: () => late.promise,
+    });
+    await show(home(client));
+    await screen.findByText('Post p2');
+    await fireEvent.press(screen.getByTestId('feed-item-like'));
+    await act(async () => announceLike({ type: 'post', id: 'p2', kind: 'like' }, {}, moment()));
+    await act(() => late.resolve(err('network')));
+    expect(liked()).toEqual([true]);
+    expect(screen.getByTestId('feed-item-likes')).toHaveTextContent('4');
   });
 
   test('a comment written on the post’s own screen counts on Home', async () => {

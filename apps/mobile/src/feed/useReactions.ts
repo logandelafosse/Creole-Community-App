@@ -98,18 +98,23 @@ export function useReactions<T extends Likeable>(
     [client, type, change, prune],
   );
 
-  // Liked on another screen. A tap being sent from here is newer, and tells its own.
+  // Liked on another screen. A tap being sent from here is newer and stays shown;
+  // if it is refused, the heart goes back to this.
   useLikes(
     useCallback(
       (liked, from) => {
         const { id, kind } = liked;
-        if (from === sending || liked.type !== type || sending.current.has(id)) return;
+        if (from === sending || liked.type !== type) return;
         const item = latest.current.items.find((i) => i.id === id);
         if (!item) return;
+        const base = item.reactions;
+        const waiting = sending.current.has(id);
         change(id, (tap) => {
-          const now = tap && tap.base === item.reactions ? tap.value : reacted(item);
+          const same = tap?.base === base ? tap : undefined;
+          if (waiting && !same) return tap;
+          const now = (waiting ? same?.confirmed : same?.value) ?? reacted(item);
           const value = now.myReaction === kind ? now : reacted(withLikeToggled(now));
-          return { base: item.reactions, value, confirmed: value };
+          return { base, value: waiting && same ? same.value : value, confirmed: value };
         });
       },
       [type, change],
