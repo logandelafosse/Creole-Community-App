@@ -8,14 +8,14 @@
 --   active.
 -- * The exposed schema: `api` holds only views and functions, with the
 --   expected grants; no module table is writable by members or visitors, and
---   scripts/db/verify.sql finds nothing.
+--   scripts/db/verify.sql finds nothing, save the local seed's invite code.
 --
 -- The bare database image CI uses has empty realtime and storage schemas, so
 -- test-local.sh adds the stand-ins in scripts/db/storage-realtime-shim.sql
 -- before these run (they skip only with KV_ALLOW_TAP_SKIP=1). The hosted run is an owner step
 -- (docs/security/review-2026-12.md).
 begin;
-select plan(44);
+select plan(47);
 
 select to_regclass('realtime.messages') is not null as has_rt,
        to_regclass('storage.objects') is not null as has_st \gset
@@ -294,6 +294,21 @@ select is(
 select is(
   pg_temp.q(format('select count(*)::text from (%s) v', rtrim(:'verify_sql', E'; \n'))),
   '0', 'scripts/db/verify.sql finds nothing');
+
+-- The seed is for the local stack: verify reports its invite code anywhere else.
+\i supabase/seed.sql
+select is(
+  pg_temp.q(format('select string_agg(check_name, '','') from (%s) v (check_name, object)',
+    rtrim(:'verify_sql', E'; \n'))),
+  'local_invite_code', 'with the local seed in it, verify.sql reports the local invite code');
+select set_config('kv.verify_env', 'local', true) as x \gset ignored_
+select is(
+  pg_temp.q(format('select count(*)::text from (%s) v', rtrim(:'verify_sql', E'; \n'))),
+  '0', 'but not when migrate.mjs says the database is the local one');
+select set_config('kv.verify_env', 'prod', true) as x \gset ignored_
+select is(
+  pg_temp.q(format('select count(*)::text from (%s) v', rtrim(:'verify_sql', E'; \n'))),
+  '1', 'and no other name spares it');
 
 select * from finish();
 rollback;

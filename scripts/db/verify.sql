@@ -73,4 +73,12 @@ where to_regclass('realtime.messages') is not null
 union all
 select 'realtime_send', 'realtime.send(jsonb,text,text,boolean)'
 where to_regclass('realtime.messages') is not null
-  and to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null;
+  and to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null
+union all
+-- supabase/seed.sql is for the local stack, invite code included. Reported
+-- unless migrate.mjs said this is the local database, so a run by hand checks too.
+select 'local_invite_code', 'LOCAL-INVITE from supabase/seed.sql in identity.invite_codes'
+where coalesce(current_setting('kv.verify_env', true), '') <> 'local'
+  and exists (
+    select from identity.invite_codes c where c.code_hash = identity.invite_hash('LOCAL-INVITE')
+  );
