@@ -4,6 +4,7 @@ import {
   hasSession,
   listSignInMethods,
   readRedirect,
+  retrySession,
   signedInAccount,
   signIn,
   signOut,
@@ -188,6 +189,13 @@ describe('session', () => {
     await expect(hasSession(client)).resolves.toEqual(ok(true));
     auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null } as never);
     await expect(hasSession(client)).resolves.toEqual(ok(false));
+  });
+
+  it('drops the remembered failure before it reads the session again', async () => {
+    const { client, auth } = fakeClient();
+    Object.assign(auth, { lastRefreshFailure: { result: 'failed' } });
+    await expect(retrySession(client)).resolves.toEqual(ok(true));
+    expect(auth).toHaveProperty('lastRefreshFailure', null);
   });
 
   it('names the signed-in account, or none', async () => {

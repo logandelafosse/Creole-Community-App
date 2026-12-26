@@ -3,13 +3,14 @@
 // report, and the group's organizers can hide (K89). A post that is gone, or
 // in a private group the caller isn't in, shows that instead (the group's
 // card, with Join). Share (K61) opens the share sheet with the post's link;
-// a private group's post has no Share.
+// a private group's post has no Share, and none has one while SHARE_LINKS_ON
+// is off.
 // An article's post (K76) is the article's preview: the article, with Read
 // article, above the post and its comments. An event's post (K83) is the
 // event's screen: the event, Going and Add to calendar, above the same.
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import { EventDetail } from '@kv/events/native';
-import type { Client } from '@kv/kernel';
+import { SHARE_LINKS_ON, type Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { HideSheet, ReportSheet } from '@kv/moderation/native';
@@ -216,7 +217,7 @@ function Detail({
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
         onMore={() => setMenu({ type: 'post' })}
-        onShare={shareable ? () => void share() : undefined}
+        onShare={SHARE_LINKS_ON && shareable ? () => void share() : undefined}
         hideTitle={subject !== null}
       />
       {shared ? (

@@ -21,6 +21,13 @@ import { clearRemovedPosts, useRemovedPosts } from '@/post/removed';
 // The post's parts are hidden from screen readers (it speaks as one).
 configure({ defaultIncludeHiddenElements: true });
 
+// The switch for Share, which each test may turn on.
+let mockShareOn = false;
+jest.mock('@kv/kernel', () =>
+  Object.defineProperty({ ...jest.requireActual('@kv/kernel') }, 'SHARE_LINKS_ON', {
+    get: () => mockShareOn,
+  }),
+);
 jest.mock('@kv/kernel/native', () => ({ shareUrl: jest.fn(), openExternal: jest.fn() }));
 const shareSheet = shareUrl as jest.MockedFunction<typeof shareUrl>;
 
@@ -135,6 +142,7 @@ beforeEach(() => {
   clearAvatarCache();
   clearRemovedPosts();
   shareSheet.mockReset();
+  mockShareOn = false;
 });
 
 describe('post detail', () => {
@@ -950,7 +958,17 @@ describe('post detail', () => {
     expect(screen.queryByRole('button', { name: 'Ask to join' })).toBeNull();
   });
 
+  test('no post offers Share while share links are off', async () => {
+    const { client } = fakeClient({});
+    await show(client);
+    await screen.findByText('Comment c1');
+    expect(screen.queryByTestId('feed-item-share')).toBeNull();
+    const actions = screen.getByTestId('feed-item').props.accessibilityActions;
+    expect(actions.map((a: { name: string }) => a.name)).not.toContain('share');
+  });
+
   test("Share asks the server again, then opens the share sheet with the post's link", async () => {
+    mockShareOn = true;
     const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
     shareSheet.mockResolvedValue(ok('shared'));
     const { client, calls } = fakeClient({ get_post: () => ok([postRow({ post_id: id })]) });
@@ -965,6 +983,7 @@ describe('post detail', () => {
   });
 
   test('on the web a copied link says so; a failed share says why', async () => {
+    mockShareOn = true;
     const id = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
     shareSheet.mockResolvedValueOnce(ok('copied')).mockResolvedValueOnce(err('share_failed'));
     const { client } = fakeClient({ get_post: () => ok([postRow({ post_id: id })]) });
@@ -979,6 +998,7 @@ describe('post detail', () => {
   });
 
   test('a post in a private group has no Share button, even for a member', async () => {
+    mockShareOn = true;
     const { client } = fakeClient({
       get_post: () => ok([postRow({ group_id: 'g1', shareable: false })]),
     });

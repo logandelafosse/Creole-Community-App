@@ -1,10 +1,10 @@
-import type { Client } from '@kv/kernel';
-import { err, ok } from '@kv/kernel';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { err, ok, type Client, type Result } from '@kv/kernel';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ProfileEditor } from '@/profile/ProfileEditor';
-import { myProfile, setMyProfile } from '@/profile/store';
+import { clearMyProfile, loadMyProfile, myProfile, setMyProfile } from '@/profile/store';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../tools/jest/deferred';
 
 const mockPick = jest.fn();
 const mockUpload = jest.fn();
@@ -137,4 +137,35 @@ describe('profile editor', () => {
       expect(rpc).toHaveBeenCalledWith('update_my_profile', { patch: { avatar_media_id: null } }),
     );
   });
+
+  // The gate calls clearMyProfile when an account signs out (gate-controller.test.ts).
+  test('a profile read that ends after a sign-out is not kept', async () => {
+    const { client } = fakeClient({ display_name: 'Rosa', setup_done: true });
+    const answer = await client.view('my_profile');
+    const late = deferred<typeof answer>();
+    (client.view as jest.Mock).mockReturnValueOnce(late.promise);
+    const read = loadMyProfile(client);
+    clearMyProfile();
+    await late.resolve(answer);
+    await expect(read).resolves.toBeNull();
+    expect(myProfile()).toBeNull();
+  });
+
+  test.each(['profile-save', 'profile-skip'])(
+    '%s that ends after a sign-out keeps nothing and finishes no step',
+    async (button) => {
+      const { client, rpc } = fakeClient();
+      const onDone = jest.fn();
+      await render(<ProfileEditor client={client} mode="setup" onDone={onDone} />);
+      await fireEvent.changeText(await screen.findByLabelText('Name'), 'Rosa');
+      const late = deferred<Result<null>>();
+      rpc.mockReturnValueOnce(late.promise);
+      await fireEvent.press(screen.getByTestId(button));
+      await act(async () => clearMyProfile());
+      await act(() => late.resolve(ok(null)));
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(myProfile()).toBeNull();
+      expect(onDone).not.toHaveBeenCalled();
+    },
+  );
 });

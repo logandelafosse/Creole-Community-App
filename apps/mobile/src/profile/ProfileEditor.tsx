@@ -17,7 +17,7 @@ import { Button, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { loadMyProfile, myProfile, setMyProfile, useMyProfile } from './store';
+import { loadMyProfile, myProfile, profileEpoch, setMyProfile, useMyProfile } from './store';
 
 type Props = {
   client: Client | null;
@@ -128,7 +128,10 @@ function Editor({ client, mode, onDone, initial }: EditorProps) {
     setBusy(true);
     setFormError(null);
     setSaved(false);
+    const epoch = profileEpoch();
     const res = await updateMyProfile(client, base, draft);
+    // Signed out meanwhile: the next account's profile and step are its own.
+    if (epoch !== profileEpoch()) return;
     setBusy(false);
     if (!res.ok) {
       const fields = res.params?.fields as ProfileErrors | undefined;
@@ -146,7 +149,9 @@ function Editor({ client, mode, onDone, initial }: EditorProps) {
   async function skip() {
     setBusy(true);
     setFormError(null);
+    const epoch = profileEpoch();
     const res = await skipProfileSetup(client);
+    if (epoch !== profileEpoch()) return;
     setBusy(false);
     if (res.ok) onDone?.();
     else setFormError(res.code);
