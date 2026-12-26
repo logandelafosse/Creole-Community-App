@@ -1,6 +1,6 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { act, getCase, listActions, listQueue } from '../index';
+import { act, getCase, listActions, listQueue, undoAction } from '../index';
 
 function fakeClient(result: unknown) {
   const rpc = jest.fn(async () => result);
@@ -196,6 +196,8 @@ describe('listActions', () => {
     note: 'spam link',
     created_at: '2026-12-18T00:00:00Z',
     next_cursor: next,
+    undo: id === 9 ? 'end_suspension' : 'something_new',
+    suspended_until: id === 9 ? '2027-03-01T00:00:00Z' : null,
   });
 
   it('sends the filters and shapes a page, newest first, with its cursor', async () => {
@@ -217,6 +219,8 @@ describe('listActions', () => {
           caseId: null,
           note: 'spam link',
           createdAt: '2026-12-18T00:00:00Z',
+          undo: id === 9 ? 'end_suspension' : null,
+          suspendedUntil: id === 9 ? '2027-03-01T00:00:00Z' : null,
         })),
         next: '8',
       }),
@@ -236,5 +240,13 @@ describe('listActions', () => {
   it('passes errors through', async () => {
     const { client } = fakeClient(err('forbidden'));
     await expect(listActions(client)).resolves.toEqual(err('forbidden'));
+  });
+});
+
+describe('undoAction', () => {
+  it('sends the action and the trimmed note', async () => {
+    const { client, rpc } = fakeClient(ok(false));
+    await expect(undoAction(client, 7, ' why ')).resolves.toEqual(ok(false));
+    expect(rpc).toHaveBeenCalledWith('undo_action', { action_id: 7, note: 'why' });
   });
 });

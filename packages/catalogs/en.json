@@ -478,6 +478,8 @@
           "revoke_moderator": "Moderator role removed",
           "update_word_filter": "Word filter changed",
           "publish_rules": "Rules published",
+          "end_suspension": "Suspension ended early",
+          "remove_manager": "Page manager removed",
           "other": "Other action"
         },
         "subjects": {
@@ -496,6 +498,23 @@
         "bySystem": "By the system on {{date}}",
         "note": "Note: {{note}}",
         "noNote": "No note",
+        "suspendedUntil": "Suspended until {{date}}",
+        "undo": {
+          "end_suspension": {
+            "button": "End the suspension of {{name}}",
+            "title": "End the suspension of {{name}}?",
+            "body": "They can use the app again at once. For a while after a suspension, their new posts and comments are still checked before others see them.",
+            "confirm": "End the suspension",
+            "done": "The suspension has ended."
+          },
+          "remove_manager": {
+            "button": "Remove the manager of {{name}}",
+            "title": "Remove the manager of {{name}}?",
+            "body": "They can no longer edit the page or post as it, and someone can claim it again. What they posted stays. The next directory import can replace their edits to the page.",
+            "confirm": "Remove the manager",
+            "done": "The page has no manager now."
+          }
+        },
         "empty": "No actions match.",
         "more": "Show more actions"
       },
@@ -958,6 +977,8 @@
       "suspend": "Suspend",
       "dismiss": "Dismiss",
       "remove_member": "Remove from group",
+      "end_suspension": "End suspension",
+      "remove_manager": "Remove manager",
       "other": "Other action",
       "reopen": "Reopen"
     },

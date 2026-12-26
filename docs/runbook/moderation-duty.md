@@ -20,6 +20,7 @@ Owner: Logan, and every moderator he names. Goal: every report resolved within 2
 ## Rules of thumb
 
 - Nobody acts on a case about themselves; admins are never warned or suspended.
+- An admin can take back a suspension or an approved page claim: Admin, Action log, the button on its row while it still holds (`api.undo_action`). It needs a note and is logged. The member's new posts are still checked first for 30 days after the suspension was given (`moderation.low_tier_days`). A page left without a manager can be claimed again.
 - Hide first when unsure; hidden content can be restored ([restoring hidden content](restore-hidden-content.md)).
 - A wave about one member: suspend from one case, then resolve the others.
 - More cases than one person can handle in a day: name another moderator (Admin screen, "Moderators and admins").

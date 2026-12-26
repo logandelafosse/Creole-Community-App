@@ -1,6 +1,7 @@
 // The action log (K91): every moderation action and role change, newest
 // first, with its note. Admins filter it by where it happened, who took it,
-// and whom it was about. The server lets only admins read it.
+// and whom it was about. While a suspension runs or an approved claim's manager still has
+// the page, its row offers to take it back (0115). The server lets only admins do either.
 import { listStaff, type StaffMember } from '@kv/identity';
 import type { Client } from '@kv/kernel';
 import { errorText, formatDate, t, term } from '@kv/localization';
@@ -8,7 +9,14 @@ import { Button, Card, Chip, EmptyState, ErrorState, Input, Text } from '@kv/ui/
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { listActions, type ActionLogFilter, type LoggedAction } from '../index';
+import {
+  listActions,
+  undoAction,
+  type ActionLogFilter,
+  type ActionUndo,
+  type LoggedAction,
+} from '../index';
+import { NoteSheet } from './NoteSheet';
 
 const ACTIONS = [
   'hide',
@@ -24,6 +32,8 @@ const ACTIONS = [
   'revoke_moderator',
   'update_word_filter',
   'publish_rules',
+  'end_suspension',
+  'remove_manager',
 ] as const;
 const SUBJECTS = ['profile', 'post', 'comment', 'message', 'community'] as const;
 const SCOPES = ['all', 'global', 'group'] as const;
@@ -46,7 +56,12 @@ const person = (m: StaffMember): Person => ({
   name: m.name ?? t('screens.admin.staff.unnamed'),
 });
 
-function ActionRow({ item }: { item: LoggedAction }) {
+/** Whom or what a row is about, for a question about it. */
+const nameOf = (item: LoggedAction) => item.subjectName ?? t('screens.admin.staff.unnamed');
+
+type RowProps = { item: LoggedAction; onUndo: (undo: ActionUndo) => void };
+
+function ActionRow({ item, onUndo }: RowProps) {
   const action = known(ACTIONS, item.action);
   const subject = known(SUBJECTS, item.subjectType);
   return (
@@ -75,6 +90,21 @@ function ActionRow({ item }: { item: LoggedAction }) {
       <Text variant="caption" tone="muted">
         {t(`screens.admin.log.where.${item.scope.kind}`)}
       </Text>
+      {item.undo === 'end_suspension' && item.suspendedUntil ? (
+        <Text>
+          {t('screens.admin.log.suspendedUntil', {
+            date: formatDate(new Date(item.suspendedUntil), 'dateTime'),
+          })}
+        </Text>
+      ) : null}
+      {item.undo ? (
+        <Button
+          variant="secondary"
+          label={term(`screens.admin.log.undo.${item.undo}.button`, { name: nameOf(item) })}
+          onPress={() => item.undo && onUndo(item.undo)}
+          className="self-start"
+        />
+      ) : null}
     </View>
   );
 }
@@ -87,6 +117,8 @@ export function ActionLog({ client }: { client: Client }) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [undoing, setUndoing] = useState<{ item: LoggedAction; undo: ActionUndo } | null>(null);
+  const [undone, setUndone] = useState<ActionUndo | null>(null);
   // The log is kept with the filters it was read for; other filters wait for their own.
   const key = JSON.stringify([scope, by, about?.accountId ?? null, attempt]);
   const [read, setRead] = useState<{ key: string; log: Log } | null>(null);
@@ -242,6 +274,11 @@ export function ActionLog({ client }: { client: Client }) {
         )}
       </Card>
 
+      {undone ? (
+        <Text tone="muted" accessibilityLiveRegion="polite">
+          {t(`screens.admin.log.undo.${undone}.done`)}
+        </Text>
+      ) : null}
       {log.kind === 'loading' ? <ActivityIndicator accessibilityLabel={t('app.loading')} /> : null}
       {log.kind === 'error' ? (
         <ErrorState
@@ -254,7 +291,16 @@ export function ActionLog({ client }: { client: Client }) {
         <EmptyState title={term('screens.admin.log.empty')} />
       ) : null}
       {log.kind === 'ready'
-        ? log.items.map((item) => <ActionRow key={item.actionId} item={item} />)
+        ? log.items.map((item) => (
+            <ActionRow
+              key={item.actionId}
+              item={item}
+              onUndo={(undo) => {
+                setUndone(null);
+                setUndoing({ item, undo });
+              }}
+            />
+          ))
         : null}
       {log.kind === 'ready' && log.next ? (
         <Button
@@ -262,6 +308,26 @@ export function ActionLog({ client }: { client: Client }) {
           label={term('screens.admin.log.more')}
           disabled={log.more}
           onPress={() => void more()}
+        />
+      ) : null}
+      {undoing ? (
+        <NoteSheet
+          open
+          onOpenChange={(open) => !open && setUndoing(null)}
+          id="undo"
+          title={term(`screens.admin.log.undo.${undoing.undo}.title`, {
+            name: nameOf(undoing.item),
+          })}
+          description={term(`screens.admin.log.undo.${undoing.undo}.body`)}
+          confirm={term(`screens.admin.log.undo.${undoing.undo}.confirm`)}
+          submit={(note) => undoAction(client, undoing.item.actionId, note)}
+          onDone={() => {
+            // Taken back here, or a moment ago by someone else: the log says which.
+            setUndone(undoing.undo);
+            // Another row's question may be open by now.
+            setUndoing((u) => (u === undoing ? null : u));
+            setAttempt((a) => a + 1);
+          }}
         />
       ) : null}
     </View>

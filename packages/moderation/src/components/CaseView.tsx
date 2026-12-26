@@ -28,7 +28,7 @@ import { Evidence } from './Evidence';
 import { markDecided, markReopened, Problem } from './ReviewQueue';
 
 const ACTIONS: ModerationAction[] = ['hide', 'restore', 'warn', 'suspend', 'dismiss', 'reopen'];
-const LOGGED = [...ACTIONS, 'remove_member'] as const;
+const LOGGED = [...ACTIONS, 'remove_member', 'end_suspension', 'remove_manager'] as const;
 type Logged = (typeof LOGGED)[number];
 const actionName = (a: string): Logged | 'other' =>
   (LOGGED as readonly string[]).includes(a) ? (a as Logged) : 'other';
