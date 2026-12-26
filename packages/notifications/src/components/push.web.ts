@@ -25,4 +25,6 @@ export async function unregisterDevice(
   return ok(null);
 }
 
+export function setShownPath(_path: string | null): void {}
+
 export function usePushTaps(_open: (path: string) => void): void {}

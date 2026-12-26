@@ -31,6 +31,20 @@ export const UNREGISTER_TIMEOUT_MS = 5_000;
 /** The token this device stored in this run of the app, removed at sign-out. */
 let registered: string | null = null;
 
+/** The path of the screen that shows now, kept by the app (setShownPath). */
+let shownPath: string | null = null;
+
+/** Tells push which screen shows, so that a message in the open chat makes no banner. */
+export function setShownPath(path: string | null): void {
+  shownPath = path;
+}
+
+/** Whether a push is about a message in the chat that shows now: it is on the screen already. */
+function inOpenChat(data: unknown): boolean {
+  const path = pushRoute(data);
+  return path !== null && path.startsWith('/conversation/') && path === shownPath;
+}
+
 const isPhone = (os: string): os is PushPlatform => os === 'ios' || os === 'android';
 
 /** Push needs a phone build of this app: Expo Go has no remote push on Android, and its tokens are Expo Go's. */
@@ -51,14 +65,17 @@ export async function registerDevice(
   const platform = Platform.OS;
   if (!client || !projectId || !canPush(platform)) return ok('unsupported');
   try {
-    // A push that arrives while the app is open still shows.
+    // A push that arrives while the app is open still shows, except in its own chat.
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: false,
-        shouldSetBadge: false,
-      }),
+      handleNotification: async (notification) => {
+        const show = !inOpenChat(notification.request.content.data);
+        return {
+          shouldShowBanner: show,
+          shouldShowList: show,
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+        };
+      },
     });
     // Android 13 shows the permission prompt only once a channel exists.
     if (platform === 'android') {
