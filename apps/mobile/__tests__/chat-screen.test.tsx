@@ -37,7 +37,13 @@ test('reports a message through the report sheet', async () => {
   const { client, rpc } = fakeClient();
   await render(
     <>
-      <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={jest.fn()} />
+      <ChatScreen
+        client={client}
+        conversationId="c1"
+        onBack={jest.fn()}
+        onLeft={jest.fn()}
+        onOpenAuthor={jest.fn()}
+      />
       <PortalHost />
     </>,
   );
@@ -57,7 +63,13 @@ test('the back control leaves the conversation', async () => {
   const { client } = fakeClient();
   const onBack = jest.fn();
   await render(
-    <ChatScreen client={client} conversationId="c1" onBack={onBack} onLeft={jest.fn()} />,
+    <ChatScreen
+      client={client}
+      conversationId="c1"
+      onBack={onBack}
+      onLeft={jest.fn()}
+      onOpenAuthor={jest.fn()}
+    />,
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalledTimes(1);
@@ -80,19 +92,33 @@ test('a group chat can be left from its header; a direct one cannot', async () =
   const onLeft = jest.fn();
   await render(
     <>
-      <ChatScreen client={client} conversationId="c1" onBack={jest.fn()} onLeft={onLeft} />
+      <ChatScreen
+        client={client}
+        conversationId="c1"
+        onBack={jest.fn()}
+        onLeft={onLeft}
+        onOpenAuthor={jest.fn()}
+      />
       <PortalHost />
     </>,
   );
-  await fireEvent.press(await screen.findByRole('button', { name: 'Leave chat' }));
+  expect(await screen.findByRole('button', { name: "Who's in this chat" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Leave chat' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Leave' }));
   await waitFor(() => expect(onLeft).toHaveBeenCalledTimes(1));
   expect(rpc).toHaveBeenCalledWith('leave_conversation', { conversation: 'c1' });
 
   const direct = fakeClient([{ ...group, kind: 'direct', other_actor_id: 'b1', title: null }]);
   await render(
-    <ChatScreen client={direct.client} conversationId="c1" onBack={jest.fn()} onLeft={jest.fn()} />,
+    <ChatScreen
+      client={direct.client}
+      conversationId="c1"
+      onBack={jest.fn()}
+      onLeft={jest.fn()}
+      onOpenAuthor={jest.fn()}
+    />,
   );
   await screen.findByTestId('message-m1');
   expect(screen.queryByRole('button', { name: 'Leave chat' })).toBeNull();
+  expect(screen.queryByRole('button', { name: "Who's in this chat" })).toBeNull();
 });

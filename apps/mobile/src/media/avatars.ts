@@ -15,6 +15,8 @@ const PER_READ = 50;
 const known = new Map<string, MediaRef>();
 const failedUntil = new Map<string, number>();
 const reading = new Map<string, Promise<void>>();
+// Failed ids the server did answer about: it has no such photo for this account.
+const absent = new Set<string>();
 // Ids asked for in this turn of the event loop, per client, read together.
 const waiting = new Map<Client, Map<string, () => void>>();
 // Rows on screen, woken when failed ids may be asked for again.
@@ -29,6 +31,7 @@ export function clearAvatarCache(): void {
   for (const batch of waiting.values()) for (const done of batch.values()) done();
   known.clear();
   failedUntil.clear();
+  absent.clear();
   reading.clear();
   waiting.clear();
 }
@@ -72,6 +75,8 @@ async function readBatch(client: Client): Promise<void> {
           const ref = found.get(id);
           if (ref) known.set(id, ref);
           else failedUntil.set(id, retryAt);
+          if (res.ok && !ref) absent.add(id);
+          else absent.delete(id);
           reading.delete(id);
         }
         batch.get(id)?.();
@@ -130,6 +135,15 @@ export function useMediaRefs(
   }, [client, key, tick]);
 
   return (mediaId) => known.get(mediaId) ?? null;
+}
+
+/** Why a photo has no link: it is still asked for, the request failed, or it isn't there. */
+export type PhotoWait = 'loading' | 'failed' | 'gone';
+
+/** Why `useMediaRefs` has no details for an id. */
+export function mediaWait(mediaId: string): PhotoWait {
+  if (absent.has(mediaId)) return 'gone';
+  return failedUntil.has(mediaId) ? 'failed' : 'loading';
 }
 
 /** A function from media id to its public link at `size`, filled in as lookups finish. */

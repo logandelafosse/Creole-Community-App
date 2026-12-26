@@ -106,6 +106,8 @@ export type CaseDetail = {
   subjectId: string;
   scope: Scope;
   state: CaseState;
+  /** Open, about something held and not hidden: only publishing or hiding it closes the case. */
+  waiting: boolean;
   openedAt: string;
   closedAt: string | null;
   /** The subject as it stood at the first report; it outlives a delete. */
@@ -158,6 +160,7 @@ export async function getCase(client: Client, caseId: string): Promise<Result<Ca
     scope:
       c.scope_kind === 'group' && scopeId ? { kind: 'group', id: scopeId } : { kind: 'global' },
     state: str(c.state) as CaseState,
+    waiting: c.waiting === true,
     openedAt: str(c.opened_at) ?? '',
     closedAt: str(c.closed_at),
     evidence: list(c.evidence).map((e) => ({
@@ -247,7 +250,17 @@ export type LoggedAction = {
   caseId: string | null;
   note: string | null;
   createdAt: string;
+  /** How an admin can take the action back while it holds; null when they can't. */
+  undo: ActionUndo | null;
+  /** When the suspension would end by itself, while it can be ended. */
+  suspendedUntil: string | null;
 };
+
+/** `end_suspension` lets the member back in; `remove_manager` leaves the page without one. */
+export type ActionUndo = 'end_suspension' | 'remove_manager';
+
+const undoOf = (v: string | null): ActionUndo | null =>
+  v === 'end_suspension' || v === 'remove_manager' ? v : null;
 
 export type ActionLogPage = { items: LoggedAction[]; next: string | null };
 
@@ -281,8 +294,23 @@ export async function listActions(
     caseId: r.case_id ?? null,
     note: r.note ?? null,
     createdAt: r.created_at,
+    undo: undoOf(r.undo),
+    suspendedUntil: r.suspended_until ?? null,
   }));
   return ok({ items, next: res.value[res.value.length - 1]?.next_cursor ?? null });
+}
+
+/**
+ * Takes a logged action back, with a note for the record. False when it no longer holds:
+ * it ended by itself, or another admin took it back first. Admins only.
+ * Errors: `invalid`, `forbidden`, `not_found`, the gate codes.
+ */
+export async function undoAction(
+  client: Client,
+  actionId: number,
+  note: string,
+): Promise<Result<boolean>> {
+  return client.rpc('undo_action', { action_id: actionId, note: note.trim() });
 }
 
 /** A case waiting longer than this is marked in the queue (a marker only, K88). */

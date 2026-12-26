@@ -75,3 +75,26 @@ check(
 await call('finish_suggestions');
 check((await call('suggestions_due')) === false, 'Skip finishes the suggestions step');
 await db.auth.signOut();
+
+// The app has no passwords (0140): an address first signed up with one signs in
+// by the emailed code, and the password opens nothing before or after that.
+const other = `local-e2e-code-only-${Date.now()}@example.com`;
+const password = `local-${crypto.randomUUID()}`;
+const signedUp = await db.auth.signUp({ email: other, password });
+if (signedUp.error) throw new Error(`signUp: ${signedUp.error.message}`);
+const byCode = await db.auth.verifyOtp({
+  email: other,
+  token: await readCode(other),
+  type: 'email',
+});
+check(
+  !byCode.error && byCode.data.session,
+  'an address signed up with a password signs in by code',
+);
+const setAgain = await db.auth.updateUser({ password: `${password}-2` });
+check(!setAgain.error, 'the sign-in service takes a new password');
+for (const tried of [password, `${password}-2`]) {
+  const { data, error } = await db.auth.signInWithPassword({ email: other, password: tried });
+  check(!data.session && error?.code === 'invalid_credentials', 'a password does not sign in');
+}
+await db.auth.signOut();

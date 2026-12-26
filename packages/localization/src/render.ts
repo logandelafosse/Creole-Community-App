@@ -8,7 +8,9 @@
 // Params are names only (`name`: the actor, `group`: a group's name), never
 // member text. A missing actor reads as "Someone"; any other missing name
 // gives null (no push), so no push reads with a gap. Preview rule, a placeholder until Logan decides: a message push
-// names the sender and never shows the message.
+// names the sender and never shows the message. A push about a decision (a warning, a hidden
+// post or comment, an answer to a join request) says only that there is one: a phone's lock
+// screen can be read by others, and the inbox has the rest.
 
 /** Notification types that have push text: `push.<type>.title` and `.body`. */
 export const PUSH_TYPES = [
@@ -19,6 +21,9 @@ export const PUSH_TYPES = [
   'event_changed',
   'event_cancelled',
   'event_reminder',
+  'join_answer',
+  'content_hidden',
+  'warning',
 ] as const;
 
 export type PushText = { title: string; body: string };

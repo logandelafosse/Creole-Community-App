@@ -282,6 +282,11 @@ export type Database = {
 "group_chat_max":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"group_chat_people":
+{ Args: { "conversation": string }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"me": boolean,"name": string
+            }[]
+                           },
 "group_members":
 { Args: { "cursor_at"?: string,"cursor_id"?: string,"group": string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"hidden": boolean,"joined_at": string,"kind": string,"name": string,"role": string
@@ -327,7 +332,7 @@ export type Database = {
                            },
 "list_actions":
 { Args: { "cursor"?: string,"filter"?: Json }; Returns: {
-              "action": string,"action_id": number,"by_account_id": string,"by_name": string,"case_id": string,"created_at": string,"next_cursor": string,"note": string,"scope_id": string,"scope_kind": string,"subject_account_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+              "action": string,"action_id": number,"by_account_id": string,"by_name": string,"case_id": string,"created_at": string,"next_cursor": string,"note": string,"scope_id": string,"scope_kind": string,"subject_account_id": string,"subject_id": string,"subject_name": string,"subject_type": string,"suspended_until": string,"undo": string
             }[]
                            },
 "list_article_sections":
@@ -642,6 +647,9 @@ export type Database = {
                            },
 "unblock":
 { Args: { "actor": string }; Returns: undefined
+                           },
+"undo_action":
+{ Args: { "action_id": number,"note": string }; Returns: boolean
                            },
 "unfollow":
 { Args: { "actor": string }; Returns: undefined

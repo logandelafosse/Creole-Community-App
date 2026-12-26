@@ -1,6 +1,8 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { Text } from 'react-native';
+
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { CaseView, isDecided } from '../../native';
 
@@ -94,6 +96,24 @@ describe('CaseView', () => {
     expect(screen.getByLabelText('Earlier message: Hi')).toBeTruthy();
   });
 
+  test.each([
+    ['post', { text: 'Look', photo_media_ids: ['m1', 'm2'] }, 'm1 m2'],
+    ['profile', { display_name: 'Fake Ada', avatar_media_id: 'face' }, 'face'],
+  ])('draws the photos a %s snapshot names', async (type, snapshot, drawn) => {
+    const { client } = reader(caseRow(type, snapshot));
+    await render(
+      <CaseView
+        client={client}
+        caseId="k1"
+        onDone={jest.fn()}
+        onOpenActor={jest.fn()}
+        renderPhotos={(ids) => <Text>{ids.join(' ')}</Text>}
+      />,
+    );
+    expect(await screen.findByText(drawn)).toBeTruthy();
+    expect(screen.getByText(`Photos: ${drawn.split(' ').length}`)).toBeTruthy();
+  });
+
   test('a subject that was gone before the first report says nothing was saved', async () => {
     const { client } = reader(caseRow('post', null));
     await renderCase(client);
@@ -165,7 +185,7 @@ describe('CaseView', () => {
       { snapshot: { text: 'Second words', state: 'held' }, taken_at: LATER },
     ];
     const held = (extra: Record<string, unknown> = {}) =>
-      caseRow('post', undefined, { evidence, reports: [], actions: [], ...extra });
+      caseRow('post', undefined, { evidence, reports: [], actions: [], waiting: true, ...extra });
 
     test('shows the newest text and publishes exactly that one', async () => {
       const { client, rpc } = reader(held({ case_id: 'k3' }));
@@ -176,7 +196,9 @@ describe('CaseView', () => {
       expect(screen.getByRole('header', { name: 'Waiting to be published' })).toBeTruthy();
       expect(screen.queryByRole('header', { name: 'What was reported' })).toBeNull();
       expect(screen.getByText('No member reported this. A check caught it.')).toBeTruthy();
+      expect(screen.getByText(/To close this case, publish it or hide it\.$/)).toBeTruthy();
       expect(screen.queryByRole('radio', { name: 'Restore' })).toBeNull();
+      expect(screen.queryByRole('radio', { name: 'Dismiss' })).toBeNull();
       expect(unlabeledControls(view.toJSON())).toEqual([]);
       await fireEvent.press(screen.getByRole('radio', { name: 'Publish' }));
       await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
@@ -208,8 +230,51 @@ describe('CaseView', () => {
       expect(screen.queryByText(/The author changed this/)).toBeNull();
     });
 
+    test('after a warning the case stays on screen, still waiting', async () => {
+      let actions: unknown[] = [];
+      const { client, rpc } = fakeClient((name) => {
+        if (name === 'get_case') return ok(held({ case_id: 'k6', actions }));
+        actions = [{ ...logged, action: 'warn', note: 'Please be kind' }];
+        return ok(8);
+      });
+      const onDone = jest.fn();
+      await renderCase(client, onDone);
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Warn' }));
+      await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Kind');
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply: Warn' }));
+      expect(await screen.findByText('Please be kind')).toBeTruthy();
+      expect(rpc).toHaveBeenCalledWith('act', expect.objectContaining({ action: 'warn' }));
+      expect(screen.getByRole('radio', { name: 'Publish' })).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+      expect(isDecided('k6')).toBe(false);
+    });
+
+    test('a dismissal refused because the author edited in a held word goes away on refresh', async () => {
+      let row = caseRow('post', { text: 'Fine words', state: 'published' }, { case_id: 'k7' });
+      const { client } = fakeClient((name) => (name === 'get_case' ? ok(row) : err('conflict')));
+      await renderCase(client);
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Dismiss' }));
+      await fireEvent.changeText(screen.getByLabelText('Note for the record (required)'), 'Fine');
+      await fireEvent.press(screen.getByRole('button', { name: 'Apply: Dismiss' }));
+      expect(await screen.findByText(/The author changed this after you opened it/)).toBeTruthy();
+      row = held({ case_id: 'k7' });
+      await fireEvent.press(screen.getByRole('button', { name: 'Show the latest' }));
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.queryByRole('radio', { name: 'Dismiss' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+    });
+
+    test('a hidden one in a reopened case can be dismissed', async () => {
+      const { client } = reader(held({ waiting: false }));
+      await renderCase(client);
+      expect(await screen.findByText('Second words')).toBeTruthy();
+      expect(screen.queryByRole('header', { name: 'Waiting to be published' })).toBeNull();
+      expect(screen.getByRole('radio', { name: 'Dismiss' })).toBeTruthy();
+      expect(screen.getByRole('radio', { name: 'Restore' })).toBeTruthy();
+    });
+
     test('a closed case shows both texts, and a restore still names the newest', async () => {
-      const row = held({ case_id: 'k5', state: 'dismissed' });
+      const row = held({ case_id: 'k5', state: 'dismissed', waiting: false });
       const { client, rpc } = fakeClient((name) =>
         name === 'get_case' ? ok(row) : err('conflict'),
       );
@@ -230,7 +295,7 @@ describe('CaseView', () => {
 
     test('once published, a reopened case does not say it waits', async () => {
       const published = { ...logged, action: 'restore', created_at: '2026-12-16T10:06:00+00:00' };
-      const { client } = reader(held({ actions: [published] }));
+      const { client } = reader(held({ actions: [published], waiting: false }));
       await renderCase(client);
       expect(await screen.findByText('Second words')).toBeTruthy();
       expect(screen.queryByRole('header', { name: 'Waiting to be published' })).toBeNull();

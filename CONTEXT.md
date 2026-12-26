@@ -64,10 +64,10 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
 - **Group visibility**: `public` (anyone can read its posts) or `private` (only members can read its posts).
   - Not: Join policy.
 - **Join policy**: `open` (join at once) or `approval` (an organizer accepts a request).
-  - Not: Visibility. A public group can require approval.
+  - Not: Visibility. A public group can require approval; a private one always does.
 - **Membership**: The record that a member belongs to a group, with role `member`, `organizer`, or `owner`. Joining is how you follow a group (US-25).
   - Not: A follow. There is no separate group follow.
-- **Join request**: A pending ask to join an approval group.
+- **Join request**: A pending ask to join an approval group, or to come back to a group after a removal.
   - Not: An invite code.
 - **Organizer**: A member who manages one group: approves requests, removes members, hides posts and comments in that group (US-28).
   - Not: A moderator. An organizer has no power outside the group.
@@ -138,7 +138,7 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: Notifications.
 - **Conversation**: A private thread. Kind `direct` (two members) or `group_chat` (up to the configured limit).
   - Not: A group. A group chat has no posts, no organizer, and no visibility setting.
-- **Participant**: A member in a conversation.
+- **Participant**: A member in a conversation. The one who started a group chat is its creator, and the only one who can add others.
   - Not: A group member. Pages do not take part in conversations in v1.
 - **Message**: One text item in a conversation.
   - Not: A post or a comment.

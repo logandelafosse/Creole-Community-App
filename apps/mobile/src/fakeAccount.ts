@@ -439,6 +439,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     title?: string;
     messages: Record<string, unknown>[];
     read: Record<string, number>;
+    /** When a chat with no message yet was made. */
+    since?: string;
   };
   const welcome = {
     message_id: 'fake-message-1',
@@ -498,6 +500,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     [
       'claim_decided',
       'claim_submitted',
+      'join_answer',
       'join_request',
       'new_follower',
       'new_message',
@@ -768,7 +771,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       state === 'active'
         ? ok([{ allowed: true, reason: null, active_days: 30, required_days: 30 }])
         : err('not_active'),
-    // Refuses what the server refuses (0032). Keeps no photo: the fake has no media.
+    // Refuses what the server refuses (0032, 0124). Keeps no photo: the fake has no media.
     create_group: (args) => {
       if (state !== 'active') return err('not_active');
       const name = String(args.name ?? '').trim();
@@ -780,7 +783,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         Array.from(name).length > 80 ||
         Array.from(description).length > 1000 ||
         !['public', 'private'].includes(visibility) ||
-        !['open', 'approval'].includes(joinPolicy)
+        !['open', 'approval'].includes(joinPolicy) ||
+        (visibility === 'private' && joinPolicy === 'open')
       ) {
         return err('invalid');
       }
@@ -922,7 +926,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       const rows = [...talks].flatMap(([id, c]) => {
         const last = c.messages[c.messages.length - 1];
-        if (!last || !c.members.includes(me)) return [];
+        if ((!last && c.direct) || !c.members.includes(me)) return [];
         const other = otherIn(c);
         const unread = c.messages.slice(c.read[me] ?? 0).filter((m) => m.sender_actor_id !== me);
         return [
@@ -934,10 +938,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
             other_actor_id: other,
             other_name: other ? nameOf(other) : null,
             other_avatar_media_id: null,
-            last_message_id: last.message_id,
-            last_sender_actor_id: last.sender_actor_id,
-            last_text: last.text,
-            last_at: last.created_at,
+            last_message_id: last?.message_id ?? null,
+            last_sender_actor_id: last?.sender_actor_id ?? null,
+            last_text: last?.text ?? null,
+            last_at: last?.created_at ?? c.since,
             unread_count: unread.length,
           },
         ];
@@ -974,8 +978,21 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (others.some((a) => !(a in NAMES)) || others.length < 2) return err('invalid');
       const id = `fake-chat-${++made}`;
       const members = [me, ...others];
-      talks.set(id, { direct: false, members, title: String(args.title), messages: [], read: {} });
+      const since = now().toISOString();
+      const title = String(args.title);
+      talks.set(id, { direct: false, members, title, messages: [], read: {}, since });
       return ok(id);
+    },
+    group_chat_people: (args) => {
+      const talk = myTalk(args.conversation);
+      if (!talk) return err('not_found');
+      if (talk.direct) return err('invalid');
+      return ok(
+        talk.members
+          .filter((a) => !blocked.has(a))
+          .map((a) => ({ actor_id: a, name: nameOf(a), avatar_media_id: null, me: a === me }))
+          .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+      );
     },
     leave_conversation: (args) => {
       const talk = myTalk(args.conversation);

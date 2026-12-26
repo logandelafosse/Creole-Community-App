@@ -106,8 +106,8 @@ function Form({
       onBusy(false);
       return setFormError(res.code);
     }
-    // The server lists a group chat only after its first message; until then
-    // the shared list holds it, so the chat opens with its title and Leave.
+    // Until the list is read again the shared list holds the new chat, so it
+    // opens with its title and Leave.
     sharedConversations(client).add({
       id: res.value,
       kind: 'group_chat',
