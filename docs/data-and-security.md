@@ -59,6 +59,8 @@ An account can hold these roles. Each one adds to what an ordinary member can do
 | Moderator | The whole community | Reviews reports and page claims, hides content, and warns or suspends members |
 | Admin | The whole community | Everything a moderator does, and also manages invite codes, sign-up mode, approvals, roles, the community rules, and the word filter |
 
+Nobody can open or decide a moderation case about themselves or about a page they manage. Only an admin can hide another admin's profile, and nobody can warn or suspend an admin.
+
 The database checks the role in every function. Hiding a button in the app isn't a protection.
 
 ## Who can see what
