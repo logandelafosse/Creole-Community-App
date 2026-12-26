@@ -3,6 +3,9 @@
 export const URL_NAME = 'EXPO_PUBLIC_SUPABASE_URL';
 export const KEY_NAME = 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY';
 
+/** Expo's command line, at one version. Moved by hand: docs/contributing.md, "Dependencies". */
+export const EAS_CLI = 'eas-cli@28.5.0';
+
 /** The two databases. `variant` is a key of apps/mobile/backends.json, `profile` one of eas.json. */
 export const TARGETS = {
   dev: {

@@ -1,5 +1,6 @@
 import { term } from '@kv/localization';
-import { Button, Sheet } from '@kv/ui/native';
+import { Term } from '@kv/localization/native';
+import { Button, Sheet, Text } from '@kv/ui/native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -83,6 +84,9 @@ export function ActorMenu({
         title={term('graph.blockConfirmTitle', { name })}
         description={term('graph.blockConfirmBody')}
       >
+        <Text tone="muted">
+          <Term k="graph.blockStaffNote" />
+        </Text>
         <View className="gap-2">
           <Button
             testID="actor-menu-block-confirm"

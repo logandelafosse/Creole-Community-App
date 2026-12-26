@@ -98,6 +98,12 @@ describe('ActorMenu', () => {
     const view = await render(<MenuHarness start={NO_RELATIONSHIP} onBlock={onBlock} />);
     await fireEvent.press(screen.getByTestId('actor-menu-block'));
     expect(screen.getByText('Block Rosa?')).toBeTruthy();
+    // It says who a block does not hide the member from (0100).
+    expect(
+      screen.getByText(
+        "If you block a moderator or an admin, they can still see your profile and posts. A group's organizers can still see what you post in their group.",
+      ),
+    ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(onBlock).not.toHaveBeenCalled();
 
