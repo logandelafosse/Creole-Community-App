@@ -13,6 +13,7 @@ import {
   draftOf,
   eventsChanged,
   isOver,
+  nextDayEnd,
   patchOf,
   updateEvent,
   useEvent,
@@ -20,6 +21,7 @@ import {
   type EditDraft,
   type EditDraftErrors,
 } from '../index';
+import { NextDayNote } from './EventParts';
 
 export type EventEditProps = { client: Client; eventId: string; onSaved: () => void };
 
@@ -53,6 +55,8 @@ function Form({ client, event, onSaved }: FormProps) {
     onSaved();
   };
 
+  const nextDay = nextDayEnd(event, draft);
+
   const fields = {
     title: field('title'),
     description: field('description'),
@@ -85,6 +89,7 @@ function Form({ client, event, onSaved }: FormProps) {
         autoCapitalize="none"
         {...fields.ends}
       />
+      {nextDay ? <NextDayNote day={nextDay.slice(0, 10)} /> : null}
       <Input
         testID="event-edit-where"
         label={term(online ? 'screens.eventEdit.link' : 'screens.eventEdit.place')}

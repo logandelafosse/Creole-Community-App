@@ -76,7 +76,7 @@ describe('EventEdit (K85)', () => {
     await screen.findByDisplayValue('Bal de maison');
     await fireEvent.changeText(field('title'), ' ');
     await fireEvent.changeText(field('starts'), 'Friday at 7');
-    await fireEvent.changeText(field('ends'), '2030-03-05 18:00');
+    await fireEvent.changeText(field('ends'), '2030-03-04 21:00');
     await fireEvent.press(screen.getByText('Save changes'));
     expect(screen.getByText('Fill this in.')).toBeTruthy();
     expect(screen.getByText('Write the time like 2030-01-31 18:30.')).toBeTruthy();
@@ -87,6 +87,19 @@ describe('EventEdit (K85)', () => {
     expect(screen.getByText('The end must be after the start.')).toBeTruthy();
     expect(updates(rpc)).toEqual([]);
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  test('an end earlier in the day is the next day, and the form names it', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await screen.findByDisplayValue('Bal de maison');
+    expect(screen.queryByText(/Ends the next day/)).toBeNull();
+    await fireEvent.changeText(field('ends'), '2030-03-05 01:00');
+    expect(screen.getByText('Ends the next day, March 6.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(updates(rpc)).toEqual([
+      ['update_event', { event: 'e1', patch: { ends_at: '2030-03-06 01:00' } }],
+    ]);
   });
 
   test('an online event edits its link, which must be https', async () => {

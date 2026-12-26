@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { eventEnd } from './calendar';
 import type { EventPatch } from './edit';
 export {
+  endsNextDay,
   EVENT_LIMITS,
   filterZones,
   parseDate,
@@ -33,6 +34,7 @@ export {
 export {
   checkDraft,
   draftOf,
+  nextDayEnd,
   patchOf,
   wallTime,
   type EditableEvent,
