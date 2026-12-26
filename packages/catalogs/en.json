@@ -1147,7 +1147,12 @@
       "claim_decided_rejected": "Your claim for {{name}} was not approved",
       "event_changed": "{{name}} changed an event you're going to",
       "event_cancelled": "{{name}} cancelled an event you're going to",
-      "event_reminder": "An event you're going to starts soon"
+      "event_reminder": "An event you're going to starts soon",
+      "join_answer_approved": "Your request to join a group was accepted",
+      "join_answer_declined": "Your request to join a group wasn't accepted this time",
+      "content_hidden_post": "Your post was hidden. The community rules say what fits here.",
+      "content_hidden_comment": "Your comment was hidden. The community rules say what fits here.",
+      "warning": "The moderators sent you a warning. Please read the community rules again."
     },
     "someone": "Someone",
     "unseen": "New",
@@ -1157,12 +1162,13 @@
     },
     "settings": {
       "title": "Notify me about",
-      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app.",
+      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app. You always hear about a warning, or a post or comment of yours that was hidden.",
       "types": {
         "new_message": "Messages",
         "reply": "Comments on my posts",
         "new_follower": "New followers",
         "join_request": "Requests to join my groups",
+        "join_answer": "Answers to my requests to join groups",
         "claim_decided": "Answers to my page claims",
         "claim_submitted": "Page claims to review (moderators)",
         "event_changed": "Changes to events I'm going to",
@@ -1201,6 +1207,18 @@
     "event_reminder": {
       "title": "Event soon",
       "body": "An event you're going to starts soon."
+    },
+    "join_answer": {
+      "title": "Your join request",
+      "body": "There's an answer to your request to join {{group}}."
+    },
+    "content_hidden": {
+      "title": "About something you shared",
+      "body": "Open the app to read more."
+    },
+    "warning": {
+      "title": "A note from the moderators",
+      "body": "Open the app to read it."
     }
   },
   "pages": {

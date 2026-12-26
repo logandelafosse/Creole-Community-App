@@ -111,7 +111,7 @@ What erasing means: we delete your profile, posts, comments, reactions, messages
 
 ## 8. Your choices and rights
 
-You can change or remove your profile details in the app, delete your posts, switch notification types off, block or mute members, and delete your account. To ask for a copy of your data, or to correct or delete data you cannot reach in the app, write to us at [TODO(owner): support email address]. [TODO(owner): rights language for residents of Louisiana, other US states, and the EU or UK, as the lawyer advises.]
+You can change or remove your profile details in the app, delete your posts, switch notification types off (except a warning, or a notice that something of yours was hidden), block or mute members, and delete your account. To ask for a copy of your data, or to correct or delete data you cannot reach in the app, write to us at [TODO(owner): support email address]. [TODO(owner): rights language for residents of Louisiana, other US states, and the EU or UK, as the lawyer advises.]
 
 ## 9. Children
 
