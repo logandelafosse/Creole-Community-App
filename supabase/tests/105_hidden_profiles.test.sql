@@ -32,8 +32,8 @@ select tests.make_member() as h_id \gset
 select actors.actor_of(:'v_id') as v_actor, actors.actor_of(:'h_id') as h_actor \gset
 
 -- The hidden member's name and picture, then everything the viewer can meet
--- them through: a post, a comment, follows both ways, a direct conversation,
--- a group, an event they organize.
+-- them through: a post, a comment, follows both ways, a direct conversation, a
+-- group chat, a group, an event they organize.
 select pg_temp.as_account(:'h_id', format(
   'select api.update_my_profile(%L) is not null',
   jsonb_build_object('display_name', :'marker'))) as _ \gset
@@ -53,6 +53,10 @@ select pg_temp.as_account(:'v_id', format('select api.follow(%L)::text', :'h_act
 select pg_temp.as_account(:'h_id', format('select api.open_direct(%L)::text', :'v_actor')) as conv \gset
 select pg_temp.as_account(:'h_id', format('select api.send(%L, ''Hello'')::text', :'conv')) as _ \gset
 
+select tests.make_member() as o_id \gset
+select pg_temp.as_account(:'v_id', format(
+  'select api.create_group_chat(%L::uuid[], ''Porch'')::text',
+  array[:'h_actor', actors.actor_of(:'o_id')])) as chat \gset
 insert into groups.groups (name, visibility, join_policy) values ('Open group', 'public', 'open')
 returning group_id as grp \gset
 insert into groups.memberships (group_id, actor_id, role) values
@@ -86,6 +90,7 @@ insert into checked values
   ('api.my_blocked()', 'select to_jsonb(r) from api.my_blocked() r'),
   ('api.list_conversations(timestamp with time zone,uuid)',
      'select to_jsonb(r) from api.list_conversations() r'),
+  ('api.group_chat_people(uuid)', format('select to_jsonb(r) from api.group_chat_people(%L) r', :'chat')),
   ('api.group_members(uuid,timestamp with time zone,uuid,integer)',
      format('select to_jsonb(r) from api.group_members(%L) r', :'grp')),
   ('api.list_events(text,uuid,text)', 'select to_jsonb(r) from api.list_events() r'),

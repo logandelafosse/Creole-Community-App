@@ -1,4 +1,5 @@
 // Messaging: React Native entry (module-owned components).
+export { ChatPeopleButton, type ChatPeopleButtonProps } from './components/ChatPeopleButton';
 export { ChatThread, type ChatThreadProps } from './components/ChatThread';
 export { ConversationList, type ConversationListProps } from './components/ConversationList';
 export {

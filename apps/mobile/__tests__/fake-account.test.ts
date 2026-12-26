@@ -68,6 +68,7 @@ import {
   getGroupChatMax,
   getMessagePolicy,
   leaveConversation,
+  listChatPeople,
   listConversations,
   listMessages,
   markRead,
@@ -573,6 +574,12 @@ describe('fake account client', () => {
     const made = await createGroupChat(client, ids, 'Supper');
     expect(made.ok).toBe(true);
     const id = made.ok ? made.value : '';
+    const listed = await listConversations(client);
+    expect(listed.ok && listed.value.items.find((c) => c.id === id)?.last).toBeNull();
+    const inChat = await listChatPeople(client, id);
+    expect(inChat.ok && inChat.value.filter((p) => p.me)).toHaveLength(1);
+    expect(inChat.ok && inChat.value.map((p) => p.id).sort()).toEqual(['fake-actor', ...ids]);
+    expect(await listChatPeople(client, 'fake-talk')).toEqual({ ok: false, code: 'invalid' });
     expect(await send(client, id, 'Hello all')).toMatchObject({ ok: true });
     const titles = async () => {
       const list = await listConversations(client);
