@@ -1,6 +1,8 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { Text } from 'react-native';
+
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { CaseView, isDecided } from '../../native';
 
@@ -92,6 +94,24 @@ describe('CaseView', () => {
     await renderCase(client);
     expect(await screen.findByLabelText('Reported message: Threat')).toBeTruthy();
     expect(screen.getByLabelText('Earlier message: Hi')).toBeTruthy();
+  });
+
+  test.each([
+    ['post', { text: 'Look', photo_media_ids: ['m1', 'm2'] }, 'm1 m2'],
+    ['profile', { display_name: 'Fake Ada', avatar_media_id: 'face' }, 'face'],
+  ])('draws the photos a %s snapshot names', async (type, snapshot, drawn) => {
+    const { client } = reader(caseRow(type, snapshot));
+    await render(
+      <CaseView
+        client={client}
+        caseId="k1"
+        onDone={jest.fn()}
+        onOpenActor={jest.fn()}
+        renderPhotos={(ids) => <Text>{ids.join(' ')}</Text>}
+      />,
+    );
+    expect(await screen.findByText(drawn)).toBeTruthy();
+    expect(screen.getByText(`Photos: ${drawn.split(' ').length}`)).toBeTruthy();
   });
 
   test('a subject that was gone before the first report says nothing was saved', async () => {
