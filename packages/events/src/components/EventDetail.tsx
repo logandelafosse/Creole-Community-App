@@ -9,7 +9,7 @@ import { openExternal } from '@kv/kernel/native';
 import { errorText, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Badge, Button, Card, EmptyState, ErrorState, Text } from '@kv/ui/native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { addToPhoneCalendar } from './addToCalendar';
@@ -29,6 +29,8 @@ export type EventDetailProps = {
   onOpenOrganizer: (actorId: string) => void;
   /** Opens the edit screen; without it, the organizer gets Cancel event only. */
   onEdit?: (eventId: string) => void;
+  /** Told the event each time it is read or changes here, so the screen around it can follow. */
+  onEvent?: (event: CommunityEvent) => void;
 };
 
 function Organizer({ event, onOpen }: { event: CommunityEvent; onOpen: () => void }) {
@@ -55,12 +57,22 @@ function Organizer({ event, onOpen }: { event: CommunityEvent; onOpen: () => voi
   );
 }
 
-export function EventDetail({ client, eventId, onOpenOrganizer, onEdit }: EventDetailProps) {
+export function EventDetail({
+  client,
+  eventId,
+  onOpenOrganizer,
+  onEdit,
+  onEvent,
+}: EventDetailProps) {
   const ev = useEvent(client, eventId);
   const [note, setNote] = useState<{ error: string } | { downloaded: true } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const adding = useRef(false);
+  const shown = ev.load.kind === 'ready' ? ev.load.event : null;
+  useEffect(() => {
+    if (shown) onEvent?.(shown);
+  }, [shown, onEvent]);
 
   if (ev.load.kind === 'loading') {
     return <ActivityIndicator className="py-6" accessibilityLabel={t('app.loading')} />;

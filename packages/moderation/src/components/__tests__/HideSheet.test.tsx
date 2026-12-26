@@ -34,6 +34,8 @@ describe('HideSheet', () => {
     const { client, rpc } = fakeClient(ok(3));
     const { view, onHidden } = await show(client);
     expect(await screen.findByText('Hide this post?')).toBeTruthy();
+    // It scrolls, so Hide can be reached above the keyboard.
+    expect(screen.getByTestId('sheet-scroll')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Hide' }).props.accessibilityState).toMatchObject({
       disabled: true,
     });

@@ -3,7 +3,7 @@ import { ShownText } from '@kv/localization/native';
 import { ScreenTop, Text } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { createContext, useContext, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IrisHero } from './IrisMark';
@@ -33,7 +33,8 @@ export function goBack() {
  * The generic screen container: safe area, scrolling, and the screen's top,
  * with the screen's content below. A screen opened from another one gets the
  * kit's ScreenTop (round Back and the name); a tab or gate screen shows its name
- * as a large title. A footer stays at the bottom, under the scrolling part.
+ * as a large title. The scrolling part ends above the keyboard. A footer stays at
+ * the bottom, under the scrolling part and behind the keyboard.
  */
 export function Placeholder({
   title,
@@ -63,18 +64,35 @@ export function Placeholder({
           backTestID="screen-back"
         />
       ) : null}
-      <ScrollView
-        keyboardShouldPersistTaps={keyboardShouldPersistTaps}
-        contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}
+      {/* One way per phone, so the room for the keyboard is made once. iOS: the scroll
+          view's own insets, which also bring the field into view. Android has none
+          and draws edge to edge, so the window doesn't shrink: padding makes the
+          room, and its scroll view then shows the field. */}
+      <KeyboardAvoidingView
+        testID="screen-keyboard"
+        className="flex-1"
+        behavior="padding"
+        enabled={Platform.OS === 'android'}
       >
-        {hero ? <IrisHero /> : null}
-        {back ? null : (
-          <Text variant="display" accessibilityRole="header" accessibilityLabel={shownLabel(title)}>
-            <ShownText value={title} />
-          </Text>
-        )}
-        {children}
-      </ScrollView>
+        <ScrollView
+          testID="screen-scroll"
+          keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+          automaticallyAdjustKeyboardInsets
+          contentContainerClassName={back ? 'gap-4 px-6 pb-6 pt-3' : 'gap-4 p-6'}
+        >
+          {hero ? <IrisHero /> : null}
+          {back ? null : (
+            <Text
+              variant="display"
+              accessibilityRole="header"
+              accessibilityLabel={shownLabel(title)}
+            >
+              <ShownText value={title} />
+            </Text>
+          )}
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
       {shown ? <View className="px-6 pb-7 pt-2">{shown}</View> : null}
     </SafeAreaView>
   );

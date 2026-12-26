@@ -122,6 +122,16 @@ export async function hasSession(client: Client): Promise<Result<boolean>> {
   }
 }
 
+/**
+ * Reads the session again after a renewal failed, asking the server even when
+ * it was asked a moment ago: auth-js otherwise repeats a failed renewal's
+ * answer for a minute, so a person who is back online would press Retry in vain.
+ */
+export function retrySession(client: Client): Promise<Result<boolean>> {
+  (client.auth as unknown as { lastRefreshFailure: unknown }).lastRefreshFailure = null;
+  return hasSession(client);
+}
+
 /** The signed-in account's id, or null when no one is signed in on this phone. */
 export async function signedInAccount(client: Client): Promise<string | null> {
   try {
@@ -136,7 +146,8 @@ export async function signedInAccount(client: Client): Promise<string | null> {
  * The account whose session this phone keeps, read without needing a refresh:
  * an expired session read offline still names its account (getSession can't
  * refresh it, so signedInAccount says null). For a sign-out, which has to know
- * whose data on this phone to forget. Null when no session is stored.
+ * whose data on this phone to forget, and for the gate, to tell a session it
+ * can't check yet from one that ended. Null when no session is stored.
  */
 export async function storedAccount(client: Client): Promise<string | null> {
   const live = await signedInAccount(client);

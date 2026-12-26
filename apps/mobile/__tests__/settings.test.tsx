@@ -10,6 +10,7 @@ import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-h
 import { clearAvatarCache } from '@/media/avatars';
 
 let mockBlocked: { actor_id: string; kind: string; name: string; blocked_at: string }[] = [];
+let mockMuted: { actor_id: string; kind: string; name: string; muted_at: string }[] = [];
 let mockRoles: string[] = [];
 let mockFeedbackOn = true;
 // Codes the next calls of an RPC fail with, one per call.
@@ -21,7 +22,8 @@ const mockRpc = jest.fn(async (name: string) => {
   if (name === 'get_preferences') return ok([]);
   if (name === 'get_message_policy') return ok('everyone');
   if (name === 'my_blocked') return ok(mockBlocked);
-  if (name === 'unblock') return ok(null);
+  if (name === 'my_muted') return ok(mockMuted);
+  if (name === 'unblock' || name === 'unmute') return ok(null);
   if (name === 'request_deletion') return ok('2027-01-01T12:00:00+00:00');
   if (name === 'feedback_settings') {
     return ok([
@@ -72,6 +74,7 @@ jest.mock('@/gate/appGate', () => ({ appGate: { refresh: () => mockRefresh() } }
 
 beforeEach(() => {
   mockBlocked = [];
+  mockMuted = [];
   mockRoles = [];
   mockFeedbackOn = true;
   mockData.clear();
@@ -108,6 +111,7 @@ test('Settings holds every preference, in sections', async () => {
     'Privacy and safety',
     'Who can message you',
     'Blocked',
+    'People you mute',
     'Notifications',
     'Notify me about',
     'Help and feedback',
@@ -124,6 +128,7 @@ test('Settings holds every preference, in sections', async () => {
   }
   expect(screen.getByTestId('message-policy-following')).toBeTruthy();
   expect(await screen.findByText("You haven't blocked anyone")).toBeTruthy();
+  expect(await screen.findByText("You haven't muted anyone")).toBeTruthy();
   expect(unlabeledControls(screen.toJSON())).toEqual([]);
   expect(smallTouchTargets(screen.toJSON())).toEqual([]);
 });
@@ -179,6 +184,16 @@ test('Unblock failing says so and keeps the row', async () => {
   );
   expect(screen.getByText('Rémi Fontenot')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Unblock Rémi Fontenot' })).toBeTruthy();
+});
+
+test('the list of whom I mute shows them, and Unmute removes them', async () => {
+  mockMuted = [
+    { actor_id: 'x1', kind: 'member', name: 'Rémi Fontenot', muted_at: '2026-12-01T00:00:00Z' },
+  ];
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Unmute Rémi Fontenot' }));
+  expect(mockRpc).toHaveBeenCalledWith('unmute', { actor: 'x1' });
+  expect(screen.queryByText('Rémi Fontenot')).toBeNull();
 });
 
 test('a member sees no staff section', async () => {

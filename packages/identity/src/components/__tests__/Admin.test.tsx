@@ -1,9 +1,10 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { Text } from '@kv/ui/native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Share } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../../../tools/jest/deferred';
 import {
   AdminOnly,
   InviteCodes,
@@ -13,14 +14,27 @@ import {
   StaffOnly,
 } from '../../native';
 
-type Handlers = Record<string, (args: Record<string, unknown>) => Result<unknown>>;
+type Handlers = Record<
+  string,
+  (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>
+>;
 
 function fakeClient(handlers: Handlers) {
   const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
     const handler = handlers[name];
     return handler ? handler(args) : err('not_found');
   });
-  return { client: { rpc } as unknown as Client, rpc };
+  const calls = (name: string) => rpc.mock.calls.filter(([called]) => called === name).length;
+  return { client: { rpc } as unknown as Client, rpc, calls };
+}
+
+/** Two presses that land before the screen draws again. */
+async function doubleTap(button: { props: Record<string, unknown> }) {
+  const onClick = button.props.onClick as (event: unknown) => void;
+  await act(async () => {
+    onClick({ nativeEvent: {} });
+    onClick({ nativeEvent: {} });
+  });
 }
 
 const codeRow = (id: number, over: Record<string, unknown> = {}) => ({
@@ -75,8 +89,11 @@ test.each([
 });
 
 describe('SignupModeSetting', () => {
-  test('shows the current mode and saves a new one', async () => {
-    const { client, rpc } = fakeClient({
+  const OPEN_QUESTION =
+    "Let anyone join? People can then sign up without an invite code or an admin's approval.";
+
+  test('shows the current mode, and opens sign-up to everyone only after the confirm step', async () => {
+    const { client, rpc, calls } = fakeClient({
       get_signup_mode: () => ok('invite_only'),
       set_signup_mode: () => ok(null),
     });
@@ -87,25 +104,103 @@ describe('SignupModeSetting', () => {
     expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Anyone can join' }));
+    expect(calls('set_signup_mode')).toBe(0);
+    expect(screen.getByText(OPEN_QUESTION)).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, let anyone join' }));
     expect(rpc).toHaveBeenCalledWith('set_signup_mode', { mode: 'open' });
     expect(await screen.findByText('Sign-up mode saved.')).toBeTruthy();
+    expect(screen.queryByText(OPEN_QUESTION)).toBeNull();
     expect(
       screen.getByRole('radio', { name: 'Anyone can join' }).props.accessibilityState.checked,
     ).toBe(true);
   });
 
-  test('keeps the old mode when saving fails', async () => {
-    const { client } = fakeClient({
-      get_signup_mode: () => ok('approval'),
-      set_signup_mode: () => err('forbidden'),
+  test('Keep it as it is closes the question and saves nothing', async () => {
+    const { client, calls } = fakeClient({ get_signup_mode: () => ok('invite_only') });
+    await render(<SignupModeSetting client={client} />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Anyone can join' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep it as it is' }));
+    expect(screen.queryByText(OPEN_QUESTION)).toBeNull();
+    expect(calls('set_signup_mode')).toBe(0);
+    expect(
+      screen.getByRole('radio', { name: 'Invite code needed' }).props.accessibilityState.checked,
+    ).toBe(true);
+  });
+
+  test.each([
+    ['open', 'Invite code needed', 'invite_only'],
+    ['open', 'An admin approves each account', 'approval'],
+    ['invite_only', 'An admin approves each account', 'approval'],
+    ['approval', 'Invite code needed', 'invite_only'],
+  ])('from %s, "%s" saves without a question', async (from, label, to) => {
+    const { client, rpc } = fakeClient({
+      get_signup_mode: () => ok(from),
+      set_signup_mode: () => ok(null),
+    });
+    await render(<SignupModeSetting client={client} />);
+    await fireEvent.press(await screen.findByRole('radio', { name: label }));
+    expect(rpc).toHaveBeenCalledWith('set_signup_mode', { mode: to });
+    expect(await screen.findByText('Sign-up mode saved.')).toBeTruthy();
+  });
+
+  test('another mode chosen while the question shows replaces it', async () => {
+    const { client, rpc, calls } = fakeClient({
+      get_signup_mode: () => ok('invite_only'),
+      set_signup_mode: () => ok(null),
     });
     await render(<SignupModeSetting client={client} />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Anyone can join' }));
+    // The mode in use: nothing to save, and the question is answered.
+    await fireEvent.press(screen.getByRole('radio', { name: 'Invite code needed' }));
+    expect(screen.queryByText(OPEN_QUESTION)).toBeNull();
+    expect(calls('set_signup_mode')).toBe(0);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Anyone can join' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'An admin approves each account' }));
+    expect(screen.queryByText(OPEN_QUESTION)).toBeNull();
+    expect(calls('set_signup_mode')).toBe(1);
+    expect(rpc).toHaveBeenCalledWith('set_signup_mode', { mode: 'approval' });
+  });
+
+  test('a double tap on yes sends once', async () => {
+    const sent = deferred<Result<unknown>>();
+    const { client, calls } = fakeClient({
+      get_signup_mode: () => ok('invite_only'),
+      set_signup_mode: () => sent.promise,
+    });
+    await render(<SignupModeSetting client={client} />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Anyone can join' }));
+    await doubleTap(screen.getByRole('button', { name: 'Yes, let anyone join' }));
+    await act(() => sent.resolve(ok(null)));
+    expect(await screen.findByText('Sign-up mode saved.')).toBeTruthy();
+    expect(calls('set_signup_mode')).toBe(1);
+  });
+
+  test('keeps the old mode when saving fails, and a second try goes out', async () => {
+    let fails = true;
+    const { client, calls } = fakeClient({
+      get_signup_mode: () => ok('approval'),
+      set_signup_mode: () => (fails ? err('forbidden') : ok(null)),
+    });
+    await render(<SignupModeSetting client={client} />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Anyone can join' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, let anyone join' }));
     expect(await screen.findByText("You can't do that.")).toBeTruthy();
     expect(
       screen.getByRole('radio', { name: 'An admin approves each account' }).props.accessibilityState
         .checked,
     ).toBe(true);
+
+    fails = false;
+    await fireEvent.press(screen.getByRole('radio', { name: 'Anyone can join' }));
+    // The old error doesn't sit beside the new question.
+    expect(screen.queryByText("You can't do that.")).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, let anyone join' }));
+    expect(await screen.findByText('Sign-up mode saved.')).toBeTruthy();
+    expect(calls('set_signup_mode')).toBe(2);
   });
 });
 
@@ -113,6 +208,7 @@ describe('InviteCodes', () => {
   test('makes codes, shows them once with a share button, and lists them', async () => {
     let made = false;
     const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(0),
       list_invite_codes: () =>
         ok(made ? [codeRow(2, { uses: 0, max_uses: 2 }), codeRow(1)] : [codeRow(1)]),
       create_invite_codes: () => {
@@ -144,7 +240,10 @@ describe('InviteCodes', () => {
   });
 
   test('names a field that is out of range and calls nothing', async () => {
-    const { client, rpc } = fakeClient({ list_invite_codes: () => ok([]) });
+    const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(14),
+      list_invite_codes: () => ok([]),
+    });
     await render(<InviteCodes client={client} />);
     expect(await screen.findByText('No codes yet.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('How many codes'), '0');
@@ -156,6 +255,7 @@ describe('InviteCodes', () => {
   test('pages through the list', async () => {
     const first = Array.from({ length: 50 }, (_, i) => codeRow(100 - i));
     const { client, rpc } = fakeClient({
+      get_invite_default_days: () => ok(14),
       list_invite_codes: (a) => ok(a.before_id ? [codeRow(1)] : first),
     });
     await render(<InviteCodes client={client} />);
@@ -258,7 +358,7 @@ describe('Moderators', () => {
   const mo = { account_id: 'a2', actor_id: 'm2', name: 'Mo', roles: ['moderator'] };
   const bea = { account_id: 'a3', actor_id: 'm3', name: 'Bea', roles: [] };
 
-  test('lists the staff, finds a member and names them a moderator', async () => {
+  test('lists the staff, finds a member and names them a moderator after the confirm step', async () => {
     let staff = [ada, mo];
     const { client, rpc } = fakeClient({
       list_staff: (args) => ok(args.search ? [bea] : staff),
@@ -277,6 +377,15 @@ describe('Moderators', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
     expect(rpc).toHaveBeenCalledWith('list_staff', { search: 'bea' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Make Bea a moderator' }));
+    expect(rpc).not.toHaveBeenCalledWith('set_role', expect.anything());
+    expect(
+      screen.getByText(
+        'Make Bea a moderator? They can then review reports, hide content, and warn or suspend members.',
+      ),
+    ).toBeTruthy();
+    expect(unlabeledControls(view.toJSON() as never)).toEqual([]);
+    expect(smallTouchTargets(view.toJSON() as never)).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, make moderator' }));
     expect(rpc).toHaveBeenCalledWith('set_role', {
       account: 'a3',
       role: 'moderator',
@@ -285,6 +394,66 @@ describe('Moderators', () => {
     expect(await screen.findByText('Bea is now a moderator.')).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTestId('staff-row')).toHaveLength(3));
     expect(screen.queryAllByTestId('found-row')).toHaveLength(0);
+  });
+
+  test('names an admin only after a question that says what they can do', async () => {
+    const { client, rpc, calls } = fakeClient({
+      list_staff: (args) => ok(args.search ? [bea] : [ada]),
+      set_role: () => ok(true),
+    });
+    await render(<Moderators client={client} />);
+    await fireEvent.changeText(await screen.findByLabelText('Find a member by name'), 'bea');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Make Bea an admin' }));
+    const question =
+      'Make Bea an admin? They can then do everything on this screen: give out invite codes, change who can sign up, and name or remove admins.';
+    expect(screen.getByText(question)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: "Don't change" }));
+    expect(screen.queryByText(question)).toBeNull();
+    expect(calls('set_role')).toBe(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Bea an admin' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, make admin' }));
+    expect(rpc).toHaveBeenCalledWith('set_role', { account: 'a3', role: 'admin', granted: true });
+    expect(await screen.findByText('Bea is now an admin.')).toBeTruthy();
+  });
+
+  test.each([
+    ['naming an admin', 'Make Bea an admin', 'Yes, make admin'],
+    ['removing a role', 'Remove Mo as moderator', 'Yes, remove'],
+  ])('a double tap on yes sends once: %s', async (_what, ask, yes) => {
+    const sent = deferred<Result<unknown>>();
+    const { client, calls } = fakeClient({
+      list_staff: (args) => ok(args.search ? [bea] : [ada, mo]),
+      set_role: () => sent.promise,
+    });
+    await render(<Moderators client={client} />);
+    await fireEvent.changeText(await screen.findByLabelText('Find a member by name'), 'bea');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByTestId('found-row');
+    await fireEvent.press(screen.getByRole('button', { name: ask }));
+    await doubleTap(screen.getByRole('button', { name: yes }));
+    await act(() => sent.resolve(ok(true)));
+    await waitFor(() => expect(screen.queryByTestId('found-row')).toBeNull());
+    expect(calls('set_role')).toBe(1);
+  });
+
+  test('a refused change says why and can be tried again', async () => {
+    let fails = true;
+    const { client, calls } = fakeClient({
+      list_staff: (args) => ok(args.search ? [bea] : [ada]),
+      set_role: () => (fails ? err('forbidden') : ok(true)),
+    });
+    await render(<Moderators client={client} />);
+    await fireEvent.changeText(await screen.findByLabelText('Find a member by name'), 'bea');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    for (const shown of ["You can't do that.", 'Bea is now an admin.']) {
+      await fireEvent.press(await screen.findByRole('button', { name: 'Make Bea an admin' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Yes, make admin' }));
+      expect(await screen.findByText(shown)).toBeTruthy();
+      fails = false;
+    }
+    expect(calls('set_role')).toBe(2);
   });
 
   test('removes a role only after the confirm step, and shows the last-admin refusal', async () => {

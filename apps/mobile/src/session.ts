@@ -9,6 +9,7 @@ import { expoGoLink, inExpoGo } from '@kv/kernel/native';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { callFailed } from './gate/refusals';
 import { deviceStorage } from './storage';
 
 let made = false;
@@ -52,6 +53,7 @@ function make() {
     publishableKey,
     storage: deviceStorage(),
     detectSessionInUrl: Platform.OS === 'web',
+    onFailure: callFailed,
   });
   adapter = createProviderAdapter(client, redirectUrl());
 }
