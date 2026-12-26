@@ -14,6 +14,16 @@ function runHook(script, payload) {
 }
 
 describe('PreToolUse path guard', () => {
+  test('the settings run it for edits and for shell commands', () => {
+    const { hooks } = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+    const guard = hooks.PreToolUse.find((h) =>
+      h.hooks.some((x) => x.command.includes('hook-guard-paths.mjs')),
+    );
+    expect(guard.matcher.split('|')).toEqual(
+      expect.arrayContaining(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash']),
+    );
+  });
+
   const edit = (file_path) =>
     runHook('hook-guard-paths.mjs', { tool_name: 'Edit', tool_input: { file_path } });
 
