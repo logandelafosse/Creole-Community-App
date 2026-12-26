@@ -1154,7 +1154,7 @@
     },
     "settings": {
       "title": "Notify me about",
-      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app. Notices about a warning or about something of yours that was hidden always reach you.",
+      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app. You always hear about a warning, or a post or comment of yours that was hidden.",
       "types": {
         "new_message": "Messages",
         "reply": "Comments on my posts",
