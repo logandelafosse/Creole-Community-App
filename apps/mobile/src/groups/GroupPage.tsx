@@ -110,7 +110,7 @@ function Ready({
             />
           </>
         ) : null}
-        <JoinButton client={client} group={group} onJoined={reload} />
+        <JoinButton client={client} group={group} onJoined={reload} onWithdrawn={reload} />
         {group.may.leave ? (
           <Button
             testID="group-leave"
