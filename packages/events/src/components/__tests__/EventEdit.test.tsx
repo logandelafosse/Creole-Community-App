@@ -152,6 +152,23 @@ describe('EventEdit (K85)', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  test('a change that waits for review says so before going back', async () => {
+    const onSaved = jest.fn();
+    const reason = 'held_for_review';
+    const update_event = () => ok([{ event_id: 'e1', post_id: 'p1', state: 'held', reason }]);
+    const view = await show(fakeClient({ update_event }).client, onSaved);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('title'), 'Bal de maison, encore');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Thanks\. This will be checked before others see it\. Only you can see this for now\./,
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    await fireEvent.press(screen.getByText('Open the event'));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ['not theirs', { mine: false }],
     ['cancelled', { state: 'cancelled' }],
