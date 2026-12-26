@@ -1,7 +1,7 @@
 -- 0104: a held comment that a moderator or an organizer publishes tells the post's author, in
 -- a group too, unless the author can no longer read it or one of the two blocks the other.
 begin;
-select plan(14);
+select plan(15);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -88,6 +88,10 @@ delete from graph.mutes;
 select pg_temp.held(:'c_id', :'pub_post') as h_gone \gset
 select pg_temp.as_account(:'a_id', format('select api.delete_post(%L)::text', :'pub_post')) as x \gset ignored_
 select is(pg_temp.publish(:'mod_id', :'h_gone') || pg_temp.told(:'h_gone'), 'ok0', 'or on a post they deleted');
+select is(
+  (select payload -> 'recipients' from kernel.domain_events
+   where event_type = 'comment.created' and payload ->> 'comment_id' = :'h_gone' and payload ->> 'state' = 'published'),
+  '[]'::jsonb, 'which the event says too');
 select pg_temp.post(:'c_id', :'pub_id') as own_post \gset
 select pg_temp.held(:'c_id', :'own_post') as h_own \gset
 select is(pg_temp.publish(:'mod_id', :'h_own') || pg_temp.told(:'h_own'), 'ok0', 'nor of their own comment');
