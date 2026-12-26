@@ -205,7 +205,7 @@ There are four storage buckets:
 | `claims` | Proof sent with a page claim | The member who sent it, moderators, and admins |
 | `feedback` | Screenshots sent with feedback | The member who sent them |
 
-The database lists a photo's address to the member who uploaded it and to people who can see the profile, group, or post that shows the photo.
+The database lists a photo's address to the member who uploaded it and to people who can see the profile, group, or post that shows the photo, or open a moderation case that names it.
 
 A link to a post's photo that was opened before the post was hidden works until it expires. The project owner opens feedback screenshots with a script that makes short-lived links. Anyone who holds the project's service role key can read every bucket.
 

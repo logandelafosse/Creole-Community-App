@@ -11,12 +11,13 @@
 --                   lists, an organizer's member and request lists, a direct conversation
 --   group photo     every member, while the group is active: search shows private groups too
 --   post photo      whoever may see a post that holds it (content.visible_to)
+--   in a case       also whoever may open a moderation case that names the photo (0112)
 --
 -- media stays unaware of the modules above it: each one adds a policy of its own to
 -- media.media, as content does for the posts bucket (0074). Policies add up, and a photo
 -- no policy names shows to nobody but its owner.
 --
--- Security summary: media_visible narrowed; four new select policies on media.media; three
+-- Security summary: media_visible narrowed; five new select policies on media.media; three
 -- new helpers (security definer, search_path pinned, executable by authenticated only)
 -- that answer yes or no for auth.uid(); graph.has_blocked is for them, with no grants. No
 -- Storage policy changes.
@@ -49,6 +50,15 @@ as $$
     where k.blocker_actor_id = has_blocked.viewer and k.blocked_actor_id = has_blocked.actor)
 $$;
 revoke all on function graph.has_blocked(uuid, uuid) from public, anon;
+
+-- moderation --------------------------------------------------------------------
+
+-- moderation.may_see_case_photo (0112) also decides who opens the file in Storage.
+create policy media_case_photos on media.media
+  for select to authenticated
+  using (purpose in ('post', 'avatar')
+         and (select identity.can_participate((select auth.uid())))
+         and moderation.may_see_case_photo(media_id));
 
 -- groups ------------------------------------------------------------------------
 

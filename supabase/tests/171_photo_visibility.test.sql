@@ -1,6 +1,6 @@
 -- 0141: api.media_view lists a photo's record to the people who may see the photo.
 begin;
-select plan(47);
+select plan(52);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -175,6 +175,24 @@ insert into moderation.hidden_subjects (subject_type, subject_id) values ('post'
 select is(pg_temp.gets(:'m_id', :'pub_id'), 'no', 'a hidden post''s photo does not show');
 delete from moderation.hidden_subjects where subject_type = 'post';
 
+-- Photos in a moderation case (0112): a held post opens one by itself -------------------
+select is(pg_temp.gets(:'mod_id', :'held_id') || pg_temp.gets(:'adm_id', :'held_id'), 'yesyes',
+  'the photo of a post held for review shows to the people who decide its case');
+select is(pg_temp.gets(:'mod_id', :'grp_id') || pg_temp.gets(:'adm_id', :'grp_id'), 'nono',
+  'a private group''s post that no case names does not');
+insert into moderation.hidden_subjects (subject_type, subject_id)
+values ('profile', actors.actor_of(:'a_id'));
+select is(pg_temp.gets(:'mod_id', :'ava_id'), 'no', 'a hidden profile''s photo does not show to a moderator');
+with c as (
+  insert into moderation.cases (subject_type, subject_id, scope_kind)
+  values ('profile', actors.actor_of(:'a_id'), 'global') returning case_id)
+insert into moderation.evidence (case_id, snapshot)
+select case_id, actors.profile_snapshot(actors.actor_of(:'a_id')) from c;
+select is(pg_temp.gets(:'mod_id', :'ava_id'), 'yes', 'until a case names it');
+select is(pg_temp.gets(:'m_id', :'ava_id') || pg_temp.gets(:'m_id', :'held_id'), 'nono',
+  'and neither shows to a member because of a case');
+delete from moderation.hidden_subjects where subject_type = 'profile';
+
 -- Claim proof and screenshots, as before --------------------------------------------
 select pg_temp.photo(:'a_id', 'claim') as id \gset cl_
 select pg_temp.photo(:'a_id', 'feedback') as id \gset fb_
@@ -195,7 +213,7 @@ select is(pg_temp.gets(:'m_id', :'ava_id') || pg_temp.gets(:'m_id', :'pub_id'), 
 select is(
   array(select polname::text from pg_policy where polrelid = 'media.media'::regclass
           and polcmd = 'r' order by 1),
-  array['media_conversation_photos', 'media_group_photos', 'media_member_photos',
+  array['media_case_photos', 'media_conversation_photos', 'media_group_photos', 'media_member_photos',
         'media_post_photos', 'media_visible'],
   'each module says who sees its own photos');
 select ok(
