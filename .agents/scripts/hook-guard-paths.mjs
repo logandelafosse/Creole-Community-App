@@ -1,38 +1,55 @@
 #!/usr/bin/env node
 /**
- * Claude Code PreToolUse hook: refuses agent edits to protected paths.
+ * Claude Code PreToolUse hook: checks protected files. It refuses an agent's change to one,
+ * whether the call is an edit tool's or a shell command that plainly writes the file.
  * Reads the hook payload from stdin. Exit 2 blocks the tool call and shows stderr to the agent.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { OWNER_FILES } from './lib/protected.mjs';
+import { shellWrites } from './lib/shell-writes.mjs';
 
 export const PROTECTED = [
-  {
-    test: (rel) => rel.startsWith('.github/workflows/'),
-    why: 'Workflows need a person to change them.',
-  },
+  ...OWNER_FILES,
   {
     test: (rel) => path.basename(rel) === 'database.types.ts',
     why: 'Generated file. Regenerate it with the project script.',
   },
   {
-    test: (rel) => /invariant_exemptions/.test(rel),
-    why: 'The invariant exemption list is owner-reviewed.',
-  },
-  {
-    test: (rel, abs) => rel.startsWith('supabase/migrations/') && fs.existsSync(abs),
+    // A pattern (*.sql) stands for files that are there.
+    test: (rel, abs) =>
+      rel.startsWith('supabase/migrations/') && (/[*?[]/.test(rel) || fs.existsSync(abs)),
     why: 'Existing migrations are immutable. Add a new migration file instead.',
   },
 ];
 
-export function check(payload, root = process.cwd()) {
+const SELF = '.agents/scripts/hook-guard-paths.mjs';
+
+/** The checkout of this repo a file is in, a second worktree included; null outside one. */
+function checkoutOf(file) {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, SELF))) return dir;
+    if (dir === path.dirname(dir)) return null;
+  }
+}
+
+/** Why the call is refused, or null. `cwd` is the folder the agent is in, anywhere in the repo. */
+export function check(payload, cwd = process.cwd()) {
   const input = payload.tool_input || {};
   const file = input.file_path || input.notebook_path;
-  if (!file) return null;
-  const abs = path.resolve(root, file);
-  const rel = path.relative(root, abs).split(path.sep).join('/');
-  const hit = PROTECTED.find((p) => p.test(rel, abs));
-  return hit ? `Refused: ${rel} is protected. ${hit.why}` : null;
+  const files = file
+    ? [path.resolve(cwd, file)]
+    : typeof input.command === 'string'
+      ? shellWrites(input.command, cwd, checkoutOf(path.join(cwd, '_')) ?? cwd)
+      : [];
+  for (const abs of files) {
+    const root = checkoutOf(abs);
+    if (!root) continue;
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    const hit = PROTECTED.find((p) => p.test(rel, abs));
+    if (hit) return `Refused: ${rel} is protected. ${hit.why}`;
+  }
+  return null;
 }
 
 function main() {

@@ -43,6 +43,85 @@ describe('PreToolUse path guard', () => {
   test('allows an ordinary source file', () => {
     expect(edit('packages/kernel/src/index.ts').status).toBe(0);
   });
+
+  const migration = fs
+    .readdirSync(path.join(root, 'supabase/migrations'))
+    .find((f) => f.endsWith('.sql'));
+  const workflow = path.join(root, '.github/workflows/ci.yml');
+
+  test('gives the same answer from any folder of the repo', () => {
+    const from = (dir, file_path) =>
+      runHook('hook-guard-paths.mjs', { cwd: path.join(root, dir), tool_input: { file_path } });
+    expect(from('apps/mobile', workflow).status).toBe(2);
+    expect(from('apps/mobile', '../../.github/workflows/ci.yml').status).toBe(2);
+    expect(from('supabase', path.join(root, 'supabase/migrations', migration)).status).toBe(2);
+    expect(from('supabase', `migrations/${migration}`).status).toBe(2);
+    expect(from('apps/mobile', path.join(root, 'README.md')).status).toBe(0);
+  });
+
+  test('knows a second worktree of the repo, and leaves other folders alone', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+    try {
+      const file = path.join(dir, '.github/workflows/ci.yml');
+      expect(edit(file).status).toBe(0);
+      const hook = '.agents/scripts/hook-guard-paths.mjs';
+      fs.mkdirSync(path.join(dir, path.dirname(hook)), { recursive: true });
+      fs.writeFileSync(path.join(dir, hook), '');
+      expect(edit(file).status).toBe(2);
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
+  const bash = (command, cwd = root) =>
+    runHook('hook-guard-paths.mjs', { cwd, tool_name: 'Bash', tool_input: { command } });
+
+  test.each([
+    'echo "on: push" > .github/workflows/new.yml',
+    "cat >> .github/workflows/ci.yml <<'EOF'\n# x\nEOF",
+    'npm test && sed -i "s/a/b/" .github/workflows/ci.yml',
+    'sed -Ei.bak s/a/b/ ./.github/workflows/*.yml',
+    'perl -pi -e "s/a/b/" .github/workflows/ci.yml',
+    'cat x.yml | tee .github/workflows/ci.yml',
+    'cp /tmp/ci.yml .github/workflows/',
+    'cp /tmp/ci.yml .github/workflows',
+    'mv .github/workflows/ci.yml /tmp/',
+    'git rm -q .github/workflows/ci.yml',
+    'git mv .github/workflows/ci.yml .github/workflows/main.yml',
+    'cd .github && rm workflows/ci.yml',
+    '(cd supabase; echo x >> invariant_exemptions.sql)',
+    'echo x >> "$CLAUDE_PROJECT_DIR/.github/workflows/ci.yml"',
+    'sudo tee -a .github/CODEOWNERS <<< "x"',
+    `sed -i s/a/b/ supabase/migrations/${migration}`,
+    'sed -i s/a/b/ supabase/migrations/*.sql',
+    'npx x > packages/kernel/src/database.types.ts',
+  ])('refuses a shell command that writes a protected file: %s', (command) => {
+    const result = bash(command);
+    expect([result.status, result.stderr]).toEqual([2, expect.stringMatching(/^Refused: .+ is/)]);
+  });
+
+  test('refuses it from a subfolder too', () => {
+    const cwd = path.join(root, 'apps/mobile');
+    expect(bash('echo x > ../../.github/workflows/ci.yml', cwd).status).toBe(2);
+    expect(bash('cd "$ROOT/.github" && echo x > workflows/ci.yml', cwd).status).toBe(2);
+    expect(bash('echo x > .github/workflows/ci.yml', cwd).status).toBe(0);
+  });
+
+  test.each([
+    'cat .github/workflows/ci.yml',
+    'sed -n 1,20p .github/workflows/ci.yml > /tmp/part.yml',
+    'grep -rn npm .github/workflows 2>/dev/null | head',
+    'cp .github/workflows/ci.yml /tmp/ci.yml',
+    'git diff origin/main -- .github/workflows; git add -A',
+    'git commit -m "docs: say what .github/workflows/ci.yml > does"',
+    "cat > docs/x.md <<'EOF'\necho x > .github/workflows/ci.yml\nEOF",
+    'cp /tmp/new.sql supabase/migrations/9999_new.sql',
+    'echo "select 1;" > supabase/migrations/9999_new.sql',
+    'npm run types:gen',
+    'echo "an open quote',
+  ])('allows a shell command that does not: %s', (command) => {
+    expect(bash(command)).toMatchObject({ status: 0, stderr: '' });
+  });
 });
 
 describe('PostToolUse lint hook', () => {
