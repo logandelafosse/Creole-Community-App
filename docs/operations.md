@@ -65,6 +65,7 @@ Never use **Delete user** in the Supabase dashboard (Authentication, Users) on a
 - The member's photos and other files stay in Storage.
 - Groups that they owned have no owner, and a page that only they managed can't be claimed again.
 - Evidence from reports about them has no end date.
+- A stored Sign in with Apple token is dropped without asking Apple to revoke it.
 - It doesn't check whether the person is the last admin.
 
 Use one of these instead:
