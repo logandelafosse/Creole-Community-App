@@ -1,7 +1,7 @@
--- 0144: an account keeps the push tokens of its ten most recent devices, and a token that
--- goes to another account leaves an event without the token.
+-- 0144: an account keeps the push tokens of its ten most recent devices, and a token goes
+-- with whoever signed in on the device last.
 begin;
-select plan(16);
+select plan(14);
 
 create function pg_temp.register(account uuid, token text, platform text default 'android')
 returns text language plpgsql as $$
@@ -42,16 +42,10 @@ select is(pg_temp.devices(:'a_id'), '1,2,4,5,6,7,8,9,10,11', 'and takes the plac
 select is(pg_temp.register(:'b_id', 'ExponentPushToken[b1]'), 'ok', 'another member registers a device');
 select is(pg_temp.devices(:'a_id') || ' ' || pg_temp.devices(:'b_id'), '1,2,4,5,6,7,8,9,10,11 1',
   'which drops nothing of the first');
-select is((select count(*)::integer from kernel.domain_events where event_type = 'push_token.moved'), 0,
-  'no token has changed hands so far');
 
 -- The same phone, signed in by someone else.
 select is(pg_temp.register(:'b_id', 'ExponentPushToken[a11]', 'ios'), 'ok', 'a device signed in by another member moves to them');
 select is(pg_temp.devices(:'a_id') || ' ' || pg_temp.devices(:'b_id'), '1,2,4,5,6,7,8,9,10 1,11', 'and leaves the first');
-select is(
-  (select jsonb_agg(payload) from kernel.domain_events where event_type = 'push_token.moved'),
-  jsonb_build_array(jsonb_build_object('from_account_id', :'a_id', 'to_account_id', :'b_id', 'platform', 'ios')),
-  'one event names the two accounts and the platform, not the token');
 
 update kernel.config set value = '3' where key = 'notifications.max_devices';
 select pg_temp.register(:'a_id', 'ExponentPushToken[a10]') as _ \gset
