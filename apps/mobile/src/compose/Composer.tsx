@@ -308,7 +308,9 @@ export function Composer({
       return;
     }
     // Another account signed in since the composer opened: the post isn't theirs.
-    if ((await signedInAccount(client)) !== account.current?.account) {
+    // Closed while that was read: another composer may hold a newer draft by now.
+    const who = await signedInAccount(client);
+    if (who !== account.current?.account || !open.current) {
       sending.current = false;
       if (open.current) setBusy(false);
       return;

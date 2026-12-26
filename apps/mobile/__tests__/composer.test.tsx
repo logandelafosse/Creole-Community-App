@@ -845,6 +845,27 @@ describe('composer', () => {
     expect(data.has('kv.compose.language')).toBe(false);
   });
 
+  test('Cancel while my sign-in is checked posts nothing and keeps a newer draft', async () => {
+    const { client, posts } = fakeClient();
+    const { data, view, onDone } = await open(client);
+    await write('First');
+    let checked: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (checked = resolve));
+    const auth = (client as unknown as { auth: { getSession: () => Promise<unknown> } }).auth;
+    const read = auth.getSession;
+    const getSession = jest.fn(async () => (await slow, read()));
+    auth.getSession = getSession;
+    await send();
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
+    await view.unmount();
+    data.set('kv.compose.draft', draftOf({ text: 'Second' }));
+    await act(async () => checked());
+    for (let i = 0; i < 20; i++) await act(async () => Promise.resolve());
+    expect(posts()).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(JSON.parse(data.get('kv.compose.draft') ?? '{}')).toMatchObject({ text: 'Second' });
+  });
+
   test('while posting, the text and every choice wait', async () => {
     let finish: () => void = () => undefined;
     const { client } = fakeClient({
