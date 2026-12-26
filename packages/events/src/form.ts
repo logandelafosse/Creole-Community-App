@@ -4,7 +4,15 @@
 // reads in that zone; it alone refuses an event that is already over.
 
 /** Must match the checks on events.events: lengths in characters. */
-export const EVENT_LIMITS = { title: 200, description: 5000, place: 500, onlineUrl: 2048 } as const;
+export const EVENT_LIMITS = {
+  title: 200,
+  description: 5000,
+  place: 500,
+  onlineUrl: 2048,
+  // kernel.config: events.max_days_ahead and events.max_length_days. The catalog says them too.
+  daysAhead: 730,
+  daysLong: 31,
+} as const;
 
 /** The form as typed. Date is YYYY-MM-DD; times are 18:30 or 6:30 PM. */
 export type EventDraft = {
@@ -22,7 +30,7 @@ export type EventDraft = {
 export type EventErrors = {
   title?: 'empty' | 'too_long';
   description?: 'too_long';
-  date?: 'invalid';
+  date?: 'invalid' | 'too_far';
   startTime?: 'invalid';
   endTime?: 'invalid' | 'before_start';
   place?: 'empty' | 'too_long';
@@ -67,6 +75,16 @@ export function parseDate(input: string): string | null {
   return d.toISOString().slice(0, 10) === m[0] ? m[0] : null;
 }
 
+/**
+ * The last date an event may start on, YYYY-MM-DD. A day more than the server
+ * allows, since the date there may already be tomorrow's: the server decides
+ * about that day.
+ */
+export function lastStartDate(): string {
+  const ahead = (EVENT_LIMITS.daysAhead + 1) * 86_400_000;
+  return new Date(Date.now() + ahead).toISOString().slice(0, 10);
+}
+
 /** The calendar day after a real one, whatever the clocks do that night. */
 export function dayAfter(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -107,6 +125,7 @@ export function validateEvent(draft: EventDraft): {
   const start = parseTime(draft.startTime);
   const end = draft.endTime.trim() ? parseTime(draft.endTime) : null;
   if (!date) errors.date = 'invalid';
+  else if (date > lastStartDate()) errors.date = 'too_far';
   if (!start) errors.startTime = 'invalid';
   if (draft.endTime.trim() && !end) errors.endTime = 'invalid';
   else if (start && end && end === start) errors.endTime = 'before_start';

@@ -70,7 +70,10 @@ function messages(e: EventErrors): Partial<Record<keyof EventErrors, TermRef>> {
     description:
       e.description &&
       term('screens.eventNew.errors.description', { max: EVENT_LIMITS.description }),
-    date: e.date && term('screens.eventNew.errors.date'),
+    date:
+      e.date === 'too_far'
+        ? term('screens.eventNew.errors.dateTooFar')
+        : e.date && term('screens.eventNew.errors.date'),
     startTime: e.startTime && time,
     endTime:
       e.endTime === 'before_start'
