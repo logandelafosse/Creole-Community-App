@@ -1,10 +1,10 @@
-// Moderators and admins (K91). An admin removes a role after a confirm step,
-// or finds a member by name and names them a moderator or an admin. The
+// Moderators and admins (K91). An admin removes a role, or finds a member by
+// name and names them a moderator or an admin, each after a confirm step. The
 // server keeps the last admin and logs every change.
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import {
@@ -47,23 +47,31 @@ function MemberRow({ member, busy, mode, self, onChange }: RowProps) {
       {asking ? (
         <View className="gap-2">
           <Text accessibilityLiveRegion="polite">
-            {asking === 'admin' && self
-              ? t('screens.admin.staff.removeConfirm.adminSelf')
-              : t(`screens.admin.staff.removeConfirm.${asking}`, { name })}
+            {mode === 'found'
+              ? t(`screens.admin.staff.makeConfirm.${asking}`, { name })
+              : asking === 'admin' && self
+                ? t('screens.admin.staff.removeConfirm.adminSelf')
+                : t(`screens.admin.staff.removeConfirm.${asking}`, { name })}
           </Text>
           <View className="flex-row flex-wrap gap-2">
             <Button
-              variant="destructive"
-              label={term('screens.admin.staff.removeYes')}
+              variant={mode === 'found' ? 'primary' : 'destructive'}
+              label={
+                mode === 'found'
+                  ? term(`screens.admin.staff.makeYes.${asking}`)
+                  : term('screens.admin.staff.removeYes')
+              }
               disabled={busy}
               onPress={() => {
                 setAsking(null);
-                onChange(member, asking, false);
+                onChange(member, asking, mode === 'found');
               }}
             />
             <Button
               variant="secondary"
-              label={term('screens.admin.staff.removeNo')}
+              label={term(
+                mode === 'found' ? 'screens.admin.staff.makeNo' : 'screens.admin.staff.removeNo',
+              )}
               onPress={() => setAsking(null)}
             />
           </View>
@@ -88,7 +96,7 @@ function MemberRow({ member, busy, mode, self, onChange }: RowProps) {
                   label={term(`screens.admin.staff.make.${role}`)}
                   accessibilityLabel={t(`screens.admin.staff.makeName.${role}`, { name })}
                   disabled={busy}
-                  onPress={() => onChange(member, role, true)}
+                  onPress={() => setAsking(role)}
                 />
               ))}
         </View>
@@ -112,6 +120,8 @@ export function Moderators({ client, myActorId = null, onLostAdmin }: Moderators
   const [found, setFound] = useState<List | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
+  // Set at the press, before the screen draws again, so a double tap sends once.
+  const sending = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -132,9 +142,12 @@ export function Moderators({ client, myActorId = null, onLostAdmin }: Moderators
   };
 
   const change = async (member: StaffMember, role: CommunityRole, granted: boolean) => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setNote(null);
     const res = await setRole(client, member.accountId, role, granted);
+    sending.current = false;
     setBusy(false);
     if (!res.ok) {
       setNote({ text: errorText(res.code), error: true });
