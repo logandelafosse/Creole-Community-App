@@ -135,6 +135,16 @@ describe('NewEvent', () => {
     expect(createCalls(rpc)).toEqual([]);
   });
 
+  test('a date too far ahead is refused in the form', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await fill();
+    await fireEvent.changeText(screen.getByLabelText('Date'), `${year + 2}-12-31`);
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByText('An event can start up to two years from now.')).toBeTruthy();
+    expect(createCalls(rpc)).toEqual([]);
+  });
+
   test("online, with an https link, in a zone other than the phone's", async () => {
     const { client, rpc } = fakeClient();
     await show(client);

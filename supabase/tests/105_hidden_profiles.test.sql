@@ -10,7 +10,7 @@
 -- is read whole, unless `allowed` lists it. A new function fails this file until it
 -- is added to one of the two.
 begin;
-select plan(6);
+select plan(7);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -87,6 +87,7 @@ insert into checked values
   ('api.following(uuid,timestamp with time zone,uuid,integer)',
      format('select to_jsonb(r) from api.following(%L) r', :'v_actor')),
   ('api.my_muted(timestamp with time zone,uuid,integer)', 'select to_jsonb(r) from api.my_muted() r'),
+  ('api.my_blocked()', 'select to_jsonb(r) from api.my_blocked() r'),
   ('api.list_conversations(timestamp with time zone,uuid)',
      'select to_jsonb(r) from api.list_conversations() r'),
   ('api.group_chat_people(uuid)', format('select to_jsonb(r) from api.group_chat_people(%L) r', :'chat')),
@@ -113,7 +114,6 @@ insert into checked values
 create temp table allowed (fn text primary key, reason text not null);
 insert into allowed values
   ('api.media_view', 'Picture files by id for rendering; it names no one, and a hidden profile''s picture id is given out nowhere else.'),
-  ('api.my_blocked()', 'The blocker''s own list: they chose to block this person.'),
   ('api.list_pending_accounts()', 'Admins approve sign-ups and must see who is asking.'),
   ('api.list_actions(jsonb,text)', 'The moderation log names who was acted on.'),
   ('api.list_staff(text)', 'Admins manage staff by name.'),
@@ -168,13 +168,19 @@ select is(
     'select count(*)::text from api.get_post(%L) where author_name = %L', :'h_post', :'marker')),
   '1', 'the hidden member still sees their own name');
 
--- A mute takes the hidden member out of the viewer's other lists, so it comes last.
+-- A mute or block takes the hidden member out of the viewer's other lists, so they come last.
 select pg_temp.as_account(:'v_id', format('select api.mute(%L)::text', :'h_actor')) as _ \gset
 select is(
   pg_temp.as_account(:'v_id', format(
     'select string_agg(row(name, avatar_media_id)::text, '';'') from api.my_muted()
      where actor_id = %L', :'h_actor')),
   '(,)', 'the list of whom I mute keeps a hidden member''s row, without a name or picture');
+select pg_temp.as_account(:'v_id', format('select api.block(%L)::text', :'h_actor')) as _ \gset
+select is(
+  pg_temp.as_account(:'v_id', format(
+    'select string_agg(row(name, avatar_media_id)::text, '';'') from api.my_blocked()
+     where actor_id = %L', :'h_actor')),
+  '(,)', 'and so does the list of whom I block');
 
 -- Coverage: every api function members can call that returns a person's name
 -- or picture is checked above or listed as staff-only.

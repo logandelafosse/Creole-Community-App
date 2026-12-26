@@ -1,7 +1,9 @@
 // Edit an event (K85): its title, description, start and end on the event's
 // own clock, and its place or online link. Only what changed is sent, and the
-// open event screens read the event again once it is saved. Switching between
+// open event screens read the event again once it is saved. A change that is held
+// says why it waits before going back. Switching between
 // online and in person waits for the create form (K84) to be shared here.
+import { contentStatusKey, heldReasonKey } from '@kv/content';
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
@@ -20,6 +22,7 @@ import {
   type CommunityEvent,
   type EditDraft,
   type EditDraftErrors,
+  type UpdatedEvent,
 } from '../index';
 import { NextDayNote } from './EventParts';
 
@@ -32,6 +35,7 @@ function Form({ client, event, onSaved }: FormProps) {
   const [errors, setErrors] = useState<EditDraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<UpdatedEvent | null>(null);
   // Set at the press, before the screen draws again, so a double tap sends once.
   const sending = useRef(false);
   const online = event.mode === 'online';
@@ -57,7 +61,8 @@ function Form({ client, event, onSaved }: FormProps) {
     setBusy(false);
     if (!res.ok) return setFormError(res.code);
     eventsChanged();
-    onSaved();
+    if (res.value.state === 'held') setHeld(res.value);
+    else onSaved();
   };
 
   const nextDay = nextDayEnd(event, draft);
@@ -69,6 +74,19 @@ function Form({ client, event, onSaved }: FormProps) {
     ends: field('ends'),
     where: field('where'),
   };
+
+  if (held) {
+    const reason = heldReasonKey(held);
+    const status = contentStatusKey(held);
+    return (
+      <View className="gap-4">
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {reason && status ? `${t(reason)} ${t(status)}` : ''}
+        </Text>
+        <Button label={term('screens.eventNew.open')} onPress={onSaved} className="self-start" />
+      </View>
+    );
+  }
 
   return (
     <View className="gap-4">

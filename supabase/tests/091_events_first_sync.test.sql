@@ -5,6 +5,8 @@
 -- has not imported before; a known event is never announced afterwards.
 begin;
 select plan(20);
+-- The events here are years ahead.
+update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
 create function pg_temp.sync(items jsonb, error text default null)
 returns text

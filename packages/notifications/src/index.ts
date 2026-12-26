@@ -18,7 +18,7 @@ import {
   type Result,
 } from '@kv/kernel';
 
-/** The kinds of notification this build knows, in the order the switches show. */
+/** The kinds of notification this build knows. */
 export type NotificationType =
   | 'new_message'
   | 'reply'
@@ -28,43 +28,58 @@ export type NotificationType =
   | 'claim_decided'
   | 'event_changed'
   | 'event_cancelled'
-  | 'event_reminder';
+  | 'event_reminder'
+  | 'join_answer'
+  | 'content_hidden'
+  | 'warning';
 
+/** In the order the switches show. The last two have no switch: they always reach the member. */
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'new_message',
   'reply',
   'new_follower',
   'join_request',
+  'join_answer',
   'claim_decided',
   'claim_submitted',
   'event_changed',
   'event_cancelled',
   'event_reminder',
+  'content_hidden',
+  'warning',
 ];
 
 export const isNotificationType = (v: unknown): v is NotificationType =>
   NOTIFICATION_TYPES.includes(v as NotificationType);
 
-/** Whether a kind of notification reaches me. Kept on the server, so it survives a reinstall. */
-export type Preference = { type: NotificationType; on: boolean };
+/** The kinds a member can turn off (notification_types.can_turn_off, 0103). */
+export type SwitchType = Exclude<NotificationType, 'content_hidden' | 'warning'>;
 
-/** My switches, one per type this build knows, in NOTIFICATION_TYPES order. */
+const hasSwitch = (type: NotificationType): type is SwitchType =>
+  type !== 'content_hidden' && type !== 'warning';
+
+/** Whether a kind of notification reaches me. Kept on the server, so it survives a reinstall. */
+export type Preference = { type: SwitchType; on: boolean };
+
+/** My switches, one per type this build knows and that has one, in NOTIFICATION_TYPES order. */
 export async function getPreferences(client: Client): Promise<Result<Preference[]>> {
   const res = await client.rpc('get_preferences', {});
   if (!res.ok) return res;
   const on = new Map(res.value.map((r) => [r.type, r.on === true]));
   return ok(
-    NOTIFICATION_TYPES.filter((type) => on.has(type)).map((type) => ({
-      type,
-      on: on.get(type) === true,
-    })),
+    NOTIFICATION_TYPES.filter(hasSwitch)
+      .filter((type) => on.has(type))
+      .map((type) => ({
+        type,
+        on: on.get(type) === true,
+      })),
   );
 }
 
 /** Turn one type on or off; it takes effect for the next notification. */
 export async function setPreference(
   client: Client,
-  type: NotificationType,
+  type: SwitchType,
   on: boolean,
 ): Promise<Result<null>> {
   const res = await client.rpc('set_preference', { type, on });
@@ -76,17 +91,27 @@ export const NOTIFICATION_PAGE = 20;
 
 /** What a notification is about, for opening it. */
 export type NotificationTarget = {
-  /** `claims` is the moderators' claims queue; its id is the claim. */
-  kind: 'conversation' | 'post' | 'actor' | 'group' | 'claims' | 'event';
+  /**
+   * `claims` is the moderators' claims queue; its id is the claim. `group` is a group's
+   * Manage screen, `answered_group` its page. `rules` is the community rules; its id is what
+   * the decision was about.
+   */
+  kind:
+    'conversation' | 'post' | 'actor' | 'group' | 'answered_group' | 'claims' | 'event' | 'rules';
   id: string;
 };
+
+type Variant = 'approved' | 'rejected' | 'declined' | 'post' | 'comment';
 
 export type Notification = {
   id: string;
   type: NotificationType;
-  /** A decided claim's result; null for every other type. */
-  variant: 'approved' | 'rejected' | null;
-  /** Who did it (for a claim, the page); the name is null when unset, hidden or gone. */
+  /** A claim's or a join request's answer, or what was hidden; null for every other type. */
+  variant: Variant | null;
+  /**
+   * Who did it (for a claim, the page); the name is null when unset, hidden or gone. Null for
+   * a decision about the member, which names nobody.
+   */
   actor: { id: string; name: string | null } | null;
   /** Null when the row names no subject: it shows but opens nothing. */
   target: NotificationTarget | null;
@@ -109,6 +134,7 @@ type Row = {
   type: string;
   params: unknown;
   actor_id: string | null;
+  subject_type: string | null;
   subject_id: string | null;
   seen_at: string | null;
   created_at: string;
@@ -122,7 +148,9 @@ function param(params: unknown, key: string): string | null {
 /**
  * A message opens its conversation, a reply its post, a follower their profile,
  * a request its group, a new claim the claims queue, a decided claim its page,
- * an event notice (K85) its event.
+ * an event notice (K85) its event, an answered join request its group's page. A
+ * hidden post or comment and a warning open the community rules: hidden content
+ * doesn't open, for its author either.
  */
 function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
   const at = (kind: NotificationTarget['kind'], id: string | null) => (id ? { kind, id } : null);
@@ -143,14 +171,24 @@ function targetOf(type: NotificationType, r: Row): NotificationTarget | null {
     case 'event_cancelled':
     case 'event_reminder':
       return at('event', param(r.params, 'event_id') ?? r.subject_id);
+    case 'join_answer':
+      return at('answered_group', param(r.params, 'group_id') ?? r.subject_id);
+    case 'content_hidden':
+    case 'warning':
+      return at('rules', r.subject_id);
   }
 }
 
-function variantOf(type: NotificationType, r: Row): Notification['variant'] {
-  const result = param(r.params, 'result');
-  return type === 'claim_decided' && (result === 'approved' || result === 'rejected')
-    ? result
-    : null;
+/** The types whose sentence depends on a variant, and the ones each may have. */
+const VARIANTS: Partial<Record<NotificationType, readonly Variant[]>> = {
+  claim_decided: ['approved', 'rejected'],
+  join_answer: ['approved', 'declined'],
+  content_hidden: ['post', 'comment'],
+};
+
+function variantOf(type: NotificationType, r: Row): Variant | null {
+  const value = type === 'content_hidden' ? r.subject_type : param(r.params, 'result');
+  return VARIANTS[type]?.find((v) => v === value) ?? null;
 }
 
 // A page carries on from the last row's time and id, as one opaque string.
@@ -190,8 +228,8 @@ export async function listNotifications(
   for (const r of rows) {
     if (!r.notification_id || !r.created_at || !isNotificationType(r.type)) continue;
     const variant = variantOf(r.type, r);
-    // A decided claim says how it was decided; without that there is no sentence.
-    if (r.type === 'claim_decided' && !variant) continue;
+    // Without its variant there is no sentence.
+    if (VARIANTS[r.type] && !variant) continue;
     items.push({
       id: r.notification_id,
       type: r.type,
@@ -264,10 +302,14 @@ function linked(kind: LinkKind, id: unknown): LinkRoute | null {
   }
 }
 
+// A push about a decision says only that there is one; the inbox has the sentence.
+const IN_INBOX: readonly unknown[] = ['join_answer', 'content_hidden', 'warning'];
+
 /**
- * The app path a tapped push opens, or null. A follow opens the follower
- * (`actor_id`), a message its conversation, a join request the group's
- * Manage screen; posts, profiles, groups and events go through kernel's link parser.
+ * The app path a tapped push opens, or null. A decision opens the inbox, a follow
+ * the follower (`actor_id`), a message its conversation, a join request the
+ * group's Manage screen; posts, profiles, groups and events go through kernel's
+ * link parser.
  */
 export function pushRoute(data: unknown): string | null {
   if (typeof data !== 'object' || data === null) return null;
@@ -277,6 +319,7 @@ export function pushRoute(data: unknown): string | null {
     subject_id: id,
     actor_id: actorId,
   } = data as Record<string, unknown>;
+  if (IN_INBOX.includes(type)) return '/notifications';
   if (type === 'new_follower') return linked('actor', actorId)?.path ?? null;
   if (typeof subjectType !== 'string' || typeof id !== 'string') return null;
   if (subjectType === 'conversation') return UUID.test(id) ? `/conversation/${id}` : null;

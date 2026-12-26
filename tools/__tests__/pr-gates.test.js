@@ -77,6 +77,56 @@ describe('template headings', () => {
   });
 });
 
+describe('protected files', () => {
+  const change = (...paths) => paths.map((p) => ({ path: p, added: 1, deleted: 1 }));
+  const gate = (body, files) => call('checkProtectedFiles', body, files);
+  const approved = `${fullBody}\nOwner approved: "yes, add the job", 25 December`;
+
+  test("a protected file needs a line with the owner's yes", () => {
+    for (const file of [
+      '.github/workflows/ci.yml',
+      '.github/CODEOWNERS',
+      'supabase/invariant_exemptions.sql',
+    ]) {
+      const without = gate(fullBody, change('docs/a.md', file));
+      expect([without.level, without.message]).toEqual(['error', expect.stringContaining(file)]);
+      expect(gate(approved, change(file)).level).toBe('ok');
+    }
+    expect(gate(fullBody, change('docs/a.md', '.github/pull_request_template.md')).level).toBe(
+      'ok',
+    );
+  });
+
+  test('an empty line or one in a comment does not count', () => {
+    const files = change('.github/workflows/ci.yml');
+    expect(gate(`${fullBody}\nOwner approved:  `, files).level).toBe('error');
+    expect(gate(`${fullBody}\nOwner approved:\n\nMore text.`, files).level).toBe('error');
+    expect(gate(`${fullBody}\r\nOwner approved: \r\nMore text.`, files).level).toBe('error');
+    expect(gate(`${fullBody}\n<!-- Owner approved: yes -->`, files).level).toBe('error');
+  });
+
+  test('a file moved into or out of a protected folder counts', () => {
+    for (const name of [
+      '.github/{workflows => old}/ci.yml',
+      '{.github/workflows => docs}/ci.yml',
+      'ci.yml => .github/workflows/ci.yml',
+    ]) {
+      expect(gate(fullBody, change(name)).level).toBe('error');
+    }
+  });
+
+  test('any branch and author is asked, but not Dependabot; no description only warns', () => {
+    const files = change('.github/workflows/ci.yml');
+    const run = (over) =>
+      Object.fromEntries(call('runGates', { body: fullBody, files, ...over }))['Protected files']
+        ?.level;
+    expect(run({ branch: 'claude/x' })).toBe('error');
+    expect(run({ branch: 'fix/x', author: 'someone' })).toBe('error');
+    expect(run({ branch: 'dependabot/x', author: 'dependabot[bot]' })).toBeUndefined();
+    expect(run({ branch: 'fix/x', checkBody: false })).toBe('warn');
+  });
+});
+
 describe('UI evidence', () => {
   const ui = [{ path: 'apps/mobile/app/index.tsx', added: 3, deleted: 1 }];
 
@@ -94,6 +144,8 @@ describe('UI evidence', () => {
     expect(call('checkUiEvidence', tags, ui, { isAgent: true }).level).toBe('ok');
     const noChange = fullBody + '\nNo UI change: only a test id was added.';
     expect(call('checkUiEvidence', noChange, ui, { isAgent: true }).level).toBe('ok');
+    const noReason = fullBody + '\nNo UI change:\n\nMore text.';
+    expect(call('checkUiEvidence', noReason, ui, { isAgent: true }).level).toBe('error');
   });
 
   test('linked screenshots count, each address once', () => {
@@ -200,6 +252,8 @@ describe('design line', () => {
     expect(call('checkDesignLine', fullBody, ui, { isAgent: true }).level).toBe('error');
     const named = fullBody + '\nDesign: profile card, rounded white card on the warm ground.';
     expect(call('checkDesignLine', named, ui, { isAgent: true }).level).toBe('ok');
+    const empty = fullBody + '\nDesign:\n\nMore text.';
+    expect(call('checkDesignLine', empty, ui, { isAgent: true }).level).toBe('error');
     expect(
       call('checkDesignLine', fullBody + '\n<!-- Design: x -->', ui, { isAgent: true }).level,
     ).toBe('error');

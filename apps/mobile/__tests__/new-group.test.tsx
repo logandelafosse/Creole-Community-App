@@ -44,7 +44,6 @@ describe('NewGroup', () => {
     await waitFor(() => expect(mockUpload).toHaveBeenCalledWith('file:///porch.jpg', 'group'));
     expect(mockPick).toHaveBeenCalledWith('group');
     await fireEvent.press(screen.getByRole('radio', { name: 'Private' }));
-    await fireEvent.press(screen.getByRole('radio', { name: 'Organizers approve each request' }));
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
@@ -56,6 +55,23 @@ describe('NewGroup', () => {
       visibility: 'private',
       join_policy: 'approval',
     });
+  });
+
+  test('a private group is joined by asking; the choice for a public one comes back', async () => {
+    const { client } = fakeClient();
+    await show(client);
+    await screen.findByLabelText('Group name');
+    const state = (name: string) =>
+      screen.getByRole('radio', { name }).props.accessibilityState as object;
+    const note = 'People ask to join a private group, and an organizer decides.';
+    expect(screen.queryByText(note)).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Private' }));
+    expect(state('Anyone can join')).toMatchObject({ checked: false, disabled: true });
+    expect(state('Organizers approve each request')).toMatchObject({ checked: true });
+    expect(screen.getByText(note)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Public' }));
+    expect(state('Anyone can join')).toMatchObject({ checked: true, disabled: false });
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   test('starts public and open, and needs a name', async () => {

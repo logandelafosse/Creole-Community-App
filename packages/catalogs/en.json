@@ -105,11 +105,12 @@
         "title": "Give the event a title of up to {{max}} characters.",
         "description": "A description can be up to {{max}} characters.",
         "date": "Enter the date as year-month-day, such as 2027-03-14.",
+        "dateTooFar": "An event can start up to two years from now.",
         "time": "Enter a time such as 18:30 or 6:30 PM.",
         "endBeforeStart": "The end time must be after the start time.",
         "place": "Say where the event is, in up to {{max}} characters.",
         "link": "Enter a web address starting with https://, of up to {{max}} characters.",
-        "invalid": "Check the date, times and time zone. An event that is already over can't be added."
+        "invalid": "Check the date, times and time zone. An event can start up to two years from now, and one that is already over can't be added."
       }
     },
     "community": {
@@ -136,6 +137,7 @@
       "joinPolicy": "How people join",
       "open": "Anyone can join",
       "approval": "Organizers approve each request",
+      "privateAsks": "People ask to join a private group, and an organizer decides.",
       "create": "Create group",
       "creating": "Creating the group",
       "errors": {
@@ -479,6 +481,8 @@
           "revoke_moderator": "Moderator role removed",
           "update_word_filter": "Word filter changed",
           "publish_rules": "Rules published",
+          "end_suspension": "Suspension ended early",
+          "remove_manager": "Page manager removed",
           "other": "Other action"
         },
         "subjects": {
@@ -497,6 +501,24 @@
         "bySystem": "By the system on {{date}}",
         "note": "Note: {{note}}",
         "noNote": "No note",
+        "suspendedUntil": "Suspended until {{date}}",
+        "undo": {
+          "end_suspension": {
+            "button": "End the suspension of {{name}}",
+            "title": "End the suspension of {{name}}?",
+            "body": "They can use the app again at once. For a while after a suspension, their new posts and comments are still checked before others see them.",
+            "confirm": "End the suspension",
+            "done": "The suspension has ended."
+          },
+          "remove_manager": {
+            "button": "Remove the manager of {{name}}",
+            "title": "Remove the manager of {{name}}?",
+            "body": "They can no longer edit the page or post as it, and someone can claim it again. What they posted stays. The next directory import can replace their edits to the page.",
+            "confirm": "Remove the manager",
+            "done": "The page has no manager now."
+          },
+          "unchanged": "Nothing changed. This was already over, or someone else took it back first."
+        },
         "empty": "No actions match.",
         "more": "Show more actions"
       },
@@ -609,7 +631,7 @@
       "title": "Edit event",
       "name": "Name of the event",
       "description": "Description (optional)",
-      "timeHint": "Times are on the event's clock ({{zone}}), written like 2030-01-31 18:30.",
+      "timeHint": "Times are on the event's clock ({{zone}}), written like 2027-03-14 18:30.",
       "starts": "Starts",
       "ends": "Ends (optional)",
       "place": "Place",
@@ -619,8 +641,10 @@
       "cannotBody": "Only its organizer can edit an event, and only before it ends.",
       "errors": {
         "required": "Fill this in.",
-        "time": "Write the time like 2030-01-31 18:30.",
+        "time": "Write the time like 2027-03-14 18:30.",
+        "tooFar": "An event can start up to two years from now.",
         "endBeforeStart": "The end must be after the start.",
+        "lastsTooLong": "An event can last up to 31 days.",
         "link": "Use a link that starts with https://",
         "tooLong": "This is too long."
       }
@@ -762,7 +786,7 @@
       "remove": "Remove",
       "removeName": "Remove {{name}}",
       "removeTitle": "Remove {{name}} from {{group}}?",
-      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again later."
+      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides."
     },
     "directory": {
       "open": "Directory",
@@ -832,7 +856,7 @@
     "unreadable_image": "That photo couldn't be read. Try another one.",
     "too_large": "That photo is too large. Try a smaller one.",
     "upload_failed": "The photo didn't upload. Please try again.",
-    "suspended": "Your account is paused for now, so you can't post, write or follow. You can still read and block.",
+    "suspended": "Your account is paused for now, so you can't read, post, write or follow.",
     "blocked_term": "That includes a word the community doesn't allow. Please change it and try again.",
     "held_term": "Thanks. A moderator will look at this before others see it.",
     "held_for_review": "Thanks. This will be checked before others see it.",
@@ -959,6 +983,8 @@
       "suspend": "Suspend",
       "dismiss": "Dismiss",
       "remove_member": "Remove from group",
+      "end_suspension": "End suspension",
+      "remove_manager": "Remove manager",
       "other": "Other action",
       "reopen": "Reopen"
     },
@@ -987,13 +1013,17 @@
       "held": "Waiting to be published",
       "latest": "Latest text",
       "firstEvidence": "What was caught",
-      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it.",
+      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it. To close this case, publish it or hide it.",
       "publish": "Publish",
       "changed": "The author changed this after you opened it. Read the latest text, then decide.",
       "showLatest": "Show the latest",
       "noReports": "No member reported this. A check caught it.",
       "noEvidence": "Nothing was saved. It was gone before the first report.",
       "photos": "Photos: {{n}}",
+      "showPhoto": "Show photo {{n}} of {{total}}",
+      "photo": "Photo {{n}} of {{total}} in this case",
+      "photoMissing": "This photo can't be shown. It may have been deleted.",
+      "photoFailed": "This photo couldn't be loaded. Check your connection and try again.",
       "link": "Link: {{url}}",
       "reportedMessage": "Reported message",
       "earlierMessage": "Earlier message",
@@ -1152,7 +1182,12 @@
       "claim_decided_rejected": "Your claim for {{name}} was not approved",
       "event_changed": "{{name}} changed an event you're going to",
       "event_cancelled": "{{name}} cancelled an event you're going to",
-      "event_reminder": "An event you're going to starts soon"
+      "event_reminder": "An event you're going to starts soon",
+      "join_answer_approved": "Your request to join a group was accepted",
+      "join_answer_declined": "Your request to join a group wasn't accepted this time",
+      "content_hidden_post": "Your post was hidden. The community rules say what fits here.",
+      "content_hidden_comment": "Your comment was hidden. The community rules say what fits here.",
+      "warning": "The moderators sent you a warning. Please read the community rules again."
     },
     "someone": "Someone",
     "unseen": "New",
@@ -1162,12 +1197,13 @@
     },
     "settings": {
       "title": "Notify me about",
-      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app.",
+      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app. You always hear about a warning, or a post or comment of yours that was hidden.",
       "types": {
         "new_message": "Messages",
         "reply": "Comments on my posts",
         "new_follower": "New followers",
         "join_request": "Requests to join my groups",
+        "join_answer": "Answers to my requests to join groups",
         "claim_decided": "Answers to my page claims",
         "claim_submitted": "Page claims to review (moderators)",
         "event_changed": "Changes to events I'm going to",
@@ -1206,6 +1242,18 @@
     "event_reminder": {
       "title": "Event soon",
       "body": "An event you're going to starts soon."
+    },
+    "join_answer": {
+      "title": "Your join request",
+      "body": "There's an answer to your request to join {{group}}."
+    },
+    "content_hidden": {
+      "title": "About something you shared",
+      "body": "Open the app to read more."
+    },
+    "warning": {
+      "title": "A note from the moderators",
+      "body": "Open the app to read it."
     }
   },
   "pages": {

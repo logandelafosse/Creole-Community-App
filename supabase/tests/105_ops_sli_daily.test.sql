@@ -4,6 +4,8 @@
 -- ops.sli_report applies the small-numbers rule (plan rule 1); only the server reads it.
 begin;
 select plan(28);
+-- The events here are on a set day, long past.
+update kernel.config set value = '36500' where key = 'events.max_length_days';
 
 create function pg_temp.can_run(role text, sql text) returns boolean
 language plpgsql as $$

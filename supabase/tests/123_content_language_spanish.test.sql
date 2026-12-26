@@ -2,6 +2,8 @@
 -- can be changed to it, and an unknown language is still refused.
 begin;
 select plan(8);
+-- The events here are years ahead.
+update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
