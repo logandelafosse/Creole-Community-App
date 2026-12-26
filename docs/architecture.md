@@ -201,7 +201,7 @@ There are four storage buckets:
 | Bucket | Contents | Who can read it in the app |
 | --- | --- | --- |
 | `media` | Profile, page, and group photos | Anyone who has the address, even outside the app |
-| `posts` | Photos in posts | Members who can see the post, through links that expire after 15 minutes |
+| `posts` | Photos in posts | Members who can see the post, and the people who can open a moderation case that names the photo, through links that expire after 15 minutes |
 | `claims` | Proof sent with a page claim | The member who sent it, moderators, and admins |
 | `feedback` | Screenshots sent with feedback | The member who sent them |
 
