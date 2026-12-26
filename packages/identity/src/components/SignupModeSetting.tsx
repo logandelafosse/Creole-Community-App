@@ -1,9 +1,10 @@
 // The community's sign-up mode (K90): invite codes, admin approval, or open.
-// A change applies to the next account that passes the age step.
+// A change applies to the next account that passes the age step. Opening
+// sign-up to everyone asks first; the stricter modes save at once.
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
-import { Card, Chip, ErrorState, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { Button, Card, Chip, ErrorState, Text } from '@kv/ui/native';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { getSignupMode } from '../admin';
@@ -16,7 +17,10 @@ export function SignupModeSetting({ client }: { client: Client }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ saved: boolean; code?: string } | null>(null);
+  // Set at the press, before the screen draws again, so a double tap sends once.
+  const sending = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -29,11 +33,14 @@ export function SignupModeSetting({ client }: { client: Client }) {
     };
   }, [client, attempt]);
 
-  const choose = async (mode: SignupMode) => {
-    if (busy || state.kind !== 'ready' || state.mode === mode) return;
+  const save = async (mode: SignupMode) => {
+    if (sending.current) return;
+    sending.current = true;
+    setAsking(false);
     setBusy(true);
     setNote(null);
     const res = await setSignupMode(client, mode);
+    sending.current = false;
     setBusy(false);
     if (res.ok) {
       setState({ kind: 'ready', mode });
@@ -41,6 +48,14 @@ export function SignupModeSetting({ client }: { client: Client }) {
     } else {
       setNote({ saved: false, code: res.code });
     }
+  };
+
+  const choose = (mode: SignupMode) => {
+    if (state.kind !== 'ready' || sending.current) return;
+    if (state.mode === mode) return setAsking(false);
+    if (mode !== 'open') return void save(mode);
+    setNote(null);
+    setAsking(true);
   };
 
   return (
@@ -73,9 +88,26 @@ export function SignupModeSetting({ client }: { client: Client }) {
               label={term(`screens.admin.mode.${mode}`)}
               selected={state.mode === mode}
               disabled={busy}
-              onPress={() => void choose(mode)}
+              onPress={() => choose(mode)}
             />
           ))}
+        </View>
+      ) : null}
+      {asking ? (
+        <View className="gap-2">
+          <Text accessibilityLiveRegion="polite">{t('screens.admin.mode.openConfirm')}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              label={term('screens.admin.mode.openYes')}
+              onPress={() => void save('open')}
+            />
+            <Button
+              variant="secondary"
+              label={term('screens.admin.mode.openNo')}
+              onPress={() => setAsking(false)}
+            />
+          </View>
         </View>
       ) : null}
       {note ? (
