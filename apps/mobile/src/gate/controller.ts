@@ -11,8 +11,10 @@ import {
   getGate,
   hasSession,
   nextGateStep,
+  retrySession,
   saveUiLanguage,
   signedInAccount,
+  storedAccount,
   watchSession,
   type Gate,
   type GateStep,
@@ -47,7 +49,7 @@ export type Decision =
 export type GateController = {
   /** Reads the device and the session once; later calls do nothing. */
   start(): void;
-  /** Reads the account's gate again (after a gate step, or to retry). */
+  /** Reads the account's gate again (after a gate step), or what failed to be read (to retry). */
   refresh(): Promise<void>;
   /** Keeps the language shown now as this phone's choice (the first screen). */
   chooseLanguage(): void;
@@ -78,6 +80,7 @@ export function createGateController({
   const listeners = new Set<() => void>();
   let started = false;
   let languageChosen = false;
+  /** Null until known: at the start, and while a kept session can't be checked. */
   let signedIn: boolean | null = null;
   /** The signed-in account's id, when known. */
   let accountId: string | null = null;
@@ -93,8 +96,9 @@ export function createGateController({
 
   function compute(): Decision {
     if (!client) return { kind: 'open' };
-    if (signedIn === null) return { kind: 'loading' };
-    if (signedIn && !gate) return error ? { kind: 'error', code: error } : { kind: 'loading' };
+    if (signedIn === null || (signedIn && !gate)) {
+      return error ? { kind: 'error', code: error } : { kind: 'loading' };
+    }
     const step = nextGateStep({ languageChosen, gate: signedIn ? gate : null });
     if (step !== 'app') return { kind: 'step', step };
     if (gate?.state !== 'active') return { kind: 'app' };
@@ -156,7 +160,32 @@ export function createGateController({
     }
   }
 
+  async function readSession(c: Client, read: typeof hasSession) {
+    const session = await read(c);
+    const now = session.ok && session.value;
+    await onSession(now, now ? await signedInAccount(c) : null);
+  }
+
+  /** Retry, while a kept session can't be checked: loading, as auth-js tries for up to half a minute. */
+  function askAgain(c: Client) {
+    error = null;
+    update();
+    return readSession(c, retrySession);
+  }
+
   async function onSession(now: boolean, account: string | null) {
+    if (client && !now && signedIn === null) {
+      // No session, yet one is still stored: it ran out and couldn't be renewed
+      // (offline, or the server is down). auth-js removes one that really ended
+      // before it says so.
+      const kept = await storedAccount(client);
+      // Another report settled it meanwhile.
+      if (signedIn !== null) return;
+      if (kept) {
+        error = 'network';
+        return update();
+      }
+    }
     // Another account signed in with no sign-out between: as if the first left.
     const switched = Boolean(now && signedIn && account && accountId && account !== accountId);
     if (now && account) accountId = account;
@@ -206,12 +235,10 @@ export function createGateController({
           });
         });
         watchSession(client, (now, account) => void onSession(now, account));
-        const session = await hasSession(client);
-        const now = session.ok && session.value;
-        await onSession(now, now ? await signedInAccount(client) : null);
+        await readSession(client, hasSession);
       })();
     },
-    refresh,
+    refresh: () => (client && signedIn === null && error ? askAgain(client) : refresh()),
     chooseLanguage() {
       setUiLanguage(uiLanguage());
       languageChosen = true;
