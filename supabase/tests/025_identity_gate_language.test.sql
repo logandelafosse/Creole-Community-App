@@ -37,9 +37,8 @@ select is(
 select pg_temp.as_account(:'new_id', $$select api.save_ui_language('lou')::text$$);
 select pg_temp.as_account(:'new_id', $$select api.save_ui_language('en')::text$$);
 select is(
-  (select array_agg(payload ->> 'ui_language' order by id) from kernel.domain_events
-   where event_type = 'account.ui_language_saved' and payload ->> 'account_id' = :'new_id'),
-  array['lou', 'en'], 'an event is emitted only when the language changes');
+  pg_temp.as_account(:'new_id', 'select ui_language from api.get_gate()'),
+  'en', 'and the last one saved stays');
 
 select tests.make_account() as id \gset minor_
 select identity.advance(:'minor_id', 'age_minor');

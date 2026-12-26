@@ -1,7 +1,7 @@
 -- 0120: a member's events wait for review as their posts do, and each account can create a
 -- set number a day.
 begin;
-select plan(37);
+select plan(40);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -119,9 +119,25 @@ select is(array[pg_temp.told('event_cancelled', pg_temp.ev('Supper')),
 -- A member with no warning: a new link does not send the event back to screening.
 select pg_temp.mk(:'n_id', 'Porch');
 update content.posts set screening_state = 'passed' where post_id = pg_temp.post_of(pg_temp.ev('Porch'));
-select is(pg_temp.upd(:'n_id', pg_temp.ev('Porch'), '{"online_url": "https://example.com/p"}')
-    || (select screening_state from content.posts where post_id = pg_temp.post_of(pg_temp.ev('Porch'))),
+select pg_temp.upd(:'n_id', pg_temp.ev('Porch'), '{"online_url": "https://example.com/p"}') as porch \gset
+select is(:'porch' || (select screening_state from content.posts
+                       where post_id = pg_temp.post_of(pg_temp.ev('Porch'))),
   '(published,)passed', 'without a warning a new link is up at once');
+
+-- An event that is over by the time its post is published.
+select tests.make_member() as id \gset q_
+select pg_temp.mk(:'q_id', 'Fair');
+select pg_temp.go(:'g_id', pg_temp.ev('Fair'));
+insert into moderation.sanctions (account_id, kind) values (:'q_id', 'warning');
+select is(pg_temp.upd(:'q_id', pg_temp.ev('Fair'), '{"description": "Bring a chair."}'),
+  '(held,held_for_review)', 'a change to another event waits');
+update events.events set starts_at = now() - interval '3 days' where event_id = pg_temp.ev('Fair');
+select max(id) as id from kernel.domain_events \gset last_
+select is(pg_temp.publish(:'m_id', pg_temp.ev('Fair')), 'true', 'until it is over');
+select is(
+  (select string_agg(event_type, ',' order by event_type) from kernel.domain_events
+   where id > :last_id and (event_type like 'event.%' or event_type = 'post.published')),
+  'post.published', 'and then the people who were going are told nothing');
 
 -- How many a day, by tier --------------------------------------------------------------------
 select results_eq($$select t, l.max_count, l.period_seconds

@@ -10,13 +10,24 @@ export type FeedbackSentProps = {
   reference: string;
   /** A visitor has no history and goes back to sign-in. */
   signedIn: boolean;
+  /** An account still at a sign-up step: Done goes back there, as Settings isn't open to it. */
+  atStep?: boolean;
   onDone: () => void;
   /** "See your feedback" (members). */
   onHistory?: () => void;
 };
 
 /** "Thanks. The team has it." (US-FB-07): the reference, and focus on the heading. */
-export function FeedbackSent({ reference, signedIn, onDone, onHistory }: FeedbackSentProps) {
+export function FeedbackSent({
+  reference,
+  signedIn,
+  atStep = false,
+  onDone,
+  onHistory,
+}: FeedbackSentProps) {
+  const back = atStep
+    ? term('feedback.sent.backToStep')
+    : term(signedIn ? 'feedback.sent.back' : 'feedback.sent.backToSignIn');
   const scheme = useColorScheme();
   const heading = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => moveFocus(heading.current), []);
@@ -60,10 +71,7 @@ export function FeedbackSent({ reference, signedIn, onDone, onHistory }: Feedbac
         ) : null}
       </View>
       <View className="flex-1" />
-      <Button
-        label={term(signedIn ? 'feedback.sent.back' : 'feedback.sent.backToSignIn')}
-        onPress={onDone}
-      />
+      <Button label={back} onPress={onDone} />
       {onHistory ? (
         <Button
           testID="feedback-sent-history"
