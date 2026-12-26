@@ -134,7 +134,7 @@ sequenceDiagram
 3. The module checks its own rules, and then saves the row.
 4. In the same transaction, `kernel.emit` records an event. If the write fails, there's no event.
 
-Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking someone, deleting a post, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
+Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking, muting, or unfollowing someone, leaving a group or a group chat, deleting their own post or comment, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
 
 ### Errors
 
