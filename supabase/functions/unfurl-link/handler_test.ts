@@ -206,14 +206,20 @@ Deno.test('a page is read, stored by its link, and returned', async () => {
     imageUrl: 'https://example.com/img/g.jpg',
     siteName: 'Example Kitchen',
   };
-  assertEquals(await run('https://example.com/post#c', f), ok({ preview, cached: false }));
+  assertEquals(
+    await run('https://Example.com:443/post#c', f),
+    ok({ preview, cached: false, url: 'https://example.com/post#c' }),
+  );
   assertEquals(f.saved, [['https://example.com/post', preview]]);
 });
 
 Deno.test('a cached preview is returned without fetching', async () => {
   const cached: Preview = { title: 'Cached', imageUrl: null, siteName: 'Example' };
   const f = fake({ ticket: ok({ cached, limits: LIMITS }) });
-  assertEquals(await run('https://example.com/a', f), ok({ preview: cached, cached: true }));
+  assertEquals(
+    await run('https://example.com', f),
+    ok({ preview: cached, cached: true, url: 'https://example.com/' }),
+  );
   assertEquals([f.fetched, f.saved], [[], []]);
 });
 

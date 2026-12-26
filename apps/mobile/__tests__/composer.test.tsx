@@ -3,8 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import { Composer } from '@/compose/Composer';
 import { composeStore, forgetCompose, type ComposeDraft } from '@/compose/draft';
+import { PREVIEW_WAIT_MS } from '@/compose/useLinkPreview';
 
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../tools/jest/deferred';
 
 const mockPick = jest.fn();
 const mockUpload = jest.fn();
@@ -548,6 +550,83 @@ describe('composer', () => {
     expect(await screen.findByText('Newer page')).toBeTruthy();
     await act(async () => replies['https://example.com/old']?.(preview('Older page')));
     expect(screen.getByText('Newer page')).toBeTruthy();
+  });
+
+  describe('Post tapped with the cursor still in the link', () => {
+    const linkOf = (posts: () => unknown[][]) => (posts()[0]?.[1] as { link?: string }).link;
+    async function typed(invoke: () => Promise<Result<unknown>>) {
+      const made = fakeClient({ invoke });
+      const opened = await open(made.client);
+      await fireEvent.press(screen.getByRole('button', { name: 'Add a link' }));
+      await fireEvent.changeText(screen.getByLabelText('Link'), 'https://Example.com ');
+      return { ...made, ...opened };
+    }
+    const page = {
+      preview: { title: 'Festival dates', imageUrl: null, siteName: 'Example' },
+      cached: false,
+      url: 'https://example.com/',
+    };
+    const reply = ok(page);
+
+    test('asks for the title first, and sends the address it is kept under', async () => {
+      const { client, posts, onDone } = await typed(async () => reply);
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(client.invoke).toHaveBeenCalledWith('unfurl-link', { url: 'https://Example.com' });
+      expect(linkOf(posts)).toBe('https://example.com/');
+    });
+
+    test('asks once when the field is left by the same tap', async () => {
+      const answer = deferred<Result<unknown>>();
+      const { client, posts, onDone } = await typed(() => answer.promise);
+      await fireEvent(screen.getByLabelText('Link'), 'blur');
+      await send();
+      expect(posts()).toHaveLength(0);
+      await act(() => answer.resolve(reply));
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(client.invoke).toHaveBeenCalledTimes(1);
+      expect(linkOf(posts)).toBe('https://example.com/');
+    });
+
+    test('waits a moment at most, then posts the link as typed', async () => {
+      const answer = deferred<Result<unknown>>();
+      const { posts, onDone } = await typed(() => answer.promise);
+      jest.useFakeTimers();
+      try {
+        await send();
+        await act(async () => jest.advanceTimersByTime(PREVIEW_WAIT_MS - 1));
+        expect(posts()).toHaveLength(0);
+        await act(async () => jest.advanceTimersByTime(1));
+      } finally {
+        jest.useRealTimers();
+      }
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(linkOf(posts)).toBe('https://Example.com');
+      // The late answer changes nothing.
+      await act(() => answer.resolve(reply));
+      expect(posts()).toHaveLength(1);
+    });
+
+    test.each([
+      ['a refusal', err('rate_limited')],
+      ['an address the server would refuse', ok({ ...page, url: 'not a link' })],
+    ])('%s keeps the link as typed', async (_name, answer) => {
+      const { posts, onDone } = await typed(async () => answer);
+      await send();
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(linkOf(posts)).toBe('https://Example.com');
+    });
+
+    test('nothing is posted when another account signs in during the wait', async () => {
+      const answer = deferred<Result<unknown>>();
+      const { posts, who, onDone } = await typed(() => answer.promise);
+      await send();
+      who.id = 'someone-else';
+      await act(() => answer.resolve(reply));
+      await waitFor(() => expect(sendDisabled()).toBe(false));
+      expect(posts()).toHaveLength(0);
+      expect(onDone).not.toHaveBeenCalled();
+    });
   });
 
   test('a kept draft holds no media ids: its photos upload again when sent', async () => {

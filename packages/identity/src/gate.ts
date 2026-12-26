@@ -93,8 +93,9 @@ export type GateInput = {
 /**
  * The gate screen an account has to see next, or 'app' when it may use the
  * app. Order: language, sign-in, age, invite or approval, rules, then the app.
- * Suspended accounts may still read the app; what they may do there is
- * decided by the server (can_participate). An account whose deletion is
+ * A suspended account goes into the app too, and the server decides what it
+ * may do there: no reading or writing, but block, mute, unfollow, leave, and
+ * delete its own posts and comments (0122). An account whose deletion is
  * pending sees only its deletion screen, until it cancels or the purge comes.
  */
 export function nextGateStep({ languageChosen, gate }: GateInput): GateStep | 'app' {

@@ -24,6 +24,8 @@ prod). Nothing here is applied by CI.
 ## Email code (K28)
 
 1. Authentication > Providers > Email: turn it on, leave "Confirm email" on.
+   The dashboard can't turn passwords off while the code is on; a trigger on
+   `auth.users` (migration 0140) keeps the password column empty instead.
 2. Set the email OTP expiry to 3600 seconds and the OTP length to 6. The app
    tells an expired code from a wrong one by that one-hour lifetime
    (`EMAIL_CODE_TTL_SECONDS` in `packages/identity/src/emailCode.ts`).

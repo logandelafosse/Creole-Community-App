@@ -16,6 +16,8 @@ function open(target: NotificationTarget) {
   else if (target.kind === 'actor') router.push(`/actor/${target.id}`);
   else if (target.kind === 'claims') router.push('/moderation/claims');
   else if (target.kind === 'event') router.push(`/event/${target.id}`);
+  else if (target.kind === 'rules') router.push('/community-rules');
+  else if (target.kind === 'answered_group') router.push(`/group/${target.id}`);
   else router.push(`/group/manage/${target.id}`);
 }
 

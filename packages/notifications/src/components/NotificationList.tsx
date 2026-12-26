@@ -51,15 +51,22 @@ async function fill(client: Client, cursor?: string): Promise<Result<Notificatio
 const isNew = (n: Notification, openedAt: number) =>
   n.seenAt === null || Date.parse(n.seenAt) >= openedAt;
 
+function sentenceKey({ type, variant }: Notification) {
+  switch (type) {
+    case 'claim_decided':
+      return variant === 'approved' ? 'claim_decided_approved' : 'claim_decided_rejected';
+    case 'join_answer':
+      return variant === 'approved' ? 'join_answer_approved' : 'join_answer_declined';
+    case 'content_hidden':
+      return variant === 'post' ? 'content_hidden_post' : 'content_hidden_comment';
+    default:
+      return type;
+  }
+}
+
 /** The sentence for a notification, in the UI language, with the actor's name. */
 function sentence(n: Notification): TermRef {
-  const key =
-    n.type === 'claim_decided'
-      ? n.variant === 'approved'
-        ? 'claim_decided_approved'
-        : 'claim_decided_rejected'
-      : n.type;
-  return term(`notifications.types.${key}`, {
+  return term(`notifications.types.${sentenceKey(n)}`, {
     name: n.actor?.name ?? t('notifications.someone'),
   });
 }

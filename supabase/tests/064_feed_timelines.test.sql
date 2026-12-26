@@ -153,7 +153,7 @@ select is(pg_temp.tl(:'v_id', 'everyone'), 's4,a1,o1,pub,v1,s1',
 update kernel.config set value = '0' where key = 'feed.source_daily_cap';
 select is(pg_temp.tl(:'v_id', 'everyone'), 's4,a1,o1,pub,v1,s3,s2,s1', 'a cap of 0 is no cap');
 update kernel.config set value = '2' where key = 'feed.source_daily_cap';
-update groups.groups set visibility = 'private' where group_id = :'pub_id';
+update groups.groups set visibility = 'private', join_policy = 'approval' where group_id = :'pub_id';
 select is(pg_temp.tl(:'v_id', 'everyone'), 's4,a1,o1,v1,s2,s1',
   'a group that turns private leaves everyone at once');
 update groups.groups set visibility = 'public' where group_id = :'pub_id';

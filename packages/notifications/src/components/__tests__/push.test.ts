@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 
 import {
   registerDevice,
+  setShownPath,
   unregisterDevice,
   usePushTaps,
   UNREGISTER_TIMEOUT_MS,
@@ -63,6 +64,42 @@ beforeEach(async () => {
   // Forget a token an earlier test registered.
   await unregisterDevice(fakeClient().client);
   jest.clearAllMocks();
+});
+
+describe('a push that arrives while the app is open', () => {
+  const CHAT = { type: 'new_message', subject_type: 'conversation', subject_id: ID };
+  const REPLY = { type: 'reply', subject_type: 'post', subject_id: ID };
+  /** What the handler says about a push with this data: whether it shows. */
+  async function shows(data: unknown) {
+    const { handleNotification } = N.setNotificationHandler.mock.calls.at(-1)![0]!;
+    const said = await handleNotification({ request: { content: { data } } } as never);
+    expect(said.shouldShowBanner).toBe(said.shouldShowList);
+    return said.shouldShowBanner;
+  }
+  beforeEach(async () => {
+    N.getPermissionsAsync.mockResolvedValue(perm(true));
+    await registerDevice(fakeClient().client, PROJECT);
+  });
+  afterEach(() => setShownPath(null));
+
+  it('shows, whatever screen is open', async () => {
+    expect(await shows(CHAT)).toBe(true);
+    setShownPath('/messages');
+    expect(await shows(CHAT)).toBe(true);
+    setShownPath(`/post/${ID}`);
+    expect(await shows(REPLY)).toBe(true);
+    expect(await shows(undefined)).toBe(true);
+  });
+
+  it('but not for a message in the chat that is open', async () => {
+    setShownPath(`/conversation/${ID}`);
+    expect(await shows(CHAT)).toBe(false);
+    expect(await shows({ ...CHAT, subject_id: ID.replace('0b5c', '1c6d') })).toBe(true);
+    expect(await shows(REPLY)).toBe(true);
+    // Another screen on top of the chat: the message can't be seen there.
+    setShownPath(`/actor/${ID}`);
+    expect(await shows(CHAT)).toBe(true);
+  });
 });
 
 describe('registerDevice', () => {

@@ -69,7 +69,7 @@ select is(pg_temp.share(:'m_id', :'held_id'), '(f,)',
 select is(content.shareable(null), true, 'a post with no group is in no group that stops sharing');
 
 -- A public group made private: its posts stop being shareable.
-update groups.groups set visibility = 'private' where group_id = :'pub_id';
+update groups.groups set visibility = 'private', join_policy = 'approval' where group_id = :'pub_id';
 select is(pg_temp.share(:'m_id', :'inpub_id'), '(f,)',
   'a post in a group that turned private may no longer be shared');
 

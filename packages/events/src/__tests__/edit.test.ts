@@ -1,5 +1,9 @@
 import { checkDraft, draftOf, nextDayEnd, patchOf, wallTime, type EditableEvent } from '../index';
 
+// How far ahead an event may start is counted from now.
+beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2029-12-01T12:00:00Z')));
+afterEach(() => jest.restoreAllMocks());
+
 // 6 PM to 8:30 PM in Chicago.
 const event = (over: Partial<EditableEvent> = {}): EditableEvent => ({
   title: 'Supper',
@@ -137,5 +141,31 @@ describe('an end earlier on the clock than the start', () => {
     expect(nextDayEnd(e, d)).toBeNull();
     expect(checkDraft(e, { ...d, title: 'Late supper' })).toEqual({});
     expect(patchOf(e, { ...d, title: 'Late supper' })).toEqual({ title: 'Late supper' });
+  });
+});
+
+describe('times out of range', () => {
+  const check = (starts: string, ends: string, over: Partial<EditableEvent> = {}) =>
+    checkDraft(event(over), { ...draftOf(event(over)), starts, ends });
+
+  it('starts at most two years ahead', () => {
+    expect(check('2031-12-01 18:00', '')).toEqual({});
+    expect(check('2031-12-03 18:00', '2031-12-03 20:00')).toEqual({ starts: 'tooFar' });
+  });
+
+  it('lasts at most 31 days', () => {
+    expect(check('2030-01-10 18:00', '2030-02-10 18:00')).toEqual({});
+    expect(check('2030-01-10 18:00', '2030-02-10 18:01')).toEqual({ ends: 'lastsTooLong' });
+    expect(check('2030-01-10 18:00', '9999-12-30 18:00')).toEqual({ ends: 'lastsTooLong' });
+  });
+
+  it('keeps the times an event was saved with', () => {
+    const over = { startsAt: '2035-01-11T00:00:00Z', endsAt: '2035-06-11T00:00:00Z' };
+    const e = event(over);
+    expect(checkDraft(e, { ...draftOf(e), title: 'Late supper' })).toEqual({});
+    expect(check('2035-01-12 18:00', draftOf(e).ends, over)).toEqual({
+      starts: 'tooFar',
+      ends: 'lastsTooLong',
+    });
   });
 });
