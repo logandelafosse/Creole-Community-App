@@ -77,6 +77,7 @@ In the following table, *members* means active accounts that accepted the curren
 | Reports | Moderators see who reported. The reported member never does. An organizer sees reports about their group without the reporter's name |
 | The proof sent with a page claim | Moderators. The person who made the claim can open only the photos they sent |
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
+| Who joined with an invite code | Admins. The name doesn't show while the person's account is waiting to be deleted |
 | Photos | See [Photos](architecture.md#photos) |
 
 Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.

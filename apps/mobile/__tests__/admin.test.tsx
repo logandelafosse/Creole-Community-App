@@ -10,6 +10,7 @@ const mockClient = {
     if (name === 'get_my_roles') return ok(mockRoles);
     if (name === 'get_signup_mode') return ok('approval');
     if (name === 'list_invite_codes') return ok([]);
+    if (name === 'get_invite_default_days') return ok(14);
     if (name === 'list_pending_accounts') return ok([]);
     if (name === 'list_staff') return ok([]);
     if (name === 'list_actions') return ok([]);

@@ -1,12 +1,14 @@
 // Invite codes (K90): make a batch, see the new codes once (the database keeps
-// only their hashes), share or copy them, and list every code with its uses.
-import type { Client } from '@kv/kernel';
-import { errorText, formatDate, t, term } from '@kv/localization';
+// only their hashes), share or copy them, and list every code with its uses,
+// who used it and a way to cancel it (InviteCodeRow).
+import { useRequestGate, type Client } from '@kv/kernel';
+import { errorText, t, term } from '@kv/localization';
 import { Button, Card, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Share, View } from 'react-native';
 
 import {
+  getInviteDefaultDays,
   INVITE_LIMITS,
   listInviteCodes,
   parseInviteForm,
@@ -15,11 +17,15 @@ import {
   type InviteForm,
 } from '../admin';
 import { createInviteCodes } from '../invite';
+import { InviteCodeRow } from './InviteCodeRow';
 
 type List =
   | { kind: 'loading' }
   | { kind: 'error'; code: string }
   | { kind: 'ready'; items: InviteCode[]; next: number | null; more: boolean };
+
+// The answer to "make codes" got lost, so the server may have made them.
+const LOST_ANSWER = ['network', 'timeout', 'unknown'];
 
 const FIELDS: readonly InviteField[] = ['count', 'uses', 'days'];
 
@@ -29,58 +35,64 @@ const FIELD_MAX: Record<InviteField, number> = {
   days: INVITE_LIMITS.days,
 };
 
-function CodeRow({ code }: { code: InviteCode }) {
-  const expiry = code.expiresAt
-    ? t(code.expired ? 'screens.admin.codes.expired' : 'screens.admin.codes.expires', {
-        date: formatDate(new Date(code.expiresAt)),
-      })
-    : t('screens.admin.codes.noExpiry');
-  return (
-    <View testID="invite-code-row" className="rounded-row bg-muted dark:bg-muted-dark gap-1 p-3">
-      <Text variant="label">{t('screens.admin.codes.row', { id: code.id })}</Text>
-      <Text>{t('screens.admin.codes.usage', { uses: code.uses, max: code.maxUses })}</Text>
-      <Text variant="caption" tone="muted">
-        {expiry}
-      </Text>
-      <Text variant="caption" tone="muted">
-        {t('screens.admin.codes.made', { date: formatDate(new Date(code.createdAt)) })}
-      </Text>
-    </View>
-  );
-}
-
 export function InviteCodes({ client }: { client: Client }) {
-  const [form, setForm] = useState<InviteForm>({ count: '1', uses: '1', days: '' });
+  const gate = useRequestGate();
+  // `days` is null until the admin types in it: the server's default shows.
+  const [form, setForm] = useState<Omit<InviteForm, 'days'> & { days: string | null }>({
+    count: '1',
+    uses: '1',
+    days: null,
+  });
+  const [defaultDays, setDefaultDays] = useState<string | null>(null);
   const [bad, setBad] = useState<InviteField[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [fresh, setFresh] = useState<string[]>([]);
+  // The batch that was shared: `fresh` itself, not an older one.
+  const [shared, setShared] = useState<string[] | null>(null);
   const [list, setList] = useState<List>({ kind: 'loading' });
-
+  const [moreError, setMoreError] = useState<string | null>(null);
+  // Codes cancelled here, by id. A cancel is for good, so it holds over a list
+  // that was read before it.
+  const [cancelled, setCancelled] = useState<Record<number, string>>({});
   const [attempt, setAttempt] = useState(0);
+  // Set at the press, before the screen draws again, so a double tap sends once.
+  const sending = useRef(false);
+
+  const days = form.days ?? defaultDays;
 
   useEffect(() => {
-    let live = true;
-    void listInviteCodes(client).then((res) => {
-      if (!live) return;
-      setList(
-        res.ok
-          ? { kind: 'ready', items: res.value.items, next: res.value.next, more: false }
-          : { kind: 'error', code: res.code },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, attempt]);
+    void gate.latest(
+      'list',
+      () => Promise.all([listInviteCodes(client), getInviteDefaultDays(client)]),
+      ([codes, defaults]) => {
+        setMoreError(null);
+        if (defaults.ok) setDefaultDays(defaults.value);
+        if (!codes.ok) return setList({ kind: 'error', code: codes.code });
+        if (!defaults.ok) return setList({ kind: 'error', code: defaults.code });
+        setList({ kind: 'ready', items: codes.value.items, next: codes.value.next, more: false });
+      },
+    );
+  }, [gate, client, attempt]);
 
-  const make = async () => {
-    const parsed = parseInviteForm(form);
+  const reload = () => setAttempt((a) => a + 1);
+
+  const make = async (replace = false) => {
+    if (sending.current || days === null) return;
+    const parsed = parseInviteForm({ ...form, days });
     if (!parsed.ok) {
+      setAsking(false);
       setBad(parsed.fields);
       return;
     }
     setBad([]);
+    if (fresh.length > 0 && shared !== fresh && !replace) {
+      setAsking(true);
+      return;
+    }
+    sending.current = true;
+    setAsking(false);
     setBusy(true);
     setError(null);
     const { count, maxUses, expiresAt } = parsed.value;
@@ -89,22 +101,44 @@ export function InviteCodes({ client }: { client: Client }) {
       count,
       expiresAt ? { maxUses, expiresAt } : { maxUses },
     );
+    sending.current = false;
     setBusy(false);
-    if (!res.ok) return setError(res.code);
-    setFresh(res.value);
-    setAttempt((a) => a + 1);
+    if (res.ok) setFresh(res.value);
+    else setError(res.code);
+    if (res.ok || LOST_ANSWER.includes(res.code)) reload();
+  };
+
+  const share = async () => {
+    try {
+      const res = await Share.share({ message: fresh.join('\n') });
+      if (res.action !== Share.dismissedAction) {
+        setShared(fresh);
+        setAsking(false);
+      }
+    } catch {
+      // Nothing to share with here: the codes can still be selected and copied.
+    }
   };
 
   const more = async () => {
     if (list.kind !== 'ready' || list.next === null) return;
+    const from = list.next;
     setList({ ...list, more: true });
-    const res = await listInviteCodes(client, list.next);
-    setList((s) =>
-      s.kind !== 'ready'
-        ? s
-        : res.ok
-          ? { ...s, items: [...s.items, ...res.value.items], next: res.value.next, more: false }
-          : { ...s, more: false },
+    setMoreError(null);
+    await gate.latest(
+      'more',
+      () => listInviteCodes(client, from),
+      (res) => {
+        if (!res.ok) setMoreError(res.code);
+        // A list read again meanwhile starts over: this page may not follow it.
+        setList((s) =>
+          s.kind !== 'ready' || s.next !== from
+            ? s
+            : res.ok
+              ? { ...s, items: [...s.items, ...res.value.items], next: res.value.next, more: false }
+              : { ...s, more: false },
+        );
+      },
     );
   };
 
@@ -112,7 +146,7 @@ export function InviteCodes({ client }: { client: Client }) {
     <Input
       key={name}
       label={term(`screens.admin.codes.${name}`)}
-      value={form[name]}
+      value={(name === 'days' ? days : form[name]) ?? ''}
       onChangeText={(value) => setForm((f) => ({ ...f, [name]: value }))}
       keyboardType="number-pad"
       editable={!busy}
@@ -135,11 +169,32 @@ export function InviteCodes({ client }: { client: Client }) {
           {errorText(error)}
         </Text>
       ) : null}
-      <Button
-        label={term('screens.admin.codes.create')}
-        disabled={busy}
-        onPress={() => void make()}
-      />
+      {error && LOST_ANSWER.includes(error) ? (
+        <Text>{t('screens.admin.codes.lostAnswer')}</Text>
+      ) : null}
+      {asking ? (
+        <View className="gap-2">
+          <Text accessibilityLiveRegion="polite">{t('screens.admin.codes.replaceConfirm')}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              label={term('screens.admin.codes.replaceYes')}
+              onPress={() => void make(true)}
+            />
+            <Button
+              variant="secondary"
+              label={term('screens.admin.codes.replaceNo')}
+              onPress={() => setAsking(false)}
+            />
+          </View>
+        </View>
+      ) : (
+        <Button
+          label={term('screens.admin.codes.create')}
+          disabled={busy || days === null}
+          onPress={() => void make()}
+        />
+      )}
 
       {fresh.length > 0 ? (
         <View className="rounded-row bg-accent-soft dark:bg-accent-soft-dark gap-2 p-3">
@@ -155,12 +210,15 @@ export function InviteCodes({ client }: { client: Client }) {
           <Button
             variant="secondary"
             label={term('screens.admin.codes.share')}
-            onPress={() => void Share.share({ message: fresh.join('\n') }).catch(() => undefined)}
+            onPress={() => void share()}
           />
           <Button
             variant="ghost"
             label={term('screens.admin.codes.hide')}
-            onPress={() => setFresh([])}
+            onPress={() => {
+              setFresh([]);
+              setAsking(false);
+            }}
           />
         </View>
       ) : null}
@@ -176,7 +234,7 @@ export function InviteCodes({ client }: { client: Client }) {
           retryLabel={term('app.error.retry')}
           onRetry={() => {
             setList({ kind: 'loading' });
-            setAttempt((a) => a + 1);
+            reload();
           }}
         />
       ) : null}
@@ -184,8 +242,21 @@ export function InviteCodes({ client }: { client: Client }) {
         <EmptyState title={term('screens.admin.codes.empty')} />
       ) : null}
       {list.kind === 'ready'
-        ? list.items.map((code) => <CodeRow key={code.id} code={code} />)
+        ? list.items.map((code) => (
+            <InviteCodeRow
+              key={code.id}
+              client={client}
+              code={{ ...code, cancelledAt: code.cancelledAt ?? cancelled[code.id] ?? null }}
+              onCancelled={(id) => setCancelled((c) => ({ ...c, [id]: new Date().toISOString() }))}
+              onStale={reload}
+            />
+          ))
         : null}
+      {moreError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(moreError)}
+        </Text>
+      ) : null}
       {list.kind === 'ready' && list.next !== null ? (
         <Button
           variant="secondary"

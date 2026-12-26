@@ -111,6 +111,7 @@ insert into allowed values
   ('api.list_pending_accounts()', 'Admins approve sign-ups and must see who is asking.'),
   ('api.list_actions(jsonb,text)', 'The moderation log names who was acted on.'),
   ('api.list_staff(text)', 'Admins manage staff by name.'),
+  ('api.list_invite_uses(bigint)', 'Admins see who joined with an invite code.'),
   ('api.list_claims(text)', 'Admins decide page claims and must see the claimant.');
 
 -- Every api view members can read, whole.
