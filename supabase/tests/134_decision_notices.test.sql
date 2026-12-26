@@ -1,7 +1,7 @@
 -- 0103: a member hears of a warning, of a post or comment of theirs that was hidden, and of
 -- the answer to a request to join a group. No notice names who decided, or holds text.
 begin;
-select plan(42);
+select plan(43);
 
 -- As the member, or as the server when `account` is null.
 create function pg_temp.as_account(account uuid, sql text) returns text
@@ -45,7 +45,7 @@ language sql as $$
        and r.actor_id = actors.actor_of(account) and r.state = 'pending'), yes)) $$;
 
 select tests.make_member() as a_id, tests.make_member() as b_id, tests.make_member() as c_id,
-  tests.make_member() as d_id, tests.make_member() as o_id, tests.make_member() as mod_id \gset
+  tests.make_member() as d_id, tests.make_member() as e_id, tests.make_member() as o_id, tests.make_member() as mod_id \gset
 insert into identity.roles (account_id, role) values (:'mod_id', 'moderator');
 select actors.actor_of(:'a_id') as aa_id, actors.actor_of(:'b_id') as ba_id,
   actors.actor_of(:'o_id') as oa_id, actors.actor_of(:'mod_id') as ma_id \gset
@@ -98,6 +98,15 @@ select pg_temp.post(:'c_id', 'Four') as id \gset p4_
 select pg_temp.act(:'mod_id', 'post', :'p4_id', 'hide') as x \gset ignored_
 select pg_temp.as_account(:'c_id', format('select api.delete_post(%L)::text', :'p4_id')) as x \gset ignored_
 select is(pg_temp.deliver('content.hidden'), '0', 'a post its author has deleted makes none');
+select pg_temp.as_account(:'c_id', format('select comment_id::text from api.add_comment(
+  post => %L, text => ''Nice too'', acting_as => actors.actor_of(%L))', :'p1_id', :'c_id')) as id \gset cm2_
+select pg_temp.act(:'mod_id', 'comment', :'cm2_id', 'hide') as x \gset ignored_
+select pg_temp.as_account(:'c_id', format('select api.delete_comment(%L)::text', :'cm2_id')) as x \gset ignored_
+select is(
+  (select state from content.comments where comment_id = :'cm2_id')
+    || (select payload ->> 'subject_id' = :'cm2_id' from kernel.domain_events
+        where event_type = 'content.hidden' order by id desc limit 1)::text
+    || pg_temp.deliver('content.hidden'), 'deletedtrue0', 'nor does a comment its author has deleted');
 select is(pg_temp.act(:'mod_id', 'profile', actors.actor_of(:'c_id'), 'hide') || pg_temp.deliver('content.hidden'),
   'ok0', 'nor does a hidden profile');
 -- Hidden by screening, whose event has no action.
@@ -127,10 +136,12 @@ select is(pg_temp.join(:'d_id', :'g_id') || pg_temp.answer(:'o_id', :'d_id', :'g
 select is((pg_temp.inbox(:'d_id'))[1],
   'join_answer:group:' || jsonb_build_object('group_id', :'g_id'::uuid, 'result', 'declined')::text,
   'with the answer');
-select is(pg_temp.join(:'d_id', :'g_id') || pg_temp.answer(:'o_id', :'d_id', :'g_id', false)
-  || pg_temp.join(:'d_id', :'g_id') || pg_temp.deliver('group.join_decided'), 'requestedokrequested0',
+-- Asked by a member with no notice about the group yet, for this one to fold into.
+select is(pg_temp.join(:'e_id', :'g_id') || pg_temp.answer(:'o_id', :'e_id', :'g_id', false)
+  || pg_temp.join(:'e_id', :'g_id') || pg_temp.deliver('group.join_decided'), 'requestedokrequested0',
   'an answer from before they asked again makes none');
-select is(pg_temp.answer(:'o_id', :'d_id', :'g_id', true), 'ok', 'the new request is approved');
+select is(pg_temp.join(:'d_id', :'g_id') || pg_temp.answer(:'o_id', :'d_id', :'g_id', true), 'requestedok',
+  'a member who was declined asks again and is approved');
 update kernel.domain_events set created_at = now() - interval '20 days' where event_type = 'group.join_decided';
 select pg_temp.deliver('group.join_decided') as x \gset ignored_
 select is(pg_temp.inbox(:'d_id'), array[

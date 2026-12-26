@@ -1150,8 +1150,8 @@
       "event_reminder": "An event you're going to starts soon",
       "join_answer_approved": "Your request to join a group was accepted",
       "join_answer_declined": "Your request to join a group wasn't accepted this time",
-      "content_hidden_post": "Your post was hidden from other members. The community rules say what fits here.",
-      "content_hidden_comment": "Your comment was hidden from other members. The community rules say what fits here.",
+      "content_hidden_post": "Your post was hidden. The community rules say what fits here.",
+      "content_hidden_comment": "Your comment was hidden. The community rules say what fits here.",
       "warning": "The moderators sent you a warning. Please read the community rules again."
     },
     "someone": "Someone",
@@ -1213,7 +1213,7 @@
       "body": "There's an answer to your request to join {{group}}."
     },
     "content_hidden": {
-      "title": "Something you shared was hidden",
+      "title": "About something you shared",
       "body": "Open the app to read more."
     },
     "warning": {
