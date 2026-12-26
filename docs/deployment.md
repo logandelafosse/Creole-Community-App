@@ -165,6 +165,11 @@ The web app is a folder of static files that any static host can serve.
    For `<host>`, use `github-pages`, `cloudflare-pages`, or `netlify`.
 
 3. Upload `apps/mobile/dist/web`.
+4. Let the Edge Functions answer the site, so that link previews and feedback work in a browser. Set the function setting `KV_WEB_ORIGINS` to the site's origin, without a path:
+
+   ```sh
+   supabase secrets set KV_WEB_ORIGINS=https://<web host> --project-ref <project ref>
+   ```
 
 `npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account. It also stops if the build isn't the version that `APP_VARIANT` names, and warns you if it's the dev version. For the site that members use, set `APP_VARIANT` to `production` before you build.
 

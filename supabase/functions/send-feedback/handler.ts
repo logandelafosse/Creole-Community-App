@@ -340,6 +340,7 @@ async function file(
 export const spec: FunctionSpec<FeedbackInput, { reference: string }, SendFeedbackAdapter> = {
   name: 'send-feedback',
   callers: ['member', 'visitor'],
+  web: true,
   parse,
   handle: async (input, a, caller) => {
     if (caller.kind !== 'member' && caller.kind !== 'visitor') return err('forbidden');
