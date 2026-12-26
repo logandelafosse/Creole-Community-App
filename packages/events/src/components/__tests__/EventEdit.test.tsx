@@ -1,5 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { EventEdit } from '../../native';
@@ -38,6 +38,10 @@ const show = (client: Client, onSaved = jest.fn()) =>
 const field = (id: string) => screen.getByTestId(`event-edit-${id}`);
 const updates = (rpc: jest.Mock) => rpc.mock.calls.filter(([name]) => name === 'update_event');
 
+// The event is a few months away: how far ahead one may start is counted from now.
+beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2030-01-01T12:00:00Z')));
+afterEach(() => jest.restoreAllMocks());
+
 describe('EventEdit (K85)', () => {
   test("starts from the event as it is, its times on the event's own clock", async () => {
     const view = await show(fakeClient().client);
@@ -69,6 +73,26 @@ describe('EventEdit (K85)', () => {
     expect(onSaved).toHaveBeenCalledTimes(2);
   });
 
+  test('two quick taps on Save send one request, and a save that failed can be tried again', async () => {
+    const saved = { event_id: 'e1', post_id: 'p1', state: 'published', reason: null };
+    const answers = [err('network'), ok([saved])];
+    const { client, rpc } = fakeClient({ update_event: () => answers.shift()! });
+    const onSaved = jest.fn();
+    await show(client, onSaved);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('title'), 'Bal de maison, encore');
+    const press = field('save').props.onClick as (event: unknown) => void;
+    await act(async () => {
+      press({ nativeEvent: {} });
+      press({ nativeEvent: {} });
+    });
+    expect(updates(rpc)).toHaveLength(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
+    await fireEvent.press(field('save'));
+    expect(updates(rpc)).toHaveLength(2);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
   test('says what to fix, by field, and sends nothing', async () => {
     const { client, rpc } = fakeClient();
     const onSaved = jest.fn();
@@ -76,10 +100,10 @@ describe('EventEdit (K85)', () => {
     await screen.findByDisplayValue('Bal de maison');
     await fireEvent.changeText(field('title'), ' ');
     await fireEvent.changeText(field('starts'), 'Friday at 7');
-    await fireEvent.changeText(field('ends'), '2030-03-05 18:00');
+    await fireEvent.changeText(field('ends'), '2030-03-04 21:00');
     await fireEvent.press(screen.getByText('Save changes'));
     expect(screen.getByText('Fill this in.')).toBeTruthy();
-    expect(screen.getByText('Write the time like 2030-01-31 18:30.')).toBeTruthy();
+    expect(screen.getByText('Write the time like 2027-03-14 18:30.')).toBeTruthy();
     expect(field('title').props['aria-invalid']).toBe(true);
     await fireEvent.changeText(field('title'), 'Bal');
     await fireEvent.changeText(field('starts'), '2030-03-05 19:00');
@@ -87,6 +111,33 @@ describe('EventEdit (K85)', () => {
     expect(screen.getByText('The end must be after the start.')).toBeTruthy();
     expect(updates(rpc)).toEqual([]);
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  test('an end earlier in the day is the next day, and the form names it', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await screen.findByDisplayValue('Bal de maison');
+    expect(screen.queryByText(/Ends the next day/)).toBeNull();
+    await fireEvent.changeText(field('ends'), '2030-03-05 01:00');
+    expect(screen.getByText('Ends the next day, March 6.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(updates(rpc)).toEqual([
+      ['update_event', { event: 'e1', patch: { ends_at: '2030-03-06 01:00' } }],
+    ]);
+  });
+
+  test('names a start too far ahead and an event too long', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('ends'), '2030-05-05 21:00');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('An event can last up to 31 days.')).toBeTruthy();
+    await fireEvent.changeText(field('starts'), '2032-03-05 19:00');
+    await fireEvent.changeText(field('ends'), '');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(screen.getByText('An event can start up to two years from now.')).toBeTruthy();
+    expect(updates(rpc)).toEqual([]);
   });
 
   test('an online event edits its link, which must be https', async () => {
@@ -117,6 +168,23 @@ describe('EventEdit (K85)', () => {
     await fireEvent.press(screen.getByText('Save changes'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  test('a change that waits for review says so before going back', async () => {
+    const onSaved = jest.fn();
+    const reason = 'held_for_review';
+    const update_event = () => ok([{ event_id: 'e1', post_id: 'p1', state: 'held', reason }]);
+    const view = await show(fakeClient({ update_event }).client, onSaved);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('title'), 'Bal de maison, encore');
+    await fireEvent.press(screen.getByText('Save changes'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Thanks\. This will be checked before others see it\. Only you can see this for now\./,
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(smallTouchTargets(view.toJSON())).toEqual([]);
+    await fireEvent.press(screen.getByText('Open the event'));
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   test.each([

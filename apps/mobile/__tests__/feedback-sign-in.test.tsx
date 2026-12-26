@@ -117,6 +117,8 @@ const mockStorage = {
   removeItem: async (k: string) => void mockData.delete(k),
 };
 jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
+const mockDecision = { kind: 'step', step: '/sign-in' };
+jest.mock('@/gate/appGate', () => ({ useGateDecision: () => mockDecision }));
 let mockIds = 0;
 jest.mock('expo-crypto', () => ({
   randomUUID: () => `00000000-0000-4000-8000-${String(++mockIds).padStart(12, '0')}`,

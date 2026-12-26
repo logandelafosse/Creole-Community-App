@@ -338,8 +338,8 @@ select is(
 select identity.advance(:'m_id', 'suspend') as done \gset
 select is(
   array[pg_temp.seen(:'m_id', :'pub_id'), pg_temp.delc(:'m_id', :'nc_id')],
-  array['kv:not_active', 'kv:not_active'],
-  'an account whose access is suspended cannot read or delete comments');
+  array['kv:not_active', 'kv:not_found'],
+  'an account whose access is suspended cannot read comments, or delete one that is not its own');
 select identity.advance(:'m_id', 'reinstate') as done \gset
 
 -- The comment subject type --------------------------------------------------------

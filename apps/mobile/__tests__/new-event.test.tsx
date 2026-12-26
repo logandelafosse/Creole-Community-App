@@ -111,12 +111,37 @@ describe('NewEvent', () => {
     expect(screen.queryByRole('radio', { name: 'Fiddle Circle' })).toBeNull();
   });
 
-  test('an end time before the start is refused in the form', async () => {
+  test('an end time before the start is the next day, and the form names it', async () => {
+    const { client, rpc } = fakeClient();
+    const { onOpen } = await show(client);
+    await fill('9:00 PM');
+    expect(screen.queryByText(/Ends the next day/)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('End time (optional)'), '1:00 AM');
+    expect(screen.getByText('Ends the next day, March 7.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('p1'));
+    expect(createCalls(rpc)[0][1].input).toMatchObject({
+      starts_at: `${year}-03-06T18:00`,
+      ends_at: `${year}-03-07T01:00`,
+    });
+  });
+
+  test('an end time at the start is refused in the form', async () => {
     const { client, rpc } = fakeClient();
     await show(client);
-    await fill('5:00 PM');
+    await fill('6:00 PM');
     await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
     expect(await screen.findByText('The end time must be after the start time.')).toBeTruthy();
+    expect(createCalls(rpc)).toEqual([]);
+  });
+
+  test('a date too far ahead is refused in the form', async () => {
+    const { client, rpc } = fakeClient();
+    await show(client);
+    await fill();
+    await fireEvent.changeText(screen.getByLabelText('Date'), `${year + 2}-12-31`);
+    await fireEvent.press(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByText('An event can start up to two years from now.')).toBeTruthy();
     expect(createCalls(rpc)).toEqual([]);
   });
 

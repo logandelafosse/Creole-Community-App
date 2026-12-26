@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 const calls: string[] = [];
 const mockStore = new Map<string, string>();
 let tapped: ((path: string) => void) | null = null;
+let mockPath = '/home';
+const mockShown: (string | null)[] = [];
 jest.mock('@kv/notifications/native', () => ({
   registerDevice: jest.fn(async (_client: unknown, _project: unknown, ask?: unknown) => {
     calls.push(ask ? 'register+ask' : 'register');
@@ -14,11 +16,15 @@ jest.mock('@kv/notifications/native', () => ({
     calls.push('unregister');
     return { ok: true, value: null };
   }),
+  setShownPath: (path: string | null) => mockShown.push(path),
   usePushTaps: (open: (path: string) => void) => {
     tapped = open;
   },
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  usePathname: () => mockPath,
+}));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async (key: string) => mockStore.get(key) ?? null),
   setItemAsync: jest.fn(async (key: string, value: string) => {
@@ -43,6 +49,16 @@ describe('PushSetup', () => {
     expect(calls).toEqual([]);
     await view.rerender(<PushSetup member />);
     expect(calls).toEqual(['register']);
+  });
+
+  it('says which screen shows, and none once it is gone', async () => {
+    const view = await render(<PushSetup member />);
+    expect(mockShown.at(-1)).toBe('/home');
+    mockPath = '/conversation/c1';
+    await view.rerender(<PushSetup member />);
+    expect(mockShown.at(-1)).toBe('/conversation/c1');
+    await view.unmount();
+    expect(mockShown.at(-1)).toBeNull();
   });
 
   it('opens the screen a tapped push names', async () => {

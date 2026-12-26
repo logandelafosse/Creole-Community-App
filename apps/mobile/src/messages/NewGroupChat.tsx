@@ -228,11 +228,7 @@ export function NewGroupChat({ client, onCreated, onCancel }: Props) {
         title={term('screens.groupChatNew.title')}
         action={{ label: term('screens.groupChatNew.cancel'), onPress: onCancel, disabled: busy }}
       />
-      <FormScroll
-        testID="group-chat-new-scroll"
-        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll testID="group-chat-new-scroll" contentContainerClassName="gap-5 px-4 pb-10 pt-3">
         {body}
       </FormScroll>
     </SafeAreaView>

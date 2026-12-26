@@ -130,11 +130,11 @@ sequenceDiagram
 ```
 
 1. The function in `api` reads the caller from the session. It never lets the client say who the caller is.
-2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The answer is `allow`, `hold`, or `reject`. Posts and comments from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
+2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The note on a report isn't checked, because it may quote what was said. The answer is `allow`, `hold`, or `reject`. Posts, comments, and events from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
 3. The module checks its own rules, and then saves the row.
 4. In the same transaction, `kernel.emit` records an event. If the write fails, there's no event.
 
-Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking someone, deleting a post, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
+Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking, muting, or unfollowing someone, leaving a group or a group chat, deleting their own post or comment, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
 
 ### Errors
 
@@ -201,7 +201,7 @@ There are four storage buckets:
 | Bucket | Contents | Who can read it in the app |
 | --- | --- | --- |
 | `media` | Profile, page, and group photos | Anyone who has the address, even outside the app |
-| `posts` | Photos in posts | Members who can see the post, through links that expire after 15 minutes |
+| `posts` | Photos in posts | Members who can see the post, and the people who can open a moderation case that names the photo, through links that expire after 15 minutes |
 | `claims` | Proof sent with a page claim | The member who sent it, moderators, and admins |
 | `feedback` | Screenshots sent with feedback | The member who sent them |
 
