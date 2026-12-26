@@ -3,7 +3,9 @@
 // from it; gate screens call refresh() after each step. After identity lets an
 // active account in, the profile step (K36) and then the suggestions step
 // (K59) each show once, until finished; identity knows about neither, so the
-// app adds them.
+// app adds them. The account's standing can change while the app is open (new
+// rules, a suspension), so the gate is also read again when the app returns to
+// the front and when a call is refused for it.
 import { getMyProfile } from '@kv/actors';
 import { suggestionsDue } from '@kv/feed';
 import type { Client } from '@kv/kernel';
@@ -27,9 +29,15 @@ import {
 } from '@kv/localization';
 import type { Href } from 'expo-router';
 
+import { onFront } from '@/front';
 import { clearAvatarCache } from '@/media/avatars';
 import { clearPostPhotoCache } from '@/media/postPhotos';
 import { clearRemovedPosts } from '@/post/removed';
+
+import { watchRefusals } from './refusals';
+
+/** After a gate read, how long refused calls wait before they cause another. */
+export const REFUSED_GAP_MS = 10_000;
 
 /** A gate screen: identity's steps, then the app's own profile and suggestions steps. */
 export type AppStep = GateStep | '/profile' | '/suggestions';
@@ -87,6 +95,10 @@ export function createGateController({
   let suggestionsLeft: boolean | null = null;
   let error: string | null = null;
   let reads = 0;
+  /** When the last read started. */
+  let readAt = 0;
+  /** Reads that the start, a step or a person is waiting for. */
+  let awaited = 0;
   let resumePath: Href | null = null;
   let current: Decision = client ? { kind: 'loading' } : { kind: 'open' };
 
@@ -136,19 +148,47 @@ export function createGateController({
   }
 
   async function refresh() {
+    awaited += 1;
+    try {
+      await read(false);
+    } finally {
+      awaited -= 1;
+    }
+  }
+
+  // Nobody waits for this one: it never takes the place of a read that
+  // someone does, or that still has to say what opens, and when it fails the
+  // account stays where it is.
+  function recheck() {
+    if (awaited === 0 && current.kind !== 'loading') void read(true);
+  }
+
+  // Calls refused for the account's standing. One that the gate already
+  // explains tells nothing new, and a screen full of them makes one read.
+  function onRefused(code: string) {
+    if (!gate) return;
+    const known =
+      code === 'rules_not_accepted' ? gate.rulesVersionDue !== null : gate.state !== 'active';
+    if (!known && Date.now() - readAt >= REFUSED_GAP_MS) recheck();
+  }
+
+  async function read(quiet: boolean) {
     if (!client || !signedIn) return;
     const mine = ++reads;
+    readAt = Date.now();
     const res = await getGate(client);
     if (mine !== reads) return;
     if (res.ok) {
-      gate = res.value;
+      // A quiet read leaves the language alone: this phone's may not be saved yet.
+      const held = quiet ? gate : null;
+      gate = held ? { ...res.value, uiLanguage: held.uiLanguage } : res.value;
       error = null;
       if (gate.state === 'deletion_pending') forgetAccount();
       update();
       if (res.value.state === 'active' && (profileDue === null || suggestionsLeft === null)) {
         await readSteps(client, mine);
       }
-      await syncLanguage(client, res.value);
+      if (!held) await syncLanguage(client, res.value);
     } else {
       error = res.code;
       update();
@@ -198,11 +238,13 @@ export function createGateController({
           if (!signedIn || !gate || gate.uiLanguage === lang || gate.state === 'age_ineligible') {
             return;
           }
-          const saving = gate;
+          const owner = accountId;
           void saveUiLanguage(client, lang).then((res) => {
-            if (res.ok && gate === saving) gate = { ...saving, uiLanguage: lang };
+            if (res.ok && gate && accountId === owner) gate = { ...gate, uiLanguage: lang };
           });
         });
+        onFront(recheck);
+        watchRefusals(onRefused);
         watchSession(client, (now, account) => void onSession(now, account));
         const session = await hasSession(client);
         const now = session.ok && session.value;
