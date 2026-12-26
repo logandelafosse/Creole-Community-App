@@ -13,8 +13,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { Placeholder } from '@/components/Placeholder';
+import { deviceStorage } from '@/storage';
 
 import { EmailCode } from './EmailCode';
+import { sentCodeStore, type SentCode } from './sentCode';
 
 const INTRO = term('screens.gate.signIn.intro');
 
@@ -38,11 +40,15 @@ type Props = {
 
 /**
  * The sign-in methods the database lists and this build supports, one button
- * each. Email opens the two-step code form in place of the buttons.
+ * each. Email opens the two-step code form in place of the buttons; while a
+ * code is out, the screen opens there.
  */
 export function SignIn({ client, adapter, onSignedIn, footer }: Props) {
   const [methods, setMethods] = useState<Listed | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [store] = useState(() => sentCodeStore(deviceStorage()));
+  /** The code that was out when the screen opened; undefined until read. */
+  const [sent, setSent] = useState<SentCode | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Provider | null>(null);
@@ -62,6 +68,18 @@ export function SignIn({ client, adapter, onSignedIn, footer }: Props) {
       live = false;
     };
   }, [client, attempt]);
+
+  useEffect(() => {
+    let live = true;
+    void store.load().then((kept) => {
+      if (!live) return;
+      setSent(kept);
+      if (kept) setEmailOpen(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [store]);
 
   function retry() {
     setLoadError(null);
@@ -89,10 +107,19 @@ export function SignIn({ client, adapter, onSignedIn, footer }: Props) {
           retryLabel={term('app.error.retry')}
           onRetry={retry}
         />
-      ) : methods === null ? (
+      ) : methods === null || sent === undefined ? (
         <ActivityIndicator accessibilityLabel={t('app.loading')} />
-      ) : emailOpen ? (
-        <EmailCode client={client} onSignedIn={onSignedIn} onBack={() => setEmailOpen(false)} />
+      ) : emailOpen && methods.email ? (
+        <EmailCode
+          client={client}
+          initial={sent}
+          store={store}
+          onSignedIn={onSignedIn}
+          onBack={() => {
+            setSent(null);
+            setEmailOpen(false);
+          }}
+        />
       ) : (
         <View className="gap-3">
           <Text tone="muted" accessibilityLabel={shownLabel(INTRO)}>

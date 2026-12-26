@@ -1,5 +1,6 @@
 // Jest's zone is pinned to America/Chicago (tools/jest/setup.js).
 import {
+  endsNextDay,
   EVENT_LIMITS,
   filterZones,
   parseDate,
@@ -62,11 +63,39 @@ describe('validateEvent', () => {
     expect(validateEvent(draft({ endTime: ' ' })).fields?.endsAt).toBeNull();
   });
 
-  test.each(['17:00', '6 pm'])('an end at or before the start (%s) is refused', (endTime) => {
-    expect(validateEvent(draft({ endTime }))).toEqual({
+  test('an end at the start is refused', () => {
+    expect(validateEvent(draft({ endTime: '18:00' }))).toEqual({
       errors: { endTime: 'before_start' },
       fields: null,
     });
+    expect(endsNextDay(draft({ endTime: '18:00' }))).toBeNull();
+  });
+
+  // The clocks change in Chicago on 2027-03-14 and 2027-11-07; the end is a day on the calendar
+  // and a time on the clock, whatever the length of the night.
+  test.each([
+    ['2027-06-04', '9:00 PM', '1:00 AM', '2027-06-05T01:00'],
+    ['2027-06-04', '9:00 PM', '8:59 PM', '2027-06-05T20:59'],
+    ['2027-06-04', '21:00', '0:00', '2027-06-05T00:00'],
+    ['2027-06-30', '21:00', '1:00', '2027-07-01T01:00'],
+    ['2027-12-31', '22:00', '2:00', '2028-01-01T02:00'],
+    ['2028-02-28', '22:00', '2:00', '2028-02-29T02:00'],
+    ['2027-03-13', '21:00', '3:30', '2027-03-14T03:30'],
+    ['2027-03-14', '21:00', '1:00', '2027-03-15T01:00'],
+    ['2027-11-06', '21:00', '1:30', '2027-11-07T01:30'],
+    ['2027-11-07', '23:30', '0:30', '2027-11-08T00:30'],
+  ])('on %s from %s to %s ends the next day', (date, startTime, endTime, endsAt) => {
+    const d = draft({ date, startTime, endTime });
+    expect(validateEvent(d)).toMatchObject({ errors: {}, fields: { endsAt } });
+    expect(endsNextDay(d)).toBe(endsAt.slice(0, 10));
+  });
+
+  test('no next day while the end is later, missing or unreadable, or the day is not known', () => {
+    expect(endsNextDay(draft())).toBeNull();
+    for (const endTime of ['', 'late']) expect(endsNextDay(draft({ endTime }))).toBeNull();
+    const late = { startTime: '21:00', endTime: '1:00' };
+    expect(endsNextDay(draft({ ...late, startTime: '' }))).toBeNull();
+    expect(endsNextDay(draft({ ...late, date: '2027-02-29' }))).toBeNull();
   });
 
   test('empty, unreadable or too long fields', () => {

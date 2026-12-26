@@ -15,6 +15,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | Check | Watches | Warn | Fail | Level | Page |
 | --- | --- | --- | --- | --- | --- |
 | `outbox_lag` | How long the oldest claimable event in `kernel.domain_events` has waited (`lag_seconds`); events waiting out a retry backoff, by age, are a ticket (`retry_lag_seconds`) | 5 min | 10 min | page | [outbox-lag.md](outbox-lag.md) |
+| `outbox_parked` | Events given up after 8 failed tries (parked) that nobody has put back or acknowledged yet | | any | ticket | [outbox-lag.md](outbox-lag.md) |
 | `job_dispatch_events` | `dispatch-events` runs (each minute) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_*` (daily jobs) | `kernel.job_runs` per job | 25 h without a run | 28 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_feedback_erase` | `feedback-erase` runs (09:10 and 21:10 UTC) | 13 h without a run | 16 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |

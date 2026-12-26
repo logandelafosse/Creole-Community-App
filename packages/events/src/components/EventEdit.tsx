@@ -5,7 +5,7 @@
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { Button, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import {
@@ -13,6 +13,7 @@ import {
   draftOf,
   eventsChanged,
   isOver,
+  nextDayEnd,
   patchOf,
   updateEvent,
   useEvent,
@@ -20,6 +21,7 @@ import {
   type EditDraft,
   type EditDraftErrors,
 } from '../index';
+import { NextDayNote } from './EventParts';
 
 export type EventEditProps = { client: Client; eventId: string; onSaved: () => void };
 
@@ -30,6 +32,8 @@ function Form({ client, event, onSaved }: FormProps) {
   const [errors, setErrors] = useState<EditDraftErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set at the press, before the screen draws again, so a double tap sends once.
+  const sending = useRef(false);
   const online = event.mode === 'online';
 
   const field = (name: keyof EditDraft) => ({
@@ -39,19 +43,24 @@ function Form({ client, event, onSaved }: FormProps) {
   });
 
   const save = async () => {
+    if (sending.current) return;
     const found = checkDraft(event, draft);
     setErrors(found);
     setFormError(null);
     if (Object.keys(found).length > 0) return;
     const patch = patchOf(event, draft);
     if (Object.keys(patch).length === 0) return onSaved();
+    sending.current = true;
     setBusy(true);
     const res = await updateEvent(client, event.id, patch);
+    sending.current = false;
     setBusy(false);
     if (!res.ok) return setFormError(res.code);
     eventsChanged();
     onSaved();
   };
+
+  const nextDay = nextDayEnd(event, draft);
 
   const fields = {
     title: field('title'),
@@ -85,6 +94,7 @@ function Form({ client, event, onSaved }: FormProps) {
         autoCapitalize="none"
         {...fields.ends}
       />
+      {nextDay ? <NextDayNote day={nextDay.slice(0, 10)} /> : null}
       <Input
         testID="event-edit-where"
         label={term(online ? 'screens.eventEdit.link' : 'screens.eventEdit.place')}

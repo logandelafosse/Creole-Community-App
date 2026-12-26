@@ -148,6 +148,38 @@ describe('gate routing', () => {
     expect(screen).toHavePathname('/home');
   });
 
+  test('after a sign-out, the next account opens at Home, not where the last one was', async () => {
+    const fake = await open('/post/7', { state: 'active' });
+    expect(await screen.findByText('post screen')).toBeTruthy();
+    await act(async () => fake.setSignedIn(false));
+    expect(await screen.findByText('sign-in screen')).toBeTruthy();
+    expect(mockGate.resume()).toBeNull();
+    await act(async () => fake.setSignedIn(true, 'acct-2'));
+    await waitFor(() => expect(screen.getByText('home screen')).toBeTruthy());
+    expect(screen).toHavePathname('/home');
+  });
+
+  test('a link opened after a sign-out opens for whoever signs in', async () => {
+    const fake = await open('/post/7', { state: 'active' });
+    expect(await screen.findByText('post screen')).toBeTruthy();
+    await act(async () => fake.setSignedIn(false));
+    expect(await screen.findByText('sign-in screen')).toBeTruthy();
+    await act(async () => router.push('/post/9'));
+    expect(await screen.findByText('sign-in screen')).toBeTruthy();
+    await act(async () => fake.setSignedIn(true, 'acct-2'));
+    await waitFor(() => expect(screen.getByText('post screen')).toBeTruthy());
+    expect(screen).toHavePathname('/post/9');
+  });
+
+  test('a link one account opened during its steps is forgotten when it signs out', async () => {
+    const fake = await open('/post/7', { state: 'pending_rules' });
+    expect(await screen.findByText('rules screen')).toBeTruthy();
+    expect(mockGate.resume()).toBe('/post/7');
+    await act(async () => fake.setSignedIn(false));
+    expect(await screen.findByText('sign-in screen')).toBeTruthy();
+    expect(mockGate.resume()).toBeNull();
+  });
+
   test('the start screen is never remembered', async () => {
     await open('/', { state: 'pending_rules' });
     expect(await screen.findByText('rules screen')).toBeTruthy();
