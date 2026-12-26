@@ -1064,6 +1064,30 @@ describe('post detail', () => {
     expect(n.onEditEvent).toHaveBeenCalledWith('e1');
   });
 
+  test("my event's post has no menu: Edit and Cancel are on the event's card", async () => {
+    const event = { subject_type: 'event', subject_id: 'e1', subject_preview: { title: 'Dance' } };
+    const { client } = fakeClient({ get_post: () => ok([postRow({ ...event, mine: true })]) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    expect(screen.queryByRole('button', { name: "More options for Rosa Fontenot's post" })).toBe(
+      null,
+    );
+    // The body's screen reader actions don't offer it either.
+    const actions = screen.getByTestId('feed-item').props.accessibilityActions;
+    expect(actions.map((a: { name: string }) => a.name)).not.toContain('more');
+    // A comment keeps its menu.
+    expect(moreFor("Jules Guidry's comment")).toBeTruthy();
+  });
+
+  test("someone else's event post still offers Report", async () => {
+    const event = { subject_type: 'event', subject_id: 'e1', subject_preview: { title: 'Dance' } };
+    const { client } = fakeClient({ get_post: () => ok([postRow(event)]) });
+    await show(client);
+    await screen.findByText('Comment c1');
+    await fireEvent.press(moreFor("Rosa Fontenot's post"));
+    expect(await screen.findByRole('button', { name: 'Report post' })).toBeTruthy();
+  });
+
   test('without a client it says the app is not set up', async () => {
     await render(<PostDetail client={null} postId="p1" {...nav()} />);
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();

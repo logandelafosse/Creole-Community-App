@@ -6,7 +6,8 @@
 // a private group's post has no Share.
 // An article's post (K76) is the article's preview: the article, with Read
 // article, above the post and its comments. An event's post (K83) is the
-// event's screen: the event, Going and Add to calendar, above the same.
+// event's screen: the event, Going and Add to calendar, above the same. The
+// organizer changes or cancels the event there, not its post.
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import { EventDetail } from '@kv/events/native';
 import type { Client } from '@kv/kernel';
@@ -215,7 +216,9 @@ function Detail({
         photoShape={photoShape}
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
-        onMore={() => setMenu({ type: 'post' })}
+        // My event's post has no menu: the event's card above edits or cancels it,
+        // and the server refuses both on the post itself.
+        onMore={post.mine && subject === 'event' ? undefined : () => setMenu({ type: 'post' })}
         onShare={shareable ? () => void share() : undefined}
         hideTitle={subject !== null}
       />
