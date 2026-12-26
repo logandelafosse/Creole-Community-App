@@ -10,6 +10,7 @@ import { Text } from 'react-native';
 import { createGateController, type GateController } from '@/gate/controller';
 
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../tools/jest/deferred';
 import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
 
 let mockFake: ReturnType<typeof fakeAccountClient>;
@@ -110,6 +111,43 @@ test.each([
   await screen.findByRole('button', { name: 'Sign out' });
   expectAccessible(screen.toJSON() as never);
   await signOutLeadsToSignIn();
+});
+
+// The router's test helper fakes the timers, so nothing here waits for resolve().
+describe('an answer that comes after another account signed in', () => {
+  /** Signs out while a request is out, then in as someone at the same step. */
+  async function nextAccountAt(path: string) {
+    await signOutLeadsToSignIn();
+    await act(async () => mockFake.setSignedIn(true, 'acct-2'));
+    await waitFor(() => expect(screen).toHavePathname(path));
+    mockSignOut.mockClear();
+  }
+
+  test('to Skip leaves that account at its own suggestions', async () => {
+    const rpc = await open({ suggestionsDone: false });
+    const finish = await screen.findByTestId('suggestions-finish');
+    const late = deferred<never>();
+    rpc.mockReturnValueOnce(late.promise);
+    await fireEvent.press(finish);
+    expect(rpc).toHaveBeenLastCalledWith('finish_suggestions', {});
+    await nextAccountAt('/suggestions');
+    await act(async () => void late.resolve(ok(null) as never));
+    expect(mockGate.decision()).toEqual({ kind: 'step', step: '/suggestions' });
+  });
+
+  test('to the age question leaves that account signed in', async () => {
+    const rpc = await open({ state: 'pending_age' });
+    await fireEvent.changeText(await screen.findByTestId('age-month'), '6');
+    await fireEvent.changeText(screen.getByTestId('age-year'), '1990');
+    const late = deferred<never>();
+    rpc.mockReturnValueOnce(late.promise);
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+    expect(rpc).toHaveBeenLastCalledWith('submit_age_check', expect.anything());
+    await nextAccountAt('/age');
+    await act(async () => void late.resolve(ok('age_ineligible') as never));
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(screen).toHavePathname('/age');
+  });
 });
 
 test('a closed account whose session is still here can end it, and the notice stays', async () => {
