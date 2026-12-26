@@ -53,3 +53,15 @@ test('a tap on a button counts while the keyboard is up', async () => {
   );
   expect(screen.getByTestId('sheet-scroll').props.keyboardShouldPersistTaps).toBe('handled');
 });
+
+test('the room beside the panel lets taps through to the scrim, which closes the sheet', async () => {
+  await render(
+    <>
+      <Sheet open onOpenChange={jest.fn()} title="Edit">
+        <Button label="Save" />
+      </Sheet>
+      <PortalHost />
+    </>,
+  );
+  expect(screen.getByTestId('sheet-keyboard').props.pointerEvents).toBe('box-none');
+});
