@@ -343,6 +343,8 @@ function Detail({
               value={draft}
               onChangeText={setDraft}
               multiline
+              // A long comment scrolls in its box, so Send stays above the keyboard.
+              className="max-h-36"
             />
           </View>
           <Button

@@ -26,9 +26,9 @@ import { listPostableGroups, type PostableGroup } from '@kv/groups';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, Chip, Input, Text, ScreenTop } from '@kv/ui/native';
+import { Button, Chip, FormScroll, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
@@ -360,17 +360,17 @@ export function NewEvent({ client, onCancel, ...props }: Props) {
         title={term('screens.eventNew.title')}
         action={{ label: term('screens.eventNew.cancel'), onPress: onCancel }}
       />
-      <ScrollView
+      <FormScroll
+        testID="event-new-scroll"
         contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
         {client ? (
           <Form client={client} {...props} />
         ) : (
           <Text tone="muted">{errorText('unavailable')}</Text>
         )}
-      </ScrollView>
+      </FormScroll>
     </SafeAreaView>
   );
 }

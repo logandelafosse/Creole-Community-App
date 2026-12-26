@@ -6,9 +6,10 @@ import { GroupRow } from '@kv/groups/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, ErrorState, Input, Text } from '@kv/ui/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Button, ErrorState, FormScroll, Input, Text } from '@kv/ui/native';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useGroupsVersion } from './changed';
@@ -130,9 +131,15 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
 
 export function GroupsBrowser({ client, onOpenGroup, onEvents, onDirectory, onStartGroup }: Props) {
   const title = term('screens.community.title');
+  const headerHeight = useContext(HeaderHeightContext);
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <ScrollView contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
+      <FormScroll
+        testID="community-scroll"
+        headerHeight={headerHeight}
+        contentContainerClassName="gap-4 p-4"
+        keyboardShouldPersistTaps="handled"
+      >
         <View className="flex-row items-center gap-2">
           <Text
             variant="display"
@@ -168,7 +175,7 @@ export function GroupsBrowser({ client, onOpenGroup, onEvents, onDirectory, onSt
         ) : (
           <Text tone="muted">{errorText('unavailable')}</Text>
         )}
-      </ScrollView>
+      </FormScroll>
     </SafeAreaView>
   );
 }
