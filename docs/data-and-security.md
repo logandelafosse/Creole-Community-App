@@ -57,7 +57,7 @@ An account can hold these roles. Each one adds to what an ordinary member can do
 | Group owner | One group | Everything an organizer does, and also names and removes organizers. An owner can't leave the group |
 | Page manager | One page | Edits the page and posts as the page |
 | Moderator | The whole community | Reviews reports and page claims, hides content, and warns or suspends members |
-| Admin | The whole community | Everything a moderator does, and also manages invite codes, sign-up mode, approvals, roles, the community rules, and the word filter |
+| Admin | The whole community | Everything a moderator does, and also manages invite codes, sign-up mode, approvals, roles, the community rules, and the word filter. Reads the moderation log, and can end a suspension early or remove a page's manager |
 
 Nobody can open or decide a moderation case about themselves or about a page they manage. Only an admin can hide another admin's profile, and nobody can warn or suspend an admin.
 

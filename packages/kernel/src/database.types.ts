@@ -327,7 +327,7 @@ export type Database = {
                            },
 "list_actions":
 { Args: { "cursor"?: string,"filter"?: Json }; Returns: {
-              "action": string,"action_id": number,"by_account_id": string,"by_name": string,"case_id": string,"created_at": string,"next_cursor": string,"note": string,"scope_id": string,"scope_kind": string,"subject_account_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+              "action": string,"action_id": number,"by_account_id": string,"by_name": string,"case_id": string,"created_at": string,"next_cursor": string,"note": string,"scope_id": string,"scope_kind": string,"subject_account_id": string,"subject_id": string,"subject_name": string,"subject_type": string,"suspended_until": string,"undo": string
             }[]
                            },
 "list_article_sections":
@@ -642,6 +642,9 @@ export type Database = {
                            },
 "unblock":
 { Args: { "actor": string }; Returns: undefined
+                           },
+"undo_action":
+{ Args: { "action_id": number,"note": string }; Returns: boolean
                            },
 "unfollow":
 { Args: { "actor": string }; Returns: undefined
