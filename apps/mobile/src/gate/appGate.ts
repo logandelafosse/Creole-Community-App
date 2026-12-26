@@ -7,6 +7,7 @@ import { getClient } from '@/session';
 import { deviceLanguageStore, deviceStorage } from '@/storage';
 
 import { createGateController, type Decision } from './controller';
+import { sentCodeStore } from './sentCode';
 
 export const appGate = createGateController({
   client: getClient(),
@@ -15,6 +16,7 @@ export const appGate = createGateController({
     setPostedNotice(null);
     void forgetCompose(deviceStorage());
   },
+  forgetSentCode: () => void sentCodeStore(deviceStorage()).forget(),
 });
 
 export function useGateDecision(): Decision {

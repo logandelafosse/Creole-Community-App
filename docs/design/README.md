@@ -148,14 +148,16 @@ look needs to change.
 - `Sheet`: white, `rounded-sheet` top corners, a small grab handle. It moves above
   the keyboard; one with a text field uses `scrolls`, so its buttons can be reached.
 - `FormScroll`: the scrolling part of a screen with text fields. It ends above the
-  keyboard on both phones. `Placeholder` uses it, and so do the forms that draw their
+  keyboard on both phones, and one tap presses a button while the keyboard is up.
+  `Placeholder` uses it, and so do the forms that draw their
   own top. A search tab passes `headerHeight`; around a list, use `KeyboardRoom`. A
   screen with a bar at its bottom (chat, comments, feedback) uses React Native's
   `KeyboardAvoidingView` with `behavior="padding"` instead, and a long text there
   scrolls in its box, so the button stays in view.
 - `Avatar`: round. With no photo it shows initials on lavender.
 - `CoveredPhoto`: a photo in a moderation case. A dashed frame with a button until the
-  person asks to see it, then the whole photo.
+  person asks to see it, then the whole photo. In the frame it says when the photo is
+  loading, didn't load (with a button to try again), or is gone.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
 
 ## Screen patterns
