@@ -52,10 +52,36 @@ describe('rules screen', () => {
       await screen.findByText('The rules were just updated. Please read the new version.'),
     ).toBeTruthy();
     expect(await screen.findByText('Rules body two')).toBeTruthy();
+    // The new text is here: no longer an error, but the reason to read it stays, above it.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      screen.getByText('The rules were just updated. Please read the new version.'),
+    ).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('I agree'));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('active'));
     expect(rpc).toHaveBeenLastCalledWith('accept_rules', { version: 2 });
+  });
+
+  test('while signing up, a failed read offers Try again', async () => {
+    const { client } = clientReturning(err('network'), ok([v1]));
+    await render(<Rules client={client} onDone={jest.fn()} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Rules body one')).toBeTruthy();
+    expect(screen.queryByText(/You seem to be offline/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'I agree' })).toBeTruthy();
+  });
+
+  test('an answer that failed to send says why, and the text stays', async () => {
+    const { client } = clientReturning(ok([v1]), err('network'), ok('active'));
+    const onDone = jest.fn();
+    await render(<Rules client={client} onDone={onDone} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'I agree' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
+    expect(screen.getByText('Rules body one')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'I agree' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('active'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('says so when the rules come back in English for another UI language', async () => {

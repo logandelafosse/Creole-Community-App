@@ -26,7 +26,8 @@ type Props = {
 /** The community rules, read and accepted before taking part (and again after each new version). */
 export function Rules({ client, again = false, onDone }: Props) {
   const lang = useUiLanguage();
-  const [rules, setRules] = useState<RulesText | null>(null);
+  // `newer`: published while an earlier text was on screen.
+  const [rules, setRules] = useState<(RulesText & { newer: boolean }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Bumped to read the rules again, e.g. after a newer version was published.
@@ -37,8 +38,13 @@ export function Rules({ client, again = false, onDone }: Props) {
     let live = true;
     void getRules(client, lang).then((res) => {
       if (!live) return;
-      if (res.ok) setRules(res.value);
-      else setError(res.code);
+      if (!res.ok) return setError(res.code);
+      setError(null);
+      const { value } = res;
+      setRules((old) => ({
+        ...value,
+        newer: old !== null && (old.newer || old.version !== value.version),
+      }));
     });
     return () => {
       live = false;
@@ -56,14 +62,18 @@ export function Rules({ client, again = false, onDone }: Props) {
     if (res.code === 'rules_outdated') setReads((n) => n + 1);
   }
 
-  const lead = again ? UPDATED : INTRO;
+  // A newer text opens at its top, where the lead says why it is shown.
+  const lead = rules?.newer ? errorText('rules_outdated') : again ? UPDATED : INTRO;
 
   return (
-    <Placeholder title={term('screens.gate.rules.title')}>
+    <Placeholder
+      key={rules?.newer ? rules.version : 'first'}
+      title={term('screens.gate.rules.title')}
+    >
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
-      ) : !onDone && error ? (
-        // Read only (from Settings): a failed read gets a retry, as nothing else is on screen.
+      ) : error && (!rules || !onDone) ? (
+        // A failed read gets a retry: nothing else on screen reads again.
         <ErrorState
           title={errorText(error)}
           retryLabel={term('app.error.retry')}

@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { makeId, useFeedbackSession, type FeedbackSession } from '@/feedback/env';
 import { discardScreenshots } from '@/feedback/files';
 import { leaveFeedback } from '@/feedback/leave';
+import { useGateDecision } from '@/gate/appGate';
 import { getClient } from '@/session';
 import { endSessionHere } from '@/signOut';
 import { deviceStorage } from '@/storage';
@@ -24,6 +25,8 @@ export default function ReviewFeedbackScreen() {
   const client = getClient();
   const navigation = useNavigation();
   const live = useFeedbackSession(client);
+  // An account at a sign-up step can't open Settings: Done goes back to its step.
+  const atStep = useGateDecision().kind === 'step';
   // The session and item a send started with, kept while it is out and after
   // it ended with the session gone: supabase-js may sign out (an expired
   // refresh token) before the function answers, and the member still sees
@@ -61,7 +64,7 @@ export default function ReviewFeedbackScreen() {
         onBack={back}
         onKept={(kept) => holdFeedback(account, kept)}
         onChange={(changed) => holdFeedback(account, changed)}
-        onDone={() => leave(env.signedIn ? '/settings' : '/', 'replace')}
+        onDone={() => leave(env.signedIn && !atStep ? '/settings' : '/', 'replace')}
         onHistory={() => leave('/feedback/history', 'push')}
         onSendStart={() => setPinned({ session, item: heldFeedback(account) ?? item })}
         onSendEnd={(state) => {
