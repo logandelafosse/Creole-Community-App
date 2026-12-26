@@ -1,6 +1,7 @@
 // A profile's posts (K54), or a group's (K55): the actor or group timeline,
 // newest first, with Show more at the end. The heart works as on Home; a post
-// deleted here drops out at once, and one edited shows its new text. The page scrolls as one, so the list is not
+// deleted here, or by someone I just blocked or muted, drops out at once, and one
+// edited shows its new text. The page scrolls as one, so the list is not
 // virtualized.
 import { FeedItem } from '@kv/content/native';
 import { useTimeline, type FeedItem as Item } from '@kv/feed';
@@ -11,6 +12,7 @@ import { Button, Text } from '@kv/ui/native';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { useHiddenPeople } from '@/changes';
 import { useReactions } from '@/feed/useReactions';
 import { useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
@@ -64,7 +66,8 @@ export function ProfilePosts({ client, kind = 'actor', id, onOpenPost, onOpenAut
   const reactions = useReactions(client, 'post', tl.items, setReactError);
   usePostEdits(tl.update);
   const removed = useRemovedPosts();
-  const items = reactions.items.filter((i) => !removed.has(i.id));
+  const hidden = useHiddenPeople().all;
+  const items = reactions.items.filter((i) => !removed.has(i.id) && !hidden.has(i.authorActorId));
   const title = term('screens.actor.postsTitle');
 
   return (
@@ -78,7 +81,7 @@ export function ProfilePosts({ client, kind = 'actor', id, onOpenPost, onOpenAut
         </Text>
       ) : null}
       {tl.loading ? <ActivityIndicator accessibilityLabel={t('app.loading')} /> : null}
-      {!tl.loading && items.length === 0 && !tl.error ? (
+      {!tl.loading && items.length === 0 && !tl.error && !tl.hasMore ? (
         <Text tone="muted">
           <ShownText value={term('screens.actor.postsEmpty')} />
         </Text>

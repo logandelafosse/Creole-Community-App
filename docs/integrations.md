@@ -75,7 +75,7 @@ The local stack runs without Edge Functions. Features that depend on them, such 
 
 ## Email for sign-in codes
 
-A person who signs in with email gets a six-digit code that works for one hour. The app has no passwords. Supabase Auth creates the code and sends the message.
+A person who signs in with email gets a six-digit code that works for one hour. The app has no passwords, and the database keeps Supabase Auth's password column empty, so a password sign-in never succeeds. Supabase Auth creates the code and sends the message.
 
 While a code is out, the device keeps the email address and the time it was sent, so a person who leaves the app to read the message returns to the code step. The app deletes both when someone signs in or out, when the person picks a different address, and the next time the app opens after the hour is up. It never stores the code. See `apps/mobile/src/gate/sentCode.ts`.
 

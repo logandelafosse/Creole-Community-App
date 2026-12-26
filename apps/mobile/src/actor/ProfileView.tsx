@@ -22,6 +22,7 @@ import {
 import { ActorMenu, FollowButton, FollowCounts } from '@kv/graph/native';
 import type { Client, Result } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
+import { sharedConversations } from '@kv/messaging';
 import { MessageButton } from '@kv/messaging/native';
 import { ReportSheet } from '@kv/moderation/native';
 import { Button, EmptyState, ErrorState, Text } from '@kv/ui/native';
@@ -32,6 +33,7 @@ import { usePagesVersion } from './changed';
 import { ProfileGroups } from './ProfileGroups';
 import { ProfilePosts } from './ProfilePosts';
 
+import { hidingChanged, hidingRead, moment } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 import { loadMyProfile, myProfile, useMyProfile } from '@/profile/store';
 
@@ -121,7 +123,10 @@ export function ProfileView({
   useEffect(() => {
     if (!client) return;
     let live = true;
+    const asked = moment();
     void load(client, actorId).then((next) => {
+      // A block or mute undone on another device stops hiding them here too.
+      if (next.kind === 'ready') hidingRead(actorId, next.relationship, asked);
       if (live) setState(next);
     });
     if (myProfile() === null) {
@@ -140,15 +145,18 @@ export function ProfileView({
   const act = async (
     send: (c: Client, id: string) => Promise<Result<null>>,
     change: (s: Loaded) => Loaded,
+    hides: { blocking?: boolean; muting?: boolean } = {},
   ) => {
     if (state.kind !== 'ready') return;
     const before = state;
     setBusy(true);
     setActionError(null);
     setState({ ...before, ...change(before) });
+    const asked = moment();
     const res = await send(client, actorId);
     setBusy(false);
-    if (!res.ok) {
+    if (res.ok) hidingChanged(actorId, hides, asked);
+    else {
       setState(before);
       setActionError(errorText(res.code));
     }
@@ -165,9 +173,11 @@ export function ProfileView({
   const doUnblock = async () => {
     setBusy(true);
     setActionError(null);
+    const asked = moment();
     const res = await unblock(client, actorId);
     setBusy(false);
     if (!res.ok) return setActionError(errorText(res.code));
+    hidingChanged(actorId, { blocking: false }, asked);
     setBlockedHere(false);
     reload();
   };
@@ -343,18 +353,24 @@ export function ProfileView({
         relationship={relationship}
         busy={busy}
         onMute={() =>
-          void act(mute, (s) => ({ ...s, relationship: { ...s.relationship, muting: true } }))
+          void act(mute, (s) => ({ ...s, relationship: { ...s.relationship, muting: true } }), {
+            muting: true,
+          })
         }
         onUnmute={() =>
-          void act(unmute, (s) => ({ ...s, relationship: { ...s.relationship, muting: false } }))
+          void act(unmute, (s) => ({ ...s, relationship: { ...s.relationship, muting: false } }), {
+            muting: false,
+          })
         }
         onBlock={() => {
           closeMenu();
-          void act(block, (s) => ({
-            ...s,
-            relationship: { ...NO_RELATIONSHIP, blocking: true },
-          })).then((done) => {
-            if (done) setBlockedHere(true);
+          void act(block, (s) => ({ ...s, relationship: { ...NO_RELATIONSHIP, blocking: true } }), {
+            blocking: true,
+          }).then((done) => {
+            if (!done) return;
+            setBlockedHere(true);
+            // A group chat's last message and unread count may have been theirs.
+            void sharedConversations(client).refresh();
           });
         }}
         onUnblock={() => {

@@ -29,7 +29,7 @@ Paths are under the repository root.
 | Birth month and year are not stored; result, method and time are | `supabase/migrations/0006_identity_age.sql` (`api.submit_age_check`), `0004_identity.sql` (`accounts.age_checked_at`, `age_method`) |
 | Store age signal (Apple, Google) read by the app | `apps/mobile/src/session.ts`, `packages/identity/src/native.ts`, `docs/setup/auth.md` |
 | Not-an-adult account closed, erased after 30 days | `0004_identity.sql` (`identity.age_ineligible_retention_days` = 30), `0060_account_purge_daily.sql` (`api.due_purges`) |
-| Waiting for an invite: erased after 7 days; waiting for approval: no end date; turned down: erased at the next cleanup (09:15 UTC) | `0007_identity_invites.sql` (`identity.pending_invite_days`, `api.approve_account`, cron `kv-identity-cleanup-pending` at 09:15 UTC), `0060_account_purge_daily.sql` (`identity.cleanup_pending`) |
+| Waiting for an invite: erased after 7 days; waiting for approval: no end date; turned down: erased at the next cleanup (09:15 UTC) | `0007_identity_invites.sql` (`identity.pending_invite_days`, `api.approve_account`, cron `kv-identity-cleanup-pending` at 09:15 UTC), `0146_apple_sign_ups.sql` (`identity.cleanup_pending`; with a stored Apple token the account goes through the next daily purge instead, which revokes the token first) |
 | Profile fields: name, bio, place, languages, Kouri-Vini level, photo | `0010_actors.sql` (`member_profiles`), `0012_profiles.sql` |
 | Days the app was opened | `0004_identity.sql` (`identity.active_days`, `api.touch_active_day`) |
 | Posts, edits kept as revisions, comments, reactions | `0019_content_posts.sql`, `0020_content_comments.sql`, `0021_content_post_edits.sql` |
@@ -40,8 +40,8 @@ Paths are under the repository root.
 | Messages never screened | `0024_moderation_screening.sql` header, `supabase/functions/screen-content/handler.ts` (`SCREENED`) |
 | Posts, comments (and event text through its post) are screened by an outside provider; off without a key | `supabase/functions/screen-content/adapter.ts`, `handler.ts`, `0046_events.sql` (`content.post_screening_text`) |
 | Photos: resized, metadata removed before upload | `packages/media/src/index.ts` (`stripJpegMetadata`) |
-| `media` bucket (avatars, group photos) public by URL; `claims` private; `posts` private, readable only by people who can see the post, through 15-minute links; `feedback` (screenshots sent with feedback) private, readable in the app only by their owner | `0011_media.sql`, `0063_security_review_fixes.sql`, `0074_private_post_photos.sql` (`kv_posts_select`, `content.post_photo_visible`), `0081_feedback_screenshots.sql` (`kv_feedback_select`); `packages/media/src/index.ts` (`POST_PHOTO_LINK_SECONDS`) |
-| Photos unused for 24 hours are removed | `0011_media.sql` (`media.orphan_grace_hours`, `media.cleanup_tick`) |
+| `media` bucket (avatars, group photos) public by URL; `claims` private; `posts` private, readable only by people who can see the post, or who can open a moderation case that names the photo, through 15-minute links; `feedback` (screenshots sent with feedback) private, readable in the app only by their owner | `0011_media.sql`, `0063_security_review_fixes.sql`, `0074_private_post_photos.sql` (`kv_posts_select`, `content.post_photo_visible`), `0112_case_photos.sql` (`kv_posts_select_case`, `moderation.may_see_case_photo`), `0081_feedback_screenshots.sql` (`kv_feedback_select`); `packages/media/src/index.ts` (`POST_PHOTO_LINK_SECONDS`) |
+| Photos unused for 24 hours are removed; a photo named in an open moderation case counts as used | `0011_media.sql` (`media.orphan_grace_hours`, `media.cleanup_tick`), `0112_case_photos.sql` (`moderation.open_case_photos`) |
 | Push token and platform stored; message push names sender only | `0038_notifications.sql` (`push_tokens`), `0040_push.sql`, `supabase/functions/send-push/handler.ts` (header) |
 | Push token removed at sign-out and at deletion request | `apps/mobile/src/signOut.ts`, `0058_identity_deletion.sql` |
 | Link previews fetch the outside page | `supabase/functions/unfurl-link/handler.ts`, `adapter.ts`, `0022_content_link_previews.sql` |
@@ -72,7 +72,7 @@ Paths are under the repository root.
 | Reports on group content also reach the group's queue | `0057_group_moderation.sql` (header) |
 | Admins also see claim proof | `0063_security_review_fixes.sql` (`kv_claims_select`) |
 | Directory pages (organizations, shops) and library resources from the Nouzòt import | `0048_nouzot_import.sql`, `0047_directory.sql` |
-| Push token also dropped when Expo reports the device gone | `apps/mobile/src/signOut.ts` |
+| Push token also dropped when Expo reports the device gone, or after ten newer devices | `apps/mobile/src/signOut.ts`, `0144_push_token_limit.sql` (`notifications.max_devices`) |
 | Photo path is the account id plus a random media id (not guessable) | `0011_media.sql` (header), `packages/media/src/native.ts` (`Crypto.randomUUID`) |
 | A deleted post's photos are removed by the daily cleanup after the grace period, unless kept evidence (a report on the post or one of its comments) refers to the post; then they stay until the account purge | `0076_deleted_post_photos.sql` (`content.live_post_photos`, `media.referrers`), `0011_media.sql` (`media.orphan_grace_hours`), `0059_account_purge.sql` (`moderation.expire_evidence` removes only tombstoned evidence) |
 | Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |

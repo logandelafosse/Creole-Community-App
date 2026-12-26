@@ -4,6 +4,7 @@
 import type { Json } from '@kv/kernel';
 import { t, term, type TermRef } from '@kv/localization';
 import { Button, Card, Text } from '@kv/ui/native';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import type { SubjectType } from '../index';
@@ -17,7 +18,25 @@ export type EvidenceProps = {
   /** One snapshot of the case; null when the subject was already gone. */
   snapshot: Json | null;
   onOpenActor: (actorId: string) => void;
+  /** Draws the photos the snapshot names; without it only their number shows. */
+  renderPhotos?: (ids: string[]) => ReactNode;
 };
+
+/** The photos a snapshot names: a post's, or a profile's (moderation.snapshot_photos). */
+function photosOf(s: Obj): string[] {
+  const post = Array.isArray(s.photo_media_ids) ? s.photo_media_ids : [];
+  return [...post, s.avatar_media_id].flatMap((id) => str(id) ?? []);
+}
+
+function Photos({ ids, render }: { ids: string[]; render: EvidenceProps['renderPhotos'] }) {
+  if (ids.length === 0) return null;
+  return (
+    <>
+      <Text tone="muted">{t('moderation.case.photos', { n: ids.length })}</Text>
+      {render?.(ids)}
+    </>
+  );
+}
 
 function Line({ value }: { value: string | null }) {
   return value ? <Text>{value}</Text> : null;
@@ -63,7 +82,7 @@ function Messages({ snap }: { snap: Obj }) {
   );
 }
 
-export function Evidence({ subjectType, snapshot, onOpenActor }: EvidenceProps) {
+export function Evidence({ subjectType, snapshot, onOpenActor, renderPhotos }: EvidenceProps) {
   if (!isObj(snapshot)) {
     return (
       <Card>
@@ -72,7 +91,7 @@ export function Evidence({ subjectType, snapshot, onOpenActor }: EvidenceProps) 
     );
   }
   const s = snapshot;
-  const photos = Array.isArray(s.photo_media_ids) ? s.photo_media_ids.length : 0;
+  const photos = <Photos ids={photosOf(s)} render={renderPhotos} />;
   const link = str(s.link_url);
   return (
     <Card>
@@ -81,6 +100,7 @@ export function Evidence({ subjectType, snapshot, onOpenActor }: EvidenceProps) 
           <Text variant="title">{str(s.display_name) ?? ''}</Text>
           <Line value={str(s.bio)} />
           <Line value={str(s.place)} />
+          {photos}
           <OpenActor
             id={str(s.actor_id)}
             label={term('moderation.case.openProfile')}
@@ -92,9 +112,7 @@ export function Evidence({ subjectType, snapshot, onOpenActor }: EvidenceProps) 
       ) : (
         <>
           <Line value={str(s.text)} />
-          {photos > 0 ? (
-            <Text tone="muted">{t('moderation.case.photos', { n: photos })}</Text>
-          ) : null}
+          {photos}
           {link ? <Text tone="muted">{t('moderation.case.link', { url: link })}</Text> : null}
           <OpenActor
             id={str(s.author_actor_id)}

@@ -98,6 +98,17 @@ describe('validateEvent', () => {
     expect(endsNextDay(draft({ ...late, date: '2027-02-29' }))).toBeNull();
   });
 
+  test('starts at most two years ahead', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T12:00:00Z'));
+    expect(validateEvent(draft({ date: '2028-12-31' })).errors).toEqual({});
+    expect(validateEvent(draft({ date: '2029-01-02' }))).toEqual({
+      errors: { date: 'too_far' },
+      fields: null,
+    });
+    expect(validateEvent(draft({ date: '9999-12-30' })).errors).toEqual({ date: 'too_far' });
+    now.mockRestore();
+  });
+
   test('empty, unreadable or too long fields', () => {
     const long = (n: number) => 'x'.repeat(n + 1);
     const bad = { title: ' ', place: '', date: 'soon', startTime: 'evening', endTime: 'late' };

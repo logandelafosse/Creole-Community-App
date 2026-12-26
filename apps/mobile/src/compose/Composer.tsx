@@ -38,6 +38,7 @@ import {
 } from './draft';
 import { LinkField } from './LinkField';
 import { PhotoStrip } from './PhotoStrip';
+import { useLinkPreview } from './useLinkPreview';
 import { usePhotos } from './usePhotos';
 
 type Props = {
@@ -119,6 +120,7 @@ export function Composer({
   const [text, setText] = useState('');
   const [link, setLink] = useState('');
   const [linkOpen, setLinkOpen] = useState(false);
+  const { preview, ask, addressOf } = useLinkPreview(client);
   const { photos, restore, add, remove, uploadAll, forgetUploads } = usePhotos();
   const [groupId, setGroupId] = useState<string | null>(initialGroupId);
   // A saved draft kept its own group over the one the composer was opened with.
@@ -298,6 +300,8 @@ export function Composer({
     if (Object.keys(found).length > 0) return;
     sending.current = true;
     setBusy(true);
+    // Asked for beside the photos: Post can be tapped with the cursor still in the link.
+    const address = addressOf(link);
     const photoIds = await uploadAll(client);
     // Closed while the photos went up: nothing was posted yet, so nothing is.
     if (!photoIds || !open.current) {
@@ -307,6 +311,7 @@ export function Composer({
       setFormError(term('screens.compose.errors.photosFailed'));
       return;
     }
+    const sentLink = await address;
     // Another account signed in since the composer opened: the post isn't theirs.
     // Closed while that was read: another composer may hold a newer draft by now.
     const who = await signedInAccount(client);
@@ -320,7 +325,7 @@ export function Composer({
       contentLanguage: language,
       text: text.trim() || null,
       photoIds,
-      link: link.trim() || null,
+      link: sentLink,
       groupId,
     };
     const answer = sendKey.send(post, (key) => createPost(client, post, key));
@@ -427,9 +432,10 @@ export function Composer({
 
             {linkOpen ? (
               <LinkField
-                client={client}
                 value={link}
                 onChange={setLink}
+                onLeave={() => void ask(link)}
+                preview={preview}
                 error={shown.link}
                 onRemove={removeLink}
                 disabled={busy}

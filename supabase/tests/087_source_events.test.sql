@@ -3,6 +3,8 @@
 -- records a failed fetch in sources.sync_state apart from the feed's outcome.
 begin;
 select plan(25);
+-- The events here are years ahead.
+update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
 -- api.sync_events as the server; the counts as text, or the error.
 create function pg_temp.sync(items jsonb, error text default null, key text default 'jou_jordi')

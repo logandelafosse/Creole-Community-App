@@ -452,9 +452,17 @@ export type LinkPreview = {
   siteName: string | null;
 };
 
+/** A preview fetched for the composer. */
+export type UnfurledLink = LinkPreview & {
+  /** The link as its title is kept: send this with the post, so the title is found. */
+  address: string;
+};
+
 type UnfurlReply = {
   preview: { title: string | null; imageUrl: string | null; siteName: string | null };
   cached: boolean;
+  /** Missing from a function deployed before it gave this. */
+  url?: string;
 };
 
 // The page can't be previewed: the post goes without a preview.
@@ -507,11 +515,14 @@ export function safeImageUrl(url: string | null | undefined): string | null {
  * nothing to show or can't be read (slow, huge, private): the post can still
  * be sent. Other refusals, such as `rate_limited`, come back as codes.
  */
-export async function unfurlLink(client: Client, url: string): Promise<Result<LinkPreview | null>> {
+export async function unfurlLink(
+  client: Client,
+  url: string,
+): Promise<Result<UnfurledLink | null>> {
   const res = await client.invoke<UnfurlReply>('unfurl-link', { url });
   if (!res.ok) return NO_PREVIEW.has(res.code) ? ok(null) : res;
   const p = { ...res.value.preview, imageUrl: safeImageUrl(res.value.preview.imageUrl) };
-  return p.title || p.imageUrl ? ok({ url, ...p }) : ok(null);
+  return p.title || p.imageUrl ? ok({ url, address: res.value.url ?? url, ...p }) : ok(null);
 }
 
 /** Catalog key of the plain-words note an author sees on their own content. */

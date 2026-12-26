@@ -1,6 +1,6 @@
 -- K35: photo records, who reads them, and cleanup of unused uploads.
 begin;
-select plan(26);
+select plan(27);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -131,7 +131,15 @@ select case when to_regclass('storage.objects') is null
 select is(
   pg_temp.as_account(:'b_id', format(
     'select row(purpose, width, height)::text from api.media_view where media_id = %L', :'avatar_id')),
-  '(avatar,640,480)', 'another member reads photo details');
+  null, 'another member reads nothing of a photo not in use yet');
+update actors.member_profiles set avatar_media_id = :'avatar_id'
+where actor_id = actors.actor_of(:'a_id');
+select is(
+  pg_temp.as_account(:'b_id', format(
+    'select row(purpose, width, height)::text from api.media_view where media_id = %L', :'avatar_id')),
+  '(avatar,640,480)', 'and its details once it is the member''s profile photo');
+update actors.member_profiles set avatar_media_id = null
+where actor_id = actors.actor_of(:'a_id');
 select is(
   pg_temp.as_account(:'b_id', format(
     'select count(*)::text from api.media_view where media_id = %L', :'claim_id')),
@@ -170,7 +178,7 @@ select case when to_regclass('storage.objects') is null
   else is(
     (select count(*)::integer from pg_policies
      where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
-    5, 'Storage has the upload and read policies')
+    6, 'Storage has the upload and read policies')
   end;
 
 select * from finish();

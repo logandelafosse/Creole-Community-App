@@ -5,6 +5,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 
 import { FollowsView } from '@/actor/FollowsView';
 import { ProfileView } from '@/actor/ProfileView';
+import { clearChanges } from '@/changes';
 import { groupsChanged } from '@/groups/changed';
 import { clearAvatarCache, useAvatarUrls } from '@/media/avatars';
 import { announcePostEdit } from '@/post/edited';
@@ -39,7 +40,7 @@ function fakeClient(over: { rpc?: Rpc; actor?: unknown[]; myProfile?: View } = {
       (async (name: string) => {
         if (name === 'follow_counts') return ok([{ followers: 4, following: 2 }]);
         if (name === 'get_timeline') return ok([]);
-        if (name === 'actor_groups') return ok([]);
+        if (name === 'actor_groups' || name === 'list_conversations') return ok([]);
         if (name === 'relationship') {
           return ok([{ following: false, followed_by: true, blocking: false, muting: false }]);
         }
@@ -72,6 +73,7 @@ beforeEach(() => {
   setMyProfile(me);
   clearAvatarCache();
   clearRemovedPosts();
+  clearChanges();
 });
 afterEach(() => jest.restoreAllMocks());
 

@@ -54,7 +54,7 @@ We do not sell your data.
 - **Other members** see your display name, bio, place, languages, photo, and posts, comments, and events, as the visibility rules allow (for example, posts in a private group are for that group's members). Blocked members are hidden both ways, with one exception: moderators and admins can still see the profile and posts of a member who blocks them, and a group's organizers can still see that member's posts, comments and membership in their group.
 - **Moderators and admins** see reported content, the evidence copy, and the moderation log. A report about content in a group also goes to that group's queue, where the group's organizers can read it, as well as to the global queue. Admins can see the email address of a person waiting for approval. Admins can see which invite code a member joined with.
 - **Only the people in a conversation** see its messages, apart from reports (section 5).
-- **Photos.** Post photos are private. The app opens them through links that stop working after 15 minutes, and only for people who can see the post. A link opened before a post was hidden or deleted can keep working until it runs out. When you delete a post, its photo files are removed by a daily cleanup, usually within two days (longer if many files are waiting), unless a moderator report about the post or one of its comments is kept; then they stay until your account is erased (section 7). Profile photos and group photos are stored in a public bucket: anyone who has their web address can open them, without signing in. Each address contains your account identifier and a random part. It cannot be guessed, but anyone who has it can open it and pass it on. Claim proof photos are private.
+- **Photos.** Post photos are private. The app opens them through links that stop working after 15 minutes, and only for people who can see the post and for people who can open a moderation case that names the photo: moderators and admins, and a group's organizers for a case in their group. Those who can open the case can open the photo even if the post is held for review, hidden, deleted, or in a private group they are not in, for as long as the case keeps its evidence. A link opened before a post was hidden or deleted can keep working until it runs out. When you delete a post, its photo files are removed by a daily cleanup, usually within two days (longer if many files are waiting), unless a moderator report about the post or one of its comments is kept; then they stay until your account is erased (section 7). Profile photos and group photos are stored in a public bucket: anyone who has their web address can open them, without signing in. Each address contains your account identifier and a random part. It cannot be guessed, but anyone who has it can open it and pass it on. Claim proof photos are private.
 - **Outside content.** Posts from Jou Jòrdi and Nouzòt pages are not written by members. We import their article headlines, short teasers, links and event details from their public feeds. We do not import full article text. The Nouzòt import also creates directory pages for organizations and shops, with their contact details, and library resources.
 
 ## 4. Companies that help us
@@ -87,14 +87,14 @@ When an account is erased:
 | Your account, profile, posts, comments, messages, photos, follows, memberships | Until you delete your account, then erased (section 7) |
 | Posts and comments you delete yourself | Hidden at once; the text stays in our database until your account is erased. Photos are not hidden: see section 3 |
 | Earlier versions of edited posts | Until your account is erased |
-| Push tokens | Removed when you sign out of the app (if the phone is online), when you request deletion, or when Expo reports the device gone |
-| Photos nothing uses any more | Removed by a daily job once they have been unused for 24 hours |
+| Push tokens | Removed when you sign out of the app (if the phone is online), when you request deletion, when Expo reports the device gone, or when you have used the app on ten other devices since |
+| Photos nothing uses any more | Removed by a daily job once they have been unused for 24 hours. A photo named in an open moderation case, such as a reported profile photo you have since replaced, counts as in use until the case is closed |
 | Moderation evidence about an erased account | [365 days], then deleted |
 | Moderation log (without account identifiers) | [TODO(owner): K95. Kept without an end date today] |
 | Server job records | 90 days |
 | Daily service-health figures | 13 months |
 | Account closed because of the age check | 30 days, then erased |
-| Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup) if you never get in |
+| Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup, or up to four days later if we first have to cancel the link with your Apple account) if you never get in |
 | Sign-up waiting for approval | No end date while it waits. If it is turned down, it is erased at the next daily cleanup |
 | Sign-in service sessions and audit log; server function logs | Audit log rows naming your account are erased with it. [TODO(owner): how long sessions and logs are kept, and the hosting provider's own logs] |
 | Notifications in your in-app inbox | 90 days |
@@ -103,7 +103,7 @@ When an account is erased:
 
 ## 7. Deleting your account
 
-In the app: Settings, then Delete account. Your profile, posts, comments and messages are **hidden at once** and you are signed out everywhere. Your post photos stop opening for others at the same time (a link someone already opened can work for up to 15 more minutes). **Your profile photo and group photos are not covered by this:** they stay readable by their web address until the erasure (section 3). You have **14 days** to change your mind: sign in again and choose "cancel". After 14 days the account is erased by a job that runs every day at 09:00 UTC. A run erases at most 100 accounts, so a busy day can push some to the next day. If you signed in with Apple, we first ask Apple to revoke the link between Nouzòt and your Apple account. If Apple does not answer, we retry each day and wait up to 3 more days, then erase the account anyway. The only account that is never erased is the last remaining admin.
+In the app: Settings, then Delete account. Your profile, posts, comments and messages are **hidden at once** and you are signed out everywhere. Your post photos stop opening for others at the same time (a link someone already opened can work for up to 15 more minutes), except for the people who can open a moderation case that names the photo: they can still open it until the account is erased (section 3). **Your profile photo and group photos are not covered by this:** they stay readable by their web address until the erasure (section 3). You have **14 days** to change your mind: sign in again and choose "cancel". After 14 days the account is erased by a job that runs every day at 09:00 UTC. A run erases at most 100 accounts, so a busy day can push some to the next day. If you signed in with Apple, we first ask Apple to revoke the link between Nouzòt and your Apple account. If Apple does not answer, we retry each day and wait up to 3 more days, then erase the account anyway. The only account that is never erased is the last remaining admin.
 
 Without the app: see the [delete account page](delete-account.md).
 
@@ -111,7 +111,7 @@ What erasing means: we delete your profile, posts, comments, reactions, messages
 
 ## 8. Your choices and rights
 
-You can change or remove your profile details in the app, delete your posts, switch notification types off, block or mute members, and delete your account. To ask for a copy of your data, or to correct or delete data you cannot reach in the app, write to us at [TODO(owner): support email address]. [TODO(owner): rights language for residents of Louisiana, other US states, and the EU or UK, as the lawyer advises.]
+You can change or remove your profile details in the app, delete your posts, switch notification types off (except a warning, or a notice that something of yours was hidden), block or mute members, and delete your account. To ask for a copy of your data, or to correct or delete data you cannot reach in the app, write to us at [TODO(owner): support email address]. [TODO(owner): rights language for residents of Louisiana, other US states, and the EU or UK, as the lawyer advises.]
 
 ## 9. Children
 

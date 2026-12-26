@@ -1,6 +1,8 @@
 -- K82: events, RSVPs, and one announcing post per event.
 begin;
 select plan(63);
+-- The events here are years ahead.
+update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -273,7 +275,8 @@ select is(
 select is(pg_temp.external('cal', 'e2', :'oa_id', pg_temp.input('By a member')), 'kv:invalid',
   'an import is organized by a page');
 select pg_temp.external('cal', 'old', :'page_id', pg_temp.input('Old',
-  '{"starts_at": "2020-01-10T18:00:00Z", "ends_at": null}')) as id \gset old_
+  jsonb_build_object('starts_at', to_char(now() - interval '3 days', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
+    'ends_at', null))) as id \gset old_
 select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text', :'old_id')),
   'kv:invalid', 'nobody says they are going to an event that is over');
 select pg_temp.external('cal', 'now', :'page_id', pg_temp.input('Started', jsonb_build_object(

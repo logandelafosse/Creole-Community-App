@@ -130,11 +130,11 @@ sequenceDiagram
 ```
 
 1. The function in `api` reads the caller from the session. It never lets the client say who the caller is.
-2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The answer is `allow`, `hold`, or `reject`. Posts and comments from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
+2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The note on a report isn't checked, because it may quote what was said. The answer is `allow`, `hold`, or `reject`. Posts, comments, and events from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
 3. The module checks its own rules, and then saves the row.
 4. In the same transaction, `kernel.emit` records an event. If the write fails, there's no event.
 
-Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking someone, deleting a post, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
+Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own settings, a few admin-only settings, and actions that must work while a member is suspended, such as blocking, muting, or unfollowing someone, leaving a group or a group chat, deleting their own post or comment, or deleting the account. Each exception and its reason is in `supabase/invariant_exemptions.sql`. A database test fails if a function that members can call skips the check and isn't listed there. The test doesn't cover functions that only the server can call.
 
 ### Errors
 
@@ -143,6 +143,8 @@ Client calls return a `Result` instead of throwing: either a value, or a short c
 ### Requests from screens
 
 A response can arrive after a screen closes, or after another account signs in. Hooks make requests through `useRequestGate` in `@kv/kernel`, which drops results that no longer apply. For the patterns and how to test them, see [Requests that finish late](testing.md#requests-that-finish-late).
+
+A change on one screen can matter to a list that's still open under it. `apps/mobile/src/changes.ts` tells open lists whom the member just blocked or muted, and what they liked, so the lists don't wait for a refresh. It only leaves out what the database would leave out of the next read, and it's forgotten at sign-out. Who sees what is still decided in the database.
 
 ### Weak connections
 
@@ -211,9 +213,11 @@ There are four storage buckets:
 | Bucket | Contents | Who can read it in the app |
 | --- | --- | --- |
 | `media` | Profile, page, and group photos | Anyone who has the address, even outside the app |
-| `posts` | Photos in posts | Members who can see the post, through links that expire after 15 minutes |
+| `posts` | Photos in posts | Members who can see the post, and the people who can open a moderation case that names the photo, through links that expire after 15 minutes |
 | `claims` | Proof sent with a page claim | The member who sent it, moderators, and admins |
 | `feedback` | Screenshots sent with feedback | The member who sent them |
+
+The database lists a photo's address to the member who uploaded it and to people who can see the profile, group, or post that shows the photo, or open a moderation case that names it.
 
 A link to a post's photo that was opened before the post was hidden works until it expires. The project owner opens feedback screenshots with a script that makes short-lived links. Anyone who holds the project's service role key can read every bucket.
 

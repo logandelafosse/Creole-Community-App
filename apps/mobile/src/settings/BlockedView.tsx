@@ -8,6 +8,7 @@ import { ErrorState, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { hidingChanged, moment } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 
 type State =
@@ -53,8 +54,10 @@ export function BlockedView({ client }: { client: Client | null }) {
 
   const onUnblock = async (actorId: string) => {
     setUnblockError(null);
+    const asked = moment();
     const res = await unblock(client, actorId);
-    if (!res.ok) setUnblockError(errorText(res.code));
+    if (res.ok) hidingChanged(actorId, { blocking: false }, asked);
+    else setUnblockError(errorText(res.code));
     return res.ok;
   };
 

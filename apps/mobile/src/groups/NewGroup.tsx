@@ -1,7 +1,8 @@
 // Start a group (K56). Asks the server first whether I may: when not, shows
 // why in plain words instead of the form. The form checks the fields with
 // validateGroup, uploads a picked photo at once through media (purpose
-// 'group', as the profile photo does), then makes one call: createGroup.
+// 'group', as the profile photo does), then makes one call: createGroup. A
+// private group is joined by asking, so Private turns "Anyone can join" off.
 import {
   canCreateGroup,
   createGroup,
@@ -104,6 +105,9 @@ function Form({
   const open = useRef(true);
   useEffect(() => () => void (open.current = false), []);
   const uploading = photo !== null && photo.id === null;
+  // The choice made for a public group comes back when Public does.
+  const asks = visibility === 'private';
+  const policy: JoinPolicy = asks ? 'approval' : joinPolicy;
 
   async function choosePhoto() {
     setPhotoError(null);
@@ -130,7 +134,13 @@ function Form({
     if (Object.keys(found).length > 0) return;
     creating.current = true;
     setBusy(true);
-    const group = { name, description, photoId: photo?.id ?? null, visibility, joinPolicy };
+    const group = {
+      name,
+      description,
+      photoId: photo?.id ?? null,
+      visibility,
+      joinPolicy: policy,
+    };
     const res = await sendKey.send(group, (key) => createGroup(client, group, key));
     if (!res.ok) {
       creating.current = false;
@@ -217,13 +227,18 @@ function Form({
           <Chip
             key={p}
             role="radio"
-            disabled={busy}
+            disabled={busy || (asks && p === 'open')}
             label={term(JOIN_POLICY_KEYS[p])}
-            selected={joinPolicy === p}
+            selected={policy === p}
             onPress={() => setJoinPolicy(p)}
           />
         ))}
       </Choices>
+      {asks ? (
+        <Text variant="caption" tone="muted" accessibilityLiveRegion="polite">
+          {t('screens.groupNew.privateAsks')}
+        </Text>
+      ) : null}
 
       {formError ? (
         <Text tone="destructive" accessibilityRole="alert" accessibilityLiveRegion="polite">

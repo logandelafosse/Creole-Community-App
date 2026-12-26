@@ -17,6 +17,7 @@ grant usage on schema auth to anon, authenticated, service_role;
 create table if not exists auth.users (
   id uuid primary key,
   email text,
+  encrypted_password varchar(255),
   raw_user_meta_data jsonb,
   created_at timestamptz default now()
 );

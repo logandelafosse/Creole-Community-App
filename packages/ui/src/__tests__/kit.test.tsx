@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Chip,
+  CoveredPhoto,
   EmptyState,
   ErrorState,
   ErrorStateAction,
@@ -43,6 +44,19 @@ const kit = {
   'ListRow disabled': <ListRow title="Notifications" subtitle="Off" disabled onPress={() => {}} />,
   Chip: <Chip label="Gardening" selected={false} onPress={() => {}} />,
   'Chip selected': <Chip label="Gardening" selected onPress={() => {}} />,
+  CoveredPhoto: (
+    <CoveredPhoto
+      uri="https://a.test/1.jpg"
+      wait="loading"
+      label="A photo"
+      showLabel="Show"
+      loading="Loading"
+      missing="Gone"
+      failed="Not loaded"
+      retryLabel="Try again"
+      onRetry={() => {}}
+    />
+  ),
   Badge: <Badge label="New" />,
   'Badge strong': <Badge label="2" tone="strong" />,
   SwitchRow: <SwitchRow label="New followers" value onValueChange={() => {}} />,

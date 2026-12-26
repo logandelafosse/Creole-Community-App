@@ -33,11 +33,14 @@ export type ChatThreadProps = {
    * (messaging doesn't read profiles).
    */
   useNames?: (actorIds: readonly string[]) => (actorId: string) => string | null;
+  /** Whom I just blocked: a group chat leaves their messages out at once, as the server does. */
+  blocked?: ReadonlySet<string>;
   /** The screen's top, given the conversation's name; without it the name is a large title. */
   top?: (title: string) => ReactNode;
 };
 
 const noNames = () => () => null;
+const NOBODY: ReadonlySet<string> = new Set();
 
 /** One conversation: its messages, kept live, and a composer. */
 export function ChatThread({ client, ...rest }: ChatThreadProps) {
@@ -52,6 +55,7 @@ function Thread({
   conversationId: id,
   onReport,
   useNames = noNames,
+  blocked = NOBODY,
   top,
 }: ChatThreadProps & { client: Client }) {
   const listed = useConversation(client, id);
@@ -65,7 +69,8 @@ function Thread({
   const title = convo ? (convo.title ?? name) : t('screens.conversation.title');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   // Newest first, as the list shows them from the bottom up.
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [loaded, setMessages] = useState<Message[]>([]);
+  const messages = group ? loaded.filter((m) => !blocked.has(m.senderId)) : loaded;
   const [cursor, setCursor] = useState<string | undefined>();
   const [attempt, setAttempt] = useState(0);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -195,7 +200,7 @@ function Thread({
             setAttempt((n) => n + 1);
           }}
         />
-      ) : messages.length === 0 ? (
+      ) : messages.length === 0 && !cursor ? (
         // Outside the list: an inverted list would show it upside down.
         <View className="flex-1 px-6">
           <EmptyState title={term('messaging.thread.empty')} />

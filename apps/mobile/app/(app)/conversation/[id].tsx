@@ -14,6 +14,7 @@ export default function ConversationScreen() {
       conversationId={id}
       onBack={back}
       onLeft={() => router.replace('/messages')}
+      onOpenAuthor={(actorId) => router.push(`/actor/${actorId}`)}
     />
   );
 }

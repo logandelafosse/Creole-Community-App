@@ -2,7 +2,7 @@
 // what changed. Times are typed on the event's own clock, "2030-01-10 18:00";
 // the server reads a time without an offset in the event's zone.
 
-import { dayAfter, parseDate } from './form';
+import { dayAfter, EVENT_LIMITS, lastStartDate, parseDate } from './form';
 
 /** What the form edits of an event (a CommunityEvent has all of it). */
 export type EditableEvent = {
@@ -29,7 +29,10 @@ export type EditDraft = {
 
 /** Why a field is refused: a key under screens.eventEdit.errors. */
 export type EditDraftErrors = Partial<
-  Record<keyof EditDraft, 'required' | 'time' | 'endBeforeStart' | 'link' | 'tooLong'>
+  Record<
+    keyof EditDraft,
+    'required' | 'time' | 'tooFar' | 'endBeforeStart' | 'lastsTooLong' | 'link' | 'tooLong'
+  >
 >;
 
 /** The fields to change; null clears. */
@@ -69,6 +72,9 @@ export function wallTime(iso: string, timeZone: string): string {
     throw e;
   }
 }
+
+/** A wall-clock time as if in UTC, to subtract two of them; no date for anything else. */
+const utc = (wall: string) => (WALL.test(wall) ? `${wall.replace(' ', 'T')}Z` : '');
 
 /** The form's starting draft: the event as it is. */
 export function draftOf(event: EditableEvent): EditDraft {
@@ -120,6 +126,14 @@ export function checkDraft(event: EditableEvent, draft: EditDraft): EditDraftErr
     !(starts === was.starts && ends === was.ends)
   ) {
     errors.ends = 'endBeforeStart';
+  }
+  // Only new times are checked, as on the server: an event saved with others keeps them.
+  if (WALL.test(starts) && starts !== was.starts && starts.slice(0, 10) > lastStartDate()) {
+    errors.starts = 'tooFar';
+  }
+  if (!errors.ends && (starts !== was.starts || ends !== was.ends)) {
+    const days = (Date.parse(utc(ends)) - Date.parse(utc(starts))) / 86_400_000;
+    if (days > EVENT_LIMITS.daysLong) errors.ends = 'lastsTooLong';
   }
   if (!where) errors.where = 'required';
   else if (event.mode === 'online' && !/^https:\/\/\S+$/.test(where)) errors.where = 'link';

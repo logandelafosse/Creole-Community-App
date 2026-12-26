@@ -39,7 +39,8 @@ export interface UnfurlAdapter {
 }
 
 export type Input = { url: string };
-export type Output = { preview: Preview; cached: boolean };
+/** `url` is the link as the function reads it (normalizeUrl), with its #part kept, for the post. */
+export type Output = { preview: Preview; cached: boolean; url: string };
 
 export function parse(body: unknown): Result<Input> {
   const url = (body as { url?: unknown } | null)?.url;
@@ -404,7 +405,8 @@ export async function handle(input: Input, adapter: UnfurlAdapter): Promise<Resu
   if (!target.ok) return target;
   const ticket = await adapter.begin(target.value);
   if (!ticket.ok) return ticket;
-  if (ticket.value.cached) return ok({ preview: ticket.value.cached, cached: true });
+  const url = target.value + new URL(input.url).hash;
+  if (ticket.value.cached) return ok({ preview: ticket.value.cached, cached: true, url });
 
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), ticket.value.limits.timeoutMs);
@@ -419,7 +421,7 @@ export async function handle(input: Input, adapter: UnfurlAdapter): Promise<Resu
   if (!page.ok) return page;
 
   const saved = await adapter.save(target.value, extractPreview(page.value.html, page.value.url));
-  return saved.ok ? ok({ preview: saved.value, cached: false }) : saved;
+  return saved.ok ? ok({ preview: saved.value, cached: false, url }) : saved;
 }
 
 export const spec: FunctionSpec<Input, Output, UnfurlAdapter> = {

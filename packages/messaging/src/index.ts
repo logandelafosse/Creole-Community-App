@@ -4,7 +4,7 @@
 // not_accepting_messages, messages_off and rate_limited. Message text is never
 // logged or reported: results carry it to the caller and nowhere else.
 import { err, ok, type Client, type Page, type Result } from '@kv/kernel';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 /** Who may start writing to me: anyone, members I follow, or nobody. */
 export type MessagePolicy = 'everyone' | 'following' | 'nobody';
@@ -51,7 +51,7 @@ export type Conversation = {
   title: string | null;
   /** A group chat everyone else left: readable, but it takes no messages. */
   closed: boolean;
-  /** Null only for a group chat I just started, before anyone writes in it. */
+  /** Null only for a group chat with no message I can see, such as a new one. */
   last: { id: string; senderId: string; text: string; at: string } | null;
   unreadCount: number;
 };
@@ -96,9 +96,9 @@ export async function listConversations(
   if (!res.ok) return res;
   const items: Conversation[] = [];
   for (const r of res.value) {
-    if (!r.conversation_id || !r.last_message_id || !r.last_at) continue;
+    if (!r.conversation_id || !r.last_at) continue;
     const group = r.kind === 'group_chat';
-    if (group ? !r.title : !r.other_actor_id) continue;
+    if (group ? !r.title : !r.other_actor_id || !r.last_message_id) continue;
     items.push({
       id: r.conversation_id,
       kind: group ? 'group_chat' : 'direct',
@@ -111,17 +111,23 @@ export async function listConversations(
           },
       title: group ? r.title : null,
       closed: r.closed ?? false,
-      last: {
-        id: r.last_message_id,
-        senderId: r.last_sender_actor_id,
-        text: r.last_text ?? '',
-        at: r.last_at,
-      },
+      last: r.last_message_id
+        ? {
+            id: r.last_message_id,
+            senderId: r.last_sender_actor_id,
+            text: r.last_text ?? '',
+            at: r.last_at,
+          }
+        : null,
       unreadCount: r.unread_count ?? 0,
     });
   }
-  // The cursor comes from the last row the server sent, before dropping malformed ones.
-  const rows = res.value.map((r) => ({ at: r.last_at, id: r.last_message_id }));
+  // The cursor comes from the last row the server sent, before dropping malformed
+  // ones. A group chat with no message has its own id in the message's place.
+  const rows = res.value.map((r) => ({
+    at: r.last_at,
+    id: r.last_message_id || r.conversation_id,
+  }));
   return ok(page(items, CONVERSATION_PAGE, rows));
 }
 
@@ -201,7 +207,39 @@ export async function createGroupChat(
   return client.rpc('create_group_chat', { actor_ids: ids, title: clean });
 }
 
-/** Add someone to a group chat I take part in, on the same terms as a direct message. */
+/** Someone in a group chat. A hidden profile has no name or photo. */
+export type ChatPerson = {
+  id: string;
+  name: string | null;
+  avatarMediaId: string | null;
+  me: boolean;
+};
+
+/**
+ * The people in a group chat I take part in, by name. Leaves out anyone with a
+ * block either way with me (we don't see each other's messages there).
+ */
+export async function listChatPeople(
+  client: Client,
+  conversationId: string,
+): Promise<Result<ChatPerson[]>> {
+  const res = await client.rpc('group_chat_people', { conversation: conversationId });
+  if (!res.ok) return res;
+  return ok(
+    res.value.map((p) => ({
+      id: p.actor_id,
+      name: p.name ?? null,
+      avatarMediaId: p.avatar_media_id ?? null,
+      me: p.me,
+    })),
+  );
+}
+
+/**
+ * Add someone to a group chat I made, on the same terms as a direct message.
+ * `forbidden` in a chat someone else made; someone who left can't be added
+ * again (not_accepting_messages).
+ */
 export async function addToGroupChat(
   client: Client,
   conversationId: string,
@@ -550,11 +588,15 @@ export type ConversationStore = {
    */
   drop(conversationId: string): () => void;
   /**
-   * Show a group chat I just started. The server lists a group chat only after
-   * its first message, so the list keeps it at the top until the server does.
+   * Show a group chat I just started, at the top until the next read lists it.
    */
   add(conversation: Conversation): void;
+  /** Load more pages until the list has this conversation, up to FIND_PAGES. */
+  find(conversationId: string): Promise<void>;
 };
+
+/** The most pages `find` loads for a conversation further down the list. */
+export const FIND_PAGES = 5;
 
 type Loaded = { items: Conversation[]; cursor?: string; pages: number; error: string | null };
 
@@ -576,6 +618,7 @@ export function conversationStore(client: Client): ConversationStore {
   const dropped = new Set<string>();
   // Started here and not yet listed by the server.
   const added = new Map<string, Conversation>();
+  const finding = new Map<string, Promise<void>>();
   const put = (next: Loaded) => {
     next = { ...next, items: next.items.filter((c) => !dropped.has(c.id)) };
     cur = next;
@@ -687,6 +730,21 @@ export function conversationStore(client: Client): ConversationStore {
       added.set(c.id, c);
       put({ ...cur, items: [c, ...cur.items] });
     },
+    find: (id) => {
+      const running = finding.get(id);
+      if (running) return running;
+      const g = gen;
+      const missing = () =>
+        g === gen && !!cur.cursor && !dropped.has(id) && !cur.items.some((c) => c.id === id);
+      const search = (async () => {
+        for (let n = 0; n < FIND_PAGES && missing(); n++) {
+          await loadMore();
+          if (cur.error) return;
+        }
+      })().finally(() => finding.delete(id));
+      finding.set(id, search);
+      return search;
+    },
   };
 }
 
@@ -714,11 +772,20 @@ export function useConversations(client: Client): ConversationsState {
 
 const none = () => () => undefined;
 
-/** One conversation from the shared list, once the list has it. */
+/**
+ * One conversation from the shared list, once the list has it. One further
+ * down than the pages loaded so far (opened from a notification) is looked for.
+ */
 export function useConversation(client: Client | null, id: string): Conversation | null {
   const store = client ? sharedConversations(client) : null;
+  const listen = store ? store.listen : none;
   const find = () => store?.get().items.find((c) => c.id === id) ?? null;
-  return useSyncExternalStore(store ? store.listen : none, find);
+  const found = useSyncExternalStore(listen, find);
+  const below = useSyncExternalStore(listen, () => !find() && !!store?.get().hasMore);
+  useEffect(() => {
+    if (below) void store?.find(id);
+  }, [store, id, below]);
+  return found;
 }
 
 /** Unread messages over the conversations loaded so far, for the Messages tab. */

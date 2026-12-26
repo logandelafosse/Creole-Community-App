@@ -27,6 +27,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { groupsChanged } from './changed';
 
+import { useHiddenPeople } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 
 type Props = { client: Client | null; groupId: string };
@@ -93,6 +94,7 @@ function Ready({ client, data, reload, notice }: ReadyProps) {
   // Set before the call, before busy disables the buttons, so a second quick
   // press sends nothing more.
   const working = useRef(false);
+  const hidden = useHiddenPeople().all;
   const photo = useAvatarUrls(client, [
     ...data.requests.map((r) => r.avatarMediaId),
     ...members.items.map((m) => m.avatarMediaId),
@@ -178,6 +180,7 @@ function Ready({ client, data, reload, notice }: ReadyProps) {
         {t('screens.groupManage.members')}
       </Text>
       {members.items.map((m) => {
+        if (hidden.has(m.id)) return null;
         const name = nameOf(m);
         const role = t(ROLE_KEYS[m.role]);
         const row = (

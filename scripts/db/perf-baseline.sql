@@ -79,4 +79,36 @@ from messaging.participants p where p.actor_id = actors.actor_of(:'v_id');
 select * from pg_temp.measure('list_conversations (read up to 3 unread)', :'v_id',
   'select * from api.list_conversations()');
 
+-- Photo records (api.media_view) for fifty ids, the most the app asks for at once: every
+-- member with a profile photo, every other public post with one of its own.
+create temp table seed_photos as
+select 'avatar' as purpose, gen_random_uuid() as media_id, m.account_id, m.actor_id,
+       null::uuid as post_id, m.i::bigint as n
+from seed_members m
+union all
+select 'post', gen_random_uuid(), p.account_id, null, p.post_id, row_number() over (order by p.created_at desc)
+from content.posts p where p.group_id is null and p.post_id::text < '8';
+insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
+select s.media_id, s.account_id, s.purpose, case s.purpose when 'post' then 'posts' else 'media' end,
+       s.account_id::text || '/' || s.media_id::text, 1080, 720, 100000
+from seed_photos s;
+insert into actors.member_profiles (actor_id, avatar_media_id)
+select s.actor_id, s.media_id from seed_photos s where s.purpose = 'avatar'
+on conflict (actor_id) do update set avatar_media_id = excluded.avatar_media_id;
+update content.posts p set photo_media_ids = array[s.media_id]
+from seed_photos s where s.post_id = p.post_id;
+-- As autovacuum leaves it: the index's pending list merged.
+select gin_clean_pending_list('content.posts_photos') as merged \gset
+analyze media.media; analyze actors.member_profiles; analyze content.posts;
+select count(*) as photos from media.media \gset
+select string_agg(quote_literal(media_id), ',') filter (where purpose = 'avatar') as avatar_ids,
+       string_agg(quote_literal(media_id), ',') filter (where purpose = 'post') as post_ids
+from seed_photos where n between 1 and 50 \gset
+\echo seeded :photos photos
+select * from pg_temp.measure('media_view, 50 profile photos', :'v_id',
+  format('select * from api.media_view where media_id in (%s)', :'avatar_ids'))
+union all
+select * from pg_temp.measure('media_view, 50 post photos', :'v_id',
+  format('select * from api.media_view where media_id in (%s)', :'post_ids'));
+
 rollback;

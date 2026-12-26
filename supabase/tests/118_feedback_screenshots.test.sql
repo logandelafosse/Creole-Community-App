@@ -247,10 +247,10 @@ select gen_random_uuid() as id \gset stray_
 select pg_temp.put('feedback', :'a_id' || '/' || :'stray_id' || '/full.jpg', interval '3 days');
 select pg_temp.put('feedback', 'stray.jpg', interval '3 days');
 select is(
-  (select array_agg(u.bucket || ':' || u.name) from media.unregistered_uploads(500) u
-   where u.bucket = 'feedback'),
-  array['feedback:' || :'a_id' || '/' || :'stray_id' || '/full.jpg'],
-  'an old screenshot that was never registered is listed for removal');
+  (select array_agg(u.bucket || ':' || u.name order by u.name collate "C")
+   from media.unregistered_uploads(500) u where u.bucket = 'feedback'),
+  array['feedback:' || :'a_id' || '/' || :'stray_id' || '/full.jpg', 'feedback:stray.jpg'],
+  'an old screenshot that was never registered is listed for removal, whatever its name');
 select is(media.unrecognised_uploads(), 1, 'an object of another shape there is counted');
 update feedback.submissions set screenshot_media_ids = '{}' where reference = 'ZZZ-ZZ2';
 select ok(exists (select from media.orphans(500) o where o.media_id = :'old_attached_id'),

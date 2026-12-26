@@ -23,6 +23,7 @@ import type { Client } from '@kv/kernel';
 import { useSendKey } from '@kv/kernel/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useHiddenPeople } from '@/changes';
 import { useReactions } from '@/feed/useReactions';
 import { announcePostEdit } from '@/post/edited';
 
@@ -158,9 +159,23 @@ export function usePostDetail(client: Client, postId: string) {
   const posts = useMemo(() => (ready ? [ready.post] : []), [ready]);
   const postLikes = useReactions(client, 'post', posts, setActionError);
   const commentLikes = useReactions(client, 'comment', ready?.comments ?? NONE, setActionError);
-  const shown: PostDetailState = ready
-    ? { ...ready, post: postLikes.items[0] ?? ready.post, comments: commentLikes.items }
-    : state;
+  // Someone I just blocked or muted: their post is gone and their comments leave.
+  const hidden = useHiddenPeople().all;
+  const comments = commentLikes.items.filter((c) => !hidden.has(c.authorActorId));
+  const post = postLikes.items[0] ?? ready?.post;
+  const commentCount = post
+    ? Math.max(0, post.commentCount - (commentLikes.items.length - comments.length))
+    : null;
+  const shown: PostDetailState =
+    ready && post && commentCount !== null
+      ? hidden.has(post.authorActorId)
+        ? { kind: 'gone' }
+        : { ...ready, post: { ...post, commentCount }, comments }
+      : state;
+  // The lists under this screen show the same count.
+  useEffect(() => {
+    if (commentCount !== null) announcePostEdit(postId, { commentCount });
+  }, [postId, commentCount]);
 
   const { toggle: likePost } = postLikes;
   const { toggle: likeComment } = commentLikes;

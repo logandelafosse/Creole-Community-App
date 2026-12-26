@@ -299,8 +299,8 @@ select identity.advance(:'s_id', 'suspend') as done \gset
 select is(
   array[pg_temp.post(:'s_id', :'sa_id', 'After'), pg_temp.del(:'s_id', :'spost_id'),
         pg_temp.why(:'s_id', :'spost_id')],
-  array['kv:not_active', 'kv:not_active', 'kv:not_active'],
-  'an account whose access is suspended cannot create, delete or read a post');
+  array['kv:not_active', 'ok', 'kv:not_active'],
+  'an account whose access is suspended can delete its own post, not create or read one');
 
 -- Subject type and service-side subject posts ---------------------------------------
 select is(
