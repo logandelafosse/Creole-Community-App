@@ -64,10 +64,10 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
 - **Group visibility**: `public` (anyone can read its posts) or `private` (only members can read its posts).
   - Not: Join policy.
 - **Join policy**: `open` (join at once) or `approval` (an organizer accepts a request).
-  - Not: Visibility. A public group can require approval.
+  - Not: Visibility. A public group can require approval; a private one always does.
 - **Membership**: The record that a member belongs to a group, with role `member`, `organizer`, or `owner`. Joining is how you follow a group (US-25).
   - Not: A follow. There is no separate group follow.
-- **Join request**: A pending ask to join an approval group.
+- **Join request**: A pending ask to join an approval group, or to come back to a group after a removal.
   - Not: An invite code.
 - **Organizer**: A member who manages one group: approves requests, removes members, hides posts and comments in that group (US-28).
   - Not: A moderator. An organizer has no power outside the group.

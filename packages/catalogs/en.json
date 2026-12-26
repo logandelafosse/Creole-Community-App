@@ -135,6 +135,7 @@
       "joinPolicy": "How people join",
       "open": "Anyone can join",
       "approval": "Organizers approve each request",
+      "privateAsks": "People ask to join a private group, and an organizer decides.",
       "create": "Create group",
       "creating": "Creating the group",
       "errors": {
@@ -761,7 +762,7 @@
       "remove": "Remove",
       "removeName": "Remove {{name}}",
       "removeTitle": "Remove {{name}} from {{group}}?",
-      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again later."
+      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides."
     },
     "directory": {
       "open": "Directory",
