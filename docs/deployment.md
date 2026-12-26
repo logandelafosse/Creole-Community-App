@@ -81,7 +81,7 @@ Never commit these files or paste their values into an issue or a pull request.
 
 ## Apply migrations
 
-`scripts/db/migrate.mjs` applies the files in `supabase/migrations/` in order. It records each one in the project, and refuses to run if the database URL belongs to a different project.
+`scripts/db/migrate.mjs` applies the files in `supabase/migrations/` in order. It records each one in the project, and refuses to run if the database URL belongs to a different project. Every script that takes `--env` also compares the project ref with `apps/mobile/backends.json`: `--env dev` never runs on the live project, and `--env prod` never runs on the development one.
 
 1. See what would be applied:
 
