@@ -693,6 +693,7 @@
         "appearance": "Light or dark",
         "privacy": "Privacy and safety",
         "blocked": "Blocked",
+        "muted": "People you mute",
         "notifications": "Notifications",
         "staff": "Community staff"
       },
@@ -898,7 +899,10 @@
     "followingEmpty": "Not following anyone yet",
     "report": "Report",
     "muteConfirmTitle": "Mute {{name}}?",
-    "muteConfirmBody": "You won't see their posts any more. They aren't told, and you can unmute any time."
+    "muteConfirmBody": "You won't see their posts any more. They aren't told, and you can unmute any time in Settings.",
+    "unmuteNamed": "Unmute {{name}}",
+    "mutedEmptyTitle": "You haven't muted anyone",
+    "mutedEmptyBody": "People and pages you mute show up here, and you can unmute them any time."
   },
   "moderation": {
     "reportTitle": "Report this",

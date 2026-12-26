@@ -113,13 +113,16 @@ export function ActorMenu({
           />
         ) : (
           <>
-            <Button
-              testID="actor-menu-mute"
-              variant="secondary"
-              label={term(relationship.muting ? 'graph.unmute' : 'graph.mute')}
-              disabled={busy}
-              onPress={relationship.muting ? onUnmute : () => setChosen('mute')}
-            />
+            {/* A page that can't be muted still offers Unmute to whoever muted it earlier. */}
+            {relationship.muting || relationship.canMute ? (
+              <Button
+                testID="actor-menu-mute"
+                variant="secondary"
+                label={term(relationship.muting ? 'graph.unmute' : 'graph.mute')}
+                disabled={busy}
+                onPress={relationship.muting ? onUnmute : () => setChosen('mute')}
+              />
+            ) : null}
             <Button
               testID="actor-menu-block"
               variant="destructive"

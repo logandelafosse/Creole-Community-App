@@ -12,6 +12,7 @@ import { getClient } from '@/session';
 import { AppearanceSetting } from '@/settings/AppearanceSetting';
 import { BlockedView } from '@/settings/BlockedView';
 import { LinkRows } from '@/settings/LinkRows';
+import { MutedView } from '@/settings/MutedView';
 import { SettingsSection } from '@/settings/SettingsSection';
 import { signOutOfApp } from '@/signOut';
 
@@ -58,6 +59,9 @@ export default function SettingsScreen() {
         <MessagePolicySetting client={client} />
         <SettingsSection level="title" title={term('screens.settings.sections.blocked')}>
           <BlockedView client={client} />
+        </SettingsSection>
+        <SettingsSection level="title" title={term('screens.settings.sections.muted')}>
+          <MutedView client={client} />
         </SettingsSection>
       </SettingsSection>
       <SettingsSection title={term('screens.settings.sections.notifications')}>
