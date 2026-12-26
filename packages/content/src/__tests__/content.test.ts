@@ -465,9 +465,18 @@ describe('link previews', () => {
   it('asks unfurl-link for the preview of a link', async () => {
     const { client, invoke } = invoking(ok({ preview, cached: false }));
     await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(
-      ok({ url: 'https://example.com/a', ...preview }),
+      ok({ url: 'https://example.com/a', address: 'https://example.com/a', ...preview }),
     );
     expect(invoke).toHaveBeenCalledWith('unfurl-link', { url: 'https://example.com/a' });
+  });
+
+  it('gives the address the title is kept under', async () => {
+    const { client } = invoking(ok({ preview, cached: true, url: 'https://example.com/' }));
+    const res = await unfurlLink(client, 'https://Example.com');
+    expect(res.ok && res.value).toMatchObject({
+      url: 'https://Example.com',
+      address: 'https://example.com/',
+    });
   });
 
   it('gives no preview when the page has nothing to show', async () => {
@@ -506,7 +515,12 @@ describe('link previews', () => {
   ])('drops an image at %s', async (imageUrl) => {
     const { client } = invoking(ok({ preview: { ...preview, imageUrl }, cached: true }));
     await expect(unfurlLink(client, 'https://example.com/a')).resolves.toEqual(
-      ok({ url: 'https://example.com/a', ...preview, imageUrl: null }),
+      ok({
+        url: 'https://example.com/a',
+        address: 'https://example.com/a',
+        ...preview,
+        imageUrl: null,
+      }),
     );
     expect(safeImageUrl(imageUrl)).toBeNull();
   });
