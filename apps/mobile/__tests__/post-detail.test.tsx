@@ -666,6 +666,8 @@ describe('post detail', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Edit post' }));
     const field = await screen.findByTestId('post-edit-text');
     expect(field.props.value).toBe('Dance at the hall on Saturday.');
+    // It scrolls, so Save can be reached above the keyboard.
+    expect(screen.getByTestId('sheet-scroll')).toBeTruthy();
     await fireEvent.changeText(field, 'Dance moved to Sunday.');
     await fireEvent.press(screen.getByTestId('post-edit-language-fr'));
     await fireEvent.press(screen.getByTestId('post-edit-save'));
