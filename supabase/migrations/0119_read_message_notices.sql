@@ -1,4 +1,4 @@
--- 0105 read messages: a message that its reader has already read makes no notice.
+-- 0119 read messages: a message that its reader has already read makes no notice.
 --
 -- The dispatcher runs each minute, so someone with the chat open reads a message before it
 -- is delivered, and then got a notice and a push for it. notifications.deliver now leaves

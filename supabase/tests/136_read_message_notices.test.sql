@@ -1,4 +1,4 @@
--- 0105: a message makes no notice for someone who has read it, or read past it, before it is
+-- 0119: a message makes no notice for someone who has read it, or read past it, before it is
 -- delivered. The others in the conversation still hear of it.
 begin;
 select plan(14);
