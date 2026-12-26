@@ -37,6 +37,20 @@ as $$
                  where m.muter_actor_id = hides.viewer and m.muted_actor_id = hides.actor)
 $$;
 
+-- Whether either of two actors blocks the other, whoever asks: graph.blocked_between answers
+-- only about the caller's own actors. For other modules' functions, not for members.
+create function graph.any_block_between(a uuid, b uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select from graph.blocks k
+    where (k.blocker_actor_id = any_block_between.a and k.blocked_actor_id = any_block_between.b)
+       or (k.blocker_actor_id = any_block_between.b and k.blocked_actor_id = any_block_between.a))
+$$;
+
 -- Whether `viewer` (an account) sees `actor` even if the actor blocks them: a moderator or
 -- admin who may take part now and has not blocked or muted the actor. Answers only about
 -- the caller.
@@ -71,10 +85,12 @@ $$;
 
 -- The post and comment policies and api.actor_view call these as the member.
 revoke all on function
-  graph.hides(uuid, uuid), graph.sees_past_block(uuid, uuid),
-  groups.sees_past_block(uuid, uuid, uuid)
+  graph.hides(uuid, uuid), graph.any_block_between(uuid, uuid),
+  graph.sees_past_block(uuid, uuid), groups.sees_past_block(uuid, uuid, uuid)
 from public, anon, authenticated;
-grant execute on function graph.hides(uuid, uuid) to service_role;
+grant execute on function
+  graph.hides(uuid, uuid), graph.any_block_between(uuid, uuid)
+to service_role;
 grant execute on function
   graph.sees_past_block(uuid, uuid), groups.sees_past_block(uuid, uuid, uuid)
 to authenticated, service_role;
@@ -224,7 +240,8 @@ $$;
 
 -- As 0092, with the same check on the account: a held comment that passes its screening tells
 -- the post's author only while neither the account nor the page and the author are hidden from
--- each other.
+-- each other. When a moderator releases it, graph.hidden_between has no answer about the two,
+-- so a block between them is asked for as well.
 create or replace function content.release_comment(comment uuid)
 returns boolean
 language plpgsql
@@ -252,6 +269,8 @@ begin
            and not coalesce(
              graph.hidden_between(actors.actor_of(c.account_id), post_actor), true)
            and not coalesce(graph.hidden_between(c.author_actor_id, post_actor), true)
+           and not graph.any_block_between(actors.actor_of(c.account_id), post_actor)
+           and not graph.any_block_between(c.author_actor_id, post_actor)
         then jsonb_build_array(jsonb_build_object('account', post_account, 'role', 'post_author'))
       else '[]'::jsonb
     end));

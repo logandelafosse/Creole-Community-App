@@ -2,7 +2,7 @@
 -- Cal is that member, with posts and comments outside groups, in a public group and in a
 -- private one. Every viewer below is blocked by Cal; each check reads what they see.
 begin;
-select plan(58);
+select plan(63);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -242,6 +242,47 @@ select is(pg_temp.told_on_release('mod', :'page'), null, 'not one a moderator wr
 select is(pg_temp.told_on_release('organizer', :'page'), null, 'nor an organizer''s');
 select is(pg_temp.told_on_release('away_mod', :'page'), jsonb_build_array(pg_temp.id('cal')),
   'only one by a manager Cal has not blocked');
+
+-- The same outside groups, when another moderator publishes the held comment from the queue.
+create function pg_temp.told_on_restore(who text, as_actor uuid, restorer text) returns text
+language plpgsql as $$
+declare
+  held uuid;
+  answer text;
+begin
+  insert into content.comments (post_id, author_actor_id, account_id, text, state, hold_reason)
+  select p.post_id, as_actor, pg_temp.id(who), 'Held', 'held', 'held_term'
+  from content.posts p where p.text = 'cal open'
+  returning comment_id into held;
+  answer := pg_temp.as_account(pg_temp.id(restorer), format(
+    'select api.act(%L, ''restore'', ''A note'')::text',
+    (select jsonb_build_object('case_id', k.case_id) from moderation.cases k
+     where k.subject_id = held and k.state = 'open')));
+  if answer !~ '^\d+$' then
+    return answer;
+  end if;
+  return (select c.state || ': ' || coalesce(
+            (select string_agg(w.name, ',')
+             from jsonb_array_elements(e.payload -> 'recipients') r
+             join who w on w.account = (r ->> 'account')::uuid), 'nobody')
+          from content.comments c, kernel.domain_events e
+          where c.comment_id = held and e.event_type = 'comment.created'
+            and e.payload ->> 'comment_id' = held::text);
+end $$;
+select is(pg_temp.told_on_restore('mod', :'page', 'away_mod'), 'published: nobody',
+  'restored by another moderator, one written as a page does not tell Cal either');
+select is(pg_temp.told_on_restore('mod', pg_temp.actor('mod'), 'away_mod'), 'published: nobody',
+  'nor one written as themselves');
+select is(pg_temp.told_on_restore('away_mod', :'page', 'admin'), 'published: cal',
+  'one by a manager Cal has not blocked does');
+select pg_temp.call('away_mod', 'block', 'cal') as done \gset
+select is(pg_temp.told_on_restore('away_mod', :'page', 'admin'), 'published: nobody',
+  'but not while that manager blocks Cal');
+select pg_temp.call('away_mod', 'unblock', 'cal') as done \gset
+insert into graph.blocks (blocker_actor_id, blocked_actor_id) values (pg_temp.actor('cal'), :'page');
+select is(pg_temp.told_on_restore('away_mod', :'page', 'admin'), 'published: nobody',
+  'or while Cal blocks the page');
+delete from graph.blocks where blocked_actor_id = :'page';
 
 -- A block or mute the staff member made still hides.
 select pg_temp.call('mod', 'mute', 'cal') as done \gset
