@@ -78,6 +78,7 @@
       "cancelled": "Cancelled",
       "hours": "{{start}} – {{end}}",
       "inZone": "{{time}} ({{zone}})",
+      "endsNextDay": "Ends the next day, {{date}}.",
       "create": "Create an event"
     },
     "eventNew": {

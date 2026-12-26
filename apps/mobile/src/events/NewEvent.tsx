@@ -13,6 +13,7 @@ import {
 } from '@kv/content';
 import {
   createEvent,
+  endsNextDay,
   EVENT_LIMITS,
   filterZones,
   phoneTimeZone,
@@ -22,6 +23,7 @@ import {
   type EventDraft,
   type EventErrors,
 } from '@kv/events';
+import { NextDayNote } from '@kv/events/native';
 import { listPostableGroups, type PostableGroup } from '@kv/groups';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
@@ -205,6 +207,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
   const fields = Object.fromEntries(
     (Object.keys(LABELS) as TextField[]).map((name) => [name, field(name)]),
   ) as Record<TextField, ReturnType<typeof field>>;
+  const nextDay = endsNextDay(draft);
   const shownZones = zoneSearch === null ? [] : filterZones(zones, zoneSearch, ZONES_SHOWN);
   return (
     <>
@@ -224,6 +227,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
           keyboardType={DIGITS}
         />
       ))}
+      {nextDay ? <NextDayNote day={nextDay} /> : null}
 
       <View className="gap-2">
         <Text>{t('screens.eventNew.zone', { zone: draft.timeZone })}</Text>
