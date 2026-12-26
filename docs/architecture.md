@@ -101,7 +101,7 @@ A read takes one of two paths:
 - **A view in `api`**, for simple lookups such as a profile. The view runs with the caller's permissions, so RLS filters the rows.
 - **A function in `api`**, for everything that needs paging or joins, such as a timeline or a conversation. The function takes the caller's identity from the session and applies the rules itself.
 
-Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
+Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
 
 ### How a write works
 

@@ -79,7 +79,7 @@ In the following table, *members* means active accounts that accepted the curren
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
 | Photos | See [Photos](architecture.md#photos) |
 
-Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.
+Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. A member who blocks a moderator or an admin still doesn't see them, but the moderator or admin keeps seeing that member's profile, posts, and comments. A group's organizers keep seeing that member in their group's posts, comments, and member list. This stops when the person is suspended or loses the role, and a block or mute that the staff member makes still hides the other. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.
 
 People who run the hosted project are outside these rules. Anyone with the database password or the service role key can read everything.
 
