@@ -134,7 +134,11 @@ async function exposedSchemas(env) {
 }
 
 async function verify(env) {
-  if (env === 'local') console.log('Exposed schema check skipped: local database.');
+  if (env === 'local') {
+    console.log('Exposed schema check skipped: local database.');
+    // The local stack holds supabase/seed.sql, whose invite code verify.sql reports elsewhere.
+    await run(`select set_config('kv.verify_env', 'local', false);`);
+  }
   const rows = await run(readFileSync(path.join(root, 'scripts/db/verify.sql'), 'utf8'));
   const issues = rows ? rows.split('\n') : [];
   const exposed = env === 'local' ? { local: true } : await exposedSchemas(env);
