@@ -17,7 +17,7 @@ Check `outbox_lag`. Owner: Logan. Level: page (ticket for events in retry backof
 
 ## Fix
 
-- Function missing or old: `supabase functions deploy dispatch-events --no-verify-jwt`.
+- Function missing or old: `supabase functions deploy dispatch-events --no-verify-jwt --project-ref <ref>`.
 - Vault secrets missing (the tick does nothing without them): store `kv_functions_url` and `kv_cron_secret` as in `docs/agents/session-facts.md`.
 - A route keeps failing for one event type: fix that route, then let the retries run. An event retries with backoff up to `kernel.dispatch_max_attempts` (8), then it is parked.
 - Parked events, once the cause is fixed: put them back in the queue: `update kernel.domain_events set parked_at = null, attempts = 0, next_attempt_at = now() where parked_at is not null and id in (...);` Routes are idempotent, so a second delivery is safe.
