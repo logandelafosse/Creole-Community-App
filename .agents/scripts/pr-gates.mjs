@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// PR gates: line limits, template headings, UI evidence and design line for
-// agent PRs. In CI it reads the pull_request event. Locally:
+// PR gates: line limits, template headings, the owner's yes for protected files,
+// UI evidence and design line for agent PRs. In CI it reads the pull_request event. Locally:
 //   node .agents/scripts/pr-gates.mjs [--base <ref>] [--body-file pr.md]
 // Locally the base defaults to the branch this one is stacked on (the closest
 // unmerged remote branch in its history), else origin/main.

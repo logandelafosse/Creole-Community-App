@@ -1,4 +1,5 @@
 // PR shape rules. Change limits here only.
+import { namedPaths, OWNER_FILES } from './protected.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -128,7 +129,7 @@ const ALWAYS_VISIBLE = [
 export function checkDesignLine(body, files, { isAgent }) {
   const ui = files.filter((f) => isUiPath(f.path));
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No design line needed.' };
-  if (/^design:\s*\S/im.test(stripComments(body))) {
+  if (/^design:[^\S\r\n]*\S/im.test(stripComments(body))) {
     return { level: 'ok', message: 'Design line present.' };
   }
   return {
@@ -144,7 +145,7 @@ export function checkUiEvidence(body, files, { isAgent }) {
   if (!isAgent || ui.length === 0) return { level: 'ok', message: 'No UI evidence needed.' };
   const verification = stripComments(sections(body).get('verification')?.join('\n') ?? '');
   const visible = ui.some((f) => ALWAYS_VISIBLE.some((re) => re.test(f.path)));
-  if (!visible && /^no ui change:\s*\S/im.test(verification)) {
+  if (!visible && /^no ui change:[^\S\r\n]*\S/im.test(verification)) {
     return { level: 'ok', message: 'No UI change, with a reason.' };
   }
   const shots = countScreenshots(verification);
@@ -156,6 +157,27 @@ export function checkUiEvidence(body, files, { isAgent }) {
       `at least ${MIN_UI_SCREENSHOTS} screenshots under "## Verification", before and after ` +
       'in light and dark (tools/ui-evidence/compare.js; AGENTS.md, Design), found ' +
       `${shots}. Only when nothing a member sees changes, a line "No UI change: <reason>".`,
+  };
+}
+
+/**
+ * A change to a file only the owner decides about says that the owner approved it. It asks every
+ * pull request, since agents open theirs from any branch name and with the owner's account.
+ * Without a description to read (body null) it only warns.
+ */
+export function checkProtectedFiles(body, files) {
+  const changed = files
+    .flatMap((f) => namedPaths(f.path))
+    .filter((p) => OWNER_FILES.some((o) => o.test(p)));
+  if (!changed.length) return { level: 'ok', message: 'No protected file changed.' };
+  if (/^owner approved:[^\S\r\n]*\S/im.test(stripComments(body || ''))) {
+    return { level: 'ok', message: `Protected files changed, with the owner's approval named.` };
+  }
+  return {
+    level: body === null ? 'warn' : 'error',
+    message:
+      `Protected files changed (${changed.join(', ')}). They need the owner's yes: add a line ` +
+      '"Owner approved: <what the owner said, and when>" to the description, or leave them out.',
   };
 }
 
@@ -196,6 +218,7 @@ export function runGates({ body, files, branch, author, checkBody = true }) {
     results.push(['Template', { level: 'ok', message: 'Skipped for Dependabot.' }]);
     return results;
   }
+  results.push(['Protected files', checkProtectedFiles(checkBody ? body : null, files)]);
   if (checkBody) {
     results.push(['Template', checkTemplate(body)]);
     results.push([
