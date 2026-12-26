@@ -138,6 +138,11 @@ beforeEach(() => {
 });
 
 describe('post detail', () => {
+  test('a long comment scrolls in its box, so Send stays in view', async () => {
+    await show(fakeClient({}).client);
+    expect((await screen.findByTestId('comment-input')).props.className).toMatch(/\bmax-h-36\b/);
+  });
+
   test('shows the post, its comments with their authors, and a hidden author as Unavailable', async () => {
     const { client, calls, views } = fakeClient({});
     const { n } = await show(client);

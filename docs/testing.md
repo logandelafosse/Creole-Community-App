@@ -211,11 +211,15 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 
 **The keyboard**
 
-Only a phone shows this: the tests check the room a sheet and a form screen make, not what is drawn. Do it on one iPhone and one Android phone.
+Only a phone shows this: the tests check the room a sheet and a form screen make, not what is drawn. Do it on one iPhone and one Android phone. On Android do it in Expo Go and in a build.
 
 1. Publish a post, open it, press More options, then Edit post, and tap the text. The sheet sits right above the keyboard. Scroll it: Save shows, and one tap on it saves.
 2. On someone else's post press More options, then Report post, and tap the note. Send report can be reached the same way. Tap above the sheet: it closes.
 3. In Settings open Edit profile and tap the last field. It shows above the keyboard, and the screen scrolls to its end, with no empty band between the last button and the keyboard.
+4. Open a conversation and tap the message box. The box and Send sit right above the keyboard, with the newest message above them. Type ten lines: the text scrolls in its box and Send stays in view. Do the same with a comment under a post.
+5. Press the write bar on Home and type a long post. The line being typed stays in view. Scroll to the end with the keyboard open: Post and Discard draft show, with no empty band above the keyboard. Do the same in Create an event, Start a group and New group chat.
+6. In Settings press Send feedback, then An idea, and tap the second box. The box shows, and Check before sending sits right above the keyboard.
+7. On the Library tab search for `zzz`. Clear search can be reached with the keyboard open. On the Community tab search for a letter and scroll: the last group ends above the keyboard, not behind it.
 
 **Every journey**
 
