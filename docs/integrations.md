@@ -257,7 +257,7 @@ These services support the work on the code. They receive no member data.
 
 | Service | Used for | Settings |
 | --- | --- | --- |
-| GitHub Actions | Checks on every pull request, and a nightly device test | `.github/workflows/` |
+| GitHub Actions | Checks on every pull request, a nightly device test, and a daily check that each hosted project answers | `.github/workflows/` |
 | Dependabot | Weekly dependency updates | `.github/dependabot.yml` |
 | Gitleaks | Finding secrets in the Git history | `.gitleaks.toml` |
 | Maestro | Device tests on an Android emulator | `.maestro/` |
