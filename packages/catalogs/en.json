@@ -78,6 +78,7 @@
       "cancelled": "Cancelled",
       "hours": "{{start}} – {{end}}",
       "inZone": "{{time}} ({{zone}})",
+      "endsNextDay": "Ends the next day, {{date}}.",
       "create": "Create an event"
     },
     "eventNew": {
@@ -1081,7 +1082,14 @@
       "join": "Join group",
       "askToJoin": "Ask to join",
       "requested": "Requested",
+      "requestedHint": "Lets you withdraw your request",
       "public": "Public group"
+    },
+    "withdraw": {
+      "title": "Withdraw your request to join {{name}}?",
+      "body": "You can ask again later.",
+      "yes": "Withdraw request",
+      "no": "Keep it"
     },
     "role": {
       "member": "Member",
@@ -1390,6 +1398,7 @@
       "listed": "It's listed under Your feedback in Settings.",
       "back": "Back to settings",
       "backToSignIn": "Back to sign-in",
+      "backToStep": "Go back",
       "history": "See your feedback"
     },
     "history": {
