@@ -56,6 +56,8 @@ export type ClientOptions = {
   fetch?: typeof fetch;
   /** Web only: finish an OAuth redirect from the page URL (`?code=`). Phones leave it off. */
   detectSessionInUrl?: boolean;
+  /** Told the code of each RPC, view read and Edge Function call that failed, before its caller is. */
+  onFailure?: (code: string) => void;
 };
 
 export type Client<DB extends ApiShape = Database> = {
@@ -165,24 +167,34 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
     from(name: string): { select(columns: string): ViewQuery & PromiseLike<Settled> };
   };
 
+  const invoke = async <T>(name: string, body: Record<string, unknown>): Promise<Result<T>> => {
+    try {
+      const { data, error } = await supabase.functions.invoke(name, { body });
+      const reply = (error ? await replyOf(error) : data) as Partial<Result<T>> | null;
+      if (reply?.ok === true) return ok((reply as { value: T }).value);
+      if (reply?.ok === false && typeof reply.code === 'string') return err(reply.code);
+      return err(error?.name === 'FunctionsFetchError' ? 'network' : 'unknown');
+    } catch (thrown) {
+      return err(thrownCode(thrown));
+    }
+  };
+
+  async function told<T>(call: Promise<Result<T>>): Promise<Result<T>> {
+    const res = await call;
+    if (!res.ok) opts.onFailure?.(res.code);
+    return res;
+  }
+
   return {
-    rpc: (name, args) => settle(() => db.rpc(name, args)),
+    rpc: (name, args) => told(settle(() => db.rpc(name, args))),
     view: (name, query) =>
-      settle(() => {
-        const base = db.from(name).select('*');
-        return (query ? query(base) : base) as unknown as PromiseLike<Settled>;
-      }),
-    invoke: async <T>(name: string, body: Record<string, unknown>): Promise<Result<T>> => {
-      try {
-        const { data, error } = await supabase.functions.invoke(name, { body });
-        const reply = (error ? await replyOf(error) : data) as Partial<Result<T>> | null;
-        if (reply?.ok === true) return ok((reply as { value: T }).value);
-        if (reply?.ok === false && typeof reply.code === 'string') return err(reply.code);
-        return err(error?.name === 'FunctionsFetchError' ? 'network' : 'unknown');
-      } catch (thrown) {
-        return err(thrownCode(thrown));
-      }
-    },
+      told(
+        settle(() => {
+          const base = db.from(name).select('*');
+          return (query ? query(base) : base) as unknown as PromiseLike<Settled>;
+        }),
+      ),
+    invoke: (name, body) => told(invoke(name, body)),
     auth: supabase.auth,
     realtime: {
       listen: (topic, event, onEvent, onStatus) => {
