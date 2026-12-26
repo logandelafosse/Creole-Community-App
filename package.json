@@ -73,6 +73,7 @@
   },
   "allowScripts": {
     "@parcel/watcher": false,
+    "@sentry/cli": false,
     "fsevents": false
   }
 }
