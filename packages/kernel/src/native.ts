@@ -1,10 +1,18 @@
 // Kernel: React Native entry (module-owned components).
 import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
+import { randomUUID } from 'expo-crypto';
 import * as ExpoLinking from 'expo-linking';
+import { useState } from 'react';
 import { Linking, Platform, Share } from 'react-native';
 
 import { shareOnWeb, webLink, type ShareOutcome } from './links';
 import { err, ok, type Result } from './result';
+import { SendKey } from './sendKey';
+
+/** One form's send key, kept while the form is on the screen. */
+export function useSendKey(): SendKey {
+  return useState(() => new SendKey(randomUUID))[0];
+}
 
 /**
  * Opens the phone's share sheet with a link. On the web: the browser's share

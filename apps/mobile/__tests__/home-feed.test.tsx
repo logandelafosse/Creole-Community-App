@@ -3,7 +3,7 @@ import { act, configure, fireEvent, render, screen, waitFor } from '@testing-lib
 import { renderRouter, screen as routerScreen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
-import { setPostedNotice } from '@/compose/posted';
+import { setPostedNotice, setUnsureNotice } from '@/compose/posted';
 import { HomeFeed } from '@/feed/HomeFeed';
 import { clearAvatarCache } from '@/media/avatars';
 import { announcePostEdit } from '@/post/edited';
@@ -417,6 +417,18 @@ describe('home feed', () => {
 
     await act(async () => setPostedNotice({ id: 'next', state: 'published', reason: null }));
     expect(await screen.findByText('Your post is up.')).toBeTruthy();
+    await act(async () => setPostedNotice(null));
+  });
+
+  test('when no answer came to a post, says it may be up and loads the timeline each time', async () => {
+    const { client, calls } = fakeClient({ get_timeline: () => ok([row('p1')]) });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Post p1')).toBeTruthy();
+    for (const reads of [2, 3]) {
+      await act(async () => setUnsureNotice());
+      expect(screen.getByText(/What you sent may already be up/)).toBeTruthy();
+      expect(calls.filter(([name]) => name === 'get_timeline')).toHaveLength(reads);
+    }
     await act(async () => setPostedNotice(null));
   });
 

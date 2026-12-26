@@ -1,7 +1,7 @@
 // Invite codes (K90): make a batch, see the new codes once (the database keeps
 // only their hashes), share or copy them, and list every code with its uses,
 // who used it and a way to cancel it (InviteCodeRow).
-import { useRequestGate, type Client } from '@kv/kernel';
+import { isLostAnswer, useRequestGate, type Client } from '@kv/kernel';
 import { errorText, t, term, type TermRef } from '@kv/localization';
 import { Button, Card, EmptyState, ErrorState, Input, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
@@ -23,9 +23,6 @@ type List =
   | { kind: 'loading' }
   | { kind: 'error'; code: string }
   | { kind: 'ready'; items: InviteCode[]; next: number | null; more: boolean };
-
-// The answer to "make codes" got lost, so the server may have made them.
-const LOST_ANSWER = ['network', 'timeout', 'unknown'];
 
 const FIELDS: readonly InviteField[] = ['count', 'uses', 'days'];
 
@@ -126,7 +123,8 @@ export function InviteCodes({ client }: { client: Client }) {
       setFresh(res.value);
       setAsking(null);
     } else setError(res.code);
-    if (res.ok || LOST_ANSWER.includes(res.code)) reload();
+    // A lost answer: the server may have made them.
+    if (res.ok || isLostAnswer(res.code)) reload();
   };
 
   const share = async () => {
@@ -196,9 +194,7 @@ export function InviteCodes({ client }: { client: Client }) {
           {errorText(error)}
         </Text>
       ) : null}
-      {error && LOST_ANSWER.includes(error) ? (
-        <Text>{t('screens.admin.codes.lostAnswer')}</Text>
-      ) : null}
+      {error && isLostAnswer(error) ? <Text>{t('screens.admin.codes.lostAnswer')}</Text> : null}
       {asking === 'replace' ? (
         <KeepOrLose
           text={t('screens.admin.codes.replaceConfirm')}

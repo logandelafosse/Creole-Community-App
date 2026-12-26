@@ -34,15 +34,26 @@ const FORMS: [string, ReactElement][] = [
       client={null}
       store={composeStore(storage)}
       onDone={noop}
+      onUnsure={noop}
       onCancel={noop}
       onBackground={() => noop}
     />,
   ],
   [
     'event-new-scroll',
-    <NewEvent key="e" client={null} onCreated={noop} onOpen={noop} onCancel={noop} />,
+    <NewEvent
+      key="e"
+      client={null}
+      onCreated={noop}
+      onOpen={noop}
+      onUnsure={noop}
+      onCancel={noop}
+    />,
   ],
-  ['group-new-scroll', <NewGroup key="g" client={null} onCreated={noop} onCancel={noop} />],
+  [
+    'group-new-scroll',
+    <NewGroup key="g" client={null} onCreated={noop} onUnsure={noop} onCancel={noop} />,
+  ],
   [
     'group-chat-new-scroll',
     <NewGroupChat key="m" client={null} onCreated={noop} onCancel={noop} />,

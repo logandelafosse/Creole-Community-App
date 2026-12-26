@@ -23,7 +23,9 @@ function fakeClient(eligibility: unknown = ok([allowed]), created: unknown = ok(
 }
 
 function show(client: Client | null, onCreated = jest.fn(), onCancel = jest.fn()) {
-  return render(<NewGroup client={client} onCreated={onCreated} onCancel={onCancel} />);
+  return render(
+    <NewGroup client={client} onCreated={onCreated} onUnsure={jest.fn()} onCancel={onCancel} />,
+  );
 }
 
 beforeEach(() => {
@@ -48,7 +50,7 @@ describe('NewGroup', () => {
     expect(unlabeledControls(view.toJSON())).toEqual([]);
     expect(smallTouchTargets(view.toJSON())).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('g9'));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('g9', true));
     expect(rpc).toHaveBeenCalledWith('create_group', {
       name: 'Fiddle Circle',
       description: 'Tunes.',

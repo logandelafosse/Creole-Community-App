@@ -5,14 +5,15 @@
 // them back, and signing out forgets them. Kept with the device storage the
 // session uses (secure store on phones, localStorage on web).
 import { isContentLanguage, type ContentLanguage } from '@kv/content';
-import type { StorageAdapter } from '@kv/kernel';
+import type { StorageAdapter, UnansweredSend } from '@kv/kernel';
 
 /**
- * A picked photo's file on this device. Its media id is not kept: a photo
- * uploaded for a post that was never sent is deleted after a day, so a saved
- * draft uploads its photos again.
+ * A picked photo's file on this device. Its media id is kept only while the
+ * draft was sent and not answered, so that sending it again is the same post.
+ * Otherwise a photo uploaded for a post that was never sent is deleted after a
+ * day, so a saved draft uploads its photos again.
  */
-export type DraftPhoto = { uri: string };
+export type DraftPhoto = { uri: string; id?: string | null };
 
 export type ComposeDraft = {
   text: string;
@@ -23,6 +24,8 @@ export type ComposeDraft = {
   actingAs: string | null;
   language: ContentLanguage;
   photos: DraftPhoto[];
+  /** The draft was sent and no answer came: what was sent, and its key. */
+  unanswered?: UnansweredSend | null;
 };
 
 /**
@@ -69,6 +72,11 @@ function own(raw: string | null, account: string): Record<string, unknown> | nul
 function parse(v: Record<string, unknown> | null): ComposeDraft | null {
   if (!v) return null;
   const photos: unknown[] = Array.isArray(v.photos) ? v.photos : [];
+  const sent = v.unanswered as Partial<UnansweredSend> | null | undefined;
+  const unanswered =
+    typeof sent?.content === 'string' && typeof sent.key === 'string'
+      ? { content: sent.content, key: sent.key }
+      : null;
   return {
     text: str(v.text),
     link: str(v.link),
@@ -76,9 +84,10 @@ function parse(v: Record<string, unknown> | null): ComposeDraft | null {
     actingAs: idOrNull(v.actingAs),
     language: isContentLanguage(v.language) ? v.language : 'en',
     photos: photos.flatMap((p) => {
-      const uri = (p as { uri?: unknown } | null)?.uri;
-      return keptUri(uri) ? [{ uri }] : [];
+      const { uri, id } = (p ?? {}) as { uri?: unknown; id?: unknown };
+      return keptUri(uri) ? [{ uri, ...(unanswered ? { id: idOrNull(id) } : {}) }] : [];
     }),
+    ...(unanswered ? { unanswered } : {}),
   };
 }
 

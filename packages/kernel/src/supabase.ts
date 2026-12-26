@@ -6,6 +6,7 @@ import { createClient as createSupabase } from '@supabase/supabase-js';
 
 import type { Database } from './database.types';
 import { err, errorCode, ok, thrownCode, type DbError, type Result } from './result';
+import { fetchWithLimit } from './timeLimit';
 
 type ApiShape = {
   api: {
@@ -110,7 +111,13 @@ export type FileStorage = {
   signedUrls(bucket: string, paths: string[], seconds: number): Promise<Result<(string | null)[]>>;
 };
 
-type StorageError = { message?: string; statusCode?: string | number; status?: number } | null;
+type StorageError = {
+  message?: string;
+  statusCode?: string | number;
+  status?: number;
+  /** What fetch threw, when there was no answer. */
+  originalError?: unknown;
+} | null;
 
 /** Storage reports HTTP-style statuses; map them to the same stable codes. */
 export function storageErrorCode(error: StorageError): string {
@@ -124,7 +131,8 @@ export function storageErrorCode(error: StorageError): string {
   if (status === 413) return 'too_large';
   if (status === 415) return 'invalid';
   if (/^(TypeError|FetchError):/.test(error.message ?? '')) return 'network';
-  return 'upload_failed';
+  const lost = thrownCode(error.originalError);
+  return lost === 'unknown' ? 'upload_failed' : lost;
 }
 
 type Settled = { data: unknown; error: DbError | null };
@@ -158,7 +166,9 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
       // Browser sign-in returns a one-time code that the app exchanges for a session.
       flowType: 'pkce',
     },
-    global: opts.fetch ? { fetch: opts.fetch } : undefined,
+    global: {
+      fetch: fetchWithLimit(opts.fetch ?? ((input, init) => globalThis.fetch(input, init))),
+    },
   });
 
   // Loose view of the client: the typed surface is Client<DB> above.
@@ -167,13 +177,22 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
     from(name: string): { select(columns: string): ViewQuery & PromiseLike<Settled> };
   };
 
+  // A database without migration 0150 has no create call that takes a key. Nothing ran
+  // then (the call wasn't found), so it goes again without one, as the app sent it before.
+  const call = async (name: string, args: unknown): Promise<Settled> => {
+    const first = await db.rpc(name, args);
+    const { key, ...rest } = (args ?? {}) as Record<string, unknown>;
+    return key !== undefined && first.error?.code === 'PGRST202' ? db.rpc(name, rest) : first;
+  };
+
   const invoke = async <T>(name: string, body: Record<string, unknown>): Promise<Result<T>> => {
     try {
       const { data, error } = await supabase.functions.invoke(name, { body });
       const reply = (error ? await replyOf(error) : data) as Partial<Result<T>> | null;
       if (reply?.ok === true) return ok((reply as { value: T }).value);
       if (reply?.ok === false && typeof reply.code === 'string') return err(reply.code);
-      return err(error?.name === 'FunctionsFetchError' ? 'network' : 'unknown');
+      if (error?.name !== 'FunctionsFetchError') return err('unknown');
+      return err(thrownCode(error.context) === 'timeout' ? 'timeout' : 'network');
     } catch (thrown) {
       return err(thrownCode(thrown));
     }
@@ -186,7 +205,7 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
   }
 
   return {
-    rpc: (name, args) => told(settle(() => db.rpc(name, args))),
+    rpc: (name, args) => told(settle(() => call(name, args))),
     view: (name, query) =>
       told(
         settle(() => {

@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 
 import { Composer } from '@/compose/Composer';
 import { composeStore } from '@/compose/draft';
-import { setPostedNotice } from '@/compose/posted';
+import { setPostedNotice, setUnsureNotice } from '@/compose/posted';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
@@ -22,6 +22,7 @@ export default function ComposeScreen() {
         setPostedNotice(created);
         if (open) leave();
       }}
+      onUnsure={setUnsureNotice}
       onCancel={leave}
       initialGroupId={typeof group === 'string' && group !== '' ? group : null}
       initialActingAs={typeof as === 'string' && as !== '' ? as : null}

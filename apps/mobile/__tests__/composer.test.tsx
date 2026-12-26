@@ -95,11 +95,13 @@ async function open(
   const { storage, data } = memoryStorage(storageStart);
   const onDone = more.onDone ?? jest.fn();
   const onCancel = jest.fn();
+  const onUnsure = jest.fn();
   const view = await render(
     <Composer
       client={client}
       store={composeStore(storage)}
       onDone={onDone}
+      onUnsure={onUnsure}
       onCancel={onCancel}
       onBackground={onBackground}
       initialGroupId={more.initialGroupId}
@@ -107,7 +109,7 @@ async function open(
     />,
   );
   if (client) await screen.findByRole('radio', { name: 'Everyone' });
-  return { view, data, storage, onDone, onCancel };
+  return { view, data, storage, onDone, onCancel, onUnsure };
 }
 
 const write = (text: string) => fireEvent.changeText(screen.getByLabelText('Your post'), text);
@@ -707,6 +709,7 @@ describe('composer', () => {
           client={client}
           store={{ ...store, loadDraft: async (who) => (await read, store.loadDraft(who)) }}
           onDone={jest.fn()}
+          onUnsure={jest.fn()}
           onCancel={jest.fn()}
           onBackground={onBackground}
         />,
@@ -752,7 +755,7 @@ describe('composer', () => {
     expect(posts()).toHaveLength(1);
   });
 
-  test('Cancel waits while posting, and a closed composer does not navigate', async () => {
+  test('Cancel works while posting, and a closed composer does not navigate', async () => {
     let finish: () => void = () => undefined;
     const { client } = fakeClient({
       handlers: {
@@ -766,9 +769,9 @@ describe('composer', () => {
     await write('Leaving early');
     await send();
     const cancel = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancel.props.accessibilityState?.disabled).toBe(true);
+    expect(cancel.props.accessibilityState?.disabled).not.toBe(true);
     await fireEvent.press(cancel);
-    expect(onCancel).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
     await view.unmount();
     await act(async () => finish());
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -878,6 +881,7 @@ describe('composer', () => {
         client={client}
         store={composeStore(memoryStorage().storage)}
         onDone={jest.fn()}
+        onUnsure={jest.fn()}
         onCancel={jest.fn()}
         onBackground={onBackground}
       />,

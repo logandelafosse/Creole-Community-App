@@ -54,7 +54,7 @@ Most second review rounds were about requests: a sheet updated after it closed, 
 2. It finishes after another account signed in (or after sign-out): nothing from the old account shows or is saved.
 3. Two of them finish out of order: the newest one wins.
 4. It is asked for twice at once: one request goes out.
-5. It fails, then the person tries again: the retry goes out and the screen recovers.
+5. It fails, then the person tries again: the retry goes out and the screen recovers. When it adds something and its answer was lost (`network`, `timeout`, `unknown`), the retry has the same key.
 6. An optimistic change is confirmed, refused, or replaced by a refresh: the shown value ends up as the server's.
 
 `packages/kernel/src/__tests__/requests.test.ts` shows each pattern.

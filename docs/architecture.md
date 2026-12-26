@@ -144,6 +144,16 @@ Client calls return a `Result` instead of throwing: either a value, or a short c
 
 A response can arrive after a screen closes, or after another account signs in. Hooks make requests through `useRequestGate` in `@kv/kernel`, which drops results that no longer apply. For the patterns and how to test them, see [Requests that finish late](testing.md#requests-that-finish-late).
 
+### Weak connections
+
+Every request has a time limit: 30 seconds, or 2 minutes for a photo. A request that runs out of time ends with the code `timeout`, like any other failure, and the member can try again. The limits are in `packages/kernel/src/timeLimit.ts`. The live connection has none.
+
+When an answer doesn't come, the app can't know whether the database did the work. So a call that adds something (a post, comment, message, event, or group) carries a key that the form makes with `useSendKey` from `@kv/kernel/native`. Sending the same content again sends the same key, and the database answers with the first result instead of adding a second copy. Different content gets a new key. The post composer keeps the key with its saved draft, so this also holds after the app closes. The database side is `kernel.first_result`, in `supabase/migrations/0150_repeat_sends_once.sql`.
+
+Two calls take no key: starting a group chat and making invite codes. They get the 2-minute limit. A database without migration `0150` refuses a call with a key as unknown, before anything runs. The app then sends the call again without the key, so sending works as it did before the migration, and a repeat is stored twice.
+
+Cancel works while a form is sending. It closes the form but doesn't call the request back. If the post or event is made, Home says so. If no answer comes, Home says that it may be up. A new group shows in the groups list.
+
 ## Events and background work
 
 An event is a row in `kernel.domain_events` with a type, such as `comment.created`, and IDs. It never contains text that a member wrote.

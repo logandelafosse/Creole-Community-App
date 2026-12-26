@@ -28,7 +28,12 @@ function fakeClient(created: Res = published, groups: Result<unknown>[] = [ok(GR
 }
 
 async function show(client: Client | null) {
-  const props = { onCreated: jest.fn(), onOpen: jest.fn(), onCancel: jest.fn() };
+  const props = {
+    onCreated: jest.fn(),
+    onOpen: jest.fn(),
+    onUnsure: jest.fn(),
+    onCancel: jest.fn(),
+  };
   const view = await render(<NewEvent client={client} {...props} />);
   return { view, ...props };
 }

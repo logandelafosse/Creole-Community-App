@@ -25,7 +25,8 @@ import {
 } from '@kv/events';
 import { NextDayNote } from '@kv/events/native';
 import { listPostableGroups, type PostableGroup } from '@kv/groups';
-import type { Client } from '@kv/kernel';
+import { isLostAnswer, type Client } from '@kv/kernel';
+import { useSendKey } from '@kv/kernel/native';
 import { errorText, shownLabel, t, term, uiLanguage, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, FormScroll, Input, Text, ScreenTop } from '@kv/ui/native';
@@ -33,12 +34,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { composeEpoch } from '@/compose/draft';
+
 type Props = {
   client: Client | null;
   /** Made, up or held: the lists read again. */
   onCreated: (created: CreatedEvent) => void;
   /** Opens the event's announcing post. */
   onOpen: (postId: string) => void;
+  /** No answer came and the screen is closed: the event may be there. */
+  onUnsure: () => void;
   onCancel: () => void;
 };
 
@@ -100,7 +105,12 @@ function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client: Client }) {
+function Form({
+  client,
+  onCreated,
+  onOpen,
+  onUnsure,
+}: Omit<Props, 'onCancel'> & { client: Client }) {
   const [draft, setDraft] = useState<EventDraft>(() => ({
     title: '',
     description: '',
@@ -129,6 +139,7 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
   const [held, setHeld] = useState<CreatedEvent | null>(null);
   // Set before the call, so a second quick press makes no second event.
   const creating = useRef(false);
+  const sendKey = useSendKey();
   // Cancel or Back while creating: the lists still read again, but nothing opens.
   const open = useRef(true);
   useEffect(() => () => void (open.current = false), []);
@@ -160,10 +171,17 @@ function Form({ client, onCreated, onOpen }: Omit<Props, 'onCancel'> & { client:
     if (!fields) return;
     creating.current = true;
     setBusy(true);
-    const res = await createEvent(client, { ...fields, groupId, contentLanguage: language });
+    const epoch = composeEpoch();
+    const event = { ...fields, groupId, contentLanguage: language };
+    const res = await sendKey.send(event, (key) => createEvent(client, event, key));
+    // Signed out meanwhile: what became of it is no news for the next account.
+    if (epoch !== composeEpoch()) return;
     if (!res.ok) {
       creating.current = false;
-      if (!open.current) return;
+      if (!open.current) {
+        if (isLostAnswer(res.code)) onUnsure();
+        return;
+      }
       setBusy(false);
       // The server's checks match the form's but for an event already over or an unknown zone.
       if (res.code === 'invalid') return setFormError(term('screens.eventNew.errors.invalid'));

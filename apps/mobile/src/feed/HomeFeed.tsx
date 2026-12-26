@@ -2,7 +2,7 @@
 // the timeline. Reads come from useTimeline only; the heart changes at once
 // and goes back if the reaction fails (useReactions).
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { contentStatusKey, heldReasonKey, type CreatedPost } from '@kv/content';
+import { contentStatusKey, heldReasonKey } from '@kv/content';
 import { FeedItem } from '@kv/content/native';
 import { useTimeline, type FeedItem as Item } from '@kv/feed';
 import type { Client } from '@kv/kernel';
@@ -16,7 +16,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { useReactions } from './useReactions';
 
-import { setPostedNotice, usePostedNotice } from '@/compose/posted';
+import { setPostedNotice, usePostedNotice, type PostedNotice } from '@/compose/posted';
 import { retryFailedMedia, useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
 import { usePostEdits } from '@/post/edited';
@@ -130,21 +130,24 @@ function LoadError({
   );
 }
 
-// What became of the post just sent: up, or held with why it waits.
-function PostedNote({ created }: { created: CreatedPost }) {
+function postedWords(created: PostedNotice): string {
+  if (created.state === 'unsure') return t('screens.home.postedUnsure');
   const held = heldReasonKey(created);
   const status = contentStatusKey(created);
-  const words =
-    held && status
-      ? t('screens.home.postedHeld', { reason: t(held), status: t(status) })
-      : t('screens.home.posted');
+  return held && status
+    ? t('screens.home.postedHeld', { reason: t(held), status: t(status) })
+    : t('screens.home.posted');
+}
+
+// What became of the post just sent: up, held with why it waits, or not known.
+function PostedNote({ created }: { created: PostedNotice }) {
   return (
     <View
       testID="feed-posted-note"
       className="mx-4 gap-3 rounded-card bg-muted p-4 dark:bg-muted-dark"
     >
       <Text accessibilityRole="alert" accessibilityLiveRegion="polite">
-        {words}
+        {postedWords(created)}
       </Text>
       <Button
         variant="secondary"

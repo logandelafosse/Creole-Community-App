@@ -40,6 +40,7 @@
       "loadMore": "Loading more posts",
       "posted": "Your post is up.",
       "postedHeld": "{{reason}} {{status}}",
+      "postedUnsure": "The connection dropped before we heard back. What you sent may already be up, so look for it before you send it again.",
       "dismissNote": "Dismiss"
     },
     "news": {
@@ -808,6 +809,7 @@
     "network": "You seem to be offline. Check your connection and try again.",
     "timeout": "This is taking too long. Please try again.",
     "retry": "That didn't go through. Please try again.",
+    "repeat_differs": "This changed after it was first sent. Please send it again.",
     "unauthenticated": "Please sign in again.",
     "forbidden": "You can't do that.",
     "not_found": "We couldn't find that. It may have been removed.",
