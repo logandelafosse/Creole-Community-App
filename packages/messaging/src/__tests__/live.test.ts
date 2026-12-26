@@ -4,11 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   CONVERSATION_PAGE,
   conversationStore,
+  FIND_PAGES,
   GAP,
   INBOX_REJOIN_MS,
   insertMessages,
   sharedConversations,
   subscribe,
+  useConversation,
   useConversations,
   useUnreadTotal,
   watchConversation,
@@ -432,6 +434,85 @@ describe('conversationStore drop and add', () => {
     await settle();
     expect(ids(store)).toEqual(['g1', 'c1']);
     again();
+  });
+});
+
+describe('a conversation further down the list', () => {
+  const PAGES = 8;
+  /** list_conversations over PAGES full pages: conversation `n` is c<n>, message m<n>. */
+  function many() {
+    const live = fakeLive();
+    const calls = () => live.rpc.mock.calls.filter((c) => c[0] === 'list_conversations').length;
+    const real = live.rpc.getMockImplementation() as NonNullable<
+      ReturnType<typeof live.rpc.getMockImplementation>
+    >;
+    live.rpc.mockImplementation(async (name, args) => {
+      if (name !== 'list_conversations') return real(name, args);
+      const from = args.cursor_id ? Number(String(args.cursor_id).slice(1)) + 1 : 0;
+      const size = Math.min(CONVERSATION_PAGE, PAGES * CONVERSATION_PAGE - from);
+      return ok(
+        Array.from({ length: size }, (_, i) => ({
+          conversation_id: `c${from + i}`,
+          other_actor_id: 'a2',
+          last_message_id: `m${from + i}`,
+          last_sender_actor_id: 'a2',
+          last_at: at(500 - from - i),
+          unread_count: 0,
+        })),
+      ) as never;
+    });
+    return { ...live, calls };
+  }
+
+  it('is looked for page by page, once for all who show it', async () => {
+    const { client, calls } = many();
+    const id = `c${CONVERSATION_PAGE * 2 + 1}`;
+    const { result, unmount } = await renderHook(() => [
+      useConversation(client, id),
+      useConversation(client, id),
+    ]);
+    await waitFor(() => expect(result.current.map((c) => c?.id)).toEqual([id, id]));
+    expect(calls()).toBe(3);
+    await unmount();
+  });
+
+  it('stops after a few pages, and at a page that fails', async () => {
+    const { client, rpc, calls } = many();
+    const store = conversationStore(client);
+    const stop = store.listen(jest.fn());
+    await settle();
+    const before = calls();
+    await store.find('none');
+    expect(calls() - before).toBe(FIND_PAGES);
+    rpc.mockImplementationOnce(async () => ({ ok: false, code: 'network' }) as never);
+    await store.find('none');
+    expect(calls() - before).toBe(FIND_PAGES + 1);
+    stop();
+  });
+
+  it('is not looked for once I leave it, or for the next account', async () => {
+    const { client, rpc, calls, signIn } = many();
+    const store = conversationStore(client);
+    const stop = store.listen(jest.fn());
+    await settle();
+    store.drop('c1');
+    const before = calls();
+    await store.find('c1');
+    expect(calls()).toBe(before);
+
+    const real = rpc.getMockImplementation()!;
+    let release: () => void = () => undefined;
+    rpc.mockImplementationOnce(
+      (name, args) => new Promise((r) => (release = () => void real(name, args).then(r))),
+    );
+    const looking = store.find('none');
+    await act(async () => signIn('acct-b'));
+    const after = calls();
+    release();
+    await act(async () => looking);
+    expect(calls()).toBe(after);
+    expect(store.get().items).toHaveLength(CONVERSATION_PAGE);
+    stop();
   });
 });
 

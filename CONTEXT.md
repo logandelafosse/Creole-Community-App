@@ -138,7 +138,7 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: Notifications.
 - **Conversation**: A private thread. Kind `direct` (two members) or `group_chat` (up to the configured limit).
   - Not: A group. A group chat has no posts, no organizer, and no visibility setting.
-- **Participant**: A member in a conversation.
+- **Participant**: A member in a conversation. The one who started a group chat is its creator, and the only one who can add others.
   - Not: A group member. Pages do not take part in conversations in v1.
 - **Message**: One text item in a conversation.
   - Not: A post or a comment.

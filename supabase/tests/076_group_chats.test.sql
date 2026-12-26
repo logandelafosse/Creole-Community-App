@@ -1,14 +1,14 @@
 -- K68: group chats. Creating one above messaging.group_chat_max is refused
 -- with the limit in the error; adding someone applies the direct-message
 -- rules between the adder and the added member (a block either way, their
--- policy); only current participants read, write or add; messages between
+-- policy); only current participants read or write, and only the one who made
+-- the chat adds (test 160); messages between
 -- participants with a block either way are hidden from each other, in lists
 -- and in the inbox broadcast; a member added later sees messages from when
 -- they joined; leaving down to one participant closes the chat, and a closed
--- chat takes no messages and no new members; a member who left can be added
--- again and then sees only their own old messages and new ones.
+-- chat takes no messages and no new members; a member who left stays out.
 begin;
-select plan(76);
+select plan(75);
 
 select to_regclass('realtime.messages') is not null as has_rt \gset
 
@@ -204,10 +204,12 @@ select is(pg_temp.add(:'a_id', :'g', :'da'), 'kv:not_accepting_messages',
 select is(pg_temp.add(:'a_id', :'g', :'fa'), 'kv:not_accepting_messages',
   'adding applies the added member''s policy (following, and they don''t follow me)');
 select is(pg_temp.footprint(), :'before', 'a refused add changes and emits nothing');
-select is(pg_temp.add(:'b_id', :'g', :'da'), '', 'another participant may add them');
+select pg_temp.as_account(:'d_id', format('select api.unblock(%L)::text', :'aa')) as ignored \gset
+select is(pg_temp.add(:'a_id', :'g', :'da'), '', 'once they unblock me, I may add them');
+select pg_temp.as_account(:'d_id', format('select api.block(%L)::text', :'aa')) as ignored \gset
 select is((select payload from kernel.domain_events
            where event_type = 'conversation.participant_added' and payload->>'conversation_id' = :'g'),
-  jsonb_build_object('conversation_id', :'g', 'actor_id', :'da', 'added_by_actor_id', :'ba'),
+  jsonb_build_object('conversation_id', :'g', 'actor_id', :'da', 'added_by_actor_id', :'aa'),
   'conversation.participant_added carries ids only');
 select is(pg_temp.texts(:'d_id', :'g'), '', 'a member added later sees messages from when they joined');
 select pg_temp.as_account(:'f_id', format('select api.follow(%L)::text', :'aa')) as ignored \gset
@@ -276,33 +278,30 @@ select is(pg_temp.add(:'a_id', :'s', :'ba'), 'kv:conversation_closed', 'and no n
 select is(pg_temp.texts(:'a_id', :'s'), 'See you there', 'the one left can still read it');
 select is(pg_temp.listed(:'a_id', :'s', 'closed'), 'true', 'and the list marks it closed');
 
--- Rejoining, a block made inside the chat, and the sender's own policy ----------------------
+-- Staying out, a block made inside the chat, and the sender's own policy ---------------------
 
 update kernel.config set value = '10' where key = 'messaging.group_chat_max';
-select pg_temp.create(:'a_id', array[:'ba', :'ca']::uuid[], 'Rejoin') as r \gset
+select pg_temp.create(:'a_id', array[:'ba', :'ca', :'xa']::uuid[], 'Leaver') as r \gset
 select pg_temp.send(:'c_id', :'r', 'c before') as ignored \gset
 select pg_temp.send(:'b_id', :'r', 'b before') as ignored \gset
-select is(pg_temp.leave(:'c_id', :'r'), '', 'c leaves a chat of three');
-select pg_temp.send(:'b_id', :'r', 'b while away') as r1 \gset
-select is(pg_temp.recipients(:'r1'), :'a_id',
+select is(pg_temp.leave(:'c_id', :'r'), '', 'c leaves a chat of four');
+select pg_temp.send(:'b_id', :'r', 'b after') as r1 \gset
+select is(pg_temp.recipients(:'r1'),
+  (select string_agg(x::text, ',' order by x::text) from unnest(array[:'a_id', :'x_id']::uuid[]) x),
   'leaving drops you from the next message.sent recipients');
-select is(pg_temp.add(:'a_id', :'r', :'ca'), '', 'a member who left can be added again');
+select is(pg_temp.add(:'a_id', :'r', :'ca'), 'kv:not_accepting_messages',
+  'a member who left can''t be added again');
 select is((select count(*)::integer from messaging.participants
-           where conversation_id = :'r' and actor_id = :'ca' and left_at is null), 1,
-  'and is a current participant again, in the same row');
-select pg_temp.send(:'b_id', :'r', 'b after') as r2 \gset
-select is(pg_temp.recipients(:'r2'),
-  (select string_agg(x::text, ',' order by x::text) from unnest(array[:'a_id', :'c_id']::uuid[]) x),
-  'and is a recipient again');
-select is(pg_temp.texts(:'c_id', :'r'), 'c before,b after',
-  'after rejoining they see their own old messages and new ones, not those from before or while away');
-select pg_temp.send(:'c_id', :'r', 'c back') as ignored \gset
-select pg_temp.as_account(:'b_id', format('select api.block(%L)::text', :'ca')) as ignored \gset
-select is(pg_temp.texts(:'b_id', :'r'), 'b before,b while away,b after',
+           where conversation_id = :'r' and actor_id = :'ca' and left_at is null), 0,
+  'and stays out');
+select is(pg_temp.texts(:'c_id', :'r'), 'kv:not_found', 'and can''t read the chat');
+select pg_temp.send(:'x_id', :'r', 'x here') as ignored \gset
+select pg_temp.as_account(:'b_id', format('select api.block(%L)::text', :'xa')) as ignored \gset
+select is(pg_temp.texts(:'b_id', :'r'), 'c before,b before,b after',
   'a block made inside the chat hides the blocked member''s messages from the blocker');
-select is(pg_temp.texts(:'c_id', :'r'), 'c before,c back',
+select is(pg_temp.texts(:'x_id', :'r'), 'c before,x here',
   'and the blocker''s from the blocked member, earlier ones included');
-select is(pg_temp.texts(:'a_id', :'r'), 'c before,b before,b while away,b after,c back',
+select is(pg_temp.texts(:'a_id', :'r'), 'c before,b before,b after,x here',
   'others still see both');
 select pg_temp.as_account(:'a_id', 'select api.set_message_policy(''nobody'')::text') as ignored \gset
 select is(pg_temp.send(:'a_id', :'r', 'off'), 'kv:messages_off',

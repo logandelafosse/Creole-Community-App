@@ -1,6 +1,7 @@
 -- #172: the conversation list counts unread messages from the read position on
 -- and returns the same rows, order, unread counts and cursors as the list that
--- counted every message (ref_list below is 0039's body). The fixture makes the
+-- counted every message (ref_list below is 0039's body, with 0130's rows for a
+-- group chat that has no message the viewer can see). The fixture makes the
 -- newest message invisible to the viewer in several ways and gives the viewer
 -- read positions of every kind.
 begin;
@@ -21,7 +22,7 @@ begin
   select c.conversation_id, c.kind, o.actor_id,
     case when not moderation.is_hidden('profile', o.actor_id) then mp.display_name end,
     case when not moderation.is_hidden('profile', o.actor_id) then mp.avatar_media_id end,
-    l.message_id, l.sender_actor_id, l.text, l.created_at,
+    l.message_id, l.sender_actor_id, l.text, coalesce(l.created_at, mine.joined_at),
     (select count(*)::integer from messaging.messages u
      left join messaging.messages r on r.message_id = rc.last_read_message_id
      where u.conversation_id = c.conversation_id and u.sender_actor_id <> me
@@ -36,17 +37,19 @@ begin
     where c.kind = 'direct' and p.conversation_id = c.conversation_id and p.actor_id <> me) o
     on true
   left join actors.member_profiles mp on mp.actor_id = o.actor_id
-  cross join lateral (
+  left join lateral (
     select m.* from messaging.messages m
     where m.conversation_id = c.conversation_id and messaging.visible_to(me, m)
     order by m.created_at desc, m.message_id desc limit 1) l
+    on true
   left join messaging.read_cursors rc
     on rc.conversation_id = c.conversation_id and rc.actor_id = me
   where mine.actor_id = me and mine.left_at is null
-    and (c.kind = 'group_chat' or o.actor_id is not null)
+    and (c.kind = 'group_chat' or (o.actor_id is not null and l.message_id is not null))
     and (ref_list.cursor_at is null
-         or (l.created_at, l.message_id) < (ref_list.cursor_at, ref_list.cursor_id))
-  order by l.created_at desc, l.message_id desc
+         or (coalesce(l.created_at, mine.joined_at), coalesce(l.message_id, c.conversation_id))
+            < (ref_list.cursor_at, ref_list.cursor_id))
+  order by coalesce(l.created_at, mine.joined_at) desc, coalesce(l.message_id, c.conversation_id) desc
   limit 20;
 end $$;
 
@@ -135,7 +138,7 @@ insert into messaging.messages (conversation_id, sender_actor_id, text, created_
 select conversation_id, (select actor_id from m where i = 1), 'earlier message', '2026-12-01 02:00Z'
 from messaging.conversations where title = 'Porch';
 -- Late joiner: the viewer joined 'Late' at 02:30 and has read up to a message sent
--- before that. 'Early' has only messages from before the join, so it has no row.
+-- before that. 'Early' has only messages from before the join: it is listed with no last message.
 with g as (
   insert into messaging.conversations (kind, title) values ('group_chat', 'Late'), ('group_chat', 'Early')
   returning conversation_id, title)
@@ -188,8 +191,10 @@ select is(
 select is(
   (select array[r ->> 'last_text', r ->> 'unread_count'] from (select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Late')) r from ref1) x),
   array['after', '1'], 'fixture: a late joiner counts only what they can see after the read position');
-select is((select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Early')) from ref1),
-  null::jsonb, 'fixture: a group chat with only pre-join messages has no row');
+select is(
+  (select array[r ->> 'last_text', r ->> 'unread_count', ((r ->> 'last_at')::timestamptz = '2026-12-01 02:30Z')::text]
+   from (select pg_temp.row_of(j, (select conversation_id from messaging.conversations where title = 'Early')) r from ref1) x),
+  array[null, '0', 'true'], 'fixture: a group chat with only pre-join messages shows none, at the time of joining');
 
 select is(
   (select array[pg_temp.row_of(j, (select conv from m where i = 5)) ->> 'unread_count',

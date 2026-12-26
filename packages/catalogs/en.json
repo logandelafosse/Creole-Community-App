@@ -1131,6 +1131,11 @@
       "held": "Only you can see this until it's checked.",
       "empty": "No messages yet."
     },
+    "people": {
+      "show": "Who's in this chat",
+      "title": "In this chat",
+      "close": "Close"
+    },
     "leave": "Leave chat",
     "leaveConfirm": "Leave this chat? You won't see its messages anymore.",
     "leaveYes": "Leave",

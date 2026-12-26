@@ -282,6 +282,11 @@ export type Database = {
 "group_chat_max":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"group_chat_people":
+{ Args: { "conversation": string }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"me": boolean,"name": string
+            }[]
+                           },
 "group_members":
 { Args: { "cursor_at"?: string,"cursor_id"?: string,"group": string,"page_size"?: number }; Returns: {
               "actor_id": string,"avatar_media_id": string,"hidden": boolean,"joined_at": string,"kind": string,"name": string,"role": string

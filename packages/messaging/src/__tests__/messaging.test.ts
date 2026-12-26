@@ -8,6 +8,7 @@ import {
   getGroupChatMax,
   leaveConversation,
   getMessagePolicy,
+  listChatPeople,
   listConversations,
   listMessages,
   markRead,
@@ -105,6 +106,36 @@ describe('listConversations', () => {
       expect.objectContaining({ id: 'c3', kind: 'group_chat', other: null, title: 'Supper plans' }),
     ]);
     expect(res.ok && res.value.items[0]?.closed).toBe(true);
+  });
+
+  it('lists a group chat nobody has written in, and pages on from it', async () => {
+    const empty = {
+      ...convoRow(3),
+      kind: 'group_chat',
+      other_actor_id: null,
+      title: 'Supper plans',
+      last_message_id: null,
+      last_sender_actor_id: null,
+      last_text: null,
+    };
+    const rows = [
+      ...Array.from({ length: CONVERSATION_PAGE - 1 }, (_, i) => convoRow(i + 4)),
+      empty,
+    ];
+    const { client, rpc } = fakeClient(ok(rows));
+    const res = await listConversations(client);
+    if (!res.ok) throw new Error(res.code);
+    expect(res.value.items[CONVERSATION_PAGE - 1]).toMatchObject({ id: 'c3', last: null });
+    await listConversations(client, res.value.cursor);
+    expect(rpc).toHaveBeenLastCalledWith('list_conversations', {
+      cursor_at: empty.last_at,
+      cursor_id: 'c3',
+    });
+    // A direct conversation always has a message.
+    const direct = await listConversations(
+      fakeClient(ok([{ ...convoRow(1), last_message_id: null }])).client,
+    );
+    expect(direct.ok && direct.value.items).toEqual([]);
   });
 
   it('refuses a cursor it did not make, without a call', async () => {
@@ -252,6 +283,25 @@ describe('group chats', () => {
     const { client } = fakeClient(err('group_chat_too_large'));
     expect(await createGroupChat(client, ['a1', 'a2'], 'Supper')).toEqual(
       err('group_chat_too_large'),
+    );
+  });
+
+  it('lists who is in a group chat, a hidden profile without a name', async () => {
+    const { client, rpc } = fakeClient(
+      ok([
+        { actor_id: 'a1', name: 'Ada', avatar_media_id: 'p1', me: true },
+        { actor_id: 'a2', name: null, avatar_media_id: null, me: false },
+      ]),
+    );
+    expect(await listChatPeople(client, 'g1')).toEqual(
+      ok([
+        { id: 'a1', name: 'Ada', avatarMediaId: 'p1', me: true },
+        { id: 'a2', name: null, avatarMediaId: null, me: false },
+      ]),
+    );
+    expect(rpc).toHaveBeenCalledWith('group_chat_people', { conversation: 'g1' });
+    expect(await listChatPeople(fakeClient(err('not_found')).client, 'g1')).toEqual(
+      err('not_found'),
     );
   });
 
