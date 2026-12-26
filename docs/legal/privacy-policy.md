@@ -94,7 +94,7 @@ When an account is erased:
 | Server job records | 90 days |
 | Daily service-health figures | 13 months |
 | Account closed because of the age check | 30 days, then erased |
-| Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup) if you never get in |
+| Sign-up waiting for an invite | Erased after 7 days (at the next daily cleanup, or up to four days later if we first have to cancel the link with your Apple account) if you never get in |
 | Sign-up waiting for approval | No end date while it waits. If it is turned down, it is erased at the next daily cleanup |
 | Sign-in service sessions and audit log; server function logs | Audit log rows naming your account are erased with it. [TODO(owner): how long sessions and logs are kept, and the hosting provider's own logs] |
 | Notifications in your in-app inbox | 90 days |

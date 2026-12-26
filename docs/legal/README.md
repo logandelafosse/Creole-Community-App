@@ -29,7 +29,7 @@ Paths are under the repository root.
 | Birth month and year are not stored; result, method and time are | `supabase/migrations/0006_identity_age.sql` (`api.submit_age_check`), `0004_identity.sql` (`accounts.age_checked_at`, `age_method`) |
 | Store age signal (Apple, Google) read by the app | `apps/mobile/src/session.ts`, `packages/identity/src/native.ts`, `docs/setup/auth.md` |
 | Not-an-adult account closed, erased after 30 days | `0004_identity.sql` (`identity.age_ineligible_retention_days` = 30), `0060_account_purge_daily.sql` (`api.due_purges`) |
-| Waiting for an invite: erased after 7 days; waiting for approval: no end date; turned down: erased at the next cleanup (09:15 UTC) | `0007_identity_invites.sql` (`identity.pending_invite_days`, `api.approve_account`, cron `kv-identity-cleanup-pending` at 09:15 UTC), `0060_account_purge_daily.sql` (`identity.cleanup_pending`) |
+| Waiting for an invite: erased after 7 days; waiting for approval: no end date; turned down: erased at the next cleanup (09:15 UTC) | `0007_identity_invites.sql` (`identity.pending_invite_days`, `api.approve_account`, cron `kv-identity-cleanup-pending` at 09:15 UTC), `0146_apple_sign_ups.sql` (`identity.cleanup_pending`; with a stored Apple token the account goes through the next daily purge instead, which revokes the token first) |
 | Profile fields: name, bio, place, languages, Kouri-Vini level, photo | `0010_actors.sql` (`member_profiles`), `0012_profiles.sql` |
 | Days the app was opened | `0004_identity.sql` (`identity.active_days`, `api.touch_active_day`) |
 | Posts, edits kept as revisions, comments, reactions | `0019_content_posts.sql`, `0020_content_comments.sql`, `0021_content_post_edits.sql` |
