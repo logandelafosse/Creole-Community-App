@@ -165,8 +165,8 @@ describe('NotificationList', () => {
     await waitFor(() => expect(rows()).toHaveLength(5));
     expect(rows().map((r) => r.props.accessibilityLabel.replace(/, 5 min ago.*/, ''))).toEqual([
       'The moderators sent you a warning. Please read the community rules again.',
-      'Your post was hidden from other members. The community rules say what fits here.',
-      'Your comment was hidden from other members. The community rules say what fits here.',
+      'Your post was hidden. The community rules say what fits here.',
+      'Your comment was hidden. The community rules say what fits here.',
       'Your request to join a group was accepted',
       "Your request to join a group wasn't accepted this time",
     ]);

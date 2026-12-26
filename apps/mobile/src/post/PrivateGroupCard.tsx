@@ -87,6 +87,7 @@ export function PrivateGroupCard({ client, groupId, onJoined }: Props) {
           group={group}
           // Joined shows the post; a request reads the card again to show it.
           onJoined={(result) => (result === 'joined' ? onJoined() : setAttempt((a) => a + 1))}
+          onWithdrawn={() => setAttempt((a) => a + 1)}
         />
       </GroupSummary>
     </View>

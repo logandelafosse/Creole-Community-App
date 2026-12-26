@@ -292,11 +292,7 @@ export function NewGroup({ client, onCreated, onCancel }: Props) {
         title={term('screens.groupNew.title')}
         action={{ label: term('screens.groupNew.cancel'), onPress: onCancel }}
       />
-      <FormScroll
-        testID="group-new-scroll"
-        contentContainerClassName="gap-5 px-4 pb-10 pt-3"
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll testID="group-new-scroll" contentContainerClassName="gap-5 px-4 pb-10 pt-3">
         {body}
       </FormScroll>
     </SafeAreaView>

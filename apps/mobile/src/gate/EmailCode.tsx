@@ -3,26 +3,33 @@ import { requestEmailCode, resendWaitSeconds, verifyEmailCode } from '@kv/identi
 import { errorText, shownLabel, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-type Sent = { email: string; sentAt: number };
+import type { SentCode, SentCodeStore } from './sentCode';
 
 type Props = {
   client: Client;
+  /** A code sent before the screen opened: it opens on the code step. */
+  initial: SentCode | null;
+  /** Keeps what was sent, for when the app closes before the code is typed. */
+  store: SentCodeStore;
   onSignedIn: () => void;
   /** Back to the list of sign-in methods. */
   onBack: () => void;
 };
 
 /** Two steps: an email address, then the code that was sent to it. */
-export function EmailCode({ client, onSignedIn, onBack }: Props) {
+export function EmailCode({ client, initial, store, onSignedIn, onBack }: Props) {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState<Sent | null>(null);
+  const [sent, setSent] = useState<SentCode | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // Set before each call: the keyboard's Enter works while the button is
+  // disabled, and a second press would ask for a second code.
+  const calling = useRef(false);
 
   // Ticks the resend countdown once a second while a code is out.
   useEffect(() => {
@@ -34,27 +41,36 @@ export function EmailCode({ client, onSignedIn, onBack }: Props) {
   const wait = sent ? resendWaitSeconds(sent.sentAt, now) : 0;
 
   async function send(address: string) {
+    if (calling.current) return;
+    calling.current = true;
     setBusy(true);
     setError(null);
+    const epoch = store.epoch();
     const res = await requestEmailCode(client, address);
+    calling.current = false;
     setBusy(false);
     if (!res.ok) return setError(res.code);
+    // Kept even when this screen has closed meanwhile: the code is out.
+    void store.save(res.value, epoch);
     setCode('');
     setNow(res.value.sentAt);
     setSent(res.value);
   }
 
   async function verify() {
-    if (!sent) return;
+    if (!sent || calling.current) return;
+    calling.current = true;
     setBusy(true);
     setError(null);
     const res = await verifyEmailCode(client, sent.email, code, sent.sentAt);
+    calling.current = false;
     setBusy(false);
     if (res.ok) onSignedIn();
     else setError(res.code);
   }
 
   function changeEmail() {
+    void store.forget();
     setSent(null);
     setCode('');
     setError(null);

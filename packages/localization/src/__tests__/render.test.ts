@@ -84,9 +84,10 @@ describe('renderMessage', () => {
       title: 'A note from the moderators',
       body: 'Open the app to read it.',
     });
-    expect(renderMessage('en', 'content_hidden', {})?.title).toBe(
-      'Something you shared was hidden',
-    );
+    expect(renderMessage('en', 'content_hidden', {})).toEqual({
+      title: 'About something you shared',
+      body: 'Open the app to read more.',
+    });
     expect(renderMessage('en', 'join_answer', { group: 'Fiddlers' })?.body).toBe(
       "There's an answer to your request to join Fiddlers.",
     );
