@@ -425,6 +425,7 @@ export async function handle(input: Input, adapter: UnfurlAdapter): Promise<Resu
 export const spec: FunctionSpec<Input, Output, UnfurlAdapter> = {
   name: 'unfurl-link',
   callers: ['member'],
+  web: true,
   parse,
   handle: (input, adapter) => handle(input, adapter),
 };

@@ -7,6 +7,7 @@
 // by calling one RPC through its adapter. Rules live in the database.
 
 import { checkCaller, type Caller, type CallerDeps, type CallerKind } from './caller.ts';
+import { corsFor, preflight, webOrigins } from './cors.ts';
 import type { Logger } from './log.ts';
 import type { Result } from './result.ts';
 
@@ -15,6 +16,8 @@ export interface FunctionSpec<I, O, A> {
   name: string;
   /** Who may call. Never empty; a shared test checks every function. */
   callers: readonly CallerKind[];
+  /** Whether the web app calls it, so browsers on its origins may (cors.ts). Off when left out. */
+  web?: boolean;
   /** Methods it answers; POST only when left out. A GET or HEAD has no body to parse. */
   methods?: readonly ('GET' | 'HEAD' | 'POST')[];
   parse(body: unknown): Result<I>;
@@ -55,13 +58,14 @@ function json(status: number, body: unknown): Response {
 
 const fail = (code: string) => json(statusFor(code), { ok: false, code });
 
+const methodsOf = (spec: { methods?: readonly string[] }) => spec.methods ?? ['POST'];
+
 export async function respond<I, O, A>(
   req: Request,
   spec: FunctionSpec<I, O, A>,
   deps: ServeDeps<A>,
 ): Promise<Response> {
-  const methods: readonly string[] = spec.methods ?? ['POST'];
-  if (!methods.includes(req.method)) return fail('method_not_allowed');
+  if (!methodsOf(spec).includes(req.method)) return fail('method_not_allowed');
 
   const caller = await checkCaller(req.headers, spec.callers, deps.callers);
   if (!caller.ok) {
@@ -95,6 +99,24 @@ export async function respond<I, O, A>(
 }
 
 /**
+ * One request, with what a browser needs around `respond` where the web app calls the
+ * function: OPTIONS is answered before anything is made, and every answer, refusals
+ * included, names the caller's origin when `origins` (KV_WEB_ORIGINS) lists it.
+ */
+export async function answer<I, O, A>(
+  req: Request,
+  spec: FunctionSpec<I, O, A>,
+  makeDeps: (req: Request) => ServeDeps<A>,
+  origins: string | undefined,
+): Promise<Response> {
+  const cors = corsFor(req, spec.web ? webOrigins(origins) : []);
+  if (cors.allowed && req.method === 'OPTIONS') return preflight(cors.headers, methodsOf(spec));
+  const res = await respond(req, spec, makeDeps(req));
+  for (const [name, value] of Object.entries(cors.headers)) res.headers.set(name, value);
+  return res;
+}
+
+/**
  * Entry point for index.ts. makeDeps runs once per request so secrets are read
  * fresh; it gets the request so an adapter can call RPCs with the caller's token.
  */
@@ -102,5 +124,5 @@ export function serve<I, O, A>(
   spec: FunctionSpec<I, O, A>,
   makeDeps: (req: Request) => ServeDeps<A>,
 ): void {
-  Deno.serve((req) => respond(req, spec, makeDeps(req)));
+  Deno.serve((req) => answer(req, spec, makeDeps, Deno.env.get('KV_WEB_ORIGINS')));
 }
