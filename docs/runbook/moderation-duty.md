@@ -19,7 +19,8 @@ Owner: Logan, and every moderator he names. Goal: every report resolved within 2
 
 ## Rules of thumb
 
-- Nobody acts on a case about themselves; admins are never warned or suspended.
+- Nobody acts on a case about themselves or about a page they manage; it isn't in their queue. Another moderator or admin decides it.
+- Admins are never warned or suspended, and only another admin can hide an admin's profile.
 - Hide first when unsure; hidden content can be restored ([restoring hidden content](restore-hidden-content.md)).
 - A wave about one member: suspend from one case, then resolve the others.
 - More cases than one person can handle in a day: name another moderator (Admin screen, "Moderators and admins").
