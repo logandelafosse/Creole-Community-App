@@ -997,6 +997,7 @@
       "showPhoto": "Show photo {{n}} of {{total}}",
       "photo": "Photo {{n}} of {{total}} in this case",
       "photoMissing": "This photo can't be shown. It may have been deleted.",
+      "photoFailed": "This photo couldn't be loaded. Check your connection and try again.",
       "link": "Link: {{url}}",
       "reportedMessage": "Reported message",
       "earlierMessage": "Earlier message",
