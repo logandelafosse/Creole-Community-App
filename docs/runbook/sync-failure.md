@@ -17,7 +17,7 @@ The feed and export addresses are placeholders (`example.com`) until decision K7
 
 ## Fix
 
-- Wrong or moved address: update the source's config, for example `update sources.sources set config = config || '{"feed_url": "<new address>"}' where source_key = 'jou_jordi';`.
+- Wrong or moved address: update the source's config, for example `update sources.sources set config = config || '{"feed_url": "<new address>"}' where source_key = 'jou_jordi';`. The address must be https: `fetch:not_https` means it isn't, or that it redirects to one that isn't.
 - The site was down: nothing to do; the next due run retries. To retry now, see [re-running a sync or an import](rerun-import.md).
 - A feed whose format changed (parse errors): the parser in `supabase/functions/sync-sources/` needs a fix.
 - Rows an import refused are logged by the function (`row_failed`), with the export's ids and reasons.
