@@ -791,6 +791,7 @@
     "not_found": "We couldn't find that. It may have been removed.",
     "conflict": "That already exists.",
     "invalid": "Something in the form isn't right. Please check it and try again.",
+    "event_post_kept": "This post can't be deleted yet. If the event was just cancelled, the people going are being told first. Try again in a few minutes.",
     "not_active": "Your account can't do this yet.",
     "rules_not_accepted": "Accept the community rules to continue.",
     "invalid_transition": "That step isn't available right now.",
