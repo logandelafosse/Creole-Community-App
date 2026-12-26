@@ -91,10 +91,10 @@ People who run the hosted project are outside these rules. Anyone with the datab
 
 Content passes through these stages:
 
-1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
+1. **Before it's saved.** `moderation.admit` rejects blocked words in any text except the note on a report, which may quote what was said. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
 2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension, and closes its case. See [Content screening](integrations.md#content-screening).
 3. **When a member reports it.** The database saves a copy as evidence and opens a case, or adds the report to an open one.
-4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. The case of held content stays open until the content is published or hidden. Each action needs a note and is recorded in a log that can't be edited.
+4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. The case of held content stays open until the content is published or hidden. Each action needs a note and is recorded in a log that can't be edited. A member who is warned, and the author of a hidden post or comment, get a notice that doesn't say who decided. They can't turn these notices off.
 
 Most rate limits are stricter for accounts that are less than seven days old, and for accounts with a warning or suspension in the last 30 days.
 
@@ -122,7 +122,7 @@ Some data has no time limit:
 - Private messages stay until the account of the person who wrote them is erased. A direct conversation goes, with both people's messages, when either account is erased.
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
 - When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased. An event's post can't be edited, and can't be deleted while the event is on: the member changes or cancels the event, and the people going are told. Once the event is over, or it's cancelled and the notice has gone out, the member can delete the post, and the event goes with it.
-- An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
+- An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it. To delete one, see [Remove a member](operations.md#remove-a-member).
 - Evidence from reports, and from holds, stays as long as the account exists. The 365 days start when the account is erased.
 - The feedback settings cover the records in the database. The GitHub issue that holds the text has no time limit. The app asks for it to be erased only when the member's account is erased.
 
@@ -150,6 +150,8 @@ These things remain after an account is erased:
 - The edit history of the member's feedback issues, until a person removes it. See [GitHub for feedback](integrations.md#github-for-feedback).
 
 The last admin can't delete their account.
+
+**Delete user** in the Supabase dashboard skips all of this. Don't use it on a member. See [Remove a member](operations.md#remove-a-member).
 
 If you add a table that holds member data, register a purge step for it in the same migration. For the pattern, see [ADR 0005](adr/0005-registries.md).
 

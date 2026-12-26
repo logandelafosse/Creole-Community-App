@@ -498,6 +498,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     [
       'claim_decided',
       'claim_submitted',
+      'join_answer',
       'join_request',
       'new_follower',
       'new_message',

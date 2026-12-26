@@ -32,7 +32,8 @@ function heredocText(text, from, { end, dash, quoted }) {
 /**
  * [{ words: [{ text, literal }], heredoc, shells }] in order. A word is literal when it holds no
  * variable or command substitution, except "$(cat <<'EOF' ... EOF)", whose text is known. A heredoc
- * is { text, literal } too, and shells numbers the ( ... ) around the command, outermost first.
+ * is { text, literal } too, a word that is a redirect sign (not a quoted one) has redirect set, and
+ * shells numbers the ( ... ) around the command, outermost first.
  * Returns null for a call it can't follow (an open quote or heredoc).
  */
 export function simpleCommands(text) {
@@ -121,6 +122,7 @@ export function simpleCommands(text) {
     } else if (c === '>' || c === '<') {
       endWord();
       add(c);
+      word.redirect = true;
       endWord();
       i += 1;
     } else {

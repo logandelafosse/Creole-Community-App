@@ -22,6 +22,8 @@ const ROWS = [
   row('n3', 'reply', { post_id: 'p1', comment_id: 'c1' }, 'p1'),
   row('n2', 'new_follower', {}, 'me'),
   row('n1', 'join_request', { group_id: 'g1', request_id: 'r1' }, 'g1'),
+  row('n0', 'warning', {}, 's1'),
+  row('n-1', 'join_answer', { group_id: 'g2', result: 'approved' }, 'g2'),
 ];
 
 // The post a reply was about is gone: get_post finds nothing.
@@ -53,6 +55,8 @@ async function open() {
       '(app)/actor/[id]': stub('profile'),
       '(app)/group/manage/[id]': Manage,
       '(app)/event/[id]': stub('event'),
+      '(app)/community-rules': stub('rules'),
+      '(app)/group/[id]': stub('group'),
     },
     { initialUrl: '/notifications' },
   );
@@ -91,6 +95,8 @@ test.each([
   [0, '/event/e1'],
   [1, '/conversation/v1'],
   [3, '/actor/a1'],
+  [5, '/community-rules'],
+  [6, '/group/g2'],
 ])('row %i opens %s', async (at, path) => {
   const rows = await open();
   await fireEvent.press(rows[at]!);

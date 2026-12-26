@@ -1,6 +1,6 @@
 -- K39: rate limits by action kind and trust tier.
 begin;
-select plan(16);
+select plan(20);
 
 create function pg_temp.admit(account uuid, kind text, body text default null) returns text
 language plpgsql as $$
@@ -88,6 +88,27 @@ where key = 'moderation.limit_follow_standard';
 select is(pg_temp.admit(:'old_id', 'follow'), 'allow,-', 'raising a config row lifts the limit');
 delete from kernel.config where key = 'moderation.limit_page_standard';
 select is(pg_temp.admit(:'old_id', 'page'), 'allow,-', 'an action with no row has no limit');
+
+-- 0110: the count and the check are one statement (scripts/db/test-parallel.mjs
+-- sends writes on several connections at once).
+update kernel.config set value = '{"count": 0, "period_seconds": 3600}'
+where key = 'moderation.limit_claim_new';
+select is(pg_temp.admit(:'new_id', 'claim'), 'reject,rate_limited', 'a limit of 0 refuses the first write');
+select is(
+  (select count(*)::integer from moderation.rate_counters
+   where account_id = :'new_id' and action_kind = 'claim'),
+  0, 'and counts nothing');
+select throws_ok(
+  format($f$do $x$ begin
+    perform tests.set_member(%L);
+    perform moderation.admit('post');
+    raise exception 'kv:invalid';
+  end $x$$f$, :'new_id'),
+  'P0001', 'kv:invalid', 'fixture: a write that fails after it was admitted');
+select tests.reset_role();
+select is(
+  (select count from moderation.rate_counters where account_id = :'new_id' and action_kind = 'post'),
+  1, 'a write that fails is not counted');
 
 -- Low tier holds posts and comments -------------------------------------------
 
