@@ -75,7 +75,7 @@ The local stack runs without Edge Functions. Features that depend on them, such 
 
 ## Email for sign-in codes
 
-A person who signs in with email gets a six-digit code that works for one hour. The app has no passwords. Supabase Auth creates the code and sends the message.
+A person who signs in with email gets a six-digit code that works for one hour. The app has no passwords, and the database keeps Supabase Auth's password column empty, so a password sign-in never succeeds. Supabase Auth creates the code and sends the message.
 
 - **Service:** [Resend](https://resend.com/), as the custom SMTP server for Supabase Auth. Messages are sent from the `mail.nouzot.app` domain.
 - **Data it receives:** the person's email address, and the message with the code.
