@@ -30,6 +30,7 @@ import type { Href } from 'expo-router';
 import { clearAvatarCache } from '@/media/avatars';
 import { clearPostPhotoCache } from '@/media/postPhotos';
 import { clearRemovedPosts } from '@/post/removed';
+import { clearMyProfile } from '@/profile/store';
 
 /** A gate screen: identity's steps, then the app's own profile and suggestions steps. */
 export type AppStep = GateStep | '/profile' | '/suggestions';
@@ -164,7 +165,8 @@ export function createGateController({
     signedIn = now;
     if (!now || switched) {
       // Photos were looked up, and posts deleted, as the account that left,
-      // and drafts are its own.
+      // and its profile and drafts are its own.
+      clearMyProfile();
       clearAvatarCache();
       clearPostPhotoCache();
       forgetAccount();
