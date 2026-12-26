@@ -1,6 +1,6 @@
 -- 0123: a hidden or leaving profile's follow lists, pushes, and its own comments and likes.
 begin;
-select plan(16);
+select plan(15);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -39,7 +39,7 @@ select pg_temp.member('Viewer') as id \gset v_
 select pg_temp.member('Onlooker') as id \gset o_
 select actors.actor_of(:'h_id') as id \gset ha_
 select actors.actor_of(:'v_id') as id \gset va_
-select pg_temp.call(:'h_id', 'follow', :'va_id'), pg_temp.call(:'v_id', 'follow', :'ha_id');
+select pg_temp.call(:'h_id', 'follow', :'va_id') as _, pg_temp.call(:'v_id', 'follow', :'ha_id') as __ \gset
 select pg_temp.as_account(:'v_id', format(
   'select post_id::text from api.create_post(%L, ''en'', ''Hello'')', :'va_id')) as id \gset p_
 select pg_temp.comment(:'h_id', :'p_id', 'Early'), pg_temp.comment(:'v_id', :'p_id', 'Mine');
