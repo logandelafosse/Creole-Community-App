@@ -60,6 +60,7 @@ export {
   listSignInMethods,
   PROVIDERS,
   readRedirect,
+  retrySession,
   signedInAccount,
   signIn,
   signOut,
