@@ -92,6 +92,18 @@ describe('ReviewQueue', () => {
     expect(screen.getByText('2 waiting more than 24 hours')).toBeTruthy();
   });
 
+  test('more cases that fail to load say why, keep the list, and load on the next press', async () => {
+    const pages = [ok([row('f1', 60, { next_cursor: 'k' })]), err('network'), ok([row('f2', 30)])];
+    const { client } = fakeClient(() => pages.shift());
+    await render(<ReviewQueue client={client} onOpenCase={jest.fn()} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more cases' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
+    expect(screen.getAllByTestId('queue-row')).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more cases' }));
+    await waitFor(() => expect(screen.getAllByTestId('queue-row')).toHaveLength(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('a member who is not a moderator or admin is told so, with nothing to retry', async () => {
     const { client } = fakeClient(() => err('forbidden'));
     await render(<ReviewQueue client={client} onOpenCase={jest.fn()} />);

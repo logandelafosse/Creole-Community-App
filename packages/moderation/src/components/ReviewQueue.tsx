@@ -104,7 +104,7 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
 type State =
   | { kind: 'loading' }
   | { kind: 'error'; code: string }
-  | { kind: 'ready'; items: QueueItem[]; next: string | null; more: boolean };
+  | { kind: 'ready'; items: QueueItem[]; next: string | null; more: boolean; moreError?: string };
 
 export type ReviewQueueProps = {
   client: Client | null;
@@ -153,14 +153,14 @@ export function ReviewQueue({ client, onOpenCase, scope = GLOBAL }: ReviewQueueP
 
   const more = async () => {
     if (!state.next) return;
-    setState({ ...state, more: true });
+    setState({ ...state, more: true, moreError: undefined });
     const res = await listQueue(client, scope, state.next);
     setState((s) =>
       s.kind !== 'ready'
         ? s
         : res.ok
           ? { ...s, items: [...s.items, ...res.value.items], next: res.value.next, more: false }
-          : { ...s, more: false },
+          : { ...s, more: false, moreError: res.code },
     );
   };
 
@@ -178,6 +178,11 @@ export function ReviewQueue({ client, onOpenCase, scope = GLOBAL }: ReviewQueueP
       {items.map((item) => (
         <QueueRow key={item.caseId} item={item} onOpen={() => onOpenCase(item.caseId)} />
       ))}
+      {state.moreError ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(state.moreError)}
+        </Text>
+      ) : null}
       {state.next ? (
         <Button
           variant="secondary"

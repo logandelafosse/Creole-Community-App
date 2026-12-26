@@ -1,5 +1,5 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { PlaceholderBack } from '@/components/Placeholder';
 import { AskToSendFeedback } from '@/feedback/ask';
@@ -15,6 +15,10 @@ export default function AppLayout() {
   const decision = useGateDecision();
   const pathname = usePathname();
   const allowed = decision.kind === 'app' || decision.kind === 'open';
+
+  // An account was in the app here, so a step back to sign-in is its sign-out.
+  const [wasIn, setWasIn] = useState(false);
+  if (decision.kind === 'app' && !wasIn) setWasIn(true);
 
   useEffect(() => {
     if (decision.kind === 'app') appGate.clearResume();
@@ -45,6 +49,10 @@ export default function AppLayout() {
   }
   // Kept in memory only; a plain assignment, so repeating it on re-render is harmless.
   // The delete screen is not reopened: after a cancelled deletion the app opens at Home.
-  if (pathname !== '/' && pathname !== '/delete-account') appGate.rememberResume(pathname);
+  // Nor is the screen someone signed out from: the next account opens at Home too.
+  const signedOut = wasIn && decision.step === '/sign-in';
+  if (pathname !== '/' && pathname !== '/delete-account' && !signedOut) {
+    appGate.rememberResume(pathname);
+  }
   return <Redirect href={decision.step} />;
 }

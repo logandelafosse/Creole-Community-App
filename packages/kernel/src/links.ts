@@ -135,18 +135,43 @@ export async function shareOnWeb(
   return 'copied';
 }
 
+// A host as a link opens it: lower case, percent-encoded letters read, and every character but
+// ASCII letters, digits, dots, hyphens and underscores percent-encoded, so that one which only
+// looks like a dot, a slash or another letter shows as what it is. Browsers and phones read the
+// encoded form as the same host. An IPv6 address keeps its brackets and colons.
+function plainHost(name: string): string | null {
+  if (/^\[[\da-f:.]+\]$/i.test(name)) return name.toLowerCase();
+  // Half of a character pair has no encoding.
+  if (/[\uD800-\uDFFF]/u.test(name)) return null;
+  let read = name;
+  try {
+    read = decodeURIComponent(name);
+  } catch {
+    // A percent sign that encodes nothing: it is encoded below, and names no site.
+  }
+  return read
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/gu, (c) =>
+      encodeURIComponent(c).replace(
+        /[!'()*~]/,
+        (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`,
+      ),
+    );
+}
+
 /**
  * A web link written so that a browser, iOS and Android all open the same site,
- * and that site's name; null when it names none. Left as it was, a link can read
- * two ways: a phone may take https://a.example\@b.example to b.example, and a
- * browser to a.example. A user name before the site is dropped, since
- * https://a.example@b.example goes to b.example.
+ * and that site's name, the host that opens; null when it names none. Left as it
+ * was, a link can read two ways: a phone may take https://a.example\@b.example to
+ * b.example, and a browser to a.example. A user name before the site is dropped,
+ * since https://a.example@b.example goes to b.example.
  */
 export function webLink(url: string): { href: string; site: string } | null {
   const [, scheme, authority, rest] = /^(https?):[/\\]*([^/?#\\]+)(\S*)$/i.exec(url) ?? [];
-  const host = authority?.slice(authority.lastIndexOf('@') + 1);
-  const site = host?.replace(/:\d*$/, '');
+  const host = authority?.slice(authority.lastIndexOf('@') + 1) ?? '';
+  const port = /:\d*$/.exec(host)?.[0] ?? '';
+  const site = plainHost(host.slice(0, host.length - port.length));
   if (!scheme || !site) return null;
   const path = rest ? `/${rest.replace(/^[/\\]/, '')}` : '';
-  return { href: `${scheme}://${host}${path}`, site };
+  return { href: `${scheme}://${site}${port}${path}`, site };
 }
