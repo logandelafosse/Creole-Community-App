@@ -1,6 +1,7 @@
 import { setUiLanguage, uiLanguage } from '@kv/localization';
 import { waitFor } from '@testing-library/react-native';
 
+import { hidingChanged, moment } from '@/changes';
 import { createGateController } from '@/gate/controller';
 import * as media from '@/media/avatars';
 import * as removed from '@/post/removed';
@@ -186,11 +187,15 @@ describe('gate controller', () => {
     gate.finishProfile();
     fake.setSignedIn(true); // A token refresh: nothing changes.
     expect(forgetAccount).not.toHaveBeenCalled();
+    const before = moment();
+    hidingChanged('someone', { blocking: true }, before);
     fake.account.state = 'pending_rules';
     fake.setSignedIn(true, 'acct-2');
     await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/rules' }));
     expect(forgetAccount).toHaveBeenCalledTimes(1);
     expect(clear).toHaveBeenCalledTimes(1);
+    // Whom the first account blocked is forgotten too.
+    expect(moment().account).toBe(before.account + 1);
   });
 
   test('an account waiting to be deleted sees its own screen and has its drafts forgotten', async () => {

@@ -5,6 +5,7 @@ import { ScreenTop } from '@kv/ui/native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useHiddenPeople } from '@/changes';
 import { goBack } from '@/components/Placeholder';
 import { useAskForPush } from '@/push';
 import { getClient } from '@/session';
@@ -25,6 +26,7 @@ function open(target: NotificationTarget) {
 // for push (K71), as Messages does.
 export default function NotificationsScreen() {
   useAskForPush();
+  const hidden = useHiddenPeople().all;
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
       <ScreenTop
@@ -33,7 +35,7 @@ export default function NotificationsScreen() {
         backLabel={term('screens.back')}
         backTestID="screen-back"
       />
-      <NotificationList client={getClient()} onOpen={open} />
+      <NotificationList client={getClient()} onOpen={open} hidden={hidden} />
     </SafeAreaView>
   );
 }

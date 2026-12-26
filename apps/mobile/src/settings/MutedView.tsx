@@ -10,6 +10,7 @@ import { ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { hidingChanged, moment } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 
 type State =
@@ -82,7 +83,12 @@ export function MutedView({ client }: { client: Client | null }) {
     let done = false;
     await gate.serial(
       `unmute:${actorId}`,
-      () => unmute(client, actorId),
+      async () => {
+        const asked = moment();
+        const res = await unmute(client, actorId);
+        if (res.ok) hidingChanged(actorId, { muting: false }, asked);
+        return res;
+      },
       (res) => {
         done = res.ok;
         if (!res.ok) setActionError(errorText(res.code));

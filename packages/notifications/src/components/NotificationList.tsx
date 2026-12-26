@@ -18,6 +18,8 @@ export type NotificationListProps = {
   /** Null in a build with no backend: an error shows instead of the list. */
   client: Client | null;
   onOpen: (target: NotificationTarget) => void;
+  /** Whom I just blocked or muted: what they did is left out at once, as the server does. */
+  hidden?: ReadonlySet<string>;
   /** For tests: the time that "5 min ago" counts from. */
   now?: Date;
 };
@@ -47,6 +49,10 @@ async function fill(client: Client, cursor?: string): Promise<Result<Notificatio
   if (!first.ok || !page.ok) return page;
   return ok({ ...first.value, items, cursor: page.value.cursor });
 }
+
+const NOBODY: ReadonlySet<string> = new Set();
+// Page claims show whoever made them (notifications.list_notifications).
+const isClaim = (n: Notification) => n.type === 'claim_submitted' || n.type === 'claim_decided';
 
 const isNew = (n: Notification, openedAt: number) =>
   n.seenAt === null || Date.parse(n.seenAt) >= openedAt;
@@ -78,7 +84,7 @@ const Separator = () => <View className="h-2" />;
  * it shows seen; the New markers stay until the next visit. A tap opens the
  * subject, whose own screen says when it is no longer available.
  */
-export function NotificationList({ client, onOpen, now }: NotificationListProps) {
+export function NotificationList({ client, onOpen, hidden = NOBODY, now }: NotificationListProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [shownFor, setShownFor] = useState(client);
   const [attempt, setAttempt] = useState(0);
@@ -164,7 +170,7 @@ export function NotificationList({ client, onOpen, now }: NotificationListProps)
   return (
     <FlatList
       testID="notification-list"
-      data={state.items}
+      data={state.items.filter((n) => isClaim(n) || !n.actor || !hidden.has(n.actor.id))}
       keyExtractor={(n) => n.id}
       initialNumToRender={NOTIFICATION_PAGE}
       contentContainerClassName="gap-0 p-4"

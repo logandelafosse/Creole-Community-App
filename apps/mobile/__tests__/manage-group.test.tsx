@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
 
+import { clearChanges, hidingChanged, moment } from '@/changes';
 import { useGroupsVersion } from '@/groups/changed';
 import { ManageGroup } from '@/groups/ManageGroup';
 import { clearAvatarCache } from '@/media/avatars';
@@ -92,6 +93,7 @@ const sent = (calls: [string, Record<string, unknown>][], name: string) =>
 beforeEach(() => {
   changes = [];
   clearAvatarCache();
+  clearChanges();
 });
 
 describe('ManageGroup', () => {
@@ -117,6 +119,15 @@ describe('ManageGroup', () => {
     expect(screen.queryByRole('button', { name: 'Remove Gus' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Make Max an organizer' })).toBeNull();
     expect(screen.queryByRole('button', { name: /as organizer/ })).toBeNull();
+  });
+
+  test('someone I just blocked leaves the members', async () => {
+    const { client } = fakeClient('owner');
+    await show(client);
+    expect(await screen.findByLabelText('Max, Member')).toBeTruthy();
+    await act(async () => hidingChanged('m', { blocking: true }, moment()));
+    expect(screen.queryByLabelText('Max, Member')).toBeNull();
+    expect(screen.getByLabelText('Gus, Organizer')).toBeTruthy();
   });
 
   test('a member is told only organizers manage the group', async () => {

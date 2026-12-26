@@ -1,6 +1,6 @@
 // Tells the lists under a post's own screen (Home, a profile, a group) that
-// the post was edited there, so they show the new text at once, before their
-// next refresh brings it from the server.
+// the post was edited there, or how many comments it has now, so they show it at
+// once, before their next refresh brings it from the server.
 import type { PostChange } from '@kv/feed';
 import { useEffect } from 'react';
 

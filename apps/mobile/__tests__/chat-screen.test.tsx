@@ -1,7 +1,8 @@
 import { err, ok, type Client } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { clearChanges, hidingChanged, moment } from '@/changes';
 import { ChatScreen } from '@/messages/ChatScreen';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
 
@@ -32,6 +33,8 @@ function fakeClient(conversations: unknown[] = []) {
   const client = { rpc, view, auth, realtime } as unknown as Client;
   return { client, rpc };
 }
+
+beforeEach(clearChanges);
 
 test('reports a message through the report sheet', async () => {
   const { client, rpc } = fakeClient();
@@ -76,18 +79,19 @@ test('the back control leaves the conversation', async () => {
   expectAccessible(screen.toJSON() as never);
 });
 
+const group = {
+  conversation_id: 'c1',
+  kind: 'group_chat',
+  title: 'Supper plans',
+  closed: false,
+  last_message_id: 'm1',
+  last_sender_actor_id: 'b1',
+  last_text: 'Buy now',
+  last_at: '2026-01-05T15:00:00.000Z',
+  unread_count: 0,
+};
+
 test('a group chat can be left from its header; a direct one cannot', async () => {
-  const group = {
-    conversation_id: 'c1',
-    kind: 'group_chat',
-    title: 'Supper plans',
-    closed: false,
-    last_message_id: 'm1',
-    last_sender_actor_id: 'b1',
-    last_text: 'Buy now',
-    last_at: '2026-01-05T15:00:00.000Z',
-    unread_count: 0,
-  };
   const { client, rpc } = fakeClient([group]);
   const onLeft = jest.fn();
   await render(
@@ -121,4 +125,21 @@ test('a group chat can be left from its header; a direct one cannot', async () =
   await screen.findByTestId('message-m1');
   expect(screen.queryByRole('button', { name: 'Leave chat' })).toBeNull();
   expect(screen.queryByRole('button', { name: "Who's in this chat" })).toBeNull();
+});
+
+test('an open group chat leaves out the messages of someone I just blocked', async () => {
+  const { client } = fakeClient([group]);
+  await render(
+    <ChatScreen
+      client={client}
+      conversationId="c1"
+      onBack={jest.fn()}
+      onLeft={jest.fn()}
+      onOpenAuthor={jest.fn()}
+    />,
+  );
+  await screen.findByRole('button', { name: 'Leave chat' });
+  expect(await screen.findByTestId('message-m1')).toBeTruthy();
+  await act(async () => hidingChanged('b1', { blocking: true }, moment()));
+  expect(screen.queryByTestId('message-m1')).toBeNull();
 });

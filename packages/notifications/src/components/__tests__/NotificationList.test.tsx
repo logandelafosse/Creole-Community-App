@@ -347,3 +347,22 @@ describe('NotificationList', () => {
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();
   });
 });
+
+test('leaves out what someone just blocked or muted did, but not a page claim', async () => {
+  const { client } = fakeClient({
+    list_notifications: () =>
+      ok([
+        ...SAMPLE,
+        row(0, { type: 'claim_submitted', actor_id: 'a1', params: { claim_id: 'k1' } }),
+      ]),
+  });
+  const view = await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
+  await waitFor(() => expect(rows()).toHaveLength(5));
+  await view.rerender(
+    <NotificationList client={client} onOpen={jest.fn()} now={NOW} hidden={new Set(['a1'])} />,
+  );
+  // Ada's message and comment go; Remy, the request and the claim stay.
+  expect(rows()).toHaveLength(3);
+  expect(screen.queryByText('Ada Broussard sent you a message')).toBeNull();
+  expect(screen.getByText('Remy Guidry started following you')).toBeTruthy();
+});

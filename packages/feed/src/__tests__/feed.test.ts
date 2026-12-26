@@ -245,11 +245,12 @@ describe('useTimeline', () => {
       editedAt: '2026-12-24T12:00:00Z',
     } as const;
     await act(async () => result.current.update('p1', change));
+    await act(async () => result.current.update('p1', { commentCount: 7 }));
     await act(async () => {
       answer(ok([row('p1')]));
       await refreshed;
     });
-    expect(result.current.items[0]).toMatchObject(change);
+    expect(result.current.items[0]).toMatchObject({ ...change, commentCount: 7 });
   });
 
   it('keeps the items and shows the error code when a page fails', async () => {

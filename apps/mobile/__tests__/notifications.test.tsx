@@ -1,8 +1,9 @@
 import { err, ok, type Client } from '@kv/kernel';
-import { fireEvent } from '@testing-library/react-native';
+import { act, fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
+import { clearChanges, hidingChanged, moment } from '@/changes';
 import { clearAvatarCache } from '@/media/avatars';
 
 const row = (id: string, type: string, params: Record<string, string>, subject: string) => ({
@@ -63,7 +64,10 @@ async function open() {
   return screen.findAllByTestId('notification-row');
 }
 
-beforeEach(clearAvatarCache);
+beforeEach(() => {
+  clearAvatarCache();
+  clearChanges();
+});
 
 test('the screen has its title and the list', async () => {
   await open();
@@ -101,4 +105,10 @@ test.each([
   const rows = await open();
   await fireEvent.press(rows[at]!);
   expect(screen).toHavePathname(path);
+});
+
+test('notices about someone I just muted leave the open list', async () => {
+  await open();
+  await act(async () => hidingChanged('a1', { muting: true }, moment()));
+  expect(screen.queryByText('Ada Broussard commented on your post')).toBeNull();
 });
