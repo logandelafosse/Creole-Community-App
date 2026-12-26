@@ -1,6 +1,6 @@
 -- 0122: what a suspended member can still do, and that anyone can block or mute one.
 begin;
-select plan(30);
+select plan(29);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -39,7 +39,7 @@ returning group_id as id \gset own_
 insert into groups.memberships (group_id, actor_id, role) values
   (:'g_id', actors.actor_of(:'a_id'), 'owner'), (:'g_id', actors.actor_of(:'s_id'), 'member'),
   (:'own_id', actors.actor_of(:'s_id'), 'owner');
-select pg_temp.call(:'s_id', 'follow', actors.actor_of(:'a_id'));
+select pg_temp.call(:'s_id', 'follow', actors.actor_of(:'a_id')) as _ \gset
 select pg_temp.post(:'s_id') as id \gset sp_
 select pg_temp.post(:'a_id') as id \gset ap_
 select pg_temp.comment(:'s_id', :'ap_id') as id \gset sc_
