@@ -87,7 +87,7 @@ When an account is erased:
 | Your account, profile, posts, comments, messages, photos, follows, memberships | Until you delete your account, then erased (section 7) |
 | Posts and comments you delete yourself | Hidden at once; the text stays in our database until your account is erased. Photos are not hidden: see section 3 |
 | Earlier versions of edited posts | Until your account is erased |
-| Push tokens | Removed when you sign out of the app (if the phone is online), when you request deletion, or when Expo reports the device gone |
+| Push tokens | Removed when you sign out of the app (if the phone is online), when you request deletion, when Expo reports the device gone, or when you have used the app on ten other devices since |
 | Photos nothing uses any more | Removed by a daily job once they have been unused for 24 hours. A photo named in an open moderation case, such as a reported profile photo you have since replaced, counts as in use until the case is closed |
 | Moderation evidence about an erased account | [365 days], then deleted |
 | Moderation log (without account identifiers) | [TODO(owner): K95. Kept without an end date today] |
