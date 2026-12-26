@@ -2,7 +2,9 @@
 // reasons and notes, every past action on the subject, and the decision.
 // Every action needs a note; a suspension also needs one of a few fixed
 // lengths. Deciding an open case closes it on the server and drops it from
-// the queue here at once. In a group's queue (K89) an organizer may hide,
+// the queue here at once. A case about something held closes only when that is
+// published or hidden: dismiss isn't offered, and after a warning or a
+// suspension the case stays on screen. In a group's queue (K89) an organizer may hide,
 // restore and dismiss; a global moderator may also reopen a closed case,
 // which stays on screen, open again. Each past action says whether a group
 // organizer or a moderator took it. A post, comment or event held before it was
@@ -82,41 +84,38 @@ function heldEvidence(detail: CaseDetail): Shot | null {
   return last && held ? last : null;
 }
 
-/** Still waiting: the case is open and nobody published that text since. */
-function waits(detail: CaseDetail, held: Shot): boolean {
-  return (
-    detail.state === 'open' &&
-    !detail.actions.some(
-      (a) => a.action === 'restore' && Date.parse(a.createdAt) >= Date.parse(held.takenAt),
-    )
-  );
-}
-
 type DecideProps = {
   detail: CaseDetail;
   client: Client;
   scope: Scope['kind'];
   onDone: () => void;
-  /** Reads the case again after a reopen. */
+  /** Reads the case again after an action that leaves it open. */
   onReload: () => void;
   /** Reads it again in place, keeping the note being written. */
   onRefresh: () => void;
 };
 
-/** What this screen offers: an organizer's three, or all; dismiss when open, reopen when closed. */
-function offered(scope: Scope['kind'], open: boolean): ModerationAction[] {
+/**
+ * What this screen offers: an organizer's three, or all; dismiss when open and nothing
+ * waits to be published, reopen when closed.
+ */
+function offered(scope: Scope['kind'], { state, waiting }: CaseDetail): ModerationAction[] {
+  const open = state === 'open';
   const all = scope === 'group' ? GROUP_ACTIONS : ACTIONS;
-  return all.filter((a) => (a === 'dismiss' ? open : a === 'reopen' ? !open : true));
+  return all.filter((a) => (a === 'dismiss' ? open && !waiting : a === 'reopen' ? !open : true));
 }
 
 function Decide({ detail, client, scope, onDone, onReload, onRefresh }: DecideProps) {
   const open = detail.state === 'open';
   const held = heldEvidence(detail);
   const nameOf = (a: ModerationAction) =>
-    held && waits(detail, held) && a === 'restore'
+    detail.waiting && a === 'restore'
       ? ('moderation.case.publish' as const)
       : (`moderation.actionNames.${a}` as const);
-  const [action, setAction] = useState<ModerationAction | null>(null);
+  const actions = offered(scope, detail);
+  const [chosen, setAction] = useState<ModerationAction | null>(null);
+  // A refresh in place can take the chosen action away.
+  const action = chosen && actions.includes(chosen) ? chosen : null;
   const [days, setDays] = useState<(typeof SUSPEND_DAYS)[number]>(SUSPEND_DAYS[0]);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<'required' | 'too_long' | null>(null);
@@ -149,6 +148,7 @@ function Decide({ detail, client, scope, onDone, onReload, onRefresh }: DecidePr
       markReopened(detail.caseId);
       return onReload();
     }
+    if (detail.waiting && (action === 'warn' || action === 'suspend')) return onReload();
     markDecided(detail.caseId);
     onDone();
   };
@@ -157,7 +157,7 @@ function Decide({ detail, client, scope, onDone, onReload, onRefresh }: DecidePr
     <Card>
       <Heading text={t('moderation.case.decide')} />
       <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-        {offered(scope, open).map((a) => (
+        {actions.map((a) => (
           <Chip
             key={a}
             role="radio"
@@ -293,7 +293,7 @@ export function CaseView({
 
   const { detail } = state;
   const held = heldEvidence(detail);
-  const waiting = held !== null && waits(detail, held);
+  const waiting = held !== null && detail.waiting;
   const reported = detail.reports.length > 0;
   return (
     <View className="gap-4">

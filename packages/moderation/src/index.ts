@@ -106,6 +106,8 @@ export type CaseDetail = {
   subjectId: string;
   scope: Scope;
   state: CaseState;
+  /** Open, about something held and not hidden: only publishing or hiding it closes the case. */
+  waiting: boolean;
   openedAt: string;
   closedAt: string | null;
   /** The subject as it stood at the first report; it outlives a delete. */
@@ -158,6 +160,7 @@ export async function getCase(client: Client, caseId: string): Promise<Result<Ca
     scope:
       c.scope_kind === 'group' && scopeId ? { kind: 'group', id: scopeId } : { kind: 'global' },
     state: str(c.state) as CaseState,
+    waiting: c.waiting === true,
     openedAt: str(c.opened_at) ?? '',
     closedAt: str(c.closed_at),
     evidence: list(c.evidence).map((e) => ({
