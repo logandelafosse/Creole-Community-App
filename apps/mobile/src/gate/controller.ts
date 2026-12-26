@@ -36,6 +36,7 @@ import type { Href } from 'expo-router';
 import { onFront } from '@/front';
 import { clearAvatarCache } from '@/media/avatars';
 import { clearPostPhotoCache } from '@/media/postPhotos';
+import { clearChanges } from '@/changes';
 import { clearRemovedPosts } from '@/post/removed';
 import { clearMyProfile } from '@/profile/store';
 
@@ -250,13 +251,14 @@ export function createGateController({
     if (!switched && now === signedIn && (!now || gate)) return;
     signedIn = now;
     if (!now || switched) {
-      // Photos were looked up, and posts deleted, as the account that left,
-      // and its profile and drafts are its own.
+      // Photos were looked up, posts deleted and people blocked as the account
+      // that left, and its profile and drafts are its own.
       clearMyProfile();
       clearAvatarCache();
       clearPostPhotoCache();
       forgetAccount();
       clearRemovedPosts();
+      clearChanges();
       gate = null;
       profileDue = null;
       suggestionsLeft = null;

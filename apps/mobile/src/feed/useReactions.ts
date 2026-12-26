@@ -5,10 +5,13 @@
 // changed) keeps the tap. A tap while one is sending is sent after it, so the
 // last tap wins; but when a send fails, the taps waiting behind it are dropped
 // with it and the heart goes back to what the server has (the error says the
-// tap didn't go through).
+// tap didn't go through). A like the server took is told to the other lists that
+// show the item, which keep it as a confirmed tap of their own.
 import { react, withLikeToggled, type ReactionCounts } from '@kv/content';
 import type { Client } from '@kv/kernel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { announceLike, moment, useLikes } from '@/changes';
 
 /** Anything with a heart: a post or a comment. */
 export type Likeable = { id: string; reactions: ReactionCounts; myReaction: string | null };
@@ -73,6 +76,7 @@ export function useReactions<T extends Likeable>(
           const tap = latest.current.taps[id];
           if (!tap) return;
           const { base, value: sent } = tap;
+          const asked = moment();
           const res = await react(client, { type, id }, sent.myReaction);
           if (!res.ok) {
             // Back to what the server has: the last confirmed tap, or the item itself.
@@ -83,6 +87,7 @@ export function useReactions<T extends Likeable>(
           // Only a tap on the same counts takes it as confirmed; one made on a
           // newer read goes back to that read if its own send fails.
           change(id, (t) => (t && t.base === base ? { ...t, confirmed: sent } : t));
+          announceLike({ type, id, kind: sent.myReaction }, sending, asked);
           if (latest.current.taps[id]?.value.myReaction === sent.myReaction) return;
         }
       } finally {
@@ -91,6 +96,24 @@ export function useReactions<T extends Likeable>(
       }
     },
     [client, type, change, prune],
+  );
+
+  // Liked on another screen. A tap being sent from here is newer, and tells its own.
+  useLikes(
+    useCallback(
+      (liked, from) => {
+        const { id, kind } = liked;
+        if (from === sending || liked.type !== type || sending.current.has(id)) return;
+        const item = latest.current.items.find((i) => i.id === id);
+        if (!item) return;
+        change(id, (tap) => {
+          const now = tap && tap.base === item.reactions ? tap.value : reacted(item);
+          const value = now.myReaction === kind ? now : reacted(withLikeToggled(now));
+          return { base: item.reactions, value, confirmed: value };
+        });
+      },
+      [type, change],
+    ),
   );
 
   const toggle = useCallback(

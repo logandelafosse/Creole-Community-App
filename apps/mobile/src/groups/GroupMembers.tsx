@@ -8,6 +8,7 @@ import { Avatar, Button, ListRow, Text } from '@kv/ui/native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { useHiddenPeople } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 
 type Props = { client: Client; groupId: string; onOpenAuthor: (actorId: string) => void };
@@ -18,6 +19,7 @@ export function GroupMembers({ client, groupId, onOpenAuthor }: Props) {
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
+  const hidden = useHiddenPeople().all;
   const photo = useAvatarUrls(client, list?.items.map((m) => m.avatarMediaId) ?? []);
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export function GroupMembers({ client, groupId, onOpenAuthor }: Props) {
   return (
     <View className="gap-2">
       {list?.items.map((m) => {
+        if (hidden.has(m.id)) return null;
         const name = m.hidden ? t('screens.group.hiddenMember') : (m.name ?? t('graph.noName'));
         const role = t(ROLE_KEYS[m.role]);
         return (

@@ -7,6 +7,7 @@ import { ErrorState, Text } from '@kv/ui/native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { useHiddenPeople } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
 
 type Props = {
@@ -29,6 +30,7 @@ export function FollowsView({ client, actorId, list, onOpen }: Props) {
     client,
     state.kind === 'ready' ? state.items.map((i) => i.avatarMediaId) : [],
   );
+  const hidden = useHiddenPeople().all;
   const fetchPage = list === 'followers' ? listFollowers : listFollowing;
 
   // Bumped to read the first page again (retry).
@@ -88,7 +90,7 @@ export function FollowsView({ client, actorId, list, onOpen }: Props) {
   return (
     <View className="gap-3">
       <FollowList
-        items={state.items}
+        items={state.items.filter((i) => !hidden.has(i.id))}
         emptyTitle={term(list === 'followers' ? 'graph.followersEmpty' : 'graph.followingEmpty')}
         onOpen={onOpen}
         onMore={state.next ? () => void more() : undefined}

@@ -19,6 +19,7 @@ import { useReactions } from './useReactions';
 import { setPostedNotice, usePostedNotice } from '@/compose/posted';
 import { retryFailedMedia, useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
+import { useHiddenPeople } from '@/changes';
 import { usePostEdits } from '@/post/edited';
 import { useRemovedPosts } from '@/post/removed';
 
@@ -175,12 +176,20 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
     void reload();
   }, [posted, reload]);
   usePostEdits(tl.update);
-  // A post deleted on its own screen leaves at once, before the next refresh.
+  // A post deleted on its own screen, or by someone I just blocked or muted,
+  // leaves at once, before the next refresh.
   const removed = useRemovedPosts();
+  const hidden = useHiddenPeople().all;
   const items = useMemo(
-    () => reactions.items.filter((i) => !removed.has(i.id)),
-    [reactions.items, removed],
+    () => reactions.items.filter((i) => !removed.has(i.id) && !hidden.has(i.authorActorId)),
+    [reactions.items, removed, hidden],
   );
+  // All that was loaded left: the next page follows, as it would under a full list.
+  const { loadMore } = tl;
+  const nextInstead = items.length === 0 && tl.hasMore && !tl.failed;
+  useEffect(() => {
+    if (nextInstead) void loadMore();
+  }, [nextInstead, loadMore]);
   const { toggle: toggleLike } = reactions;
   const toggle = useCallback(
     (id: string) => {
@@ -210,27 +219,28 @@ function Timeline({ client, ...nav }: Nav & { client: Client }) {
     [client, toggle, onOpenPost, onOpenAuthor],
   );
 
-  const empty = tl.loading ? (
-    <ActivityIndicator className="py-10" accessibilityLabel={t('app.loading')} />
-  ) : tl.error ? (
-    <ErrorState
-      title={errorText(tl.error)}
-      retryLabel={term('app.error.retry')}
-      onRetry={refresh}
-    />
-  ) : kind === 'everyone' ? (
-    <EmptyState
-      title={term('screens.home.emptyEveryone.title')}
-      body={term('screens.home.emptyEveryone.body')}
-      action={{ label: term('screens.home.writePost'), onPress: nav.onCompose }}
-    />
-  ) : (
-    <EmptyState
-      title={term('screens.home.emptyFollowing.title')}
-      body={term('screens.home.emptyFollowing.body')}
-      action={{ label: term('screens.home.emptyFollowing.action'), onPress: nav.onFindPeople }}
-    />
-  );
+  const empty =
+    tl.loading || nextInstead ? (
+      <ActivityIndicator className="py-10" accessibilityLabel={t('app.loading')} />
+    ) : tl.error ? (
+      <ErrorState
+        title={errorText(tl.error)}
+        retryLabel={term('app.error.retry')}
+        onRetry={refresh}
+      />
+    ) : kind === 'everyone' ? (
+      <EmptyState
+        title={term('screens.home.emptyEveryone.title')}
+        body={term('screens.home.emptyEveryone.body')}
+        action={{ label: term('screens.home.writePost'), onPress: nav.onCompose }}
+      />
+    ) : (
+      <EmptyState
+        title={term('screens.home.emptyFollowing.title')}
+        body={term('screens.home.emptyFollowing.body')}
+        action={{ label: term('screens.home.emptyFollowing.action'), onPress: nav.onFindPeople }}
+      />
+    );
 
   // Offline or failed with items loaded: they stay, with an error row where
   // the load failed (on top for a refresh, at the end for more).

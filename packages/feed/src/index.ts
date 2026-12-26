@@ -68,8 +68,10 @@ export async function getTimeline(
   return ok({ items, nextCursor });
 }
 
-/** What an edit changes on a loaded post. */
-export type PostChange = Pick<Post, 'text' | 'contentLanguage' | 'state' | 'editedAt'>;
+/** What an edit, or a comment, changes on a loaded post. */
+export type PostChange = Partial<
+  Pick<Post, 'text' | 'contentLanguage' | 'state' | 'editedAt' | 'commentCount'>
+>;
 
 export type TimelineState = {
   items: FeedItem[];
@@ -170,7 +172,7 @@ export function useTimeline(client: Client, kind: TimelineKind, id?: string | nu
   }, [fetchPage]);
 
   const update = useCallback((post: string, change: PostChange) => {
-    if (busy.current) changes.current.set(post, change);
+    if (busy.current) changes.current.set(post, { ...changes.current.get(post), ...change });
     setData((prev) =>
       prev?.items.some((i) => i.id === post)
         ? { ...prev, items: prev.items.map((i) => (i.id === post ? { ...i, ...change } : i)) }

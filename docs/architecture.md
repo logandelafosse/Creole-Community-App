@@ -144,6 +144,8 @@ Client calls return a `Result` instead of throwing: either a value, or a short c
 
 A response can arrive after a screen closes, or after another account signs in. Hooks make requests through `useRequestGate` in `@kv/kernel`, which drops results that no longer apply. For the patterns and how to test them, see [Requests that finish late](testing.md#requests-that-finish-late).
 
+A change on one screen can matter to a list that's still open under it. `apps/mobile/src/changes.ts` tells open lists whom the member just blocked or muted, and what they liked, so the lists don't wait for a refresh. It only leaves out what the database would leave out of the next read, and it's forgotten at sign-out. Who sees what is still decided in the database.
+
 ## Events and background work
 
 An event is a row in `kernel.domain_events` with a type, such as `comment.created`, and IDs. It never contains text that a member wrote.

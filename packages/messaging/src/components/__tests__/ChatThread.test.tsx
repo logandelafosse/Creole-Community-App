@@ -379,6 +379,22 @@ describe('ChatThread', () => {
     expect(screen.getByTestId('message-g1m1')).toHaveTextContent(/^Rosa/);
   });
 
+  test('leaves out messages of someone just blocked, in a group chat only', async () => {
+    const thread = (c: Client, id: string, blocked: ReadonlySet<string>) => (
+      <ChatThread client={c} conversationId={id} onReport={jest.fn()} blocked={blocked} />
+    );
+    const group = groupClient();
+    const view = await render(thread(group.client, 'g1', new Set()));
+    expect(await screen.findByTestId('message-g1m1')).toBeTruthy();
+    await view.rerender(thread(group.client, 'g1', new Set(['b1'])));
+    expect(screen.queryByTestId('message-g1m1')).toBeNull();
+    expect(screen.getByTestId('message-g1m3')).toBeTruthy();
+    await view.unmount();
+    // A direct conversation keeps what was said.
+    await render(thread(fakeClient().client, 'c1', new Set(['b1'])));
+    expect(await screen.findByTestId('message-m1')).toBeTruthy();
+  });
+
   test('without a client says it is not set up', async () => {
     await render(<ChatThread client={null} conversationId="c1" onReport={jest.fn()} />);
     expect(screen.getByText("Sign-in isn't set up in this build yet.")).toBeTruthy();

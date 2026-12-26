@@ -10,6 +10,8 @@ import { ScreenTop } from '@kv/ui/native';
 import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useHiddenPeople } from '@/changes';
+
 import { useSenderNames } from './senderNames';
 
 type Props = {
@@ -26,6 +28,7 @@ export function ChatScreen({ client, conversationId, onBack, onLeft }: Props) {
   // Leaving takes the chat out of the list at once; the button stays meanwhile.
   const [group, setGroup] = useState(false);
   if (convo?.kind === 'group_chat' && !group) setGroup(true);
+  const { blocked } = useHiddenPeople();
   const useNames = (ids: readonly string[]) => useSenderNames(client, ids);
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
@@ -34,6 +37,7 @@ export function ChatScreen({ client, conversationId, onBack, onLeft }: Props) {
         conversationId={conversationId}
         onReport={setReporting}
         useNames={useNames}
+        blocked={blocked}
         top={(title) => (
           <ScreenTop
             title={title}
