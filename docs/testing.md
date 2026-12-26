@@ -209,6 +209,14 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 2. Close the app and open it again. It opens in the chosen mode, with no flash of the other one after the splash.
 3. Press Match my phone, then switch the phone between light and dark in Control Center. The app follows.
 
+**The keyboard**
+
+Only a phone shows this: the tests check the room a sheet and a form screen make, not what is drawn. Do it on one iPhone and one Android phone.
+
+1. Publish a post, open it, press More options, then Edit post, and tap the text. The sheet sits right above the keyboard. Scroll it: Save shows, and one tap on it saves.
+2. On someone else's post press More options, then Report post, and tap the note. The note you are typing in shows, and Send report can be reached the same way. Tap above the sheet: it closes.
+3. In Settings open Edit profile and tap the last field. It shows above the keyboard, and the screen scrolls to its end, with no empty band between the last button and the keyboard.
+
 **Every journey**
 
 - Repeat one journey with the largest text size (Settings, Accessibility, Larger Text) and one with VoiceOver on, and check that every control is reachable and named.

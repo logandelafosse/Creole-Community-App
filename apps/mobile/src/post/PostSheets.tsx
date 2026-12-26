@@ -148,6 +148,7 @@ export function EditPostSheet({ open, post, onClose, onSave }: EditProps) {
       open={open}
       onOpenChange={(next) => (next ? undefined : onClose())}
       title={term('screens.post.editTitle')}
+      scrolls
     >
       <View className="gap-3">
         <Input
