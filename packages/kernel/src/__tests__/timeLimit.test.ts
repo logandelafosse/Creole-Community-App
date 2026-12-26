@@ -55,6 +55,8 @@ test.each([
   ['a post with a key', rpcUrl('create_post'), { body: '{"text":"a","key":"k"}' }, 'request'],
   ['a post without one', rpcUrl('create_post'), { body: '{"text":"\\"key\\":\\"k\\""}' }, 'slow'],
   ['invite codes', rpcUrl('create_invite_codes'), { body: '{"count":1}' }, 'slow'],
+  ['a new version of the rules', rpcUrl('publish_rules'), { body: '{"body_en":"a"}' }, 'slow'],
+  ['a moderation action', rpcUrl('act'), { body: '{"action":"warn"}' }, 'slow'],
   ['a file', 'https://x.supabase.co/storage/v1/object/posts/a/b.jpg', {}, 'slow'],
   ['a link to a file', 'https://x.supabase.co/storage/v1/object/sign/posts/a', {}, 'request'],
 ] as const)('%s gets its limit', (_name, url, init, kind) => {

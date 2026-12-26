@@ -323,7 +323,8 @@ export function Composer({
     };
     const answer = sendKey.send(post, (key) => createPost(client, post, key));
     // The draft has its key before the answer comes, if the app is closed meanwhile.
-    latest.current = { ...draft, photos: photos.map((p, i) => ({ uri: p.uri, id: photoIds[i] })) };
+    const posted = { ...draft, photos: photos.map((p, i) => ({ uri: p.uri, id: photoIds[i] })) };
+    latest.current = posted;
     save();
     const res = await answer;
     sending.current = false;
@@ -344,7 +345,9 @@ export function Composer({
       return reload();
     }
     sent.current = true;
-    await store.clearDraft();
+    // Once closed, another composer may have saved a newer draft: that one stays.
+    if (open.current || !account.current) await store.clearDraft();
+    else await store.clearSent(account.current, posted);
     if (account.current) await store.saveLanguage(account.current, language);
     onDone(res.value, open.current);
   }

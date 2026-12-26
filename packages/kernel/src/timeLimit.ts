@@ -15,12 +15,14 @@ export const TIME_LIMITS_MS = {
 // or a database from before migration 0150) giving up early would only make
 // second copies more likely.
 const ADDS = new Set([
+  'act',
   'add_comment',
   'create_event',
   'create_group',
   'create_group_chat',
   'create_invite_codes',
   'create_post',
+  'publish_rules',
   'send',
 ]);
 

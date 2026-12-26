@@ -45,7 +45,7 @@ function fakeClient(...answers: Answer[]) {
     getSession: async () => ({ data: { session: { user: { id: 'acct' } } }, error: null }),
   };
   const client = { rpc, view, auth } as unknown as Client;
-  return { client, sent, keys: () => sent.map((a) => a.key) };
+  return { client, sent, reads, keys: () => sent.map((a) => a.key) };
 }
 
 function memory() {
@@ -99,7 +99,24 @@ describe('a post', () => {
     expect(keys()).toEqual(['key-1', 'key-1', 'key-2', 'key-2']);
   });
 
-  test('a refusal settles it: the next try is a new send', async () => {
+  test('a refusal after a lost answer keeps the key, also in the draft', async () => {
+    const { client, keys } = fakeClient(err('timeout'), err('unauthenticated'), POSTED);
+    const first = await open(client);
+    await write('Hello');
+    await press('Post');
+    await screen.findByText(TOO_LONG);
+    await press('Post');
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText(TOO_LONG)).toBeNull());
+    await first.view.unmount();
+    const second = await open(client, first.storage);
+    await screen.findByDisplayValue('Hello');
+    await press('Post');
+    await waitFor(() => expect(second.onDone).toHaveBeenCalled());
+    expect(keys()).toEqual(['key-1', 'key-1', 'key-1']);
+  });
+
+  test('a refusal of the first try settles it: the next try is a new send', async () => {
     const { client, keys } = fakeClient(err('rate_limited'), POSTED);
     const { onDone } = await open(client);
     await write('Hello');
@@ -176,12 +193,40 @@ describe('a post', () => {
     expect(onUnsure).not.toHaveBeenCalled();
   });
 
-  test('Cancel while its photos go up posts nothing', async () => {
+  test('an answer that comes after Cancel clears the draft that was posted, not a newer one', async () => {
+    mockPick.mockResolvedValue(ok('file:///a.jpg'));
+    mockUpload.mockResolvedValue(ok('media-1'));
+    for (const newer of [null, 'Second']) {
+      const answer = deferred<Result<unknown>>();
+      const { client } = fakeClient(answer.promise);
+      const { view, storage, onDone } = await open(client);
+      await write('First');
+      await press('Add photos');
+      await screen.findByRole('button', { name: 'Remove photo 1' });
+      await press('Post');
+      await waitFor(() => expect(storage.data.get(DRAFT)).toContain('key-'));
+      await press('Cancel');
+      await view.unmount();
+      if (newer) {
+        const again = await open(client, storage);
+        await screen.findByDisplayValue('First');
+        await write(newer);
+        await again.view.unmount();
+      }
+      await act(() => answer.resolve(POSTED));
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      const kept = storage.data.get(DRAFT);
+      expect(kept ? JSON.parse(kept).text : null).toBe(newer);
+    }
+  });
+
+  test('Cancel while its photos go up posts nothing and keeps the draft', async () => {
     mockPick.mockResolvedValue(ok('file:///a.jpg'));
     const upload = deferred<Result<string>>();
     mockUpload.mockReturnValue(upload.promise);
     const { client, sent } = fakeClient(POSTED);
-    const { view, onDone } = await open(client);
+    const { view, storage, onDone } = await open(client);
+    await write('With a photo');
     await press('Add photos');
     await screen.findByRole('button', { name: 'Remove photo 1' });
     await press('Post');
@@ -190,6 +235,11 @@ describe('a post', () => {
     await act(() => upload.resolve(ok('media-1')));
     expect(sent).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
+    expect(JSON.parse(storage.data.get(DRAFT) ?? '{}')).toMatchObject({
+      text: 'With a photo',
+      photos: [{ uri: 'file:///a.jpg' }],
+      unanswered: null,
+    });
   });
 
   test.each([
@@ -329,5 +379,27 @@ describe('a comment', () => {
     expect(await add('Hi')).toBe(true);
     expect(await add('Hi again')).toBe(true);
     expect(keys()).toEqual(['key-1', 'key-1', 'key-2']);
+  });
+
+  test('one that a refresh brought before the repeat was answered is counted once', async () => {
+    const { client, reads } = fakeClient(err('timeout'), added);
+    const row = { author_actor_id: 'me', text: 'Hi', created_at: '2026-12-10T11:00:00Z' };
+    const post = (count: number) => ok([{ ...row, post_id: 'p1', comment_count: count }]);
+    Object.assign(reads, { get_post: post(0), list_comments: ok([]) });
+    const { result } = await renderHook(() => usePostDetail(client, 'p1'));
+    const shown = () => {
+      const s = result.current.state;
+      return s.kind === 'ready' ? [s.post.commentCount, s.comments.map((c) => c.id)] : s.kind;
+    };
+    const add = () => act(async () => result.current.addComment('Hi', me as never));
+    await waitFor(() => expect(shown()).toEqual([0, []]));
+    expect(await add()).toBe(false);
+    expect(shown()).toEqual([0, []]);
+    // It was stored all the same.
+    Object.assign(reads, { get_post: post(1), list_comments: ok([{ ...row, comment_id: 'c1' }]) });
+    await act(() => result.current.refresh());
+    expect(shown()).toEqual([1, ['c1']]);
+    expect(await add()).toBe(true);
+    expect(shown()).toEqual([1, ['c1']]);
   });
 });

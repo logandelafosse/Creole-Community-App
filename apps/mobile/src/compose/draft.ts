@@ -41,6 +41,8 @@ export type ComposeStore = {
   saveDraft(owner: DraftOwner, draft: ComposeDraft): Promise<void>;
   /** Forgets the draft, and any save still waiting. */
   clearDraft(): Promise<void>;
+  /** Forgets the draft if it still is what was sent: one written since is kept. */
+  clearSent(owner: DraftOwner, sent: ComposeDraft): Promise<void>;
   lastLanguage(account: string): Promise<ContentLanguage | null>;
   saveLanguage(owner: DraftOwner, language: ContentLanguage): Promise<void>;
   /** Forgets the draft and the last language, whoever wrote them, and every write still to come for an owner read before. */
@@ -91,6 +93,12 @@ function parse(v: Record<string, unknown> | null): ComposeDraft | null {
   };
 }
 
+/** What a post says and where it goes, as it reads back, to compare two drafts. */
+function content(raw: string | null, account: string): string | null {
+  const d = parse(own(raw, account));
+  return d && JSON.stringify([d.text, d.link, d.groupId, d.actingAs, d.photos.map((p) => p.uri)]);
+}
+
 /** How many times this device forgot the composer's data; an owner read before is out of date. */
 let forgets = 0;
 export const composeEpoch = () => forgets;
@@ -131,6 +139,8 @@ function makeStore(storage: StorageAdapter): ComposeStore {
     }
   };
   const current = (owner: DraftOwner) => owner.epoch === forgets;
+  const written = (owner: DraftOwner, draft: ComposeDraft) =>
+    JSON.stringify({ account: owner.account, ...draft });
   return {
     loadDraft: async (account) => parse(own(await read(DRAFT_KEY), account)),
     saveDraft: (owner, draft) => {
@@ -139,13 +149,19 @@ function makeStore(storage: StorageAdapter): ComposeStore {
         if (queuedAt !== clears || !current(owner)) return;
         return isEmptyDraft(draft)
           ? storage.removeItem(DRAFT_KEY)
-          : storage.setItem(DRAFT_KEY, JSON.stringify({ account: owner.account, ...draft }));
+          : storage.setItem(DRAFT_KEY, written(owner, draft));
       });
     },
     clearDraft: () => {
       clears += 1;
       return run(() => storage.removeItem(DRAFT_KEY));
     },
+    clearSent: (owner, sent) =>
+      run(async () => {
+        const now = content(await storage.getItem(DRAFT_KEY), owner.account);
+        if (!current(owner) || now !== content(written(owner, sent), owner.account)) return;
+        await storage.removeItem(DRAFT_KEY);
+      }),
     lastLanguage: async (account) => {
       const saved = own(await read(LANGUAGE_KEY), account)?.language;
       return isContentLanguage(saved) ? saved : null;

@@ -24,14 +24,19 @@ export class SendKey {
 
   /**
    * Sends `content` with its key: the one it had when it is what went
-   * unanswered before, else a new one. Any answer, a refusal too, settles it.
+   * unanswered before, else a new one. A refusal of the first try settles it:
+   * nothing was stored. Once an answer was lost, only success or
+   * `repeat_differs` does: any other refusal (signed out, too busy) can come
+   * before the database looks at the key, so the lost try may still be stored.
    */
   async send<T>(content: unknown, send: (key: string) => Promise<Result<T>>): Promise<Result<T>> {
     const text = JSON.stringify(content);
-    const mine = this.last?.content === text ? this.last : { content: text, key: this.makeId() };
+    const before = this.last?.content === text ? this.last : null;
+    const mine = before ?? { content: text, key: this.makeId() };
     this.last = mine;
     const res = await send(mine.key);
-    if ((res.ok || !isLostAnswer(res.code)) && this.last === mine) this.last = null;
+    const settled = res.ok || res.code === 'repeat_differs' || (!before && !isLostAnswer(res.code));
+    if (settled && this.last === mine) this.last = null;
     return res;
   }
 
