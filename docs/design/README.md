@@ -144,7 +144,8 @@ look needs to change.
   pill that is under 3:1 against its surroundings (this one, the current tab,
   the chosen language) also has a `foreground` edge; others keep a transparent
   edge of the same width, so nothing shifts.
-- `Sheet`: white, `rounded-sheet` top corners, a small grab handle.
+- `Sheet`: white, `rounded-sheet` top corners, a small grab handle. It moves above
+  the keyboard; one with a text field uses `scrolls`, so its buttons can be reached.
 - `Avatar`: round. With no photo it shows initials on lavender.
 - `EmptyState`, `ErrorState`: text and one action, no pictures.
 

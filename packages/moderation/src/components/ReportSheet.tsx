@@ -116,6 +116,7 @@ export function ReportSheet({
       onOpenChange={close}
       title={term('moderation.reportTitle')}
       description={term('moderation.reportIntro')}
+      scrolls
     >
       <View className="gap-3">
         <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
