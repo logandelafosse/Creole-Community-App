@@ -88,7 +88,7 @@ People who run the hosted project are outside these rules. Anyone with the datab
 
 Content passes through these stages:
 
-1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
+1. **Before it's saved.** `moderation.admit` rejects blocked words in any text except the note on a report, which may quote what was said. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
 2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension, and closes its case. See [Content screening](integrations.md#content-screening).
 3. **When a member reports it.** The database saves a copy as evidence and opens a case, or adds the report to an open one.
 4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. Each action needs a note and is recorded in a log that can't be edited.
