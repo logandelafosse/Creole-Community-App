@@ -7,6 +7,7 @@ Edge Functions exist only where a secret or an outside call is needed. They hold
 ```
 supabase/functions/
   deno.json              imports (pinned), compiler and lint options
+  deno.lock              the versions and checksums of everything they bring in
   _shared/               caller check, serve(), service client, logs, catalog, Result
   <name>/
     handler.ts           pure: spec (name, callers, parse, handle) and the adapter interface
@@ -30,7 +31,7 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 
 ## Checks
 
-The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`; there is no lockfile yet (`"lock": false`); add one from a machine that runs Deno.
+The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`, and `deno.lock` beside it pins the packages those bring in, with their checksums. Every Deno command here reads it. After changing an import, run `deno check` on the functions, which updates the lock, and commit both files (`tools/__tests__/package-updates.test.js` fails otherwise). `supabase functions deploy --use-api` uploads `deno.json` but not the lock, so a deployed function takes its packages from the exact versions in `deno.json`; of what those bring in, only `iceberg-js` is asked for by a range (0.8.x).
 
 ## Health alerts (`health-watch`) and the public check (`health`)
 
