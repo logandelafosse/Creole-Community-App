@@ -92,6 +92,7 @@ begin
   if auth.uid() is null then
     raise exception 'kv:unauthenticated';
   end if;
+  perform identity.require_participant(auth.uid());
   return query
   select l.actor_id, l.kind,
     case when h.hidden then null else l.name end,
@@ -122,6 +123,7 @@ begin
   if auth.uid() is null then
     raise exception 'kv:unauthenticated';
   end if;
+  perform identity.require_participant(auth.uid());
   return query
   select l.actor_id, l.kind,
     case when h.hidden then null else l.name end,
@@ -147,6 +149,7 @@ begin
   if auth.uid() is null then
     raise exception 'kv:unauthenticated';
   end if;
+  perform identity.require_participant(auth.uid());
   return query select * from graph.follow_counts(auth.uid(), follow_counts.actor)
   where not moderation.profile_hidden_from(auth.uid(), follow_counts.actor);
 end

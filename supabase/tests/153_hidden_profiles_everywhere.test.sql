@@ -1,6 +1,6 @@
 -- 0123: a hidden or leaving profile's follow lists, pushes, and its own comments and likes.
 begin;
-select plan(15);
+select plan(16);
 
 create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
 declare result text;
@@ -71,6 +71,14 @@ values (:'v_id', 'new_follower', :'ha_id', 'actor', :'va_id'),
 create temp table pushes as select * from notifications.push_claim();
 select is((select jsonb_agg(params order by params) from pushes), '[{}, {"name": "Onlooker"}]'::jsonb,
   'a push names who did it, unless their profile is hidden');
+
+-- An account that is still at the gate is asked for the rest of sign-up, hidden or not.
+select tests.make_account() as id \gset gate_
+select is(
+  array(select pg_temp.as_account(:'gate_id', format(q, a)) from unnest(array[:'ha_id', :'va_id']) a, unnest(array[
+    'select count(*)::text from api.followers(%L)', 'select count(*)::text from api.following(%L)',
+    'select count(*)::text from api.follow_counts(%L)']) q),
+  array_fill('kv:not_active'::text, array[6]), 'an account at the gate reads no follow lists, hidden or not');
 
 -- Leaving, and back.
 delete from moderation.hidden_subjects where subject_id = :'ha_id';
