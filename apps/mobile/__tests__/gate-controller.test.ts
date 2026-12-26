@@ -108,6 +108,26 @@ describe('gate controller', () => {
     expect(gate.decision()).toEqual({ kind: 'step', step: '/rules?again=1' });
   });
 
+  test('the emailed code that is out is forgotten at sign-in and sign-out, not when the app starts', async () => {
+    const forgetSentCode = jest.fn();
+    const fake = fakeAccountClient({ signedIn: false });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+      forgetSentCode,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    // What auth-js reports at the start on a phone with no session.
+    fake.setSignedIn(false);
+    expect(forgetSentCode).not.toHaveBeenCalled();
+    fake.setSignedIn(true);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    expect(forgetSentCode).toHaveBeenCalledTimes(1);
+    fake.setSignedIn(false);
+    expect(forgetSentCode).toHaveBeenCalledTimes(2);
+  });
+
   test('signing out goes back to sign-in and forgets the photos, drafts and posts deleted', async () => {
     const clear = jest.spyOn(media, 'clearAvatarCache');
     const forget = jest.spyOn(removed, 'clearRemovedPosts');
