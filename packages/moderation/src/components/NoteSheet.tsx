@@ -8,7 +8,7 @@ import { View } from 'react-native';
 
 import { MAX_ACTION_NOTE } from '../index';
 
-export type NoteSheetProps = {
+export type NoteSheetProps<T> = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: TermRef;
@@ -16,12 +16,12 @@ export type NoteSheetProps = {
   confirm: TermRef;
   /** Prefix of the test ids: `<id>-note` and `<id>-confirm`. */
   id: string;
-  submit: (note: string) => Promise<Result<unknown>>;
-  /** After it went through; the sheet stays open until its owner closes it. */
-  onDone: () => void;
+  submit: (note: string) => Promise<Result<T>>;
+  /** After it went through, with the answer; the sheet stays open until its owner closes it. */
+  onDone: (answer: T) => void;
 };
 
-export function NoteSheet({
+export function NoteSheet<T>({
   open,
   onOpenChange,
   title,
@@ -30,7 +30,7 @@ export function NoteSheet({
   id,
   submit,
   onDone,
-}: NoteSheetProps) {
+}: NoteSheetProps<T>) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function NoteSheet({
     setBusy(false);
     if (!res.ok) return setError(res.code);
     setNote('');
-    onDone();
+    onDone(res.value);
   };
 
   return (

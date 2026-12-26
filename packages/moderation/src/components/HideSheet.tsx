@@ -29,7 +29,7 @@ export function HideSheet({ client, subjectType, subjectId, onHidden, ...sheet }
       description={term('moderation.hide.body')}
       confirm={term('moderation.hide.confirm')}
       submit={(note) => act(client, { subjectType, subjectId }, 'hide', note)}
-      onDone={onHidden}
+      onDone={() => onHidden()}
     />
   );
 }

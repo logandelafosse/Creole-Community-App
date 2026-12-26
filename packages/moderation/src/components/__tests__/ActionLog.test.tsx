@@ -212,6 +212,24 @@ describe('taking an action back', () => {
     expect(screen.getByRole('button', { name: 'End the suspension of Bea' })).toBeTruthy();
   });
 
+  test.each([
+    ['End the suspension of Bea', 'End the suspension', 'The suspension has ended.'],
+    ['Remove the manager of Porch Radio', 'Remove the manager', 'The page has no manager now.'],
+  ])('%s: when it no longer held, says so and reads the log again', async (ask, confirm, done) => {
+    const { client, rpc } = log(() => ok(false));
+    await render(<Log client={client} />);
+    await fireEvent.press(await screen.findByRole('button', { name: ask }));
+    await fireEvent.changeText(screen.getByTestId('undo-note'), 'Too long');
+    const reads = () => rpc.mock.calls.filter(([name]) => name === 'list_actions').length;
+    const before = reads();
+    await press(confirm);
+    expect(await screen.findByText(/^Nothing changed\./)).toBeTruthy();
+    expect(screen.queryByText(done)).toBeNull();
+    expect(screen.queryByTestId('undo-confirm')).toBeNull();
+    expect(reads()).toBe(before + 1);
+    await waitFor(() => expect(screen.queryByRole('button', { name: ask })).toBeNull());
+  });
+
   test('a refusal stays on the sheet with the note, ready to try again', async () => {
     let answer: Result<unknown> = err('network');
     const { client } = log(() => answer);

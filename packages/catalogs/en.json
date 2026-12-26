@@ -514,7 +514,8 @@
             "body": "They can no longer edit the page or post as it, and someone can claim it again. What they posted stays. The next directory import can replace their edits to the page.",
             "confirm": "Remove the manager",
             "done": "The page has no manager now."
-          }
+          },
+          "unchanged": "Nothing changed. This was already over, or someone else took it back first."
         },
         "empty": "No actions match.",
         "more": "Show more actions"

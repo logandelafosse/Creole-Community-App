@@ -118,7 +118,7 @@ export function ActionLog({ client }: { client: Client }) {
   const [found, setFound] = useState<Found | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [undoing, setUndoing] = useState<{ item: LoggedAction; undo: ActionUndo } | null>(null);
-  const [undone, setUndone] = useState<ActionUndo | null>(null);
+  const [undone, setUndone] = useState<ActionUndo | 'unchanged' | null>(null);
   // The log is kept with the filters it was read for; other filters wait for their own.
   const key = JSON.stringify([scope, by, about?.accountId ?? null, attempt]);
   const [read, setRead] = useState<{ key: string; log: Log } | null>(null);
@@ -276,7 +276,9 @@ export function ActionLog({ client }: { client: Client }) {
 
       {undone ? (
         <Text tone="muted" accessibilityLiveRegion="polite">
-          {t(`screens.admin.log.undo.${undone}.done`)}
+          {undone === 'unchanged'
+            ? t('screens.admin.log.undo.unchanged')
+            : t(`screens.admin.log.undo.${undone}.done`)}
         </Text>
       ) : null}
       {log.kind === 'loading' ? <ActivityIndicator accessibilityLabel={t('app.loading')} /> : null}
@@ -321,9 +323,9 @@ export function ActionLog({ client }: { client: Client }) {
           description={term(`screens.admin.log.undo.${undoing.undo}.body`)}
           confirm={term(`screens.admin.log.undo.${undoing.undo}.confirm`)}
           submit={(note) => undoAction(client, undoing.item.actionId, note)}
-          onDone={() => {
-            // Taken back here, or a moment ago by someone else: the log says which.
-            setUndone(undoing.undo);
+          onDone={(changed) => {
+            // It can have ended, or been taken back by someone else, since the log was read.
+            setUndone(changed ? undoing.undo : 'unchanged');
             // Another row's question may be open by now.
             setUndoing((u) => (u === undoing ? null : u));
             setAttempt((a) => a + 1);
