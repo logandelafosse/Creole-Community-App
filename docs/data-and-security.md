@@ -72,7 +72,7 @@ In the following table, *members* means active accounts that accepted the curren
 | Held posts and comments | The author. A moderator sees one only when a case is open for it |
 | Earlier versions of a post | Moderators, and the organizers of the group for a post in a group |
 | Profiles and pages | Members |
-| Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined |
+| Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined, and who else is in it. Only the person who started the chat can add people, and a person who left can't be added again |
 | A reported message | Also moderators, with up to five messages before it |
 | Reports | Moderators see who reported. The reported member never does. An organizer sees reports about their group without the reporter's name |
 | The proof sent with a page claim | Moderators. The person who made the claim can open only the photos they sent |
@@ -80,7 +80,7 @@ In the following table, *members* means active accounts that accepted the curren
 | Who joined with an invite code | Admins. The name doesn't show while the person's account is waiting to be deleted |
 | Photos | See [Photos](architecture.md#photos) |
 
-Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. A member who blocks a moderator or an admin still doesn't see them, but the moderator or admin keeps seeing that member's profile, posts, and comments. A group's organizers keep seeing that member in their group's posts, comments, and member list. This stops when the person is suspended or loses the role, and a block or mute that the staff member makes still hides the other. When a member mutes someone, only the member who muted stops seeing the other's posts and comments. Settings lists the people and pages a member blocks and mutes, so they can undo it. A page that a source publishes as, such as the one behind News, can't be muted.
+Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. In a group chat that both are in, neither sees the other's messages or sees the other listed. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. A member who blocks a moderator or an admin still doesn't see them, but the moderator or admin keeps seeing that member's profile, posts, and comments. A group's organizers keep seeing that member in their group's posts, comments, and member list. This stops when the person is suspended or loses the role, and a block or mute that the staff member makes still hides the other. When a member mutes someone, only the member who muted stops seeing the other's posts and comments. Settings lists the people and pages a member blocks and mutes, so they can undo it. A page that a source publishes as, such as the one behind News, can't be muted.
 
 People who run the hosted project are outside these rules. Anyone with the database password or the service role key can read everything.
 
