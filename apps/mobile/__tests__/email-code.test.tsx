@@ -20,12 +20,12 @@ const kept = () => [...mockValues.values()].join();
 
 type AuthError = { code?: string; status?: number } | null;
 
-function fakeClient(verifyError: AuthError = null) {
+function fakeClient(verifyError: AuthError = null, methods = ['google', 'email']) {
   const auth = {
     signInWithOtp: jest.fn(async () => ({ data: {}, error: null as AuthError })),
     verifyOtp: jest.fn(async () => ({ data: {}, error: verifyError })),
   };
-  const rpc = jest.fn(async () => ok([{ id: 'google' }, { id: 'email' }]));
+  const rpc = jest.fn(async () => ok(methods.map((id) => ({ id }))));
   return { client: { rpc, view: jest.fn(), auth } as unknown as Client, auth };
 }
 
@@ -173,6 +173,17 @@ describe('leaving the app to read the code', () => {
     mockValues.set('kv.sign_in.sent_code', '{"email":1}');
     await render(signIn(fakeClient().client));
     expect(await screen.findByLabelText('Continue with email')).toBeTruthy();
+  });
+
+  test('a code step whose sign-in method has been turned off shows the methods that are left', async () => {
+    mockValues.set(
+      'kv.sign_in.sent_code',
+      JSON.stringify({ email: 'name@example.com', sentAt: Date.now() }),
+    );
+    await render(signIn(fakeClient(null, ['google']).client));
+    expect(await screen.findByLabelText('Continue with Google')).toBeTruthy();
+    expect(screen.queryByLabelText('Code')).toBeNull();
+    expect(screen.queryByLabelText('Continue with email')).toBeNull();
   });
 
   test('storage that fails opens the first step', async () => {
