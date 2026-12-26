@@ -4,8 +4,8 @@
 // Storage, then forget the records whose files are gone. A failed delete
 // leaves the record, so the next run tries again. It then removes uploads that
 // were never registered (no media record, older than the grace period) by
-// name; one that fails to delete is listed again next run. Objects of another
-// shape are only counted.
+// name, whatever their shape; one that fails to delete is listed again next
+// run. The objects of another shape still left are counted.
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
@@ -29,7 +29,7 @@ export interface CleanupStats {
   failed: number;
   unregistered_found: number;
   unregistered_removed: number;
-  /** Old objects that are not <account>/<media id>/...; kept. */
+  /** Old objects that are not <account>/<media id>/..., left after this run. */
   unrecognised: number;
 }
 
