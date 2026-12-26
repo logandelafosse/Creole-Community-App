@@ -75,9 +75,9 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: An admin.
 - **Follow**: A one-way subscription from a member to an actor. No approval (US-14).
   - Not: A membership.
-- **Block**: A two-way wall between a member and an actor. Removes follows both ways and stops messages (US-53).
+- **Block**: A two-way wall between a member and an actor. Removes follows both ways and stops messages (US-53). A member's own block doesn't hide them from moderators and admins, or from a group's organizers inside that group.
   - Not: A mute.
-- **Mute**: A one-way filter. You stop seeing the actor's posts and comments. The actor is not told (US-54).
+- **Mute**: A one-way filter. You stop seeing the actor's posts and comments. The actor is not told (US-54). A source's page can't be muted.
   - Not: A block. A muted member can still message you and follow you.
 - **Suggestion**: A page or group an admin picks for the onboarding screen (US-08).
   - Not: A recommendation computed from behavior.

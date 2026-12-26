@@ -10,6 +10,7 @@ import { getMyProfile } from '@kv/actors';
 import { suggestionsDue } from '@kv/feed';
 import type { Client } from '@kv/kernel';
 import {
+  communityDay,
   getGate,
   hasSession,
   nextGateStep,
@@ -18,6 +19,7 @@ import {
   signedInAccount,
   storedAccount,
   watchSession,
+  touchActiveDay,
   type Gate,
   type GateStep,
 } from '@kv/identity';
@@ -103,6 +105,8 @@ export function createGateController({
   let readAt = 0;
   /** Reads that the start, a step or a person is waiting for. */
   let awaited = 0;
+  /** The account and day last recorded as active, or being recorded now. */
+  let recorded = '';
   let resumePath: Href | null = null;
   let current: Decision = client ? { kind: 'loading' } : { kind: 'open' };
 
@@ -127,15 +131,28 @@ export function createGateController({
     update();
   }
 
+  // Records a day once the member is in the app. A failure shows nowhere: the
+  // next return to the front, or gate read, tries again.
+  async function recordDay() {
+    if (!client || current.kind !== 'app' || gate?.state !== 'active') return;
+    const day = `${accountId} ${communityDay(Date.now())}`;
+    if (day === recorded) return;
+    recorded = day;
+    const res = await touchActiveDay(client);
+    if (!res.ok && recorded === day) recorded = '';
+  }
+
   function update() {
     const next = compute();
     const same =
       next.kind === current.kind &&
       (next.kind !== 'step' || (current.kind === 'step' && next.step === current.step)) &&
       (next.kind !== 'error' || (current.kind === 'error' && next.code === current.code));
-    if (same) return;
-    current = next;
-    for (const listener of listeners) listener();
+    if (!same) {
+      current = next;
+      for (const listener of listeners) listener();
+    }
+    void recordDay();
   }
 
   // The account's saved language wins on a new phone; an account with none

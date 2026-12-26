@@ -359,7 +359,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     requested: new Set<string>(),
     following: new Set<string>(),
     blocked: new Map<string, string>(),
-    muted: new Set<string>(),
+    muted: new Map<string, string>(),
     going: false,
     messagePolicy: 'everyone',
   };
@@ -425,9 +425,9 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
   let requested = new Set<string>();
   // The suggestions step (K59): a sample page to follow and a group to ask to join.
   let following = new Set<string>();
-  // Blocks and mutes (K101), by actor; a block keeps when it was made.
+  // Blocks and mutes (K101), by actor, with when each was made.
   let blocked = new Map<string, string>();
-  let muted = new Set<string>();
+  let muted = new Map<string, string>();
   let going = false;
   // Who may message the account (K64), and its conversations (K67) by id,
   // each with its members (two for a direct one; a group chat has a title,
@@ -518,6 +518,15 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       return (away.profile.display_name as string | null) ?? null;
     return NAMES[id] ?? null;
   };
+  // The sample page is one News is published from, so it can't be muted (0097).
+  const isSourcePage = (id: string) => id === 'fake-page';
+  // Someone's row on the blocked or muted list.
+  const listedAs = (actor_id: string) => ({
+    actor_id,
+    kind: actor_id === 'fake-page' ? 'page' : 'member',
+    name: SAMPLE_ACTORS.find((s) => s.actor_id === actor_id)?.name ?? nameOf(actor_id),
+    avatar_media_id: null,
+  });
   // No message either way between two actors when one blocks the other.
   const blockedWith = (id: string) =>
     blocked.has(id) || (id === otherAccount() && away.blocked.has(me));
@@ -1009,6 +1018,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
           followed_by: false,
           blocking: blocked.has(a),
           muting: muted.has(a),
+          can_mute: !isSourcePage(a),
         },
       ]);
     },
@@ -1026,18 +1036,17 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       return ok(null);
     },
     unblock: (args) => (blocked.delete(String(args.actor)), ok(null)),
-    mute: (args) => (muted.add(String(args.actor)), ok(null)),
+    mute: (args) => {
+      const a = String(args.actor);
+      if (isSourcePage(a)) return err('invalid');
+      muted.set(a, now().toISOString());
+      return ok(null);
+    },
     unmute: (args) => (muted.delete(String(args.actor)), ok(null)),
-    my_blocked: () =>
-      ok(
-        [...blocked].map(([actor_id, blocked_at]) => ({
-          actor_id,
-          kind: actor_id === 'fake-page' ? 'page' : 'member',
-          name: SAMPLE_ACTORS.find((s) => s.actor_id === actor_id)?.name ?? nameOf(actor_id),
-          avatar_media_id: null,
-          blocked_at,
-        })),
-      ),
+    my_blocked: () => ok([...blocked].map(([id, blocked_at]) => ({ ...listedAs(id), blocked_at }))),
+    // Newest first, and never more than a page: the sample has two people.
+    my_muted: () =>
+      ok([...muted].reverse().map(([id, muted_at]) => ({ ...listedAs(id), muted_at }))),
     report: (args) => {
       if (state !== 'active') return err('not_active');
       const known =

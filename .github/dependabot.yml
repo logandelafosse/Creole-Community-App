@@ -1,7 +1,9 @@
-# Weekly, grouped dependency PRs. Groups take only minor and patch updates, so a
-# group PR can merge on green; any other major bump arrives as its own PR for a
-# deliberate decision. Expo SDK packages move together and only within the SDK;
-# SDK upgrades are their own issue, so their major bumps are ignored.
+# Weekly, grouped dependency PRs. A person reads each one before it merges
+# (docs/contributing.md, "Dependencies"). Groups take only minor and patch updates;
+# any other major bump arrives as its own PR for a deliberate decision. `cooldown`
+# leaves out releases younger than a week; security updates don't wait. Expo SDK
+# packages move together and only within the SDK; SDK upgrades are their own issue,
+# so their major bumps are ignored.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -11,6 +13,8 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Chicago
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       expo-sdk:
@@ -87,6 +91,8 @@ updates:
       day: monday
       time: '06:00'
       timezone: America/Chicago
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ['*']

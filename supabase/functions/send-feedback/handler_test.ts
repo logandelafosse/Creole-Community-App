@@ -72,6 +72,21 @@ const visitorBody = {
   reply_email: EMAIL,
 };
 
+Deno.test('the longest text and detail parse() takes fit in the body limit', () => {
+  // Half an emoji is six bytes as JSON text, the most any one character needs.
+  const words = '\ud83d'.repeat(MAX_TEXT_BOUND);
+  const sent = body({
+    kind: 'idea',
+    text: words,
+    detail: words,
+    reply_email: `${'a'.repeat(240)}@example.org`,
+    screenshots: Array.from({ length: MAX_SCREENSHOTS_BOUND }, () => SHOT),
+  });
+  assertEquals(parse(sent).ok, true);
+  const bytes = new TextEncoder().encode(JSON.stringify(sent)).length;
+  assert(bytes <= (spec.maxBodyBytes ?? 0), `${bytes} bytes`);
+});
+
 function admitted(over: Partial<Admitted> = {}): Admitted {
   return {
     submissionId: SUBMISSION,

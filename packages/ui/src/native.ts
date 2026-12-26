@@ -9,6 +9,12 @@ export { Button, type ButtonProps } from './components/Button';
 export { Card, type CardProps } from './components/Card';
 export { Chip, type ChipProps } from './components/Chip';
 export { Input, type InputProps } from './components/Input';
+export {
+  FormScroll,
+  KeyboardRoom,
+  type FormScrollProps,
+  type KeyboardRoomProps,
+} from './components/KeyboardRoom';
 export { ListRow, type ListRowProps } from './components/ListRow';
 export { PickInput, type PickInputProps } from './components/PickInput';
 export { ScreenTop, type ScreenTopProps } from './components/ScreenTop';

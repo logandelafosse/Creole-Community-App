@@ -79,6 +79,15 @@ For the layout and rules, see [Edge Functions](agents/functions.md).
 
 Use `npm ci` to install. The app must run in Expo Go, so a test checks every package with native code. The few exceptions are in `tools/expo-go/allow-list.json`. See [Expo Go](testing.md#expo-go).
 
+Installing runs no package's own install script, because `.npmrc` turns them off. If you add a package that has one, a test fails until you write it down. See [Test tool overrides](testing.md#test-tool-overrides).
+
+Dependabot opens pull requests for updates every Monday, and offers a release only after it's a week old. Security updates don't wait. A person reads each of these pull requests before it's merged, even when every check is green: what changed, who published it, and whether the package has a new install script. Coding agents don't merge them.
+
+Two versions aren't covered by Dependabot. Move them by hand, to a release that's at least a week old:
+
+- The Expo command line, `EAS_CLI` in `tools/app/app-lib.mjs`
+- The imports in `supabase/functions/deno.json`, together with `deno.lock`. See [Edge Functions](agents/functions.md#checks).
+
 ## Language rules
 
 These rules apply to everyone, including coding agents:
@@ -110,6 +119,7 @@ These changes need the owner's review:
 - Workflows in `.github/workflows/`
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration
+- Package updates from Dependabot
 
 For a change to a workflow, to `.github/CODEOWNERS`, or to `supabase/invariant_exemptions.sql`, the `pr-gates` job also looks for a line that starts with `Owner approved:` in the description. Write what the owner said, and when. It asks every pull request except Dependabot's.
 

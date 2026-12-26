@@ -17,9 +17,18 @@ import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term, type TermRef } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { pickPhoto, uploadFromDevice } from '@kv/media/native';
-import { Avatar, Button, Chip, ErrorState, Input, Text, ScreenTop } from '@kv/ui/native';
+import {
+  Avatar,
+  Button,
+  Chip,
+  ErrorState,
+  FormScroll,
+  Input,
+  Text,
+  ScreenTop,
+} from '@kv/ui/native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
@@ -283,13 +292,13 @@ export function NewGroup({ client, onCreated, onCancel }: Props) {
         title={term('screens.groupNew.title')}
         action={{ label: term('screens.groupNew.cancel'), onPress: onCancel }}
       />
-      <ScrollView
+      <FormScroll
+        testID="group-new-scroll"
         contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
         {body}
-      </ScrollView>
+      </FormScroll>
     </SafeAreaView>
   );
 }

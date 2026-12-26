@@ -31,6 +31,8 @@ describe('ReportSheet', () => {
   test('sends a reason and a note, then thanks without naming anyone', async () => {
     const { client, rpc } = fakeClient();
     const view = await renderSheet(client);
+    // It scrolls, so Send report can be reached above the keyboard.
+    expect(screen.getByTestId('sheet-scroll')).toBeTruthy();
     expect(screen.getByTestId('report-send').props.accessibilityState).toMatchObject({
       disabled: true,
     });

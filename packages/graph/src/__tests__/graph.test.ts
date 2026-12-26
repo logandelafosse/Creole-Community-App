@@ -8,6 +8,7 @@ import {
   listBlocked,
   listFollowers,
   listFollowing,
+  listMuted,
   mute,
   NO_RELATIONSHIP,
   unblock,
@@ -91,16 +92,40 @@ describe('follow lists', () => {
     );
     expect(rpc).toHaveBeenCalledWith('my_blocked', {});
   });
+
+  it('pages muted actors from the last row', async () => {
+    const rows = [
+      { actor_id: 'b', kind: 'member', name: 'Bea', avatar_media_id: null, muted_at: 't2' },
+      { actor_id: 'p', kind: 'page', name: null, avatar_media_id: 'm', muted_at: 't1' },
+    ];
+    const { client, rpc } = fakeClient(ok(rows));
+    await expect(listMuted(client, { at: 't3', id: 'z' }, 2)).resolves.toEqual(
+      ok({
+        items: [
+          { id: 'b', kind: 'member', name: 'Bea', avatarMediaId: null, since: 't2' },
+          { id: 'p', kind: 'page', name: null, avatarMediaId: 'm', since: 't1' },
+        ],
+        next: { at: 't1', id: 'p' },
+      }),
+    );
+    expect(rpc).toHaveBeenCalledWith('my_muted', { page_size: 2, cursor_at: 't3', cursor_id: 'z' });
+  });
 });
 
 describe('getRelationship', () => {
   it('maps the row', async () => {
     const { client } = fakeClient(
-      ok([{ following: true, followed_by: false, blocking: false, muting: true }]),
+      ok([{ following: true, followed_by: false, blocking: false, muting: true, can_mute: false }]),
     );
     await expect(getRelationship(client, 'x')).resolves.toEqual(
-      ok({ following: true, followedBy: false, blocking: false, muting: true }),
+      ok({ following: true, followedBy: false, blocking: false, muting: true, canMute: false }),
     );
+  });
+
+  it('can mute when the server does not say', async () => {
+    const { client } = fakeClient(ok([{ following: false, muting: false }]));
+    const res = await getRelationship(client, 'x');
+    expect(res.ok && res.value.canMute).toBe(true);
   });
 
   it('gives no relationship for no row', async () => {

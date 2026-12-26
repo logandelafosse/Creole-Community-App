@@ -216,6 +216,86 @@ Deno.test('a failed RPC is returned', async () => {
   assertEquals(await handle(input(), f), err('network'));
 });
 
+// Badly formed feeds ----------------------------------------------------------------------
+
+// Half a megabyte each, or the two megabytes a feed may have. A forward scan reads one in a
+// few dozen milliseconds; a reader that goes back over the text from every opening tag needs
+// seconds to minutes, so the limit below has room for a slow machine.
+const FULL = 2_000_000;
+const many = (part: string, size = 500_000) => part.repeat(Math.ceil(size / part.length));
+const GOOD = '<item><title>T</title><link>https://e.com/1</link></item>';
+const withDescription = (html: string) =>
+  rss(GOOD.replace('</item>', `<description><![CDATA[${html}]]></description></item>`));
+
+const BADLY_FORMED: Record<string, string> = {
+  'CDATA never closed': rss(GOOD + many('<![CDATA[')),
+  'comments never closed': rss(GOOD + many('<!--')),
+  'items never closed': rss(GOOD + many('<item>', FULL)),
+  'item tags never ended': rss(GOOD + many('<item ', FULL)),
+  'scripts never closed': withDescription(many('<script')),
+  'scripts and styles never closed': withDescription(many('<script><style>')),
+  'images never ended': withDescription(many('<img ')),
+  'tags never ended': withDescription(many('<')),
+  'one long attribute name': withDescription(`<img ${many('a')}>`),
+  'closing tags never ended': rss(GOOD + '<item>' + many('</item ', FULL)),
+  'one field never closed, many times': rss(
+    GOOD.replace('</item>', `${many('<guid>', FULL)}</item>`),
+  ),
+};
+
+for (const [name, xml] of Object.entries(BADLY_FORMED)) {
+  Deno.test(`a badly formed feed is read in one pass: ${name}`, () => {
+    const start = performance.now();
+    const parsed = parseFeed(xml, SECTIONS);
+    const ms = performance.now() - start;
+    assertEquals(ms < 1500, true, `took ${Math.round(ms)} ms`);
+    assertEquals(parsed.ok && parsed.value.items[0]?.headline, 'T');
+  });
+}
+
+Deno.test('text that looks like a CDATA marker is dropped, never expanded', () => {
+  const parsed = parseFeed(
+    rss(
+      '<item><title><![CDATA[Title]]></title><link>https://e.com/1</link>' +
+        '<description>a\ue0000\ue001b</description></item>',
+    ),
+    {},
+  );
+  assertEquals(parsed.ok && parsed.value.items[0]?.teaser, 'a0b');
+});
+
+Deno.test('an unclosed script does not stop a closed style from being removed', () => {
+  const item = itemIn(
+    '<title>T</title><description><![CDATA[<script>one<style>p{}</style> two <b>x</b> 1 < 2]]></description>',
+  );
+  assertEquals(item?.teaser, 'one two x 1 < 2');
+});
+
+Deno.test('a feed address that is not https is recorded, and nothing is fetched', async () => {
+  const f = fake(ok(await fixture('feed.xml')));
+  let fetched = 0;
+  f.fetchFeed = () => {
+    fetched += 1;
+    return Promise.resolve(err('network'));
+  };
+  const result = await handle(input({ feed_url: 'http://example.com/feed/' }), f);
+  assertEquals(result, err('not_https'));
+  assertEquals(f.synced, [['jou_jordi', [], 'fetch:not_https']]);
+  assertEquals(fetched, 0);
+});
+
+Deno.test('the feed is fetched over https only, redirects included', async () => {
+  const f = fake(ok(await fixture('feed.xml')));
+  const asked: unknown[] = [];
+  const page = f.fetchFeed;
+  f.fetchFeed = (url, limits) => {
+    asked.push(limits);
+    return page(url, limits);
+  };
+  await handle(input(), f);
+  assertEquals(asked, [{ timeoutMs: 15000, maxBytes: 2000000, httpsOnly: true }]);
+});
+
 // The adapter -----------------------------------------------------------------------------
 
 function adapterWith(reply: () => Promise<Response>) {

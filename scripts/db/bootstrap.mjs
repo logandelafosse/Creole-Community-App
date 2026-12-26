@@ -5,7 +5,7 @@
 //   node scripts/db/bootstrap.mjs admin --env dev|prod --email <sign-in email> [--confirm <prod-ref>]
 //
 // invites: makes a batch of invite codes, keeps only their hashes and prints
-// the codes once. admin: makes the active account that signs in with that
+// the codes once. They never expire; the admin screen can cancel them. admin: makes the active account that signs in with that
 // email the first admin, and the owner of the seeded groups (0061).
 //
 // Same environment and checks as migrate.mjs: SUPABASE_<ENV>_REF and

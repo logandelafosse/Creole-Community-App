@@ -112,7 +112,7 @@ The interface ships in English only until a qualified speaker supplies checked s
 
 ## Things that need a person
 
-Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, and anything that touches a hosted Supabase project, an Expo/EAS account, an app store console, or a paid service. Agents do not create or change hosted resources or add secrets.
+Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), and anything that touches a hosted Supabase project, an Expo/EAS account, an app store console, or a paid service. Agents do not create or change hosted resources or add secrets.
 
 ## Planning
 

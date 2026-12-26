@@ -278,7 +278,7 @@ if (command === 'env:exec') {
     expect(app(['build', 'dev']).status).toBe(0);
     const last = calls().at(-1);
     expect(last.args.join(' ')).toBe(
-      '--yes eas-cli@latest build --platform android --profile preview',
+      `--yes ${lib('m.EAS_CLI')} build --platform android --profile preview`,
     );
   });
 

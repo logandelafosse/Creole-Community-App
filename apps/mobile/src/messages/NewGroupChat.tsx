@@ -14,9 +14,9 @@ import {
   GROUP_TITLE_MAX,
   sharedConversations,
 } from '@kv/messaging';
-import { Button, Chip, ErrorState, Input, Text, ScreenTop } from '@kv/ui/native';
+import { Button, Chip, ErrorState, FormScroll, Input, Text, ScreenTop } from '@kv/ui/native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
@@ -228,13 +228,13 @@ export function NewGroupChat({ client, onCreated, onCancel }: Props) {
         title={term('screens.groupChatNew.title')}
         action={{ label: term('screens.groupChatNew.cancel'), onPress: onCancel, disabled: busy }}
       />
-      <ScrollView
+      <FormScroll
+        testID="group-chat-new-scroll"
         contentContainerClassName="gap-5 px-4 pb-10 pt-3"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
         {body}
-      </ScrollView>
+      </FormScroll>
     </SafeAreaView>
   );
 }
