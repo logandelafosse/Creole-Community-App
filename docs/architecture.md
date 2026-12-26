@@ -130,7 +130,7 @@ sequenceDiagram
 ```
 
 1. The function in `api` reads the caller from the session. It never lets the client say who the caller is.
-2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The answer is `allow`, `hold`, or `reject`. Posts and comments from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
+2. The module function calls `moderation.admit`, which checks that the account is active, has accepted the current rules, isn't suspended, and is within its rate limit. It also checks the text against the word filter. The answer is `allow`, `hold`, or `reject`. Posts, comments, and events from an account with a recent warning or suspension are always held. A held post is saved, but other members don't see it until it's released. The author sees it, and so do moderators when it reaches the review queue. See [ADR 0003](adr/0003-moderation-admit.md).
 3. The module checks its own rules, and then saves the row.
 4. In the same transaction, `kernel.emit` records an event. If the write fails, there's no event.
 

@@ -69,7 +69,7 @@ In the following table, *members* means active accounts that accepted the curren
 | --- | --- |
 | Posts outside groups, or in a public group | Members |
 | Posts in a private group | Members of that group |
-| Held posts and comments | The author. A moderator sees one only when a case is open for it |
+| Held posts, comments, and events | The author. A moderator sees one only when a case is open for it |
 | Earlier versions of a post | Moderators, and the organizers of the group for a post in a group |
 | Profiles and pages | Members |
 | Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined |
@@ -88,12 +88,12 @@ People who run the hosted project are outside these rules. Anyone with the datab
 
 Content passes through these stages:
 
-1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
+1. **Before it's saved.** `moderation.admit` rejects blocked words in any text. It holds a post, comment, or message that has a word on the hold list, and any post or comment from an account with a recent warning or suspension. Events follow the same rules through their post, and so does a change to an event's text or link. Other members don't see held text. For profile, page, and group text, a word on the hold list has no effect. A held post or comment opens a case for a moderator. A held message doesn't.
 2. **After it's saved.** If screening is on, an outside provider checks posts and comments. A flag hides the content and opens a case. A pass releases text that was held only because of a recent warning or suspension, and closes its case. See [Content screening](integrations.md#content-screening).
 3. **When a member reports it.** The database saves a copy as evidence and opens a case, or adds the report to an open one.
-4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it. Each action needs a note and is recorded in a log that can't be edited.
+4. **When a moderator decides.** The moderator hides, restores, warns, suspends, or dismisses. Restoring held content publishes it; for an event, the people going are then told of a change that was waiting. Each action needs a note and is recorded in a log that can't be edited.
 
-Most rate limits are stricter for accounts that are less than seven days old, and for accounts with a warning or suspension in the last 30 days.
+Most rate limits are stricter for accounts that are less than seven days old, and for accounts with a warning or suspension in the last 30 days. The number of events an account can create in a day is limited too. Changing or cancelling one isn't.
 
 ## How long data is kept
 
