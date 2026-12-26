@@ -987,7 +987,7 @@
       "held": "Waiting to be published",
       "latest": "Latest text",
       "firstEvidence": "What was caught",
-      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it.",
+      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it. To close this case, publish it or hide it.",
       "publish": "Publish",
       "changed": "The author changed this after you opened it. Read the latest text, then decide.",
       "showLatest": "Show the latest",

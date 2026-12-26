@@ -128,13 +128,14 @@ select is(split_part(pg_temp.cases(:'h_id'), ':', 1), '1', 'opens a new case');
 select is(pg_temp.restore(:'m_id', :'c_id', 'infinity'), 'kv:conflict',
   'which must be decided itself, not through the closed one');
 
--- Every other action leaves it held.
-select ok(pg_temp.act(:'m_id', pg_temp.case_of(:'h_id'), 'dismiss') ~ '^\d+$', 'dismissing the case');
+-- It leaves the queue published or hidden (0113, 142).
+select is(pg_temp.act(:'m_id', pg_temp.case_of(:'h_id'), 'dismiss'), 'kv:conflict',
+  'its case can''t be dismissed');
 select is(array[pg_temp.state(:'h_id'), split_part(pg_temp.cases(:'h_id'), ':', 1)],
-  array['(held,held_term)', '0'], 'closes it and publishes nothing');
+  array['(held,held_term)', '1'], 'so it stays held and in the queue');
 select is(pg_temp.edit(:'a_id', :'h_id', 'Another try'), 'held', 'an edit after that');
 select ok(pg_temp.act(:'m_id', pg_temp.case_of(:'h_id'), 'hide') ~ '^\d+$',
-  'puts it in the queue again, where a moderator hides it');
+  'adds its text to the case, and a moderator hides it');
 select is(pg_temp.state(:'h_id'), '(held,held_term)', 'and hiding publishes nothing');
 
 -- A comment ------------------------------------------------------------------------------
