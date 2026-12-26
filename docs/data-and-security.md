@@ -129,7 +129,7 @@ Some data has no time limit:
 
 A member can delete their account in the app. It happens in two stages.
 
-**At once.** The account moves to the `deletion_pending` state. The member's profile and the posts, comments, and messages under their own name stop showing to others, and every session ends. Posts and comments that they wrote as a page stay until the account is erased. The member can sign in again and cancel.
+**At once.** The account moves to the `deletion_pending` state. The member's profile and the posts, comments, and messages under their own name stop showing to others, and every session ends. Posts and comments that they wrote as a page stay until the account is erased. The member can sign in again and cancel. After five requests in one day (`identity.deletion_requests_per_day`), the next cancel has to wait until the oldest of them is a day old; a request is never refused for that.
 
 **After 14 days.** Once a day, the `delete-account` function takes each account whose time is over and does the following:
 
