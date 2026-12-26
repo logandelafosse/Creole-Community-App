@@ -121,10 +121,14 @@ These changes need the owner's review:
 - Sign-in configuration
 - Package updates from Dependabot
 
+For a change to a workflow, to `.github/CODEOWNERS`, or to `supabase/invariant_exemptions.sql`, the `pr-gates` job also looks for a line that starts with `Owner approved:` in the description. Write what the owner said, and when. It asks every pull request except Dependabot's.
+
 A pull request is merged when the review passes and every required job is green. It's squashed into one commit.
 
 ## Coding agents
 
 Much of this project is written by coding agents, and they follow the same rules. If you use one, point it to [AGENTS.md](../AGENTS.md). You're responsible for what it writes.
+
+A hook, `.agents/scripts/hook-guard-paths.mjs`, checks the protected files while an agent works: workflows, the code owners file, the exemption list, generated types, and migrations that already exist. It gives the same answer from any folder and any worktree. Where `.claude/settings.json` runs it for `Bash` calls too, it refuses a shell command that plainly writes one of them, such as a redirect, `sed -i`, `cp`, `mv`, or `rm`. The `pr-gates` job checks the files that a pull request changes.
 
 If your branch name starts with `claude/`, `agent/`, `codex/`, or `opencode/`, the `pr-gates` job asks for more when you change screens or styles: at least four screenshots, and a line that starts with `Design:`. If no member can see the change, write `No UI change: <reason>` instead of adding screenshots. That doesn't work for theme, style, or image files. For the details, see [Design](../AGENTS.md#design).

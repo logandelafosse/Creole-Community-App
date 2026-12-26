@@ -16,7 +16,7 @@ select is(
   array(select x from unnest(array[
     -- Reached by a member's own query: RLS policies, security_invoker views
     -- and the invoker functions on that path (0085 names each one,
-    -- 0093 the block check in actor_view, 0100 the two sees_past_block).
+    -- 0093 the block check in actor_view, 0100 the two sees_past_block, 0112 the photos in a case).
     'actors.actor_of(uuid)',
     'content.comment_visible_to(uuid,content.comments)',
     'content.post_photo_visible(uuid)',
@@ -30,6 +30,7 @@ select is(
     'identity.has_role(uuid,text)',
     'messaging.may_join(text)',
     'moderation.is_hidden(text,uuid)',
+    'moderation.may_see_case_photo(uuid)',
     -- Granted by earlier migrations and kept: read-only predicates and the
     -- moderation gate, which 040, 050, 051, 054 and 089 call as a member.
     'actors.can_act_as(uuid,uuid)',
