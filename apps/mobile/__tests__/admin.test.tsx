@@ -10,12 +10,14 @@ const mockClient = {
     if (name === 'get_my_roles') return ok(mockRoles);
     if (name === 'get_signup_mode') return ok('approval');
     if (name === 'list_invite_codes') return ok([]);
+    if (name === 'get_invite_default_days') return ok(14);
     if (name === 'list_pending_accounts') return ok([]);
     if (name === 'list_staff') return ok([]);
     if (name === 'list_actions') return ok([]);
     if (name === 'list_word_filter') return ok([]);
     if (name === 'get_rules')
       return ok([{ version: 2, body: 'Be kind.', body_lang: 'en', accepted: true }]);
+    if (name === 'publish_rules') return ok(3);
     if (name === 'get_preferences') return ok([]);
     if (name === 'get_message_policy') return ok('everyone');
     return err('not_found');
@@ -35,6 +37,8 @@ const mockStorage = {
   removeItem: async () => undefined,
 };
 jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
+const mockRefresh = jest.fn(async () => undefined);
+jest.mock('@/gate/appGate', () => ({ appGate: { refresh: mockRefresh } }));
 
 async function open(url: string) {
   /* eslint-disable @typescript-eslint/no-require-imports */
@@ -74,10 +78,15 @@ test('an admin opens the word filter', async () => {
   expect(await screen.findByText('No terms yet.')).toBeTruthy();
 });
 
-test('an admin opens the rules screen with the current version', async () => {
+test('an admin publishes new rules, and the gate asks for them at once', async () => {
   mockRoles = ['admin'];
   await open('/admin/rules');
   expect(await screen.findByText('Current version: 2')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Rules in English'), 'Be kind and patient.');
+  await fireEvent.press(screen.getByRole('button', { name: 'Publish as version 3' }));
+  expect(mockRefresh).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Yes, publish' }));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   expect(screen.getByRole('button', { name: 'Publish as version 3' })).toBeTruthy();
 });
 

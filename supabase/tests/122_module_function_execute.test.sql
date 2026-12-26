@@ -16,14 +16,16 @@ select is(
   array(select x from unnest(array[
     -- Reached by a member's own query: RLS policies, security_invoker views
     -- and the invoker functions on that path (0085 names each one,
-    -- 0093 the block check in actor_view).
+    -- 0093 the block check in actor_view, 0100 the two sees_past_block).
     'actors.actor_of(uuid)',
     'content.comment_visible_to(uuid,content.comments)',
     'content.post_photo_visible(uuid)',
     'content.visible_to(uuid,content.posts)',
     'graph.blocked_between(uuid,uuid)',
     'graph.hidden_between(uuid,uuid)',
+    'graph.sees_past_block(uuid,uuid)',
     'groups.can_view(uuid,uuid)',
+    'groups.sees_past_block(uuid,uuid,uuid)',
     'identity.can_participate(uuid)',
     'identity.has_role(uuid,text)',
     'messaging.may_join(text)',

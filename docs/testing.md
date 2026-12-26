@@ -110,7 +110,7 @@ Three root `package.json` `overrides` replace deprecated packages that only the 
 - `babel-plugin-istanbul`: `@react-native/jest-preset` brings `babel-jest` 29, which asks for version 6 (glob 7 and `inflight`). Jest 30 already uses version 8.
 - `jsdom` under `jest-environment-jsdom`: Jest 30 asks for jsdom 26, which uses the deprecated `whatwg-encoding`.
 
-`allowScripts` refuses the install scripts of `@parcel/watcher` (from Jest) and `fsevents` (macOS only). Both packages ship a ready-built binary, so neither needs its script; npm 11.20 warns until the choice is written down.
+npm runs no package's install script here: `.npmrc` sets `ignore-scripts=true`, which every npm version reads. `allowScripts` in `package.json` lists the packages that have one, for npm 11 and 12, which report a package that isn't listed. None needs its script: `@parcel/watcher` (from Jest) and `fsevents` (macOS only) ship a ready-built binary, and `@sentry/cli` (source maps in Expo builds) gets its binary as an optional package, such as `@sentry/cli-darwin`; its script only downloads one when that package is missing. `tools/__tests__/package-updates.test.js` fails when a new package has an install script. Read the script then: if the package works without it, add it to `allowScripts` as `false`.
 
 ESLint stays on 9, which npm reports as unsupported: `eslint-config-expo` 58 loads `eslint-plugin-react` 7.37, which crashes on ESLint 10, and `eslint-config-expo` 59 still asks for ESLint below 10.
 
@@ -309,7 +309,7 @@ Do this before a beta build, on one Android phone, one iPhone and one desktop br
 
 **TalkBack (Android).** Settings, Accessibility, TalkBack, on. On each screen, swipe right through everything:
 - every control says what it is and what it does (button, switch, checkbox, radio, tab), and its state (on, off, checked, selected);
-- a post in a feed reads as one item (author, time, language, text, counts), and its actions menu (three-finger tap or the TalkBack menu, Actions) offers Like, Open author, More, Share and, for a posted link, Open the link;
+- a post in a feed reads as one item (author, time, language, text, counts), and its actions menu (three-finger tap or the TalkBack menu, Actions) offers Like, Open author, More, Share (once `SHARE_LINKS_ON` is on) and, for a posted link, Open the link;
 - a message's actions offer Report for other people's messages;
 - an error says so as soon as it shows (alert), and a sheet keeps focus inside it until it closes.
 
@@ -318,7 +318,7 @@ Do this before a beta build, on one Android phone, one iPhone and one desktop br
 **Web (desktop browser).** Use a screen reader (NVDA or Narrator on Windows, VoiceOver on macOS) and the keyboard alone:
 - Tab reaches every control in reading order, and each has a visible focus ring;
 - each control's name and state is read (on the web the kit gives states as `aria-*`, which react-native-web passes on);
-- a feed card's author, More, Like and Share buttons and its link are reachable (the web has no screen-reader actions, so they are not hidden there), and Like is read as a pressed or not pressed button;
+- a feed card's author, More, Like and Share (once `SHARE_LINKS_ON` is on) buttons and its link are reachable (the web has no screen-reader actions, so they are not hidden there), and Like is read as a pressed or not pressed button;
 - known gaps, filed: reporting a message, and the header button's current language ([#166](https://github.com/logandelafosse/creole-community-app/issues/166)).
 
 Record each device run (phone, system version, date, what failed) in the PR or issue that fixes what it found.
@@ -371,5 +371,5 @@ To check by hand once the hosts exist: open a share link for a members-only post
 
 ## Dependencies
 
-Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
+Dependabot opens grouped PRs every Monday (`.github/dependabot.yml`), with releases at least a week old. A person reads each one before it merges ([Dependencies](contributing.md#dependencies)). Expo SDK packages are grouped and never jump an SDK; SDK upgrades are their own issue.
 

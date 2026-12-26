@@ -81,7 +81,7 @@ Never commit these files or paste their values into an issue or a pull request.
 
 ## Apply migrations
 
-`scripts/db/migrate.mjs` applies the files in `supabase/migrations/` in order. It records each one in the project, and refuses to run if the database URL belongs to a different project.
+`scripts/db/migrate.mjs` applies the files in `supabase/migrations/` in order. It records each one in the project, and refuses to run if the database URL belongs to a different project. Every script that takes `--env` also compares the project ref with `apps/mobile/backends.json`: `--env dev` never runs on the live project, and `--env prod` never runs on the development one.
 
 1. See what would be applied:
 
@@ -100,6 +100,8 @@ Never commit these files or paste their values into an issue or a pull request.
    ```sh
    node scripts/db/migrate.mjs verify --env dev
    ```
+
+   It prints one line for each problem it finds, such as a table without row-level security, or data that belongs only to the local stack.
 
 For production, use `--env prod`. The script asks you to type the project ref before it changes anything.
 
@@ -163,6 +165,11 @@ The web app is a folder of static files that any static host can serve.
    For `<host>`, use `github-pages`, `cloudflare-pages`, or `netlify`.
 
 3. Upload `apps/mobile/dist/web`.
+4. Let the Edge Functions answer the site, so that link previews and feedback work in a browser. Set the function setting `KV_WEB_ORIGINS` to the site's origin, without a path:
+
+   ```sh
+   supabase secrets set KV_WEB_ORIGINS=https://<web host> --project-ref <project ref>
+   ```
 
 `npm run build` also exports the iOS and Android bundles, checks their size, and looks for server keys in them. The second command stops if the Supabase settings are missing, if a setting changed after the build, or if the build uses the stand-in account. It also stops if the build isn't the version that `APP_VARIANT` names, and warns you if it's the dev version. For the site that members use, set `APP_VARIANT` to `production` before you build.
 

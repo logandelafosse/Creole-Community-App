@@ -8,6 +8,7 @@ import { AccessibilityInfo, Platform, TextInput } from 'react-native';
 
 import { Age } from '@/gate/Age';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../tools/jest/deferred';
 
 function fakeClient(result: ReturnType<typeof ok<string>> | ReturnType<typeof err>) {
   const rpc = jest.fn(async () => result);
@@ -233,6 +234,19 @@ describe('age screen', () => {
     await act(async () => answer('unknown'));
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     expect(readSignal).toHaveBeenCalledTimes(1);
+  });
+
+  test('a store signal that comes after the screen closed sends nothing', async () => {
+    const { client, rpc } = fakeClient(ok('pending_invite'));
+    const signal = deferred<StoreAgeSignal>();
+    const { unmount } = await show(
+      client,
+      jest.fn(() => signal.promise),
+    );
+    await fill('6', '1990');
+    await unmount();
+    await act(() => signal.resolve('unknown'));
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   test('the month names follow the UI language, from the device, and a chosen month follows it too', async () => {

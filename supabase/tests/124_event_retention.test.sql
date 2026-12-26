@@ -99,14 +99,14 @@ select is(
   '0:0:0', 'running them again deletes nothing');
 
 -- An old parked event put back in the queue, as docs/runbook/outbox-lag.md says, notifies
--- nobody twice: its mark is still there.
+-- nobody twice: its mark is still there. (Dated now, as its age alone would stop it: 0098.)
 select tests.make_member() as id \gset b_
-update kernel.domain_events set event_type = 'follow.created', parked_at = null,
+update kernel.domain_events set event_type = 'follow.created', parked_at = null, created_at = now(),
   payload = jsonb_build_object(
     'follower_actor_id', actors.actor_of(:'b_id'), 'followee_actor_id', actors.actor_of(:'a_id'),
     'recipient_actor_ids', jsonb_build_array(actors.actor_of(:'a_id')))
 where id = :parked_id;
-select is(notifications.deliver(:parked_id), 0, 'an old event with its mark creates nothing');
+select is(notifications.deliver(:parked_id), 0, 'an event with its mark creates nothing');
 delete from notifications.delivered_events where event_id = :parked_id;
 select is(notifications.deliver(:parked_id), 1, 'which without the mark it would');
 

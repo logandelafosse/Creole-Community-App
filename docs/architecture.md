@@ -36,7 +36,9 @@ The app uses [Expo Router](https://docs.expo.dev/router/introduction/), so files
 
 ### The gate
 
-An account moves through *access states* before it can use the app: `pending_age`, then `pending_invite` or `pending_approval` if the sign-up mode asks for one, then `pending_rules`, and then `active`. Three other states cover suspended accounts, accounts waiting for deletion, and people under 18. The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision. A shared link that a visitor opens is remembered, and opens after they get through. When the community publishes new rules, members accept them before they continue.
+An account moves through *access states* before it can use the app: `pending_age`, then `pending_invite` or `pending_approval` if the sign-up mode asks for one, then `pending_rules`, and then `active`. Three other states cover suspended accounts, accounts waiting for deletion, and people under 18. The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision. A shared link that a visitor opens is remembered, and opens after they get through. When the community publishes new rules, members accept them before they continue. The controller reads the state again after each step, when the app returns to the front, after an admin publishes rules, and when the server refuses a call because of the account's state. A read that fails in the background leaves the member where they are.
+
+If the stored session has run out and the app can't renew it because the phone is offline or the server is down, the app shows an error with a Retry button, and keeps the session and any draft.
 
 ### App code outside routes
 
@@ -101,7 +103,7 @@ A read takes one of two paths:
 - **A view in `api`**, for simple lookups such as a profile. The view runs with the caller's permissions, so RLS filters the rows.
 - **A function in `api`**, for everything that needs paging or joins, such as a timeline or a conversation. The function takes the caller's identity from the session and applies the rules itself.
 
-Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
+Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
 
 ### How a write works
 
@@ -136,7 +138,7 @@ Some writes skip `moderation.admit` on purpose: sign-up steps, a member's own se
 
 ### Errors
 
-Client calls return a `Result` instead of throwing: either a value, or a short code such as `rate_limited`. A database function refuses with `raise exception 'kv:<code>'`, and the client turns it into that code. The text that a member sees comes from the catalog entry `errors.<code>`. The mapping is in `packages/kernel/src/result.ts`.
+Client calls return a `Result` instead of throwing: either a value, or a short code such as `rate_limited`. A database function refuses with `raise exception 'kv:<code>'`, and the client turns it into that code. The text that a member sees comes from the catalog entry `errors.<code>`. The mapping is in `packages/kernel/src/result.ts`. The app can also hear the code of every failed call through the client's `onFailure` option; `apps/mobile/src/gate/refusals.ts` uses it.
 
 ### Requests from screens
 

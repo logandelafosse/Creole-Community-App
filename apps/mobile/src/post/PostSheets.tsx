@@ -22,7 +22,8 @@ type MenuProps = {
   target: MenuTarget | null;
   mine: boolean;
   onClose: () => void;
-  onEdit: () => void;
+  /** Left out for a post that can't be edited: an event's. */
+  onEdit?: () => void;
   onDelete: () => void;
   onReport: () => void;
   /** Offered on others' posts and comments to the group's organizers (K89). */
@@ -39,7 +40,7 @@ export function ItemMenu({ target, mine, onClose, onEdit, onDelete, onReport, on
       title={term(post ? 'screens.post.postMenuTitle' : 'screens.post.commentMenuTitle')}
     >
       <View className="gap-2">
-        {mine && post ? (
+        {mine && post && onEdit ? (
           <Button
             testID="post-menu-edit"
             variant="secondary"

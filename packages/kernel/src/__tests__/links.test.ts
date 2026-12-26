@@ -1,4 +1,11 @@
-import { buildShareLink, LINK_DOMAIN, parseLink, shareOnWeb, type LinkKind } from '../index';
+import {
+  buildShareLink,
+  LINK_DOMAIN,
+  parseLink,
+  SHARE_LINKS_ON,
+  shareOnWeb,
+  type LinkKind,
+} from '../index';
 import { readLinkDomain } from '../links';
 
 const ID = '3f1c2b9e-8a4d-4c1e-9b2a-7d6e5f4a3b21';
@@ -14,6 +21,11 @@ describe('share links', () => {
     // EXPO_PUBLIC_LINK_DOMAIN is unset in tests.
     expect(LINK_DOMAIN).toBe('links.nouzot.app');
     expect(buildShareLink('post', ID)).toBe(`https://links.nouzot.app/p/${ID}`);
+  });
+
+  // Change this with the switch, in the PR that brings the link site (docs/integrations.md).
+  test('Share is off until the link site answers', () => {
+    expect(SHARE_LINKS_ON).toBe(false);
   });
 
   test('a configured link domain is used only when it is a bare host name', () => {

@@ -3,13 +3,17 @@
 // report, and the group's organizers can hide (K89). A post that is gone, or
 // in a private group the caller isn't in, shows that instead (the group's
 // card, with Join). Share (K61) opens the share sheet with the post's link;
-// a private group's post has no Share.
+// a private group's post has no Share, and none has one while SHARE_LINKS_ON
+// is off.
 // An article's post (K76) is the article's preview: the article, with Read
 // article, above the post and its comments. An event's post (K83) is the
-// event's screen: the event, Going and Add to calendar, above the same.
+// event's screen: the event, Going and Add to calendar, above the same. The
+// organizer changes or cancels the event there, not its post; once it is
+// cancelled or over, the post's menu offers Delete.
 import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
+import { isOver, type CommunityEvent } from '@kv/events';
 import { EventDetail } from '@kv/events/native';
-import type { Client } from '@kv/kernel';
+import { SHARE_LINKS_ON, type Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { HideSheet, ReportSheet } from '@kv/moderation/native';
@@ -93,6 +97,9 @@ function Detail({
   const [hiding, setHiding] = useState<MenuTarget | null>(null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // An event post's event, as its card shows it: the post's own copy of the state is
+  // read once, and is behind right after Cancel event.
+  const [event, setEvent] = useState<CommunityEvent | null>(null);
   // What the last share said: the link was copied (web), or why it failed.
   const [shared, setShared] = useState<{ copied: true } | { error: string } | null>(null);
   const sharing = useRef(false);
@@ -148,6 +155,13 @@ function Detail({
     else if (res.value === 'copied') setShared({ copied: true });
   };
   const postAuthor = post.author;
+  // My event's post has no menu while the event is on: the event's card changes it and
+  // calls it off, and the server refuses both on the post itself.
+  const ended =
+    event !== null &&
+    event.id === post.subject?.id &&
+    (event.state === 'cancelled' || isOver(event));
+  const hasMenu = !post.mine || subject !== 'event' || ended;
   const menuMine =
     menu?.type === 'post' ? post.mine : !!comments.find((c) => c.id === menu?.id)?.mine;
 
@@ -205,6 +219,7 @@ function Detail({
           eventId={post.subject.id}
           onOpenOrganizer={onOpenAuthor}
           onEdit={onEditEvent}
+          onEvent={setEvent}
         />
       ) : null}
       <FeedItem
@@ -215,8 +230,8 @@ function Detail({
         photoShape={photoShape}
         onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
         onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
-        onMore={() => setMenu({ type: 'post' })}
-        onShare={shareable ? () => void share() : undefined}
+        onMore={hasMenu ? () => setMenu({ type: 'post' }) : undefined}
+        onShare={SHARE_LINKS_ON && shareable ? () => void share() : undefined}
         hideTitle={subject !== null}
       />
       {shared ? (
@@ -344,10 +359,14 @@ function Detail({
         target={menu}
         mine={menuMine}
         onClose={() => setMenu(null)}
-        onEdit={() => {
-          setMenu(null);
-          setEditing(true);
-        }}
+        onEdit={
+          subject === 'event'
+            ? undefined
+            : () => {
+                setMenu(null);
+                setEditing(true);
+              }
+        }
         onDelete={() => {
           setConfirm(menu);
           setMenu(null);

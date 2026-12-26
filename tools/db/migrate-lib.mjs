@@ -1,5 +1,6 @@
 // Pure helpers for scripts/db/migrate.mjs (tested in tools/__tests__).
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 export const ENVS = ['dev', 'prod', 'local'];
 
@@ -99,7 +100,21 @@ export function connectHint(err, url) {
   return '';
 }
 
-/** Problems with the env/URL pair; empty when the URL points at that env's project. */
+/** The app's own project for an environment, from apps/mobile/backends.json; null when unknown. */
+function appProject(env) {
+  // Read as a file: importing JSON needs different syntax in different Node versions.
+  const file = new URL('../../apps/mobile/backends.json', import.meta.url);
+  const backend = JSON.parse(readFileSync(file, 'utf8'))[
+    env === 'prod' ? 'production' : 'development'
+  ];
+  return /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(backend?.url ?? '')?.[1] ?? null;
+}
+
+/**
+ * Problems with the env/URL pair; empty when the URL points at that env's project. The ref
+ * and the URL come from the same .env file, so a copied file agrees with itself: the ref is
+ * also compared with the app's other project. A project of your own is fine for either.
+ */
 export function checkTarget(env, expectedRef, url) {
   if (!ENVS.includes(env)) return [`Unknown env "${env}". Use --env dev or --env prod.`];
   const names = envNames(env);
@@ -108,6 +123,13 @@ export function checkTarget(env, expectedRef, url) {
     return isLocalUrl(url) ? [] : [`${names.dbUrl} must point at this machine for --env local.`];
   }
   if (!expectedRef) return [`${names.ref} is not set.`];
+  const [other, mine, theirs] = env === 'dev' ? ['prod', 'dev', 'live'] : ['dev', 'live', 'dev'];
+  if (expectedRef === appProject(other)) {
+    return [
+      `${names.ref} is the ${theirs} project in apps/mobile/backends.json, not ${mine}. ` +
+        `Put the ${mine} project's values in .env.${env}, or use --env ${other}.`,
+    ];
+  }
   if (!url) return [`${names.dbUrl} is not set.`];
   const password = passwordProblem(url);
   if (password) return [`${names.dbUrl} ${password}`];
