@@ -29,7 +29,7 @@ The following table lists each schema and its main data. For the exact columns, 
 | `graph` | Follows, blocks, and mutes |
 | `moderation` | Reports, cases, evidence, the action log, sanctions, rate limits, and the word filter |
 | `feedback` | A record of each feedback item, without its text |
-| `groups` | Groups, memberships, and join requests |
+| `groups` | Groups, memberships, join requests, and who was removed |
 | `messaging` | Conversations, messages, and read positions |
 | `content` | Posts, earlier versions of edited posts, comments, reactions, and link previews |
 | `feed` | Suggestions for new members |
@@ -53,7 +53,7 @@ An account can hold these roles. Each one adds to what an ordinary member can do
 
 | Role | Scope | What it adds |
 | --- | --- | --- |
-| Group organizer | One group | Accepts join requests, removes members, and hides or restores posts and comments in that group |
+| Group organizer | One group | Accepts join requests, removes members (who come back only when an organizer accepts their request), and hides or restores posts and comments in that group |
 | Group owner | One group | Everything an organizer does, and also names and removes organizers. An owner can't leave the group |
 | Page manager | One page | Edits the page and posts as the page |
 | Moderator | The whole community | Reviews reports and page claims, hides content, and warns or suspends members |

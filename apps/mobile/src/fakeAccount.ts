@@ -769,7 +769,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       state === 'active'
         ? ok([{ allowed: true, reason: null, active_days: 30, required_days: 30 }])
         : err('not_active'),
-    // Refuses what the server refuses (0032). Keeps no photo: the fake has no media.
+    // Refuses what the server refuses (0032, 0124). Keeps no photo: the fake has no media.
     create_group: (args) => {
       if (state !== 'active') return err('not_active');
       const name = String(args.name ?? '').trim();
@@ -781,7 +781,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
         Array.from(name).length > 80 ||
         Array.from(description).length > 1000 ||
         !['public', 'private'].includes(visibility) ||
-        !['open', 'approval'].includes(joinPolicy)
+        !['open', 'approval'].includes(joinPolicy) ||
+        (visibility === 'private' && joinPolicy === 'open')
       ) {
         return err('invalid');
       }
