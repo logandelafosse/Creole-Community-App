@@ -60,6 +60,12 @@ test.each(CASES)('%s, %s: a form screen makes room for the keyboard once', async
   expect(await keyboardRoom(`${id}-room`, os)).toBe(os === 'android' ? 300 : 0);
 });
 
+// 'handled': with the keyboard up, the first tap on a button presses it.
+test.each(FORMS)('%s: one tap reaches a button while the keyboard is up', async (id, form) => {
+  await render(form);
+  expect(screen.getByTestId(id).props.keyboardShouldPersistTaps).toBe('handled');
+});
+
 // The tabs with a search box lie between the app header and the tab bar. Here the
 // header ends at 90 and the bar starts at 740, over a keyboard at 500.
 test.each([

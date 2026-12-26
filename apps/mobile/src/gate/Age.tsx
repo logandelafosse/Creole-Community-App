@@ -91,7 +91,7 @@ export function Age({ client, readSignal, onDone, onIneligible }: Props) {
   }
 
   return (
-    <Placeholder title={term('screens.gate.age.title')} keyboardShouldPersistTaps="handled">
+    <Placeholder title={term('screens.gate.age.title')}>
       {!client ? (
         <Text tone="muted">{errorText('unavailable')}</Text>
       ) : (
