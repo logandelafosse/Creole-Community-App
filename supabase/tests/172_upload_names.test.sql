@@ -1,28 +1,26 @@
 -- 0142: Storage takes uploads under the names the app writes, and the daily clean-up
 -- also lists old files of any other shape.
 begin;
-select plan(29);
+select plan(30);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
+-- 'stored' or 'refused': an upload by the account under that whole name. The insert returns
+-- nothing, so only the upload policy decides, not the one for reading files.
+create function pg_temp.upload_as(account uuid, bucket text, file text) returns text
 language plpgsql as $$
-declare
-  result text;
 begin
   perform tests.set_member(account);
-  execute sql into result;
+  insert into storage.objects (bucket_id, name) values (bucket, file);
   perform tests.reset_role();
-  return result;
+  return 'stored';
 exception when others then
   perform tests.reset_role();
   return case when sqlerrm like 'new row violates row-level security%' then 'refused' else sqlerrm end;
 end $$;
 
--- 'stored' or 'refused': an upload by the account under a name in its own folder.
+-- The same under a name in the account's own folder.
 create function pg_temp.upload(account uuid, bucket text, rest text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
-    'with up as (insert into storage.objects (bucket_id, name) values (%L, %L) returning name)
-     select ''stored'' from up', bucket, account::text || '/' || rest))
+  select pg_temp.upload_as(account, bucket, account::text || '/' || rest)
 $$;
 
 select tests.make_member() as id \gset a_
@@ -51,11 +49,12 @@ from (values
 select is(pg_temp.upload(:'a_id', b, gen_random_uuid()::text || '/thumb.jpg'), 'refused',
   b || ' takes full.jpg only')
 from unnest(array['claims', 'feedback']) b;
-select is(
-  pg_temp.as_account(:'a_id', format(
-    'with up as (insert into storage.objects (bucket_id, name) values (''media'', %L) returning name)
-     select ''stored'' from up', :'b_id' || '/' || gen_random_uuid() || '/full.jpg')),
+select is(pg_temp.upload_as(:'a_id', 'media', :'b_id' || '/' || gen_random_uuid() || '/full.jpg'),
   'refused', 'someone else''s folder is refused');
+select tests.make_member() as id \gset s_
+select identity.advance(:'s_id', 'suspend') as state \gset susp_
+select is(pg_temp.upload(:'s_id', 'media', gen_random_uuid()::text || '/full.jpg'), 'refused',
+  'a suspended member''s own folder takes nothing');
 
 -- Clean-up. The young uploads above are not listed yet.
 select is((select count(*)::int from media.unregistered_uploads(500)), 0, 'a new upload has a day to be registered');
