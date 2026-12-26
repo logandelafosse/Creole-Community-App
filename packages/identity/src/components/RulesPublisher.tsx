@@ -15,7 +15,13 @@ type Current =
   | { kind: 'error'; code: string }
   | { kind: 'ready'; version: number | null; body: string };
 
-export function RulesPublisher({ client }: { client: Client }) {
+type Props = {
+  client: Client;
+  /** A new version is out, and the admin has to accept it too. */
+  onPublished?: () => void;
+};
+
+export function RulesPublisher({ client, onPublished }: Props) {
   const [current, setCurrent] = useState<Current>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState('');
@@ -78,6 +84,7 @@ export function RulesPublisher({ client }: { client: Client }) {
     }
     setNote({ text: t('screens.admin.rules.published', { version: res.value }), error: false });
     setAttempt((a) => a + 1);
+    onPublished?.();
   };
 
   return (

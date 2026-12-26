@@ -26,7 +26,8 @@ test('shows the current version and publishes an edited body after a confirm', a
       return ok(4);
     },
   });
-  const view = await render(<RulesPublisher client={client} />);
+  const onPublished = jest.fn();
+  const view = await render(<RulesPublisher client={client} onPublished={onPublished} />);
   expect(await screen.findByText('Current version: 3')).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith('get_rules', { lang: 'en' });
   expect(screen.getByLabelText('Rules in English').props.value).toBe('Old rules');
@@ -36,11 +37,13 @@ test('shows the current version and publishes an edited body after a confirm', a
   await fireEvent.changeText(screen.getByLabelText('Rules in English'), 'New rules\nLine two');
   await fireEvent.press(screen.getByRole('button', { name: 'Publish as version 4' }));
   expect(rpc).not.toHaveBeenCalledWith('publish_rules', expect.anything());
+  expect(onPublished).not.toHaveBeenCalled();
   expect(screen.getByText(/Every member must accept them again/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Yes, publish' }));
   expect(rpc).toHaveBeenCalledWith('publish_rules', { body_en: 'New rules\nLine two' });
   expect(await screen.findByText('Version 4 is published.')).toBeTruthy();
   expect(await screen.findByText('Current version: 4')).toBeTruthy();
+  expect(onPublished).toHaveBeenCalledTimes(1);
 });
 
 test('cannot publish an empty or unchanged body, and shows a refusal', async () => {
@@ -48,7 +51,8 @@ test('cannot publish an empty or unchanged body, and shows a refusal', async () 
     get_rules: () => current(1, 'Same'),
     publish_rules: () => err('forbidden'),
   });
-  await render(<RulesPublisher client={client} />);
+  const onPublished = jest.fn();
+  await render(<RulesPublisher client={client} onPublished={onPublished} />);
   const publish = await screen.findByRole('button', { name: 'Publish as version 2' });
   expect(publish.props.accessibilityState?.disabled).toBe(true);
   await fireEvent.changeText(screen.getByLabelText('Rules in English'), '   ');
@@ -59,4 +63,5 @@ test('cannot publish an empty or unchanged body, and shows a refusal', async () 
   await fireEvent.press(screen.getByRole('button', { name: 'Publish as version 2' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Yes, publish' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(onPublished).not.toHaveBeenCalled();
 });
