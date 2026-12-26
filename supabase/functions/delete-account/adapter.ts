@@ -33,8 +33,8 @@ export type RevokeApple = (account: string) => Promise<Result<AppleOutcome>>;
 
 /** Page size of `list`, and the most files one `remove` takes. */
 export const PAGE = 1000;
-/** The upload policy checks only the first folder, so every level is searched;
- * deeper than this, the account fails with `storage` rather than being skipped. */
+/** Files from before the upload policy checked the whole name may lie deeper, so every
+ * level is searched; deeper than this, the account fails with `storage` rather than being skipped. */
 export const MAX_DEPTH = 32;
 
 class StorageFailed extends Error {}
