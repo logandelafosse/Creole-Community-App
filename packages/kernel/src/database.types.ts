@@ -127,6 +127,9 @@ export type Database = {
 "cancel_event":
 { Args: { "event": string }; Returns: undefined
                            },
+"cancel_invite_code":
+{ Args: { "code_id": number }; Returns: boolean
+                           },
 "create_event":
 { Args: { "input": Json }; Returns: {
               "event_id": string,"post_id": string,"reason": string,"state": string
@@ -225,6 +228,9 @@ export type Database = {
 { Args: { "group": string }; Returns: {
               "description": string,"group_id": string,"join_policy": string,"may_post": boolean,"member_count": number,"my_role": string,"name": string,"photo_media_id": string,"requested": boolean,"visibility": string
             }[]
+                           },
+"get_invite_default_days":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "get_message_policy":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -356,7 +362,12 @@ export type Database = {
                            },
 "list_invite_codes":
 { Args: { "before_id"?: number }; Returns: {
-              "code_id": number,"created_at": string,"expires_at": string,"max_uses": number,"uses": number
+              "cancelled_at": string,"code_id": number,"created_at": string,"expires_at": string,"max_uses": number,"uses": number
+            }[]
+                           },
+"list_invite_uses":
+{ Args: { "code_id": number }; Returns: {
+              "access_state": string,"account_id": string,"name": string,"used_at": string
             }[]
                            },
 "list_join_requests":
@@ -442,6 +453,11 @@ export type Database = {
               "actor_id": string,"avatar_media_id": string,"blocked_at": string,"kind": string,"name": string
             }[]
                            },
+"my_muted":
+{ Args: { "cursor_at"?: string,"cursor_id"?: string,"page_size"?: number }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"kind": string,"muted_at": string,"name": string
+            }[]
+                           },
 "next_feedback_erasures":
 { Args: Record<PropertyKey, never>; Returns: {
               "erasure_id": number,"issue_number": number,"reference": string,"since": string
@@ -519,7 +535,7 @@ export type Database = {
                            },
 "relationship":
 { Args: { "actor": string }; Returns: {
-              "blocking": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
+              "blocking": boolean,"can_mute": boolean,"followed_by": boolean,"following": boolean,"muting": boolean
             }[]
                            },
 "remove_member":

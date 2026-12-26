@@ -17,6 +17,14 @@ const HOST =
 export const LINK_DOMAIN = readLinkDomain(process.env.EXPO_PUBLIC_LINK_DOMAIN);
 
 /**
+ * Whether the app offers Share: the one switch for every link sent out of the
+ * app. Off until the link site (K63) answers on LINK_DOMAIN and the app claims
+ * the domain; turn it on in the PR that adds the claim
+ * (docs/integrations.md, "Share links"). Links that arrive open either way.
+ */
+export const SHARE_LINKS_ON: boolean = false;
+
+/**
  * The configured link domain, lower case, when it is a bare host name; else
  * the default domain, with a warning in development (a scheme, a path or a port
  * there would make every link wrong).

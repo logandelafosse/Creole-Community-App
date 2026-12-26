@@ -1,6 +1,6 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
-import { getGate, isAccessState, isParticipant, touchActiveDay } from '../index';
+import { communityDay, getGate, isAccessState, isParticipant, touchActiveDay } from '../index';
 
 function fakeClient(result: Result<unknown>) {
   const rpc = jest.fn(async () => result);
@@ -65,4 +65,10 @@ describe('identity gate client', () => {
     expect(isAccessState('age_ineligible')).toBe(true);
     expect(isAccessState('admin')).toBe(false);
   });
+});
+
+it('counts days as the database does, in Louisiana time', () => {
+  const evening = communityDay(Date.parse('2027-01-11T02:00:00Z'));
+  expect(communityDay(Date.parse('2027-01-11T05:59:59Z'))).toBe(evening);
+  expect(communityDay(Date.parse('2027-01-11T06:00:00Z'))).not.toBe(evening);
 });

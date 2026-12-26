@@ -308,7 +308,7 @@ export function ProfileView({
         after={
           relationship.blocking ? null : (
             <View className="gap-2">
-              {relationship.muting ? null : (
+              {relationship.muting || !relationship.canMute ? null : (
                 <Button
                   testID="report-then-mute"
                   variant="secondary"

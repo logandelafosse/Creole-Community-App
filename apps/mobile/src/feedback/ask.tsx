@@ -11,30 +11,15 @@ import { term } from '@kv/localization';
 import { Button, Sheet } from '@kv/ui/native';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
 
+import { onFront } from '@/front';
 import { getClient } from '@/session';
 import { deviceStorage } from '@/storage';
 
-/**
- * Counts the times the app came back from the background; mounting counts as
- * the first. iOS reports inactive for Control Center, Face ID and system
- * dialogs: back to active from there is the same foreground.
- */
+/** Counts the times the app came back from the background; mounting counts as the first. */
 function useForegrounds(): number {
   const [count, setCount] = useState(0);
-  useEffect(() => {
-    // Mounted in the background, the first change to active is a new foreground.
-    let away = AppState.currentState === 'background';
-    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
-      if (next === 'background') away = true;
-      else if (next === 'active' && away) {
-        away = false;
-        setCount((n) => n + 1);
-      }
-    });
-    return () => sub.remove();
-  }, []);
+  useEffect(() => onFront(() => setCount((n) => n + 1)), []);
   return count;
 }
 

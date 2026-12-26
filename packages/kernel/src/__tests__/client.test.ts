@@ -76,6 +76,31 @@ describe('kernel client', () => {
     expect(res).toEqual({ ok: false, code: 'forbidden' });
   });
 
+  it('tells the app the code of each failed call, and nothing of the others', async () => {
+    const failed = jest.fn();
+    const answers = [
+      [400, { code: 'P0001', message: 'kv:not_active' }],
+      [403, { code: '42501', message: 'permission denied' }],
+      [403, { ok: false, code: 'rate_limited' }],
+      [200, 'new-id'],
+    ] as const;
+    const c = createClient<FakeDb>({
+      url: 'https://example.supabase.co',
+      publishableKey: 'sb_publishable_test',
+      storage: memory(),
+      fetch: jest.fn(async () => {
+        const [status, body] = answers[failed.mock.calls.length] ?? [200, null];
+        return new Response(JSON.stringify(body), { status });
+      }) as unknown as typeof fetch,
+      onFailure: failed,
+    });
+    await c.rpc('create_thing', { title: 'x' });
+    await c.view('posts_feed');
+    await expect(c.invoke('unfurl-link', {})).resolves.toEqual({ ok: false, code: 'rate_limited' });
+    await expect(c.rpc('create_thing', { title: 'x' })).resolves.toMatchObject({ ok: true });
+    expect(failed.mock.calls).toEqual([['not_active'], ['forbidden'], ['rate_limited']]);
+  });
+
   it('does not throw when the network fails', async () => {
     const f = jest.fn(async () => {
       throw new TypeError('Network request failed');

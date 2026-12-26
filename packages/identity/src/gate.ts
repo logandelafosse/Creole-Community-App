@@ -56,7 +56,12 @@ export async function saveUiLanguage(client: Client, lang: UiLanguage): Promise<
   return res.ok ? ok(null) : res;
 }
 
-/** Records today as an active day. Call when the session refreshes; true when today was new. */
+/** The day `touchActiveDay` records: the database's `identity.day_time_zone`, not the phone's. */
+export function communityDay(now: number): string {
+  return new Date(now).toLocaleDateString('en-US', { timeZone: 'America/Chicago' });
+}
+
+/** Records today as an active day. Call when a member opens the app; true when today was new. */
 export async function touchActiveDay(client: Client): Promise<Result<boolean>> {
   return client.rpc('touch_active_day', {});
 }

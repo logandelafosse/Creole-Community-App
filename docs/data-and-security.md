@@ -77,9 +77,10 @@ In the following table, *members* means active accounts that accepted the curren
 | Reports | Moderators see who reported. The reported member never does. An organizer sees reports about their group without the reporter's name |
 | The proof sent with a page claim | Moderators. The person who made the claim can open only the photos they sent |
 | A person's email address, and their name from Google or Apple | Admins, only while that person waits for approval |
+| Who joined with an invite code | Admins. The name doesn't show while the person's account is waiting to be deleted |
 | Photos | See [Photos](architecture.md#photos) |
 
-Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. When a member mutes someone, only the member who muted stops seeing the other's posts and comments.
+Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. When a member mutes someone, only the member who muted stops seeing the other's posts and comments. Settings lists the people and pages a member blocks and mutes, so they can undo it. A page that a source publishes as, such as the one behind News, can't be muted.
 
 People who run the hosted project are outside these rules. Anyone with the database password or the service role key can read everything.
 
@@ -117,7 +118,7 @@ Some data has no time limit:
 
 - Private messages stay until the account of the person who wrote them is erased. A direct conversation goes, with both people's messages, when either account is erased.
 - An event that couldn't be delivered stays until a person handles it. See [Outbox lag](runbook/outbox-lag.md).
-- When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased.
+- When a member deletes one of their own posts or comments, it disappears from the app at once. Its text, and the earlier versions of a post, stay in the database until the account is erased. An event's post can't be edited, and can't be deleted while the event is on: the member changes or cancels the event, and the people going are told. Once the event is over, or it's cancelled and the notice has gone out, the member can delete the post, and the event goes with it.
 - An account that stops at the age step or the rules step, or that waits for an admin's decision, stays until someone deletes it.
 - Evidence from reports, and from holds, stays as long as the account exists. The 365 days start when the account is erased.
 - The feedback settings cover the records in the database. The GitHub issue that holds the text has no time limit. The app asks for it to be erased only when the member's account is erased.

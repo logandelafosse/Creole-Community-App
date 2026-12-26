@@ -255,7 +255,9 @@ export function usePostDetail(client: Client, postId: string) {
   const deletePost = useCallback(async () => {
     setActionError(null);
     const res = await removePost(client, postId);
-    if (!res.ok) setActionError(res.code);
+    // Only an event's post is refused as invalid: its event is still on, or people are
+    // still being told that it was cancelled.
+    if (!res.ok) setActionError(res.code === 'invalid' ? 'event_post_kept' : res.code);
     return res.ok;
   }, [client, postId]);
 
