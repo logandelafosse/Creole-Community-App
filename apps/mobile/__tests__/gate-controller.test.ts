@@ -4,6 +4,7 @@ import { waitFor } from '@testing-library/react-native';
 import { createGateController } from '@/gate/controller';
 import * as media from '@/media/avatars';
 import * as removed from '@/post/removed';
+import { loadMyProfile, myProfile } from '@/profile/store';
 
 import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
 
@@ -126,6 +127,29 @@ describe('gate controller', () => {
     expect(clear).toHaveBeenCalledTimes(1);
     expect(forget).toHaveBeenCalledTimes(1);
     expect(forgetAccount).toHaveBeenCalledTimes(1);
+  });
+
+  test('signing out, or in as someone else, empties the stored profile', async () => {
+    const fake = fakeAccountClient();
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    await loadMyProfile(fake.client);
+    fake.setSignedIn(true); // A token refresh: the profile stays.
+    expect(myProfile()?.actorId).toBe('actor-1');
+    fake.setSignedIn(false);
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'step', step: '/sign-in' }));
+    expect(myProfile()).toBeNull();
+
+    fake.setSignedIn(true, 'acct-2');
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    await loadMyProfile(fake.client);
+    expect(myProfile()).not.toBeNull();
+    fake.setSignedIn(true, 'acct-3');
+    expect(myProfile()).toBeNull();
   });
 
   test('another account signing in without a sign-out is treated as one', async () => {

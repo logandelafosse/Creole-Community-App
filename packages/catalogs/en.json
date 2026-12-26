@@ -329,7 +329,10 @@
         "invite_only": "Invite code needed",
         "approval": "An admin approves each account",
         "open": "Anyone can join",
-        "saved": "Sign-up mode saved."
+        "saved": "Sign-up mode saved.",
+        "openConfirm": "Let anyone join? People can then sign up without an invite code or an admin's approval.",
+        "openYes": "Yes, let anyone join",
+        "openNo": "Keep it as it is"
       },
       "codes": {
         "title": "Invite codes",
@@ -407,6 +410,15 @@
           "admin": "Make {{name}} an admin",
           "moderator": "Make {{name}} a moderator"
         },
+        "makeConfirm": {
+          "admin": "Make {{name}} an admin? They can then do everything on this screen: give out invite codes, change who can sign up, and name or remove admins.",
+          "moderator": "Make {{name}} a moderator? They can then review reports, hide content, and warn or suspend members."
+        },
+        "makeYes": {
+          "admin": "Yes, make admin",
+          "moderator": "Yes, make moderator"
+        },
+        "makeNo": "Don't change",
         "granted": {
           "admin": "{{name}} is now an admin.",
           "moderator": "{{name}} is now a moderator."

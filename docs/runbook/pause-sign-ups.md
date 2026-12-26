@@ -13,7 +13,7 @@ Accounts left waiting are removed by the daily cleanup once declined (Admin, "Wa
 
 ## Resume
 
-1. Admin, "Who can sign up": back to "Invite code needed" or "Anyone can join".
+1. Admin, "Who can sign up": back to "Invite code needed" or "Anyone can join" ("Anyone can join" asks you to confirm).
 2. Make new invite codes if needed (Admin, "Invite codes").
 3. Approve or decline everyone who waited.
 

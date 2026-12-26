@@ -234,9 +234,16 @@ Every five minutes, the `health-watch` function reads the project's health check
 
 ## Share links
 
-Sharing a post, event, group, or profile makes a link at `links.nouzot.app`. The format is in `packages/kernel/src/links.ts`, and the `EXPO_PUBLIC_LINK_DOMAIN` setting can override the domain.
+A link to a post, event, group, or profile starts with `https://links.nouzot.app`. The app offers Share on posts that anyone can read, which includes an event's post. The format is in `packages/kernel/src/links.ts`, and the `EXPO_PUBLIC_LINK_DOMAIN` setting can override the domain.
 
-The site that answers those links isn't built, and `link-site/` is an empty placeholder. The app's configuration doesn't claim the domain yet either. Until both are done, shared links don't open the app from outside.
+The site that answers those links isn't built, and `link-site/` is an empty placeholder. The app's configuration doesn't claim the domain yet either. Until both are done, shared links don't open the app from outside, so the app shows no Share button.
+
+To turn sharing on, do the following:
+
+1. Build the link site, point DNS for `links.nouzot.app` at it, and check that a link such as `https://links.nouzot.app/p/<post id>` opens a page.
+2. In `apps/mobile/app.config.ts`, claim the domain for iOS (associated domains) and Android (app links).
+3. In the same pull request, set `SHARE_LINKS_ON` to `true` in `packages/kernel/src/links.ts`, and change its test.
+4. Make a new build. A build from before this change keeps Share hidden.
 
 ## Web hosting
 

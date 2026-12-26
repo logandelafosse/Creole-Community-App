@@ -101,6 +101,8 @@ Never commit these files or paste their values into an issue or a pull request.
    node scripts/db/migrate.mjs verify --env dev
    ```
 
+   It prints one line for each problem it finds, such as a table without row-level security, or data that belongs only to the local stack.
+
 For production, use `--env prod`. The script asks you to type the project ref before it changes anything.
 
 Each migration runs in its own transaction. If one fails, that migration is rolled back, and the ones before it stay.
