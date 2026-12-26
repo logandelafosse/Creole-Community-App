@@ -1,6 +1,6 @@
 -- 0141: api.media_view lists a photo's record to the people who may see the photo.
 begin;
-select plan(52);
+select plan(64);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -129,6 +129,43 @@ values (:'c_id', actors.actor_of(:'a_id')), (:'c_id', actors.actor_of(:'dm_id'))
 select is(pg_temp.gets(:'dm_id', :'ava_id'), 'yes',
   'a direct conversation still shows the other person''s photo');
 select is(pg_temp.gets(:'blk_id', :'ava_id'), 'no', 'to the two people in it');
+update messaging.participants set left_at = now()
+where conversation_id = :'c_id' and actor_id = actors.actor_of(:'dm_id');
+select is(pg_temp.gets(:'dm_id', :'ava_id'), 'no', 'and not once they have left it');
+update messaging.participants set left_at = null where conversation_id = :'c_id';
+insert into messaging.conversations (kind, title) values ('group_chat', 'Night Owls')
+returning conversation_id as id \gset gc_
+insert into messaging.participants (conversation_id, actor_id)
+values (:'gc_id', actors.actor_of(:'a_id')), (:'gc_id', actors.actor_of(:'blk_id'));
+select is(pg_temp.gets(:'blk_id', :'ava_id'), 'no', 'a group chat with them does not show it');
+
+insert into messaging.conversations (kind, direct_pair)
+values ('direct', array[least(actors.actor_of(:'m_id'), actors.actor_of(:'blk_id')),
+                        greatest(actors.actor_of(:'m_id'), actors.actor_of(:'blk_id'))])
+returning conversation_id as id \gset mc_
+insert into messaging.participants (conversation_id, actor_id)
+values (:'mc_id', actors.actor_of(:'m_id')), (:'mc_id', actors.actor_of(:'blk_id'));
+select is(pg_temp.gets(:'blk_id', :'ava_id'), 'no', 'nor does a conversation with someone else');
+
+-- A suspended member. The first photo shows by the profile's rule, the second only by the
+-- conversation.
+select tests.make_member() as id \gset s_
+select pg_temp.block(:'a_id', :'s_id');
+insert into messaging.conversations (kind, direct_pair)
+values ('direct', array[least(actors.actor_of(:'a_id'), actors.actor_of(:'s_id')),
+                        greatest(actors.actor_of(:'a_id'), actors.actor_of(:'s_id'))])
+returning conversation_id as id \gset sc_
+insert into messaging.participants (conversation_id, actor_id)
+values (:'sc_id', actors.actor_of(:'a_id')), (:'sc_id', actors.actor_of(:'s_id'));
+select pg_temp.photo(:'m_id', 'avatar') as id \gset mava_
+insert into actors.member_profiles (actor_id, display_name, avatar_media_id)
+values (actors.actor_of(:'m_id'), 'Test Member', :'mava_id')
+on conflict (actor_id) do update set avatar_media_id = excluded.avatar_media_id;
+select is(pg_temp.gets(:'s_id', :'mava_id') || pg_temp.gets(:'s_id', :'ava_id'), 'yesyes',
+  'a member gets another member''s photo and that of someone they talk with');
+select identity.advance(:'s_id', 'suspend') as state \gset susp_
+select is(pg_temp.gets(:'s_id', :'mava_id'), 'no', 'a suspended member does not get another member''s');
+select is(pg_temp.gets(:'s_id', :'ava_id'), 'no', 'nor that of someone they have a conversation with');
 
 -- A hidden profile.
 insert into moderation.hidden_subjects (subject_type, subject_id)
@@ -139,7 +176,7 @@ select is(pg_temp.gets(:'org_id', :'ava_id') || pg_temp.gets(:'dm_id', :'ava_id'
   'nor in a group, a conversation or to staff, whose lists leave it out');
 select is(pg_temp.gets(:'a_id', :'ava_id'), 'yes', 'its owner still gets it');
 select pg_temp.block(:'m_id', :'a_id');
-select is(pg_temp.gets(:'m_id', :'ava_id'), 'yes', 'and the list of people I blocked still shows it');
+select is(pg_temp.gets(:'m_id', :'ava_id'), 'no', 'the list of people I blocked does not show it');
 delete from graph.blocks where blocker_actor_id = actors.actor_of(:'m_id');
 delete from moderation.hidden_subjects where subject_type = 'profile';
 
@@ -151,6 +188,14 @@ select is(pg_temp.gets(:'blk_id', :'gp_id'), 'yes', 'a group''s photo shows to i
 select is(pg_temp.gets(:'m_id', :'gp_id'), 'yes', 'and to everyone who can find the group');
 select is(pg_temp.gets(:'gate_id', :'gp_id'), 'no', 'not to an account still signing up');
 select is(pg_temp.gets(:'m_id', :'gone_id'), 'no', 'a group photo no group uses does not show');
+update groups.groups set state = 'archived' where group_id = :'g_id';
+select is(pg_temp.gets(:'blk_id', :'gp_id') || pg_temp.gets(:'m_id', :'gp_id')
+          || pg_temp.gets(:'mod_id', :'gp_id') || pg_temp.gets(:'adm_id', :'gp_id'), 'nononono',
+  'an archived group''s photo shows to no member, nor to staff');
+select is(pg_temp.gets(:'org_id', :'gp_id'), 'yes', 'only to the member who uploaded it');
+select is(pg_temp.gets(:'org_id', :'ava_id'), 'no',
+  'and its organizer no longer gets the photo of a member who blocked them');
+update groups.groups set state = 'active' where group_id = :'g_id';
 
 -- Post photos -----------------------------------------------------------------------
 select pg_temp.photo(:'a_id', 'post') as id \gset pub_
@@ -208,6 +253,7 @@ select identity.advance(:'a_id', 'request_deletion');
 select is(pg_temp.gets(:'a_id', :'ava_id'), 'no', 'an account waiting to be deleted reads no photo');
 select is(pg_temp.gets(:'m_id', :'ava_id') || pg_temp.gets(:'m_id', :'pub_id'), 'nono',
   'and its photos stop showing');
+select is(pg_temp.gets(:'dm_id', :'ava_id'), 'no', 'also to someone they have a conversation with');
 
 -- Who may ask ------------------------------------------------------------------------
 select is(
@@ -235,12 +281,23 @@ select actors.actor_of(c.account_id), 'Member ' || c.n, c.avatar from crowd c
 on conflict (actor_id) do update set avatar_media_id = excluded.avatar_media_id;
 insert into content.posts (author_actor_id, account_id, photo_media_ids, content_language)
 select actors.actor_of(c.account_id), c.account_id, array[c.photo], 'en' from crowd c;
+-- The reader talks with each of them.
+insert into messaging.conversations (kind, direct_pair)
+select 'direct', array[least(actors.actor_of(:'m_id'), x.actor_id), greatest(actors.actor_of(:'m_id'), x.actor_id)]
+from (select actors.actor_of(c.account_id) as actor_id from crowd c) x;
+insert into messaging.participants (conversation_id, actor_id)
+select c.conversation_id, x.actor_id
+from messaging.conversations c cross join lateral unnest(c.direct_pair) x (actor_id)
+where actors.actor_of(:'m_id') = any (c.direct_pair)
+on conflict do nothing;
 analyze media.media; analyze actors.member_profiles; analyze content.posts; analyze actors.actors;
+analyze messaging.conversations; analyze messaging.participants;
 
 create function pg_temp.scans(account uuid, ids uuid[]) returns text
 language plpgsql as $$
 declare
-  rels regclass[] := array['media.media', 'actors.member_profiles', 'content.posts'];
+  rels regclass[] := array['media.media', 'actors.member_profiles', 'content.posts',
+                            'messaging.conversations'];
   before bigint := (select sum(pg_stat_get_xact_numscans(r)) from unnest(rels) r);
   n integer;
 begin
@@ -254,6 +311,13 @@ select is(pg_temp.scans(:'m_id', array(select avatar from crowd where n <= 50)),
   '50 rows, 0 table scans', 'fifty profile photos are found through indexes');
 select is(pg_temp.scans(:'m_id', array(select photo from crowd where n <= 50)),
   '50 rows, 0 table scans', 'and so are fifty post photos');
+-- Someone who blocked the reader, so only the conversation shows the photo.
+select pg_temp.block(account_id, :'m_id') from crowd where n = 60;
+select pg_stat_get_xact_numscans('messaging.conversations_direct_pair'::regclass) as n \gset pairs_
+select is(pg_temp.gets(:'m_id', (select avatar from crowd where n = 60)), 'yes',
+  'among many conversations the one with this person is found');
+select cmp_ok(pg_stat_get_xact_numscans('messaging.conversations_direct_pair'::regclass), '>', :pairs_n::bigint,
+  'by the two people in it');
 
 select * from finish();
 rollback;

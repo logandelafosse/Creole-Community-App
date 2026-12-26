@@ -8,7 +8,8 @@
 --   feedback        its owner only (as before)
 --   profile photo   people who may see the profile, as in api.actor_view, and the places
 --                   that show someone past a block: the viewer's own blocked and muted
---                   lists, an organizer's member and request lists, a direct conversation
+--                   lists, an organizer's member and request lists, a direct conversation.
+--                   A hidden profile's photo shows to its owner only
 --   group photo     every member, while the group is active: search shows private groups too
 --   post photo      whoever may see a post that holds it (content.visible_to)
 --   in a case       also whoever may open a moderation case that names the photo (0112)
@@ -19,8 +20,7 @@
 --
 -- Security summary: media_visible narrowed; five new select policies on media.media; three
 -- new helpers (security definer, search_path pinned, executable by authenticated only)
--- that answer yes or no for auth.uid(); graph.has_blocked is for them, with no grants. No
--- Storage policy changes.
+-- that answer yes or no for auth.uid(). No Storage policy changes.
 
 -- media --------------------------------------------------------------------------
 
@@ -34,22 +34,6 @@ alter policy media_visible on media.media
                or (select identity.has_role((select auth.uid()), 'admin'))))
     )
   );
-
--- graph -------------------------------------------------------------------------
-
--- True when `viewer` blocked `actor`, whatever the other way round. For this file's
--- definer function; no role is granted it.
-create function graph.has_blocked(viewer uuid, actor uuid)
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
-  select exists (
-    select from graph.blocks k
-    where k.blocker_actor_id = has_blocked.viewer and k.blocked_actor_id = has_blocked.actor)
-$$;
-revoke all on function graph.has_blocked(uuid, uuid) from public, anon;
 
 -- moderation --------------------------------------------------------------------
 
@@ -68,8 +52,8 @@ create index member_profiles_avatar on actors.member_profiles (avatar_media_id)
 create index groups_photo on groups.groups (photo_media_id) where photo_media_id is not null;
 
 -- True when the caller may see the member whose profile photo this is. The profile's own
--- rule first (api.actor_view), then the lists that show a member past a block. A hidden
--- profile's photo shows only in the list of people the caller blocked.
+-- rule first (api.actor_view), then the lists that show a member past a block. No read
+-- gives out a hidden profile's photo, so none of them shows it here.
 create function groups.avatar_visible(media uuid)
 returns boolean
 language sql
@@ -83,25 +67,20 @@ as $$
     cross join (select auth.uid() as account, actors.actor_of(auth.uid()) as actor_id) me
     where p.avatar_media_id = avatar_visible.media
       and me.actor_id is not null
+      and not moderation.is_hidden('profile', a.actor_id)
       and (
-        graph.has_blocked(me.actor_id, a.actor_id)
-        or (
-          not moderation.is_hidden('profile', a.actor_id)
-          and (
-            not graph.blocked_between(me.actor_id, a.actor_id)
-            or graph.sees_past_block(me.account, a.actor_id)
-            or graph.hides(me.actor_id, a.actor_id)
-            or exists (
-              select from groups.memberships mine
-              join groups.groups g on g.group_id = mine.group_id and g.state = 'active'
-              where mine.actor_id = me.actor_id and mine.role in ('organizer', 'owner')
-                and (exists (select from groups.memberships m
-                             where m.group_id = g.group_id and m.actor_id = a.actor_id)
-                     or exists (select from groups.join_requests r
-                                where r.group_id = g.group_id and r.actor_id = a.actor_id
-                                  and r.state = 'pending')))
-          )
-        )
+        not graph.blocked_between(me.actor_id, a.actor_id)
+        or graph.sees_past_block(me.account, a.actor_id)
+        or graph.hides(me.actor_id, a.actor_id)
+        or exists (
+          select from groups.memberships mine
+          join groups.groups g on g.group_id = mine.group_id and g.state = 'active'
+          where mine.actor_id = me.actor_id and mine.role in ('organizer', 'owner')
+            and (exists (select from groups.memberships m
+                         where m.group_id = g.group_id and m.actor_id = a.actor_id)
+                 or exists (select from groups.join_requests r
+                            where r.group_id = g.group_id and r.actor_id = a.actor_id
+                              and r.state = 'pending')))
       ))
 $$;
 
