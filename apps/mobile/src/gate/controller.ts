@@ -140,12 +140,6 @@ export function createGateController({
   }
 
   async function refresh() {
-    if (client && signedIn === null && error) {
-      // Back to loading: auth-js tries for up to half a minute.
-      error = null;
-      update();
-      return readSession(client, retrySession);
-    }
     if (!client || !signedIn) return;
     const mine = ++reads;
     const res = await getGate(client);
@@ -169,6 +163,13 @@ export function createGateController({
     const session = await read(c);
     const now = session.ok && session.value;
     await onSession(now, now ? await signedInAccount(c) : null);
+  }
+
+  /** Retry, while a kept session can't be checked: loading, as auth-js tries for up to half a minute. */
+  function askAgain(c: Client) {
+    error = null;
+    update();
+    return readSession(c, retrySession);
   }
 
   async function onSession(now: boolean, account: string | null) {
@@ -235,7 +236,7 @@ export function createGateController({
         await readSession(client, hasSession);
       })();
     },
-    refresh,
+    refresh: () => (client && signedIn === null && error ? askAgain(client) : refresh()),
     chooseLanguage() {
       setUiLanguage(uiLanguage());
       languageChosen = true;
