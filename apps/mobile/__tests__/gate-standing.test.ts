@@ -174,6 +174,20 @@ describe('back at the front', () => {
     expect(rpc).toHaveBeenLastCalledWith('save_ui_language', { lang: 'en' });
     expect(account.uiLanguage).toBe('en');
   });
+
+  test("a language saved late for the account that left doesn't count for the next one", async () => {
+    const { account, rpc, setSignedIn } = await open();
+    const saving = deferred<never>();
+    rpc.mockReturnValueOnce(saving.promise);
+    await act(async () => setUiLanguage('fr'));
+    await act(async () => setSignedIn(true, 'acct-2'));
+    await waitFor(() => expect(uiLanguage()).toBe('en'));
+    await act(() => saving.resolve(ok(null) as never));
+    rpc.mockClear();
+    await act(async () => setUiLanguage('fr'));
+    expect(rpc).toHaveBeenCalledWith('save_ui_language', { lang: 'fr' });
+    expect(account.uiLanguage).toBe('fr');
+  });
 });
 
 describe('a call refused for the account’s standing', () => {
