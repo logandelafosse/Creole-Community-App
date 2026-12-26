@@ -223,13 +223,13 @@ select is(pg_temp.as_nobody('select api.create_group(''X'', null, null, ''public
   || '|' || pg_temp.as_nobody('select allowed::text from api.can_create_group()'),
   'kv:unauthenticated|kv:unauthenticated', 'a caller with no account is refused by both');
 select ok(not has_function_privilege('anon',
-  'api.create_group(text,text,uuid,text,text)', 'execute'), 'anon may not create a group');
+  'api.create_group(text,text,uuid,text,text,uuid)', 'execute'), 'anon may not create a group');
 select ok(not has_function_privilege('anon', 'api.can_create_group()', 'execute'),
   'anon may not ask whether it may');
 select ok(not has_function_privilege('public',
-  'api.create_group(text,text,uuid,text,text)', 'execute'), 'public may not create a group');
+  'api.create_group(text,text,uuid,text,text,uuid)', 'execute'), 'public may not create a group');
 select ok(exists (select from kernel.write_rpcs
-                  where object = 'api.create_group(text,text,uuid,text,text)'),
+                  where object = 'api.create_group(text,text,uuid,text,text,uuid)'),
   'create_group is registered as a write');
 select ok(exists (select from kernel.config where key = 'groups.create_min_active_days'
                   and value = '30'::jsonb), 'the threshold defaults to 30 days');

@@ -89,7 +89,7 @@ export type Database = {
             }[]
                            },
 "add_comment":
-{ Args: { "acting_as": string,"post": string,"text": string }; Returns: {
+{ Args: { "acting_as": string,"key"?: string,"post": string,"text": string }; Returns: {
               "comment_id": string,"reason": string,"state": string
             }[]
                            },
@@ -131,12 +131,12 @@ export type Database = {
 { Args: { "code_id": number }; Returns: boolean
                            },
 "create_event":
-{ Args: { "input": Json }; Returns: {
+{ Args: { "input": Json,"key"?: string }; Returns: {
               "event_id": string,"post_id": string,"reason": string,"state": string
             }[]
                            },
 "create_group":
-{ Args: { "description"?: string,"join_policy"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
+{ Args: { "description"?: string,"join_policy"?: string,"key"?: string,"name": string,"photo"?: string,"visibility"?: string }; Returns: string
                            },
 "create_group_chat":
 { Args: { "actor_ids": (string)[],"title": string }; Returns: string
@@ -145,7 +145,7 @@ export type Database = {
 { Args: { "count": number,"expires_at"?: string,"max_uses"?: number }; Returns: (string)[]
                            },
 "create_post":
-{ Args: { "acting_as": string,"content_language": string,"group"?: string,"link"?: string,"photo_ids"?: (string)[],"text"?: string }; Returns: {
+{ Args: { "acting_as": string,"content_language": string,"group"?: string,"key"?: string,"link"?: string,"photo_ids"?: (string)[],"text"?: string }; Returns: {
               "post_id": string,"reason": string,"state": string
             }[]
                            },
@@ -587,7 +587,7 @@ export type Database = {
             }[]
                            },
 "send":
-{ Args: { "conversation": string,"text": string }; Returns: string
+{ Args: { "conversation": string,"key"?: string,"text": string }; Returns: string
                            },
 "set_going":
 { Args: { "event": string,"going": boolean }; Returns: number

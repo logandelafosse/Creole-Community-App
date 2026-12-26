@@ -37,7 +37,7 @@ The following table lists each schema and its main data. For the exact columns, 
 | `library` | Learning resources |
 | `sources` | Articles from outside feeds, and the state of each sync |
 | `notifications` | The notification list, settings, push tokens, and the push queue |
-| `kernel` | Configuration, events, job records, and the steps of an account purge |
+| `kernel` | Configuration, events, job records, the keys of recent sends (IDs and a hash, no text), and the steps of an account purge |
 | `ops` | Health checks and daily service measures |
 
 Supabase Auth stores email addresses, sessions, and the name that Google or Apple shares in its own `auth` schema. Some details to know:
@@ -109,6 +109,7 @@ Scheduled jobs remove data when its time is over. The following periods are the 
 | Notifications in the app's list, seen or not | 90 days | `notifications.keep_days` |
 | Delivered events (IDs only) | 90 days | `kernel.events_keep_days` |
 | Records of scheduled jobs | 90 days | `ops.job_runs_keep_days` |
+| The key of a post, comment, message, event, or group that was sent, with its result (IDs and a hash, no text) | 7 days | `kernel.request_keys_keep_days` |
 | Daily service measures | 13 months | `ops.sli_daily_keep_months` |
 | Reply address sent with feedback | 90 days | `feedback.reply_email_keep_days` |
 | Feedback screenshots | 180 days | `feedback.screenshot_keep_days` |
