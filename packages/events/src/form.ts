@@ -67,7 +67,24 @@ export function parseDate(input: string): string | null {
   return d.toISOString().slice(0, 10) === m[0] ? m[0] : null;
 }
 
-/** Checks the form; `fields` is set only when nothing is wrong. */
+/** The calendar day after a real one, whatever the clocks do that night. */
+export function dayAfter(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The day the event ends when its end is earlier on the clock than its start; else null. */
+export function endsNextDay(
+  draft: Pick<EventDraft, 'date' | 'startTime' | 'endTime'>,
+): string | null {
+  const date = parseDate(draft.date);
+  const start = parseTime(draft.startTime);
+  const end = parseTime(draft.endTime);
+  return date && start && end && end < start ? dayAfter(date) : null;
+}
+
+/** Checks the form; an end earlier than the start is the next day's. `fields` is set only when nothing is wrong. */
 export function validateEvent(draft: EventDraft): {
   errors: EventErrors;
   fields: EventFields | null;
@@ -92,7 +109,7 @@ export function validateEvent(draft: EventDraft): {
   if (!date) errors.date = 'invalid';
   if (!start) errors.startTime = 'invalid';
   if (draft.endTime.trim() && !end) errors.endTime = 'invalid';
-  else if (start && end && end <= start) errors.endTime = 'before_start';
+  else if (start && end && end === start) errors.endTime = 'before_start';
 
   if (Object.keys(errors).length > 0 || !date || !start) return { errors, fields: null };
   return {
@@ -101,7 +118,7 @@ export function validateEvent(draft: EventDraft): {
       title,
       description: description || null,
       startsAt: `${date}T${start}`,
-      endsAt: end ? `${date}T${end}` : null,
+      endsAt: end ? `${endsNextDay(draft) ?? date}T${end}` : null,
       timeZone: draft.timeZone,
       mode: draft.mode,
       place: online ? null : place,
