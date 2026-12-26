@@ -82,6 +82,8 @@ In the following table, *members* means active accounts that accepted the curren
 
 Blocks and mutes change these answers. When one member blocks another, neither sees the other's posts, comments, or profile. The other's name still shows in a direct conversation they already had, to an organizer who has that person's request to join a group, and in the lists that staff work from. A member who blocks a moderator or an admin still doesn't see them, but the moderator or admin keeps seeing that member's profile, posts, and comments. A group's organizers keep seeing that member in their group's posts, comments, and member list. This stops when the person is suspended or loses the role, and a block or mute that the staff member makes still hides the other. When a member mutes someone, only the member who muted stops seeing the other's posts and comments. Settings lists the people and pages a member blocks and mutes, so they can undo it. A page that a source publishes as, such as the one behind News, can't be muted.
 
+When a moderator hides a member's profile, other members don't see that person's name, photo, or follow lists anywhere, including in the list of people they block and in push notifications. The person still sees their own profile, posts, comments, and likes. While an account is suspended or waiting for deletion, its profile and follow lists aren't available to anyone else.
+
 People who run the hosted project are outside these rules. Anyone with the database password or the service role key can read everything.
 
 ## Moderation
