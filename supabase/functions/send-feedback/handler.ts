@@ -341,6 +341,8 @@ export const spec: FunctionSpec<FeedbackInput, { reference: string }, SendFeedba
   name: 'send-feedback',
   callers: ['member', 'visitor'],
   parse,
+  // The text and detail parse() takes, at six bytes a character, and the rest.
+  maxBodyBytes: 128 * 1024,
   handle: async (input, a, caller) => {
     if (caller.kind !== 'member' && caller.kind !== 'visitor') return err('forbidden');
     // The member check ate the run's budget (and, timed out, left a visitor).
