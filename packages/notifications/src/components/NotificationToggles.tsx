@@ -5,7 +5,7 @@ import { Card, ErrorState, SwitchRow, Text } from '@kv/ui/native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
-import { getPreferences, setPreference, type NotificationType, type Preference } from '../index';
+import { getPreferences, setPreference, type Preference, type SwitchType } from '../index';
 
 const TITLE = term('notifications.settings.title');
 
@@ -37,7 +37,7 @@ const fresh = (client: Client | null, attempt = 0): Read => ({
 
 export function NotificationToggles({ client }: NotificationTogglesProps) {
   const [read, setRead] = useState(() => fresh(client));
-  const [busy, setBusy] = useState<NotificationType | null>(null);
+  const [busy, setBusy] = useState<SwitchType | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A new client starts over: nothing of the old one's stays on screen.
   if (read.client !== client) {
@@ -73,10 +73,10 @@ export function NotificationToggles({ client }: NotificationTogglesProps) {
     };
   }, [client, attempt]);
 
-  const put = (type: NotificationType, on: boolean) =>
+  const put = (type: SwitchType, on: boolean) =>
     setRead((r) => ({ ...r, prefs: r.prefs.map((p) => (p.type === type ? { type, on } : p)) }));
 
-  const change = async (type: NotificationType, on: boolean) => {
+  const change = async (type: SwitchType, on: boolean) => {
     if (!client || busy) return;
     put(type, on);
     setBusy(type);

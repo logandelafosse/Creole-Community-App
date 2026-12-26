@@ -79,6 +79,19 @@ describe('renderMessage', () => {
     }
   });
 
+  it('says only that there is a decision, since others can read a lock screen', () => {
+    expect(renderMessage('en', 'warning', {})).toEqual({
+      title: 'A note from the moderators',
+      body: 'Open the app to read it.',
+    });
+    expect(renderMessage('en', 'content_hidden', {})?.title).toBe(
+      'Something you shared was hidden',
+    );
+    expect(renderMessage('en', 'join_answer', { group: 'Fiddlers' })?.body).toBe(
+      "There's an answer to your request to join Fiddlers.",
+    );
+  });
+
   it('never puts message text in a message push (the preview rule)', () => {
     const text = renderMessage('en', 'new_message', { name: 'Ana', text: 'Secret words' });
     expect(JSON.stringify(text)).not.toContain('Secret words');

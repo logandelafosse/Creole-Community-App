@@ -194,6 +194,43 @@ describe('listNotifications', () => {
     ]);
   });
 
+  test('a decision about me names nobody, says what it was, and leads somewhere that opens', async () => {
+    const own = { actor_id: null, params: {} };
+    const { client, view } = listClient(
+      ok([
+        row(7, { ...own, type: 'warning', subject_type: 'sanction', subject_id: 's1' }),
+        row(6, { ...own, type: 'content_hidden', subject_id: 'p6' }),
+        row(5, { ...own, type: 'content_hidden', subject_type: 'comment', subject_id: 'c5' }),
+        row(4, {
+          ...own,
+          type: 'join_answer',
+          params: { group_id: 'g1', result: 'approved' },
+          subject_type: 'group',
+          subject_id: 'g1',
+        }),
+        row(3, {
+          ...own,
+          type: 'join_answer',
+          params: { group_id: 'g2', result: 'declined' },
+          subject_type: 'group',
+          subject_id: 'g2',
+        }),
+        // Neither says enough for a sentence.
+        row(2, { ...own, type: 'content_hidden', subject_type: 'profile' }),
+        row(1, { ...own, type: 'join_answer', params: { group_id: 'g3', result: 'rejected' } }),
+      ]),
+    );
+    const res = await listNotifications(client);
+    expect(res.ok && res.value.items.map((i) => [i.type, i.variant, i.actor, i.target])).toEqual([
+      ['warning', null, null, { kind: 'rules', id: 's1' }],
+      ['content_hidden', 'post', null, { kind: 'rules', id: 'p6' }],
+      ['content_hidden', 'comment', null, { kind: 'rules', id: 'c5' }],
+      ['join_answer', 'approved', null, { kind: 'answered_group', id: 'g1' }],
+      ['join_answer', 'declined', null, { kind: 'answered_group', id: 'g2' }],
+    ]);
+    expect(view).not.toHaveBeenCalled();
+  });
+
   test('leaves out types this build does not know, and rows with no subject', async () => {
     const { client } = listClient(
       ok([row(2, { type: 'future_type' }), row(1, { params: {}, subject_id: null })]),
@@ -271,6 +308,10 @@ describe('preferences', () => {
         { type: 'new_message', on: true },
         { type: 'new_follower', on: true },
         { type: 'join_request', on: false },
+        { type: 'join_answer', on: true },
+        // Neither has a switch, whatever a server says.
+        { type: 'warning', on: true },
+        { type: 'content_hidden', on: true },
       ]),
     );
     expect(await getPreferences(client)).toEqual(
@@ -279,6 +320,7 @@ describe('preferences', () => {
         { type: 'reply', on: false },
         { type: 'new_follower', on: true },
         { type: 'join_request', on: false },
+        { type: 'join_answer', on: true },
       ]),
     );
     expect(rpc).toHaveBeenCalledWith('get_preferences', {});
@@ -287,11 +329,14 @@ describe('preferences', () => {
       'reply',
       'new_follower',
       'join_request',
+      'join_answer',
       'claim_decided',
       'claim_submitted',
       'event_changed',
       'event_cancelled',
       'event_reminder',
+      'content_hidden',
+      'warning',
     ]);
   });
 
@@ -332,6 +377,17 @@ describe('pushRoute', () => {
       expect(pushRoute({ type, subject_type: 'event', subject_id: ID })).toBe(`/event/${ID}`);
     }
     expect(pushRoute({ type: 'event_changed', subject_type: 'event', subject_id: 'x' })).toBeNull();
+  });
+
+  it('opens the inbox for a decision, which has the sentence', () => {
+    for (const [type, subject] of [
+      ['join_answer', 'group'],
+      ['content_hidden', 'post'],
+      ['content_hidden', 'comment'],
+      ['warning', 'sanction'],
+    ]) {
+      expect(pushRoute({ type, subject_type: subject, subject_id: ID })).toBe('/notifications');
+    }
   });
 
   it('opens the conversation for a message', () => {

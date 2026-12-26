@@ -141,6 +141,43 @@ describe('NotificationList', () => {
     expect(opened).toHaveBeenCalledWith({ kind: 'event', id: 'e2' });
   });
 
+  test('a decision about me reads as a sentence that names nobody', async () => {
+    const own = (n: number, type: string, subject: string, result?: string) =>
+      row(n, {
+        type,
+        actor_id: null,
+        params: result ? { group_id: 'g1', result } : {},
+        subject_type: subject,
+        subject_id: `s${n}`,
+      });
+    const { client } = fakeClient({
+      list_notifications: () =>
+        ok([
+          own(5, 'warning', 'sanction'),
+          own(4, 'content_hidden', 'post'),
+          own(3, 'content_hidden', 'comment'),
+          own(2, 'join_answer', 'group', 'approved'),
+          own(1, 'join_answer', 'group', 'declined'),
+        ]),
+    });
+    const opened = jest.fn();
+    await render(<NotificationList client={client} onOpen={opened} now={NOW} />);
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(rows().map((r) => r.props.accessibilityLabel.replace(/, 5 min ago.*/, ''))).toEqual([
+      'The moderators sent you a warning. Please read the community rules again.',
+      'Your post was hidden from other members. The community rules say what fits here.',
+      'Your comment was hidden from other members. The community rules say what fits here.',
+      'Your request to join a group was accepted',
+      "Your request to join a group wasn't accepted this time",
+    ]);
+    await fireEvent.press(rows()[0]!);
+    await fireEvent.press(rows()[3]!);
+    expect(opened.mock.calls).toEqual([
+      [{ kind: 'rules', id: 's5' }],
+      [{ kind: 'answered_group', id: 'g1' }],
+    ]);
+  });
+
   test('opening the list marks what it shows seen, once', async () => {
     const { client, calls } = fakeClient({ list_notifications: () => ok(SAMPLE) });
     await render(<NotificationList client={client} onOpen={jest.fn()} now={NOW} />);
