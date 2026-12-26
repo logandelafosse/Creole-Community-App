@@ -31,7 +31,7 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 
 ## Checks
 
-The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`, and `deno.lock` beside it pins the packages those bring in, with their checksums. Any Deno command here, and the local stack, reads it. After changing an import, run `deno check` on the functions, which updates the lock, and commit both files (`tools/__tests__/package-updates.test.js` fails otherwise). `supabase functions deploy --use-api` uploads `deno.json` but not the lock, so a deployed function takes its packages from the exact versions in `deno.json`; of what those bring in, only `iceberg-js` is asked for by a range (0.8.x).
+The `functions` CI job runs, in `supabase/functions`: `deno lint`, `deno check` on every `.ts` file, and `deno test --allow-read=.`. Imports are pinned in `deno.json`, and `deno.lock` beside it pins the packages those bring in, with their checksums. Every Deno command here reads it. After changing an import, run `deno check` on the functions, which updates the lock, and commit both files (`tools/__tests__/package-updates.test.js` fails otherwise). `supabase functions deploy --use-api` uploads `deno.json` but not the lock, so a deployed function takes its packages from the exact versions in `deno.json`; of what those bring in, only `iceberg-js` is asked for by a range (0.8.x).
 
 ## Health alerts (`health-watch`) and the public check (`health`)
 
