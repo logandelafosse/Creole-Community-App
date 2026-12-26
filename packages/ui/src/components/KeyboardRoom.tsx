@@ -36,11 +36,19 @@ export function KeyboardRoom({ children, testID, headerHeight = 0 }: KeyboardRoo
 export type FormScrollProps = Omit<ScrollViewProps, 'automaticallyAdjustKeyboardInsets'> &
   Pick<KeyboardRoomProps, 'headerHeight'>;
 
-/** The scrolling part of a screen with text fields: it ends above the keyboard. */
+/**
+ * The scrolling part of a screen with text fields: it ends above the keyboard,
+ * and with the keyboard up one tap reaches a button instead of only closing it.
+ */
 export function FormScroll({ headerHeight, testID = 'form-scroll', ...props }: FormScrollProps) {
   return (
     <KeyboardRoom testID={`${testID}-room`} headerHeight={headerHeight}>
-      <ScrollView testID={testID} automaticallyAdjustKeyboardInsets {...props} />
+      <ScrollView
+        testID={testID}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        {...props}
+      />
     </KeyboardRoom>
   );
 }

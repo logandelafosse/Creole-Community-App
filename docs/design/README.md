@@ -148,7 +148,8 @@ look needs to change.
 - `Sheet`: white, `rounded-sheet` top corners, a small grab handle. It moves above
   the keyboard; one with a text field uses `scrolls`, so its buttons can be reached.
 - `FormScroll`: the scrolling part of a screen with text fields. It ends above the
-  keyboard on both phones. `Placeholder` uses it, and so do the forms that draw their
+  keyboard on both phones, and one tap presses a button while the keyboard is up.
+  `Placeholder` uses it, and so do the forms that draw their
   own top. A search tab passes `headerHeight`; around a list, use `KeyboardRoom`. A
   screen with a bar at its bottom (chat, comments, feedback) uses React Native's
   `KeyboardAvoidingView` with `behavior="padding"` instead, and a long text there

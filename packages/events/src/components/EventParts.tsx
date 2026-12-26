@@ -1,5 +1,6 @@
 // Parts the events list and the event screen share.
-import { formatDate, t } from '@kv/localization';
+import { formatDate, shownLabel, t, term } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
 import { Text } from '@kv/ui/native';
 import { View } from 'react-native';
 
@@ -8,6 +9,18 @@ import type { CommunityEvent } from '../index';
 /** Where an event is: its place, or Online. */
 export const whereText = (event: CommunityEvent) =>
   event.mode === 'online' ? t('screens.events.online') : (event.place ?? '');
+
+/** Under a form's end time: which day an end earlier than the start is on (YYYY-MM-DD). */
+export function NextDayNote({ day }: { day: string }) {
+  const note = term('screens.events.endsNextDay', {
+    date: formatDate(new Date(`${day}T12:00:00Z`), 'monthDay', undefined, 'UTC'),
+  });
+  return (
+    <Text tone="muted" accessibilityLiveRegion="polite" accessibilityLabel={shownLabel(note)}>
+      <ShownText value={note} />
+    </Text>
+  );
+}
 
 /** The day in a gold-tint pill (the design's event dates), in the phone's zone. */
 export function DatePill({ event }: { event: CommunityEvent }) {
