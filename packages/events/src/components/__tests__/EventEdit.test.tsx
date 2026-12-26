@@ -1,5 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
 import { EventEdit } from '../../native';
@@ -67,6 +67,26 @@ describe('EventEdit (K85)', () => {
       ['update_event', { event: 'e1', patch: { starts_at: '2030-03-05 20:00', ends_at: null } }],
     ]);
     expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  test('two quick taps on Save send one request, and a save that failed can be tried again', async () => {
+    const saved = { event_id: 'e1', post_id: 'p1', state: 'published', reason: null };
+    const answers = [err('network'), ok([saved])];
+    const { client, rpc } = fakeClient({ update_event: () => answers.shift()! });
+    const onSaved = jest.fn();
+    await show(client, onSaved);
+    await screen.findByDisplayValue('Bal de maison');
+    await fireEvent.changeText(field('title'), 'Bal de maison, encore');
+    const press = field('save').props.onClick as (event: unknown) => void;
+    await act(async () => {
+      press({ nativeEvent: {} });
+      press({ nativeEvent: {} });
+    });
+    expect(updates(rpc)).toHaveLength(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/offline/);
+    await fireEvent.press(field('save'));
+    expect(updates(rpc)).toHaveLength(2);
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   test('says what to fix, by field, and sends nothing', async () => {
