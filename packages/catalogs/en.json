@@ -832,7 +832,7 @@
     "unreadable_image": "That photo couldn't be read. Try another one.",
     "too_large": "That photo is too large. Try a smaller one.",
     "upload_failed": "The photo didn't upload. Please try again.",
-    "suspended": "Your account is paused for now, so you can't read, post, write or follow. You can still block, mute and unfollow people, leave groups and group chats, and delete your own posts and comments.",
+    "suspended": "Your account is paused for now, so you can't read, post, write or follow.",
     "blocked_term": "That includes a word the community doesn't allow. Please change it and try again.",
     "held_term": "Thanks. A moderator will look at this before others see it.",
     "held_for_review": "Thanks. This will be checked before others see it.",

@@ -11,8 +11,8 @@
 -- * Anyone can block or mute a member who is suspended or whose account waits for deletion: the
 --   block is there when they come back. Following and messaging them still isn't possible.
 -- * Reading is unchanged: a suspended member reads nothing others wrote.
--- * The functions are written out from their newest versions (0013, 0018, 0020, 0096); the
---   grants stay.
+-- * The functions are written out from their newest versions (0013, 0018, 0020, 0096,
+--   0101); the grants stay.
 
 -- Refuses an account that may not take these steps: as require_participant, but a suspended
 -- account may.
@@ -97,7 +97,11 @@ begin
      or (f.follower_actor_id = block.actor and f.followee_actor_id = me);
 
   -- For moderation and clean-up only; the blocked actor is never notified.
-  if added > 0 then
+  if added > 0 and not exists (
+    select from kernel.domain_events e
+    where e.created_at > now() - interval '1 day' and e.event_type = 'block.created'
+      and e.payload->>'blocker_actor_id' = me::text
+      and e.payload->>'blocked_actor_id' = block.actor::text) then
     perform kernel.emit('block.created', jsonb_build_object(
       'blocker_actor_id', me, 'blocked_actor_id', block.actor));
   end if;
