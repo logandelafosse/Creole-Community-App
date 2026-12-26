@@ -479,6 +479,8 @@
           "revoke_moderator": "Moderator role removed",
           "update_word_filter": "Word filter changed",
           "publish_rules": "Rules published",
+          "end_suspension": "Suspension ended early",
+          "remove_manager": "Page manager removed",
           "other": "Other action"
         },
         "subjects": {
@@ -497,6 +499,24 @@
         "bySystem": "By the system on {{date}}",
         "note": "Note: {{note}}",
         "noNote": "No note",
+        "suspendedUntil": "Suspended until {{date}}",
+        "undo": {
+          "end_suspension": {
+            "button": "End the suspension of {{name}}",
+            "title": "End the suspension of {{name}}?",
+            "body": "They can use the app again at once. For a while after a suspension, their new posts and comments are still checked before others see them.",
+            "confirm": "End the suspension",
+            "done": "The suspension has ended."
+          },
+          "remove_manager": {
+            "button": "Remove the manager of {{name}}",
+            "title": "Remove the manager of {{name}}?",
+            "body": "They can no longer edit the page or post as it, and someone can claim it again. What they posted stays. The next directory import can replace their edits to the page.",
+            "confirm": "Remove the manager",
+            "done": "The page has no manager now."
+          },
+          "unchanged": "Nothing changed. This was already over, or someone else took it back first."
+        },
         "empty": "No actions match.",
         "more": "Show more actions"
       },
@@ -959,6 +979,8 @@
       "suspend": "Suspend",
       "dismiss": "Dismiss",
       "remove_member": "Remove from group",
+      "end_suspension": "End suspension",
+      "remove_manager": "Remove manager",
       "other": "Other action",
       "reopen": "Reopen"
     },
@@ -987,13 +1009,17 @@
       "held": "Waiting to be published",
       "latest": "Latest text",
       "firstEvidence": "What was caught",
-      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it.",
+      "heldWhy": "The word filter or a recent warning held this. Only its author sees it until a moderator publishes it. To close this case, publish it or hide it.",
       "publish": "Publish",
       "changed": "The author changed this after you opened it. Read the latest text, then decide.",
       "showLatest": "Show the latest",
       "noReports": "No member reported this. A check caught it.",
       "noEvidence": "Nothing was saved. It was gone before the first report.",
       "photos": "Photos: {{n}}",
+      "showPhoto": "Show photo {{n}} of {{total}}",
+      "photo": "Photo {{n}} of {{total}} in this case",
+      "photoMissing": "This photo can't be shown. It may have been deleted.",
+      "photoFailed": "This photo couldn't be loaded. Check your connection and try again.",
       "link": "Link: {{url}}",
       "reportedMessage": "Reported message",
       "earlierMessage": "Earlier message",
@@ -1147,7 +1173,12 @@
       "claim_decided_rejected": "Your claim for {{name}} was not approved",
       "event_changed": "{{name}} changed an event you're going to",
       "event_cancelled": "{{name}} cancelled an event you're going to",
-      "event_reminder": "An event you're going to starts soon"
+      "event_reminder": "An event you're going to starts soon",
+      "join_answer_approved": "Your request to join a group was accepted",
+      "join_answer_declined": "Your request to join a group wasn't accepted this time",
+      "content_hidden_post": "Your post was hidden. The community rules say what fits here.",
+      "content_hidden_comment": "Your comment was hidden. The community rules say what fits here.",
+      "warning": "The moderators sent you a warning. Please read the community rules again."
     },
     "someone": "Someone",
     "unseen": "New",
@@ -1157,12 +1188,13 @@
     },
     "settings": {
       "title": "Notify me about",
-      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app.",
+      "intro": "Choose what reaches you. Your choices are saved to your account, so they stay if you reinstall the app. You always hear about a warning, or a post or comment of yours that was hidden.",
       "types": {
         "new_message": "Messages",
         "reply": "Comments on my posts",
         "new_follower": "New followers",
         "join_request": "Requests to join my groups",
+        "join_answer": "Answers to my requests to join groups",
         "claim_decided": "Answers to my page claims",
         "claim_submitted": "Page claims to review (moderators)",
         "event_changed": "Changes to events I'm going to",
@@ -1201,6 +1233,18 @@
     "event_reminder": {
       "title": "Event soon",
       "body": "An event you're going to starts soon."
+    },
+    "join_answer": {
+      "title": "Your join request",
+      "body": "There's an answer to your request to join {{group}}."
+    },
+    "content_hidden": {
+      "title": "About something you shared",
+      "body": "Open the app to read more."
+    },
+    "warning": {
+      "title": "A note from the moderators",
+      "body": "Open the app to read it."
     }
   },
   "pages": {

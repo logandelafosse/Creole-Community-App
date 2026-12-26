@@ -3,10 +3,16 @@
 // in context instead: the first time the member opens the Messages tab or the
 // Notifications screen (K72), where a push is easiest to understand. The
 // prompt shows once ever on this phone: after a no, it never asks again. A
-// tapped push opens the screen it names.
-import { registerDevice, usePushTaps, type PromptMemory } from '@kv/notifications/native';
+// tapped push opens the screen it names. A message in the chat that shows now
+// makes no banner.
+import {
+  registerDevice,
+  setShownPath,
+  usePushTaps,
+  type PromptMemory,
+} from '@kv/notifications/native';
 import Constants from 'expo-constants';
-import { router, type Href } from 'expo-router';
+import { router, usePathname, type Href } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect } from 'react';
 
@@ -32,6 +38,11 @@ const openPath = (path: string) => router.push(path as Href);
 /** Renders nothing. `member`: the account is past the gate. */
 export function PushSetup({ member }: { member: boolean }) {
   usePushTaps(openPath);
+  const path = usePathname();
+  useEffect(() => {
+    setShownPath(path);
+    return () => setShownPath(null);
+  }, [path]);
   useEffect(() => {
     if (member) void registerDevice(getClient(), easProjectId());
   }, [member]);

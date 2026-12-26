@@ -1,6 +1,6 @@
 -- #169 part 2: post photos live in the private `posts` bucket, and a member reads a
 -- photo there only when they could see a post that holds it (content.visible_to),
--- or when it is in their own folder.
+-- or when it is in their own folder. The photos in a moderation case are in 141.
 begin;
 select plan(33);
 
@@ -112,7 +112,7 @@ select is(pg_temp.reads(:'mod_id', :'a_id', :'grp_id'), '0', 'and a moderator ou
 
 -- Held, hidden and deleted posts: whatever visible_to says.
 select is(pg_temp.reads(:'x_id', :'a_id', :'held_id'), '0', 'nobody else reads a held post''s photo');
-select is(pg_temp.reads(:'mod_id', :'a_id', :'held_id'), '0', 'not even a moderator, as content.visible_to says');
+select is(pg_temp.reads(:'mod_id', :'a_id', :'held_id'), '3', 'but a moderator, through the case the hold opened (0112)');
 select is(pg_temp.reads(:'x_id', :'a_id', :'hid_id'), '0', 'nobody else reads a hidden post''s photo');
 select is(pg_temp.reads(:'mod_id', :'a_id', :'hid_id'), '0', 'not even a moderator');
 select is(pg_temp.reads(:'x_id', :'a_id', :'del_id'), '0', 'nobody else reads a deleted post''s photo');
@@ -183,7 +183,7 @@ select throws_ok(
 select is(
   (select count(*)::integer from pg_policies
    where schemaname = 'storage' and tablename = 'objects' and policyname like 'kv\_%'),
-  5, 'Storage has the upload and read policies, one for post photos and one for screenshots (0081)');
+  6, 'Storage has the upload and read policies: post photos, screenshots (0081), photos in a case (0112)');
 
 select * from finish();
 rollback;

@@ -6,6 +6,7 @@ export {
 } from './components/NotificationToggles';
 export {
   registerDevice,
+  setShownPath,
   unregisterDevice,
   usePushTaps,
   UNREGISTER_TIMEOUT_MS,
