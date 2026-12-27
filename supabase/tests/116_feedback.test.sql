@@ -439,7 +439,9 @@ select gen_random_uuid(),
        case when g % 2 = 1 then pg_temp.hash('bulk-' || g) end,
        case when g % 2 = 1 then pg_temp.hash('bulk-ip-' || (g % 500)) end,
        'idea', pg_temp.ref(1000 + g), now() - make_interval(hours => 2 + g % 2000)
-from generate_series(1, 20000) g;
+from generate_series(1, 20000) g
+-- An item admitted above has a random reference, which can be one of these.
+on conflict (reference) do nothing;
 analyze feedback.submissions;
 select pg_stat_get_xact_numscans('feedback.submissions'::regclass) as n \gset seq_before_
 select ok(pg_temp.admit(gen_random_uuid(), :'e_id') ? 'reference'
