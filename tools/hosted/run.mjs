@@ -71,12 +71,20 @@ async function guard(target) {
   const rules = environment.deployment_branch_policy?.custom_branch_policies
     ? await github(`environments/${target}/deployment-branch-policies?per_page=100`)
     : null;
-  const problems = environmentProblems(target, environment, rules?.branch_policies);
+  const problems = environmentProblems(
+    target,
+    environment,
+    rules?.branch_policies,
+    process.env.GITHUB_REPOSITORY_OWNER,
+  );
   if (problems.length) {
     fail(
       `The GitHub environment "${target}" isn't safe to use, so nothing was run:\n` +
         problems.map((p) => `  ${p}`).join('\n'),
     );
+  }
+  if (environment.can_admins_bypass === undefined) {
+    console.log("GitHub didn't say whether administrators can bypass the rules. Look in Settings.");
   }
   console.log(`The GitHub environment "${target}" is set up safely.`);
 }
@@ -114,6 +122,9 @@ async function cronSecret(target, backend) {
   const url = process.env.SUPABASE_DB_URL;
   const wrong = checkTarget(TARGETS[target].env, ref, url);
   if (wrong.length) fail(wrong.join('\n'));
+
+  // Only GitHub's log hides a value that it is told to; a terminal or a transcript doesn't.
+  if (process.env.GITHUB_ACTIONS !== 'true') fail('cron-secret runs on GitHub only.');
 
   const value = randomBytes(32).toString('hex');
   console.log(maskCommand(value));

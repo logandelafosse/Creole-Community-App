@@ -80,8 +80,9 @@ export function maskCommand(value) {
  * Why a run may not use this GitHub environment; empty when it is set up as
  * docs/deployment.md says. GitHub makes a missing environment by itself, open to
  * every branch, so each run looks first. `branches` are its deployment branch rules.
+ * This finds a mistake; what keeps the secrets in is the environment's own rules.
  */
-export function environmentProblems(target, environment, branches) {
+export function environmentProblems(target, environment, branches, owner) {
   const problems = [];
   const only = (branches ?? []).map((b) => `${b.type ?? 'branch'}:${b.name}`);
   if (!environment?.deployment_branch_policy?.custom_branch_policies) {
@@ -90,14 +91,17 @@ export function environmentProblems(target, environment, branches) {
     problems.push('its only allowed branch must be main');
   }
   // Agents use the owner's GitHub account, which is an administrator's.
-  if (environment?.can_admins_bypass !== false) {
+  if (environment?.can_admins_bypass === true) {
     problems.push('administrators must not be able to bypass its rules');
   }
   if (target === 'live') {
     const reviewers = (environment?.protection_rules ?? [])
       .filter((r) => r.type === 'required_reviewers')
-      .flatMap((r) => r.reviewers ?? []);
-    if (!reviewers.length) problems.push('it must have a required reviewer');
+      .flatMap((r) => r.reviewers ?? [])
+      .map((r) => r.reviewer?.login);
+    if (reviewers.length !== 1 || !owner || reviewers[0] !== owner) {
+      problems.push("its only required reviewer must be the repo's owner");
+    }
   }
   return problems;
 }

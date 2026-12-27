@@ -149,6 +149,13 @@ async function verify(env) {
     const issue = exposedIssue(exposed);
     if (issue) issues.push(issue);
   }
+  if (issues.length && process.env.KV_PUBLIC_LOG === '1') {
+    // A public log must not say which table or function is open before it is fixed.
+    fail(
+      `Verify failed: ${issues.length} problem(s). This log is public, so they aren't named here. ` +
+        'To see them, run scripts/db/verify.sql on the project and check its exposed schemas.',
+    );
+  }
   if (issues.length) fail(`Verify failed:\n${issues.join('\n')}`);
   console.log('Verify passed.');
 }

@@ -141,6 +141,22 @@ describe('the public log', () => {
     }
   });
 
+  test("verify counts what it found and doesn't name it, and cron-secret runs on GitHub only", () => {
+    const migrate = fs.readFileSync(path.join(root, 'scripts/db/migrate.mjs'), 'utf8');
+    const verify = migrate.slice(migrate.indexOf('async function verify'));
+    const [hidden, named] = [/=== '1'\) \{[^}]*issues\.length\} problem/, /issues\.join/];
+    expect(verify).toMatch(hidden);
+    expect(verify.search(hidden)).toBeLessThan(verify.search(named));
+
+    const res = runJob(['cron-secret', 'dev'], {
+      SUPABASE_DB_URL: pooler(DEV),
+      SUPABASE_ACCESS_TOKEN: 'sbp_fc_test',
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr.trim()).toBe('cron-secret runs on GitHub only.');
+    expect(res.stdout).toBe('');
+  });
+
   test('on GitHub, the password is hidden as written and as decoded, before anything else', () => {
     const res = runJob(['check', 'dev'], {
       GITHUB_ACTIONS: 'true',
@@ -165,21 +181,25 @@ describe("the GitHub environment's own rules", () => {
   const live = {
     ...policy,
     protection_rules: [
-      { type: 'required_reviewers', reviewers: [{ type: 'User', reviewer: { login: 'x' } }] },
+      { type: 'required_reviewers', reviewers: [{ type: 'User', reviewer: { login: 'o' } }] },
     ],
   };
 
   test('both need main as their only branch and rules nobody can skip; live also a reviewer', () => {
     expect(hosted('environmentProblems', 'dev', policy, main)).toEqual([]);
-    expect(hosted('environmentProblems', 'live', live, main)).toEqual([]);
-    expect(hosted('environmentProblems', 'live', policy, main)).toEqual([
-      'it must have a required reviewer',
-    ]);
-    for (const bypass of [true, undefined]) {
-      expect(
-        hosted('environmentProblems', 'dev', { ...policy, can_admins_bypass: bypass }, main),
-      ).toEqual(['administrators must not be able to bypass its rules']);
+    expect(hosted('environmentProblems', 'live', live, main, 'o')).toEqual([]);
+    for (const [environment, owner] of [
+      [policy, 'o'],
+      [live, 'someone-else'],
+      [live, undefined],
+    ]) {
+      expect(hosted('environmentProblems', 'live', environment, main, owner)).toEqual([
+        "its only required reviewer must be the repo's owner",
+      ]);
     }
+    expect(
+      hosted('environmentProblems', 'dev', { ...policy, can_admins_bypass: true }, main),
+    ).toEqual(['administrators must not be able to bypass its rules']);
   });
 
   test('any other branch rule is refused', () => {
@@ -211,6 +231,7 @@ describe("the GitHub environment's own rules", () => {
         PATH: process.env.PATH,
         GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
         GITHUB_REPOSITORY: 'o/r',
+        GITHUB_REPOSITORY_OWNER: 'o',
         GH_TOKEN: 'ghs_test',
       },
     });
@@ -227,31 +248,50 @@ describe("the GitHub environment's own rules", () => {
     expect(await guard('live', { [at]: live, ...rules })).toMatchObject({ status: 0 });
     const open = await guard('live', { [at]: { ...live, protection_rules: [] }, ...rules });
     expect(open.status).toBe(1);
-    expect(open.text).toMatch(/must have a required reviewer/);
+    expect(open.text).toMatch(/only required reviewer must be/);
     const missing = await guard('live', {});
     expect(missing.status).toBe(1);
     expect(missing.text).toMatch(/no GitHub environment "live" yet/);
   });
 });
 
-test("Expo checks a build's settings before it installs, however the build was started", () => {
+describe('the check on Expo before a build', () => {
   const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'apps/mobile/package.json')));
+  const config = fs.readFileSync(path.join(root, 'apps/mobile/app.config.ts'), 'utf8');
+  const OURS = /EAS_PROJECT_ID = '([^']+)'/.exec(config)[1];
+  const { development, production } = backends;
   const hook = (env) =>
     spawnSync('sh', ['-c', scripts['eas-build-pre-install']], {
       cwd: path.join(root, 'apps/mobile'),
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, ...env },
+      env: { PATH: process.env.PATH, EAS_BUILD_PROJECT_ID: OURS, ...env },
     });
-  const settings = (backend) => ({
+  const settings = (backend, key = 'sb_publishable_for_a_test') => ({
     EXPO_PUBLIC_SUPABASE_URL: backend.url,
-    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test_key',
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
   });
-  const { development, production } = backends;
-  expect(hook({ APP_VARIANT: 'development', ...settings(development) }).status).toBe(0);
-  expect(hook({ APP_VARIANT: 'production', ...settings(production) }).status).toBe(0);
-  expect(hook({ APP_VARIANT: 'development', ...settings(production) }).status).not.toBe(0);
-  expect(hook({ APP_VARIANT: 'production', ...settings(development) }).status).not.toBe(0);
-  const empty = hook({ APP_VARIANT: 'development' });
-  expect(empty.status).not.toBe(0);
-  expect(empty.stderr).toMatch(/EXPO_PUBLIC_SUPABASE_URL is missing/);
+
+  test("passes with the project's own settings, for each profile of eas.json", () => {
+    const { build } = JSON.parse(fs.readFileSync(path.join(root, 'apps/mobile/eas.json')));
+    for (const { env } of Object.values(build)) {
+      const backend = env.APP_VARIANT === 'production' ? production : development;
+      expect(hook({ ...env, ...settings(backend) }).status).toBe(0);
+    }
+  });
+
+  test('stops a mix of dev and live, a missing value and a server key', () => {
+    const dev = { APP_VARIANT: 'development' };
+    expect(hook({ ...dev, ...settings(production) }).status).toBe(1);
+    expect(hook({ APP_VARIANT: 'production', ...settings(development) }).status).toBe(1);
+    expect(hook(dev).stderr).toMatch(/EXPO_PUBLIC_SUPABASE_URL is missing/);
+    const secret = hook({ ...dev, ...settings(development, 'sb_secret_abcdefghijkl') });
+    expect(secret.status).toBe(1);
+    expect(secret.stderr).not.toMatch(/abcdefghijkl/);
+  });
+
+  test('leaves a copy of the app on another Expo project alone', () => {
+    const own = { EAS_BUILD_PROJECT_ID: '00000000-0000-4000-8000-000000000000' };
+    expect(hook({ ...own, EXPO_PUBLIC_SUPABASE_URL: 'https://x.example' }).status).toBe(0);
+    expect(hook(own).status).toBe(0);
+  });
 });

@@ -60,7 +60,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",
     "export": "node ../../tools/export-all.js",
-    "eas-build-pre-install": "node ../../tools/app/app.mjs check $([ \"$APP_VARIANT\" = production ] && echo live || echo dev)"
+    "eas-build-pre-install": "node ../../tools/hosted/check-build.mjs"
   },
   "private": true,
   "devDependencies": {

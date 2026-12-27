@@ -5,12 +5,12 @@ Everything that used to need a command on Logan's computer, and how an agent in 
 ## Rules
 
 1. **Dev:** an agent runs a job on dev when its task needs it, from what is on `main`.
-2. **Live:** only when Logan has said yes to that job, on live, in his own words, each time. On GitHub he also approves the run (**Review deployments**). That press is his: an agent never approves a run, changes an environment's rules or adds a secret, though its GitHub access may be his account.
-3. **Migrations and functions go through GitHub, never through the Supabase connector.** `apply_migration` records a version of its own, and `migrate.mjs` then stops with "applied but its file is missing". `deploy_edge_function` sends files that an agent retyped, not the ones on `main`. No other change to the schema either: that is a migration.
-4. **The connector's `execute_sql` can write to both projects, and nothing technical stops it.** Reading is fine, codes and counts rather than members' content. Writing is only for the one-line jobs below and the settings a runbook page names, one statement at a time.
+2. **Live:** an agent changes something on live only when Logan has said yes to that job, on live, in his own words, each time. On GitHub he also approves the run (**Review deployments**). That press is his. Agents use his GitHub account, so GitHub can't tell the difference: an agent never approves a run, changes an environment's rules or adds a secret, by any route.
+3. **Migrations and functions go through GitHub, never through the Supabase connector.** `apply_migration` records a version of its own, and `migrate.mjs` then stops with "applied but its file is missing". `deploy_edge_function` sends files that an agent retyped, not the ones on `main`. No other change to the schema either: that is a migration. The only connector tools for these projects are the ones that read (`list_*`, `get_*`, `query_logs`), `execute_sql` and `create_edge_function_secret`; never the ones for branches, pausing or restoring.
+4. **The connector's `execute_sql` can write to both projects, and nothing technical stops it.** Reading is fine on both: states, counts and error codes, never members' content, join codes or `vault.decrypted_secrets`. Writing is only for the one-line jobs below and the settings a runbook page names, one statement at a time.
 5. **Join codes:** only Logan gives them out. Make them when he asks, and show them to him in the private conversation. A code never goes in a workflow, a log, an issue, a commit or a pull request.
 6. **Secrets:** never ask for a value, read one or print one. Logan types them into GitHub, Supabase or Expo.
-7. The repo and its Actions logs are public. When a job fails, the log has the error's code; read the rest in the project's Postgres logs (the connector's `query_logs`), and don't copy it into anything public.
+7. The repo and its Actions logs are public. When a job fails, the log has the error's code; read the rest in the project's Postgres logs (the connector's `query_logs`). When `verify` fails, the log has only a number; run `scripts/db/verify.sql` through the connector to see what. Copy neither into anything public before it is fixed.
 
 ## Which way for which job
 
@@ -38,10 +38,10 @@ The workflow is **Hosted project**. It runs from `main` only.
 
 ```sh
 gh api -X POST repos/logandelafosse/Creole-Community-App/actions/workflows/hosted.yml/dispatches \
-  -f ref=main -f 'inputs[target]=dev' -f 'inputs[job]=check'
+  -f ref=main -F return_run_details=true -f 'inputs[target]=dev' -f 'inputs[job]=check'
 ```
 
-The call returns nothing. The run is the newest in `gh api 'repos/logandelafosse/Creole-Community-App/actions/workflows/hosted.yml/runs?per_page=1'`, and its log is under that run's jobs. For live, tell Logan what the run will do before he approves it: the pending migrations are the files in `supabase/migrations/` that `list_migrations` (connector) doesn't have.
+The answer has the run's ID. Follow that run, not the newest in the list, and start the next job when it is done. Never re-run an old run: it uses the old commit. Start a new one. For live, tell Logan what the run will do before he approves it: the pending migrations are the files in `supabase/migrations/` that `list_migrations` (connector) doesn't have.
 
 - Order on a project: `migrate`, `functions`, and then, the first time only, `cron-secret`.
 - `cron-secret` always makes a new value. Dev has one since 2026-12-27, so run it there only to replace it. It writes the function secret and Vault together and shows the value to nobody. If it says to run it again, do it at once: until then every scheduled job gets a 401.
@@ -60,6 +60,6 @@ It is refused once another account is admin.
 
 ## Build on Expo
 
-Once Logan has linked this repo to the project on Expo, `build_run` takes the app ID (`EAS_PROJECT_ID` in `apps/mobile/app.config.ts`), `gitRef: main`, `baseDirectory: apps/mobile`, a platform, and a profile: `preview` for Nouzòt (Dev), `production` for the store app. The free plan has a monthly number of builds, so build when someone will install it. Each platform's first build with a new app ID is made by a person, because it creates the signing keys.
+Once Logan has linked this repo to the project on Expo, `build_run` takes the app ID (`EAS_PROJECT_ID` in `apps/mobile/app.config.ts`), `gitRef: main`, `baseDirectory: apps/mobile`, a platform, and a `buildProfile`: `preview` for Nouzòt (Dev), `production` for the store app. The free plan has a monthly number of builds, so build when someone will install it. Each platform's first build with a new app ID is made by a person, because it creates the signing keys.
 
-Before it installs anything, every build checks that Expo's Supabase settings belong to its own project (`eas-build-pre-install` in `apps/mobile/package.json`), and stops if they don't.
+Before it installs anything, every build checks that Expo's Supabase settings belong to its own project (`tools/hosted/check-build.mjs`), and stops if they don't.

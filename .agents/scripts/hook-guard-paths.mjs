@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
  * Claude Code PreToolUse hook: checks protected files. It refuses an agent's change to one,
- * whether the call is an edit tool's or a shell command that plainly writes the file.
+ * whether the call is an edit tool's or a shell command that plainly writes the file. It also
+ * refuses the owner's own presses on GitHub (lib/owner-calls.mjs).
  * Reads the hook payload from stdin. Exit 2 blocks the tool call and shows stderr to the agent.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ownerCall } from './lib/owner-calls.mjs';
 import { OWNER_FILES } from './lib/protected.mjs';
 import { shellWrites } from './lib/shell-writes.mjs';
 
@@ -61,6 +63,12 @@ function checkoutOf(file) {
 export function check(payload, cwd = process.cwd()) {
   const input = payload.tool_input || {};
   const file = input.file_path || input.notebook_path;
+  if (typeof input.command === 'string' && ownerCall(input.command)) {
+    return (
+      'Refused: only the owner approves a run or changes an environment or a secret on GitHub ' +
+      '(docs/agents/hosted-jobs.md).'
+    );
+  }
   const files = file
     ? [path.resolve(cwd, file)]
     : typeof input.command === 'string'

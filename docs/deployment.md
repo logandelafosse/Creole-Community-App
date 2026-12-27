@@ -89,7 +89,9 @@ Each environment has these secrets, with the values of its own Supabase project:
 | `SUPABASE_PUBLISHABLE_KEY` | The publishable key, for the check that only the `api` schema is exposed |
 | `SUPABASE_ACCESS_TOKEN` | A Supabase access token for this project only, with **Read and write** on **Edge Functions** and **Edge function secrets**, and nothing else |
 
-The logs are public. They show file names and error codes, and never a secret or a member's data. For the full text of a database error, see the project's Postgres logs.
+The logs are public. They show file names, error codes, and how many problems `verify` found, and never a secret, a member's data, or which table has a problem. For the full text of a database error, see the project's Postgres logs.
+
+These rules keep the secrets away from everyone who can't change `main`. They don't stop someone who uses the owner's own GitHub account, as this project's coding agents do: for them, waiting for the owner's approval is a rule in [Hosted jobs](agents/hosted-jobs.md), and a hook that refuses the plain commands. To make GitHub enforce it, give agents an account of their own, without the administrator role.
 
 ## Before you begin
 
@@ -174,7 +176,7 @@ To start a `preview` build for Android, run the following command. For a store b
 npm run build:dev
 ```
 
-The Supabase address and publishable key come from the EAS environment with the same name as the profile. `npm run setup:keys` sets them. You can also run `eas build` yourself in `apps/mobile`: it refuses settings that belong to the other project, but it doesn't notice missing ones.
+The Supabase address and publishable key come from the EAS environment with the same name as the profile. `npm run setup:keys` sets them. You can also run `eas build` yourself in `apps/mobile`, or start the build from Expo's site. Before it installs anything, each build in this Expo project checks both values, and stops if one is missing or belongs to the other project.
 
 The first Android build asks to generate a keystore. Say yes: Expo keeps it, and later builds install as updates only when they use the same one.
 
