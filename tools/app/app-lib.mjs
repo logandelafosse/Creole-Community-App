@@ -87,7 +87,7 @@ export function startArgs(args) {
 
 /**
  * Arguments of `eas build`: Android, unless ios or all comes first or --platform is given.
- * TestFlight is for iPhones only, so that profile always builds for iOS.
+ * TestFlight is for iPhones only: that profile builds for iOS, and eas refuses a second platform.
  */
 export function buildArgs(profile, args) {
   if (profile === TESTFLIGHT) return ['build', '--platform', 'ios', '--profile', profile, ...args];

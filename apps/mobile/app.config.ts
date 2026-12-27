@@ -71,7 +71,7 @@ export function checkBackend(variant: Variant, url: string | undefined): void {
       ? `This is the live app (APP_VARIANT=production), but it would connect to ${host}, not the live database.`
       : 'This is the dev version, but it would connect to the live database.';
   throw new Error(
-    `${what} Use npm run dev, live, build:dev or build:live from the top folder; ` +
+    `${what} Use npm run dev, live, build:dev, build:testflight or build:live from the top folder; ` +
       'for the web app, set APP_VARIANT and EXPO_PUBLIC_SUPABASE_URL to the same one. ' +
       "If Expo's settings are wrong, npm run setup:keys fixes them (docs/deployment.md).",
   );
@@ -124,7 +124,12 @@ export function makeConfig(
       predictiveBackGestureEnabled: false,
       // Add to calendar opens the calendar app with an intent, which needs no
       // calendar permission; the expo-calendar plugin below would add both.
-      blockedPermissions: ['android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR'],
+      // The camera: see expo-image-picker below.
+      blockedPermissions: [
+        'android.permission.READ_CALENDAR',
+        'android.permission.WRITE_CALENDAR',
+        'android.permission.CAMERA',
+      ],
     },
     // One page for every path (ADR 0012): the host answers any path with
     // index.html (tools/release/prepare-web.js). Members only, so nothing
@@ -178,13 +183,16 @@ export function makeConfig(
           dark: { image: './assets/splash-icon.png', backgroundColor: NIGHT_BLUE },
         },
       ],
-      // Photos are picked with the system picker; no camera or microphone.
+      // Photos are picked with the system picker; no camera or microphone. iOS
+      // still gets a camera text: expo-image-picker holds camera code, and Apple
+      // refuses an upload that has some without the text (ITMS-90683). The app
+      // never asks for the camera, so nobody sees it. Android blocks it above.
       [
         'expo-image-picker',
         {
           photosPermission:
             'Nouzòt opens your photos only when you choose one for your profile or a post.',
-          cameraPermission: false,
+          cameraPermission: 'Nouzòt does not use your camera.',
           microphonePermission: false,
         },
       ],

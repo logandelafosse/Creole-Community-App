@@ -86,6 +86,16 @@ describe('app variants', () => {
     );
   });
 
+  test('photos: iOS has a camera text for the store, and no phone gives the app its camera', () => {
+    const config = makeConfig('production');
+    const plugin = config.plugins?.find((p) => Array.isArray(p) && p[0] === 'expo-image-picker') as
+      [string, Record<string, unknown>] | undefined;
+    // Apple refuses an upload with camera code and no text (ITMS-90683).
+    expect(plugin?.[1].cameraPermission).toEqual(expect.stringContaining('does not use'));
+    expect(plugin?.[1].microphonePermission).toBe(false);
+    expect(config.android?.blockedPermissions).toContain('android.permission.CAMERA');
+  });
+
   test('Sentry uploads what makes a trace readable only when the build has its token', () => {
     const plugin = (config: ReturnType<typeof makeConfig>) =>
       config.plugins?.find((p) => Array.isArray(p) && p[0] === '@sentry/react-native/expo')?.[1];
