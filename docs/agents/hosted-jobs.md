@@ -60,6 +60,6 @@ It is refused once another account is admin.
 
 ## Build on Expo
 
-Once Logan has linked this repo to the project on Expo, `build_run` takes the app ID (`EAS_PROJECT_ID` in `apps/mobile/app.config.ts`), `gitRef: main`, `baseDirectory: apps/mobile`, a platform, and a `buildProfile`: `preview` for Nouzòt (Dev), `production` for the store app. The free plan has a monthly number of builds, so build when someone will install it. Each platform's first build with a new app ID is made by a person, because it creates the signing keys.
+Once Logan has linked this repo to the project on Expo, `build_run` takes the app ID (`EAS_PROJECT_ID` in `apps/mobile/app.config.ts`), `gitRef: main`, `baseDirectory: apps/mobile`, a platform, and a `buildProfile`: `preview` for Nouzòt (Dev) on Android, `testflight` for Nouzòt (Dev) on iPhones, `production` for the store app. The free plan has a monthly number of builds, so build when someone will install it. Each platform's first build with a new app ID is made by a person, because it creates the signing keys.
 
 Before it installs anything, every build checks that Expo's Supabase settings belong to its own project (`tools/hosted/check-build.mjs`), and stops if they don't.

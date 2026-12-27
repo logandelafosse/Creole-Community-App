@@ -5,6 +5,7 @@
 //   npm run dev [-- <expo start options>]        run it on dev, in Expo Go
 //   npm run live [-- <expo start options>]       run it on live
 //   npm run build:dev [-- android|ios|all ...]   build Nouzòt (Dev) on Expo
+//   npm run build:testflight [-- ...]            build Nouzòt (Dev) for iPhones, for TestFlight
 //   npm run build:live [-- android|ios|all ...]  build the store app on Expo
 //   npm run setup:keys                           once: save both keys, set Expo's environments
 //
@@ -22,6 +23,7 @@ import {
   EAS_CLI,
   KEY_NAME,
   TARGETS,
+  TESTFLIGHT,
   URL_NAME,
   alreadyGone,
   appEnv,
@@ -164,8 +166,8 @@ function expoIsRight(name, environment) {
   return res.ok;
 }
 
-async function build(name, args) {
-  const { profile, environments } = TARGETS[name];
+async function build(name, args, profile = TARGETS[name].profile) {
+  const { environments } = TARGETS[name];
   // Building on dev works without the key on this computer; live always needs it.
   const key = name === 'live' ? savedKey(name) : readEnv(KEYS)[TARGETS[name].savedAs];
   if (key) await checkReady(name, key);
@@ -246,6 +248,7 @@ async function setup() {
   console.log('\nDone. On Expo, production uses live; preview and development use dev.');
   console.log('  npm run dev         run the app on dev');
   console.log('  npm run build:dev   build the dev app');
+  console.log('  npm run build:testflight   build the dev app for iPhones, for TestFlight');
   console.log('  npm run live        run the app on live');
   console.log('  npm run build:live  build the store app');
 }
@@ -253,9 +256,10 @@ async function setup() {
 const [command, ...rest] = process.argv.slice(2);
 const [name, ...args] = rest;
 if (command === 'setup') await setup();
+else if (command === 'testflight') await build('dev', rest, TESTFLIGHT);
 else if (!Object.hasOwn(TARGETS, name ?? ''))
-  fail('Usage: app.mjs run|build|check dev|live, or setup');
+  fail('Usage: app.mjs run|build|check dev|live, testflight, or setup');
 else if (command === 'run') await run(name, args);
 else if (command === 'build') await build(name, args);
 else if (command === 'check') check(name);
-else fail('Usage: app.mjs run|build|check dev|live, or setup');
+else fail('Usage: app.mjs run|build|check dev|live, testflight, or setup');

@@ -126,7 +126,7 @@ Members must be 18 or older. During sign-up, the person enters a birth month and
 
 The app is built with the [Expo](https://docs.expo.dev/) framework. Two Expo services are also involved:
 
-- **EAS Build** makes the app files for phones. The three build profiles are in `apps/mobile/eas.json`.
+- **EAS Build** makes the app files for phones. The build profiles are in `apps/mobile/eas.json`.
 - **Expo's push service** delivers push notifications. It passes them to Apple Push Notification service for iPhones and to Firebase Cloud Messaging for Android.
 
 Push works as follows:

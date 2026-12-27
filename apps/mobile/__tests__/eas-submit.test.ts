@@ -21,13 +21,22 @@ describe('eas.json submit profiles', () => {
     expect(eas.submit.production.android).toEqual({ track: 'internal', releaseStatus: 'draft' });
   });
 
-  test('iOS names no account value until the owner adds his App Store Connect app ID', () => {
-    const ios = eas.submit.production.ios ?? {};
-    const allowed = ['ascAppId', 'groups'];
-    for (const key of Object.keys(ios)) expect(allowed).toContain(key);
-    // The App Store Connect app ID is a number (App Information, Apple ID).
-    if ('ascAppId' in ios) expect(ios.ascAppId).toMatch(/^\d+$/);
+  test('the TestFlight build uploads with a profile of the same name', () => {
+    // `eas build --auto-submit` uses the submit profile named like the build's.
+    expect(eas.submit.testflight).toBeDefined();
+    expect(eas.submit.testflight.android).toBeUndefined();
   });
+
+  test.each(['testflight', 'production'])(
+    'iOS names no account value in %s but its app ID',
+    (p) => {
+      const ios = eas.submit[p].ios ?? {};
+      const allowed = ['ascAppId', 'groups'];
+      for (const key of Object.keys(ios)) expect(allowed).toContain(key);
+      // The App Store Connect app ID is a number (App Information, Apple ID).
+      if ('ascAppId' in ios) expect(ios.ascAppId).toMatch(/^\d+$/);
+    },
+  );
 
   test('no key file paths or credentials are named in the repo', () => {
     const text = JSON.stringify(eas.submit);

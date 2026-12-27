@@ -86,6 +86,16 @@ describe('app variants', () => {
     );
   });
 
+  test('photos: iOS has a camera text for the store, and no phone gives the app its camera', () => {
+    const config = makeConfig('production');
+    const plugin = config.plugins?.find((p) => Array.isArray(p) && p[0] === 'expo-image-picker') as
+      [string, Record<string, unknown>] | undefined;
+    // Apple refuses an upload with camera code and no text (ITMS-90683).
+    expect(plugin?.[1].cameraPermission).toEqual(expect.stringContaining('does not use'));
+    expect(plugin?.[1].microphonePermission).toBe(false);
+    expect(config.android?.blockedPermissions).toContain('android.permission.CAMERA');
+  });
+
   test('Sentry uploads what makes a trace readable only when the build has its token', () => {
     const plugin = (config: ReturnType<typeof makeConfig>) =>
       config.plugins?.find((p) => Array.isArray(p) && p[0] === '@sentry/react-native/expo')?.[1];
@@ -191,8 +201,8 @@ describe('web (K104)', () => {
 });
 
 describe('eas.json', () => {
-  test('has development, preview and production profiles', () => {
-    expect(Object.keys(eas.build)).toEqual(['development', 'preview', 'production']);
+  test('has development, preview, testflight and production profiles', () => {
+    expect(Object.keys(eas.build)).toEqual(['development', 'preview', 'testflight', 'production']);
     expect(eas.build.development.developmentClient).toBe(true);
   });
 
@@ -202,6 +212,16 @@ describe('eas.json', () => {
       expect(['development', 'preview', 'production']).toContain(profile.environment);
     }
     expect(eas.build.production.env.APP_VARIANT).toBe('production');
+  });
+
+  test('a store build of the dev version and the live app are two different apps', () => {
+    // App Store Connect keeps one record per bundle ID, so a TestFlight build
+    // of the dev version never lands in the store app's record.
+    const idOf = (profile: string) =>
+      makeConfig(variantOf(eas.build[profile].env.APP_VARIANT)).ios?.bundleIdentifier;
+    expect(eas.build.testflight.distribution).toBe('store');
+    expect(idOf('testflight')).toBe(VARIANTS.development.bundleId);
+    expect(idOf('testflight')).not.toBe(idOf('production'));
   });
 
   test('no profile carries a client setting or secret value', () => {

@@ -12,6 +12,7 @@
     "dev": "node tools/app/app.mjs run dev",
     "live": "node tools/app/app.mjs run live",
     "build:dev": "node tools/app/app.mjs build dev",
+    "build:testflight": "node tools/app/app.mjs testflight",
     "build:live": "node tools/app/app.mjs build live",
     "setup:keys": "node tools/app/app.mjs setup",
     "lint": "eslint . --max-warnings 0 && npm run lint:cycles && npm run lint:db",

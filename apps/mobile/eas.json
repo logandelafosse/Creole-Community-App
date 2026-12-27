@@ -15,6 +15,12 @@
       "environment": "preview",
       "env": { "APP_VARIANT": "development" }
     },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "environment": "preview",
+      "env": { "APP_VARIANT": "development" }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production",
@@ -22,6 +28,7 @@
     }
   },
   "submit": {
+    "testflight": {},
     "production": {
       "android": {
         "track": "internal",

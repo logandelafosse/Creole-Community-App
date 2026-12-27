@@ -42,6 +42,16 @@ describe('app command helpers', () => {
     }
   });
 
+  test('the TestFlight build is a store build of the dev version, on dev', () => {
+    const profile = eas.build[lib('m.TESTFLIGHT')];
+    const { dev } = lib('m.TARGETS');
+    expect(profile.distribution).toBe('store');
+    expect(profile.autoIncrement).toBe(true);
+    expect(profile.env.APP_VARIANT).toBe(dev.variant);
+    // The environment that the build command checks before it builds.
+    expect(profile.environment).toBe(dev.environments[0]);
+  });
+
   test('accepts only a publishable key, and never repeats what was pasted', () => {
     expect(call('keyProblem', DEV)).toBeNull();
     for (const bad of ['', 'hello', `${DEV} x`, 'sb_secret_abcdefghijklmnop', 'eyJhbGciOi.x.y']) {
@@ -103,6 +113,12 @@ describe('app command helpers', () => {
         ...args,
       ]);
     }
+  });
+
+  test('TestFlight is always for iPhones', () => {
+    const ios = ['build', '--platform', 'ios', '--profile', 'testflight'];
+    expect(call('buildArgs', 'testflight', [])).toEqual(ios);
+    expect(call('buildArgs', 'testflight', ['--auto-submit'])).toEqual([...ios, '--auto-submit']);
   });
 
   test('only a missing variable counts as already deleted', () => {
@@ -282,15 +298,31 @@ if (command === 'env:exec') {
     );
   });
 
-  test("build:dev builds nothing when Expo's settings are wrong or missing", () => {
+  test('build:testflight builds for iPhones when Expo is set to dev, and passes options on', () => {
+    setExpo([
+      { name: URL_NAME, value: backends.development.url, environments: ['preview'] },
+      { name: KEY_NAME, value: DEV, environments: ['preview'] },
+    ]);
+    const res = app(['testflight', '--auto-submit']);
+    expect(res.status).toBe(0);
+    expect(res.text).not.toContain('LIVE');
+    expect(calls().at(-1).args.join(' ')).toBe(
+      `--yes ${lib('m.EAS_CLI')} build --platform ios --profile testflight --auto-submit`,
+    );
+  });
+
+  test.each([
+    ['build:dev', ['build', 'dev']],
+    ['build:testflight', ['testflight']],
+  ])("%s builds nothing when Expo's settings are wrong or missing", (_name, command) => {
     // The shell's own value must not hide a missing one on Expo.
     const env = { [URL_NAME]: backends.development.url, [KEY_NAME]: DEV };
-    expect(app(['build', 'dev'], { env }).status).toBe(1);
+    expect(app(command, { env }).status).toBe(1);
     setExpo([
       { name: URL_NAME, value: backends.production.url, environments: ['preview'] },
       { name: KEY_NAME, value: LIVE, environments: ['preview'] },
     ]);
-    const res = app(['build', 'dev']);
+    const res = app(command);
     expect(res.status).toBe(1);
     expect(res.text).toContain('npm run setup:keys');
     expect(calls().some((c) => c.args.includes('build'))).toBe(false);
@@ -370,6 +402,13 @@ if (command === 'env:exec') {
     expect(res.text).toContain('/settings/api-keys');
     expect(calls()).toEqual([]);
   });
+});
+
+test('each app command is an npm script that names a real command', () => {
+  const { scripts } = JSON.parse(read('package.json'));
+  expect(scripts['build:testflight']).toBe('node tools/app/app.mjs testflight');
+  expect(scripts['build:dev']).toBe('node tools/app/app.mjs build dev');
+  expect(scripts['build:live']).toBe('node tools/app/app.mjs build live');
 });
 
 test('git ignores the file with the keys', () => {

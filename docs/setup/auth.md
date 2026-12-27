@@ -39,8 +39,10 @@ prod). Nothing here is applied by CI.
 
 1. Apple Developer account: turn on the Declared Age Range capability for both
    bundle IDs (the app config already asks for the
-   `com.apple.developer.declared-age-range` entitlement). Needs Xcode 26 or
-   later on the EAS build image.
+   `com.apple.developer.declared-age-range` entitlement). EAS turns on Sign in
+   with Apple and Push Notifications by itself, but not this one, and without it
+   the iOS build fails at signing. Needs Xcode 26 or later on the EAS build
+   image.
 2. Google Play Console: check whether the app needs to be enrolled for the
    Play Age Signals API. Debug builds can fake signals for testing.
 3. K109 checks both signals on production builds.
