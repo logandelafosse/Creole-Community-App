@@ -6,6 +6,9 @@ export const KEY_NAME = 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY';
 /** Expo's command line, at one version. Moved by hand: docs/contributing.md, "Dependencies". */
 export const EAS_CLI = 'eas-cli@28.5.0';
 
+/** The profile of eas.json that builds Nouzòt (Dev) for iPhones through TestFlight, on dev. */
+export const TESTFLIGHT = 'testflight';
+
 /** The two databases. `variant` is a key of apps/mobile/backends.json, `profile` one of eas.json. */
 export const TARGETS = {
   dev: {
@@ -82,8 +85,12 @@ export function startArgs(args) {
   return ['expo', 'start', ...(chosen ? [] : ['--go']), ...args];
 }
 
-/** Arguments of `eas build`: Android, unless ios or all comes first or --platform is given. */
+/**
+ * Arguments of `eas build`: Android, unless ios or all comes first or --platform is given.
+ * TestFlight is for iPhones only: that profile builds for iOS, and eas refuses a second platform.
+ */
 export function buildArgs(profile, args) {
+  if (profile === TESTFLIGHT) return ['build', '--platform', 'ios', '--profile', profile, ...args];
   const [first, ...rest] = args;
   const named = ['android', 'ios', 'all'].includes(first);
   const flagged = args.some((a) => /^(--platform|-p)(=|$)/.test(a));
