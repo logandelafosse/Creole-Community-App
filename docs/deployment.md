@@ -1,6 +1,6 @@
 # Deployment
 
-This document describes how the Nouzòt app gets from the repository to a hosted environment. The project owner does every step here, because each one needs an account that only the owner has. If you're contributing, read it to learn how your change reaches members.
+This document describes how the Nouzòt app gets from the repository to a hosted environment. The project owner does these steps, or a coding agent does them for the owner, because they need accounts that only the owner has. If you're contributing, read it to learn how your change reaches members.
 
 Nothing deploys on its own. CI checks each pull request, and merging to `main` doesn't change a hosted project or publish an app.
 
@@ -60,6 +60,36 @@ Deploy to development first, test there, and then repeat on production. In each 
 3. [Build the app](#build-the-mobile-apps), and [the web app](#build-the-web-app) if it's hosted.
 
 The database goes first because functions and apps call it. Members don't all update at once, so a migration must keep working with the app versions that are already installed.
+
+You can do the first two steps [from GitHub](#run-the-steps-from-github), or on your own computer as the sections after it describe.
+
+## Run the steps from GitHub
+
+The **Hosted project** workflow runs these jobs, so that no computer needs the project's passwords. To start one, open **Actions**, **Hosted project**, and **Run workflow**, or see [Hosted jobs](agents/hosted-jobs.md) for the API call.
+
+| Job | What it does |
+| --- | --- |
+| `check` | Lists the migrations that aren't applied. If there are none, runs `verify` |
+| `migrate` | Applies the migrations, and then runs `verify` |
+| `functions` | Deploys every Edge Function |
+| `library` | Loads the library from `data/library/nouzot.json` |
+| `cron-secret` | Makes a new secret for scheduled jobs, and stores it in the function secret and in Vault |
+
+The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and the workflow stops if one is missing:
+
+- **Deployment branches and tags:** selected branches, with `main` as the only one. A pull request or another branch can't use the secrets.
+- **Allow administrators to bypass configured protection rules:** off.
+- **Required reviewers**, on `live` only: the project owner, who then approves each run. Leave **Prevent self-review** off if the same account starts the runs.
+
+Each environment has these secrets, with the values of its own Supabase project:
+
+| Secret | Value |
+| --- | --- |
+| `SUPABASE_DB_URL` | The **Session pooler** address, with the database password. GitHub can't reach the direct address, which needs IPv6 |
+| `SUPABASE_PUBLISHABLE_KEY` | The publishable key, for the check that only the `api` schema is exposed |
+| `SUPABASE_ACCESS_TOKEN` | A Supabase access token for this project only, with **Read and write** on **Edge Functions** and **Edge function secrets**, and nothing else |
+
+The logs are public. They show file names and error codes, and never a secret or a member's data. For the full text of a database error, see the project's Postgres logs.
 
 ## Before you begin
 

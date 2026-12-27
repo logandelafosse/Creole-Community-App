@@ -21,7 +21,7 @@ The Supabase project `LAFrenchLearner` runs the nouzot.app website; it is not th
 | dev | `SUPABASE_DEV_REF` | `llubcuglktmufqjbllvv`, created 2026-12-19 |
 | prod | `SUPABASE_PROD_REF` | `wvrcauxtrqdyqtwryadz`, created 2026-12-19 |
 
-The owner runs these against hosted projects. Agents don't, and they don't use write tools of any Supabase connector.
+In the cloud, an agent runs these through GitHub, not from a shell: [Hosted jobs](hosted-jobs.md) says which job goes which way, and what needs Logan's yes first.
 
 ## First run on a hosted project (K99, owner steps)
 
@@ -34,7 +34,7 @@ Hosted projects never run `supabase/seed.sql`. The day-one data (pages Jou Jòrd
 5. On the admin screen, publish the community's rules (version 1 is placeholder text) and check the word filter, before anyone else joins.
 6. The library: `node scripts/db/import-library.mjs --env dev` loads nouzot.app's resources from `data/library/nouzot.json` (needs only the migrations, not the functions; nothing is posted to the feed). Check the Library tab, then run it with `--env prod` when dev looks right. Once Nouzòt publishes an export address, the same import can run from it instead: set `export_url` in `sources.sources.config` and run `select sources.start_import('nouzot');` (needs the functions and Vault secrets, step 5 of the outbox dispatcher below). Turn `announce` on only after checking the library. An export that lists Chinbo makes a second Chinbo page, beside the one 0061 seeds under source `seed`: keep one.
 
-Both bootstrap commands and the library import use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL` (also read from `.env.<env>`), refuse a URL for another project, and print no secret but the new codes. Agents never run them against a hosted project.
+Both bootstrap commands and the library import use `SUPABASE_<ENV>_REF` and `SUPABASE_<ENV>_DB_URL` (also read from `.env.<env>`), refuse a URL for another project, and print no secret but the new codes. Without a computer: [Hosted jobs](hosted-jobs.md).
 
 ## App variants and builds
 
@@ -66,7 +66,9 @@ To turn it on (Logan), in each EAS environment that builds an app to share (`pre
 
 ## Turning on the outbox dispatcher (per hosted project, not done yet)
 
-1. Deploy every function: `supabase functions deploy --use-api --project-ref <ref>`. `supabase/config.toml` turns the gateway's JWT check off for each and names their import map, so the `--no-verify-jwt` in the steps below is no longer needed.
+Steps 1 to 3 were done on dev on 2026-12-27. For prod, the `functions` job and then the `cron-secret` job do them ([Hosted jobs](hosted-jobs.md)).
+
+1. Deploy every function: `npx supabase@2.122.1 functions deploy --use-api --project-ref <ref>`, the version CI uses (version 3 refuses `supabase/config.toml`). `supabase/config.toml` turns the gateway's JWT check off for each and names their import map, so the `--no-verify-jwt` in the steps below is no longer needed.
 2. Set the function secret `KV_CRON_SECRET` to a new random value.
 3. In the SQL editor, store two Vault secrets: `select vault.create_secret('<functions base URL>', 'kv_functions_url');` and `select vault.create_secret('<same KV_CRON_SECRET value>', 'kv_cron_secret');`.
 4. Check: a new row appears in `kernel.job_runs` each minute, and `select * from api.outbox_status();` shows no growing lag.

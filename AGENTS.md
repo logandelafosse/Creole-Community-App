@@ -113,7 +113,16 @@ The interface ships in English only until a qualified speaker supplies checked s
 
 ## Things that need a person
 
-Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), and anything that touches a hosted Supabase project, an Expo/EAS account, an app store console, or a paid service. Agents do not create or change hosted resources or add secrets.
+Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), app store consoles, and paid services. Agents never create a hosted project or an account, and never add, read, print or ask for a secret.
+
+### Hosted projects and builds
+
+Agents run the migrations, functions, library load, join codes and app builds from the cloud, so that Logan needs no command on his computer (his ask, 2026-12-27). `docs/agents/hosted-jobs.md` says how; read it before you touch a hosted project.
+
+- Dev: when the task needs it, from what is on `main`.
+- Live: only after Logan says yes to that job in his own words, each time. He alone approves its run on GitHub.
+- Migrations and functions go through the **Hosted project** workflow, never through a Supabase connector's `apply_migration` or `deploy_edge_function`.
+- Join codes: only when Logan asks, shown to him alone, never in a log, an issue or a pull request.
 
 ## Planning
 

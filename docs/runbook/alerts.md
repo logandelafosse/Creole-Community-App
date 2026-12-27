@@ -35,13 +35,13 @@ To silence one check while you work on it, set `watched = false` on its `ops.exp
 
 ## Turning alerts on
 
-Per hosted project, dev first. Step 1 needs a computer; the rest works from a phone's browser. Secret values go only where this list says, never in chat or the repo.
+Per hosted project, dev first. All of it works from a phone's browser. Secret values go only where this list says, never in chat or the repo.
 
-1. On a computer, from an up-to-date `main`: apply the migrations (`node scripts/db/migrate.mjs apply --env dev`), then deploy every function: `npx supabase login` once, and `npx supabase functions deploy --use-api --project-ref <project ref>`.
-2. In the Supabase dashboard, Edge Functions, Secrets: `KV_CRON_SECRET`, a long random value, and `KV_ENVIRONMENT`, `dev` or `prod`, which is shown in every alert.
+1. Run the `migrate` job and then the `functions` job ([Run the steps from GitHub](../deployment.md#run-the-steps-from-github)).
+2. In the Supabase dashboard, Edge Functions, Secrets: `KV_ENVIRONMENT`, `dev` or `prod`, which is shown in every alert.
 3. The phone: install the ntfy app and subscribe to a topic with a long random name (letters, digits, `-` and `_`, up to 64). Anyone who knows the name can read the alerts and send to it, so treat it as a password. Set the same name as `KV_NTFY_TOPIC`. In the app, turn on instant delivery for the topic (without it, Android can hold a message for minutes or hours), and let its highest-priority notification channel through Do Not Disturb.
 4. Mail: make a Sentry organization (its data region can't be changed later) and one project. Set its DSN as `KV_SENTRY_DSN`. The first run makes the cron monitor. In the project's settings, turn off the storing of IP addresses.
-5. Start the scheduled jobs, last, so that the first runs find their channels. In the SQL editor: `update ops.expectations set created_at = now();`, so that jobs that never ran don't all fail at once. Then in Integrations, Vault: `kv_functions_url`, which is not a secret (`https://<project ref>.supabase.co/functions/v1`), and `kv_cron_secret`, the same value as `KV_CRON_SECRET`. This turns on every scheduled function, not only the alerts.
+5. Start the scheduled jobs, last, so that the first runs find their channels: run the `cron-secret` job. It makes the secret, stores it as `KV_CRON_SECRET` and in Vault with the functions' address, and restarts the clock for jobs that never ran, so that they don't all fail at once. This turns on every scheduled function, not only the alerts. On dev it was done on 2026-12-27.
 6. Send a test (above). Each channel should say `ok`, and the alert should reach the phone and the mail.
 
 Sentry's free plan has one cron monitor. When prod is on, unset `KV_SENTRY_DSN` on dev, or mute the monitor's `dev` environment.
