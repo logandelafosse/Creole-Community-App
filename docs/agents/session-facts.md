@@ -44,6 +44,7 @@ Both bootstrap commands and the library import use `SUPABASE_<ENV>_REF` and `SUP
 | --- | --- | --- | --- | --- | --- |
 | `development` | development | development | internal, dev client | Nouzòt (Dev) | `app.nouzot.community.dev` |
 | `preview` | development | preview | internal | Nouzòt (Dev) | `app.nouzot.community.dev` |
+| `testflight` | development | preview | store, iOS only | Nouzòt (Dev) | `app.nouzot.community.dev` |
 | `production` | production | production | store | Nouzòt | `app.nouzot.community` |
 
 Expo Go also runs the development variant's JavaScript (`npx expo start --go`), with Expo Go's own bundle ID and `exp://` links; push, the calendar module, the Apple sheet and app links step aside there (`docs/setup/local.md`, "Run it in Expo Go"). Every native module must stay in Expo Go at its version (`tools/expo-go/check.js`).
@@ -54,7 +55,7 @@ EAS project: created by Logan on 2026-12-24. Its ID is `EAS_PROJECT_ID` in `apps
 
 ## Client configuration (EAS environments)
 
-- `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: set by `npm run setup:keys` (Logan's Mac), `production` to prod, `preview` and `development` to dev. The addresses are in `apps/mobile/backends.json`; `checkBackend` in `app.config.ts` stops a version that would use the other project. Logan keeps both keys out of the repo (2026-12-24): never write one in code, docs, tests or a PR. Day to day: `npm run dev`, `live`, `build:dev`, `build:live` ([Switch between dev and live](../deployment.md#switch-between-dev-and-live)).
+- `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: set by `npm run setup:keys` (Logan's Mac), `production` to prod, `preview` and `development` to dev. The addresses are in `apps/mobile/backends.json`; `checkBackend` in `app.config.ts` stops a version that would use the other project. Logan keeps both keys out of the repo (2026-12-24): never write one in code, docs, tests or a PR. Day to day: `npm run dev`, `live`, `build:dev`, `build:testflight`, `build:live` ([Switch between dev and live](../deployment.md#switch-between-dev-and-live)).
 - `EXPO_PUBLIC_SENTRY_DSN`: optional; turns on error reports ([Error reporting](#error-reporting)).
 - `EXPO_PUBLIC_LINK_DOMAIN`: optional override of the share link domain. The domain is decided: `links.nouzot.app` (Decision K62), and unset, share links use it. Read in one place, `LINK_DOMAIN` in `packages/kernel/src/links.ts`. Still to do (Logan): point DNS for `links.nouzot.app` at the link site host. Not built yet: the link site (K63), iOS associated domains and Android app links. They must use the same domain. Share stays hidden until then: `SHARE_LINKS_ON` in the same file, off now ([Share links](../integrations.md#share-links)).
 

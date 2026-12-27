@@ -25,9 +25,10 @@ Run these commands in the repository's top folder. "Dev" is the hosted developme
 | `npm run dev` | Runs the app on dev, in Expo Go |
 | `npm run live` | Runs the app on live, in Expo Go |
 | `npm run build:dev` | Builds Nouzòt (Dev) on Expo, for Android |
+| `npm run build:testflight` | Builds Nouzòt (Dev) on Expo, for iPhones, to share through TestFlight |
 | `npm run build:live` | Builds the store app on Expo, for Android |
 
-- For another platform, add it at the end: `npm run build:dev -- ios`, or `-- all`.
+- For another platform, add it at the end: `npm run build:dev -- ios`, or `-- all`. On an iPhone, a `build:dev` build installs only on phones that are registered with the Apple team. To share with other people, use `build:testflight`.
 - To pass options to Expo, add them the same way: `npm run dev -- --tunnel`.
 - The live commands ask you to type `live` first.
 - A command stops if the project refuses the saved key, or doesn't have the migrations yet.
@@ -130,12 +131,13 @@ If you change a file in `supabase/functions/_shared/`, deploy every function tha
 
 ## Build the mobile apps
 
-EAS, Expo's build service, builds the apps. `apps/mobile/eas.json` defines three build profiles:
+EAS, Expo's build service, builds the apps. `apps/mobile/eas.json` defines four build profiles:
 
 | Profile | App | Use |
 | --- | --- | --- |
 | `development` | Nouzòt (Dev) | A development client for people who work on the code |
 | `preview` | Nouzòt (Dev) | An installable test build |
+| `testflight` | Nouzòt (Dev) | A test build for iPhones, shared through TestFlight |
 | `production` | Nouzòt | A store build |
 
 To start a `preview` build for Android, run the following command. For a store build, use `build:live`. See [Switch between dev and live](#switch-between-dev-and-live).
@@ -144,7 +146,13 @@ To start a `preview` build for Android, run the following command. For a store b
 npm run build:dev
 ```
 
-The Supabase address and publishable key come from the EAS environment with the same name as the profile. `npm run setup:keys` sets them. You can also run `eas build` yourself in `apps/mobile`: it refuses settings that belong to the other project, but it doesn't notice missing ones.
+The Supabase address and publishable key come from an EAS environment, which `npm run setup:keys` sets. The `testflight` profile uses the `preview` environment, and each of the others uses the one with its own name. You can also run `eas build` yourself in `apps/mobile`: it refuses settings that belong to the other project, but it doesn't notice missing ones.
+
+To build for TestFlight and upload the result to App Store Connect, run the following command. Before the first build, do the Apple steps in [Share the dev app on iPhones](beta/README.md#g-share-the-dev-app-on-iphones).
+
+```sh
+npm run build:testflight -- --auto-submit
+```
 
 The first Android build asks to generate a keystore. Say yes: Expo keeps it, and later builds install as updates only when they use the same one.
 

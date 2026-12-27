@@ -191,8 +191,8 @@ describe('web (K104)', () => {
 });
 
 describe('eas.json', () => {
-  test('has development, preview and production profiles', () => {
-    expect(Object.keys(eas.build)).toEqual(['development', 'preview', 'production']);
+  test('has development, preview, testflight and production profiles', () => {
+    expect(Object.keys(eas.build)).toEqual(['development', 'preview', 'testflight', 'production']);
     expect(eas.build.development.developmentClient).toBe(true);
   });
 
@@ -202,6 +202,16 @@ describe('eas.json', () => {
       expect(['development', 'preview', 'production']).toContain(profile.environment);
     }
     expect(eas.build.production.env.APP_VARIANT).toBe('production');
+  });
+
+  test('a store build of the dev version and the live app are two different apps', () => {
+    // App Store Connect keeps one record per bundle ID, so a TestFlight build
+    // of the dev version never lands in the store app's record.
+    const idOf = (profile: string) =>
+      makeConfig(variantOf(eas.build[profile].env.APP_VARIANT)).ios?.bundleIdentifier;
+    expect(eas.build.testflight.distribution).toBe('store');
+    expect(idOf('testflight')).toBe(VARIANTS.development.bundleId);
+    expect(idOf('testflight')).not.toBe(idOf('production'));
   });
 
   test('no profile carries a client setting or secret value', () => {
