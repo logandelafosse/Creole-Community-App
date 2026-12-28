@@ -9,7 +9,16 @@ Most changes merge once the checks are green and a second agent has passed them.
 | The merge rules | Workflows, gates and guards, CI's check scripts, the exemption list, existing migrations, the pstack version, the owner's form |
 | Tools that touch live | Hosted jobs, the migration runner, build profiles and which database a build uses |
 
-`KINDS` in `.agents/scripts/lib/owner-review.mjs` has the exact patterns. They read file names, SQL statements and [the page of who can see and do what](../security/access-rules.md), which is written from the database: a change waits when a function, a view or a table there loses a check, a refusal or a row rule. They can still miss a change that belongs on the list, such as a check that stays in place but is used the wrong way round. When you see one, as its author or its reviewer, add a line `Owner review: <why>` to the description, and it waits too.
+`KINDS` in `.agents/scripts/lib/owner-review.mjs` has the exact patterns. They read file names, SQL statements and [the page of who can see and do what](../security/access-rules.md), which is written from the database: a change waits when a function there loses a check or a refusal, when more people can call it, when a new one that members can call checks nothing, and when a view, a table, a row rule or a trigger changes.
+
+They can still miss a change that belongs on the list. The page names the checks in a function, and doesn't know whether they work. So it can't see:
+
+- a check that never runs, or that is used the wrong way round
+- a condition inside a query, such as `where account_id = me`
+- what a function returns, such as one more column
+- realtime publications, rows of settings, and whether an inner function runs with its owner's rights or the caller's
+
+When you see one, as its author or its reviewer, add a line `Owner review: <why>` to the description, and it waits too.
 
 ## What an agent does
 

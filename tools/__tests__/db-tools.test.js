@@ -402,9 +402,17 @@ describe('migration numbers', () => {
   test('a new file must be numbered above the base, as main moves on', () => {
     expect(numbers(['0066_a.sql'], ['0066_a.sql', '0067_b.sql'])).toEqual([]);
     // Another PR merged 0067 meanwhile: this branch's 0067 is now behind.
-    expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0067_b.sql'])).toHaveLength(1);
+    expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0067_b.sql'])).toHaveLength(2);
     expect(
       numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0067_x.sql', '0068_b.sql']),
     ).toEqual([]);
+  });
+
+  test('a new file above the base still waits for a base file that the branch has not seen', () => {
+    expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0068_b.sql'])).toEqual([
+      expect.stringContaining("hasn't seen (0067_x.sql)"),
+    ]);
+    // Without a migration of its own, the branch can't bring back an older function.
+    expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql'])).toEqual([]);
   });
 });

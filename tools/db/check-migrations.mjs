@@ -4,7 +4,8 @@
 // approved is listed in tools/db/migration-renames.json (from, to, reason).
 // It also fails when two migrations share a number, or when a migration this
 // branch adds is not numbered above every migration on the base: two PRs that
-// each added 0067 once merged minutes apart and broke main. Run it against a
+// each added 0067 once merged minutes apart and broke main. And when it adds one
+// while the base has some that it hasn't seen. Run it against a
 // fresh main just before merging (`npm run pre-merge`).
 // Usage: node tools/db/check-migrations.mjs [base-ref]
 import { execFileSync } from 'node:child_process';
@@ -51,7 +52,17 @@ export function numberProblems(base, here) {
   }
   const top = base.map(number).filter(Boolean).sort().at(-1) ?? '0000';
   const onBase = new Set(base);
-  for (const name of here.filter((f) => number(f) && !onBase.has(f))) {
+  const added = here.filter((f) => number(f) && !onBase.has(f));
+  // A migration written before the base's newest one can bring back an older version of the same
+  // function, with a check gone from it that docs/security/access-rules.md still lists.
+  const unseen = base.filter((f) => number(f) && !here.includes(f));
+  if (added.length && unseen.length) {
+    problems.push(
+      `The base has migrations that this branch hasn't seen (${unseen.join(', ')}). ` +
+        'Merge the base in, and run npm run types:gen again.',
+    );
+  }
+  for (const name of added) {
     if (number(name) <= top) {
       problems.push(
         `${name} is new here, but the base already has migrations up to ${top}. ` +

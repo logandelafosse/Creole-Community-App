@@ -19,8 +19,12 @@ function run(file, expression, ...args) {
   return JSON.parse(res.stdout);
 }
 
-const checks = (body, known = ['moderation.require', 'identity.has_role', 'groups.can_post']) =>
-  run('tools/db/access-rules.mjs', 'm.checksIn(a[0], new Set(a[1]))', body, known);
+const checks = (body) =>
+  run('tools/db/access-rules.mjs', 'm.checksIn(a[0], new Set(a[1]))', body, [
+    'moderation.require',
+    'identity.has_role',
+    'groups.can_post',
+  ]);
 
 describe('what a function checks', () => {
   test('calls that decide, with their fixed words and how often, then refusals', () => {
@@ -51,6 +55,19 @@ describe('what a function checks', () => {
   });
 });
 
+test('the functions that count as checks: by their name, or because they can refuse', () => {
+  const functions = [
+    { name: 'groups.can_post', body: 'select true' },
+    { name: 'events.managed', body: "raise exception 'kv:not_found'" },
+    { name: 'events.checked_time', body: "raise exception 'kv:invalid'" },
+    { name: 'kernel.emit', body: "-- 'kv:forbidden'\ninsert into x values (1)" },
+  ];
+  expect(run('tools/db/access-rules.mjs', '[...m.asking(a[0])]', functions)).toEqual([
+    'groups.can_post',
+    'events.managed',
+  ]);
+});
+
 const world = {
   relations: [
     { name: 'groups.groups', view: false, rls: true, rights: { authenticated: ['read'] } },
@@ -66,15 +83,21 @@ const world = {
       using: 'groups.can_view(id) OR a | b',
     },
   ],
+  triggers: [
+    { table: 'groups.groups', name: 'keep', function: 'groups.kept', on: true },
+    { table: 'groups.removals', name: 'keep', function: 'groups.kept', on: true },
+  ],
   functions: [
     fn('api.join', 'uuid', "perform moderation.admit('join');", ['authenticated']),
     fn('groups.can_view', 'uuid', 'select true', ['authenticated']),
     fn('moderation.admit', 'text', "raise exception 'kv:forbidden';", []),
     fn('groups.leave', 'uuid', "raise exception 'kv:not_found';", []),
+    fn('groups.kept', '', "raise exception 'kv:append_only';", []),
+    fn('api.purge', 'uuid', "raise exception 'kv:not_found';", ['service_role']),
   ],
 };
 function fn(name, args, body, who) {
-  return { name, args, body, who, owner_rights: true, trigger: false };
+  return { name, args, body, who, owner_rights: true };
 }
 const page = (change = () => {}) => {
   const copy = structuredClone(world);
@@ -131,12 +154,52 @@ describe('a change that takes a protection away', () => {
     [
       'a table that nobody could reach',
       (w) => (find(w.relations, 'groups.removals').rights = { authenticated: ['read'] }),
-      ["Tables that nobody but the database's own functions can reach: `groups.removals` is gone"],
+      ['Tables that neither visitors nor members can reach: `groups.removals` changed'],
     ],
     [
       "a view that answered with the caller's rights",
       (w) => (find(w.relations, 'api.cards').invoker = false),
       ['Views: `api.cards` changed'],
+    ],
+    [
+      'members can call what only the server could',
+      (w) => (find(w.functions, 'api.purge').who = ['authenticated']),
+      ['api.purge: members can call it now'],
+    ],
+    [
+      'visitors can call what only members could',
+      (w) => (find(w.functions, 'api.join').who = ['authenticated', 'anon']),
+      ['api.join: visitors can call it now'],
+    ],
+    [
+      'a new function that members can call and that checks nothing',
+      (w) => w.functions.push(fn('api.leave', 'uuid', '', ['authenticated'])),
+      ['api.leave is new, members can call it, and it checks nothing'],
+    ],
+    [
+      'another name, without the check',
+      (w) => Object.assign(find(w.functions, 'groups.leave'), { name: 'groups.go', body: '' }),
+      ['groups.leave is gone, and no new function has all its checks'],
+    ],
+    [
+      'what a trigger refuses',
+      (w) => (find(w.functions, 'groups.kept').body = 'return new;'),
+      ['groups.kept no longer has kv:append_only'],
+    ],
+    [
+      'a trigger that is off',
+      (w) => (w.triggers[0].on = false),
+      ['Triggers: `groups.groups` `keep` changed'],
+    ],
+    [
+      'a trigger that is gone',
+      (w) => w.triggers.pop(),
+      ['Triggers: `groups.removals` `keep` is gone'],
+    ],
+    [
+      'one more row rule on a table that was there',
+      (w) => w.policies.push({ ...w.policies[0], name: 'all' }),
+      ['Row rules: `groups.groups` `all` is new'],
     ],
   ])('%s', (_, change, expected) => {
     expect(lost(page(change))).toEqual(expected);
@@ -152,17 +215,41 @@ describe('a change that takes nothing away', () => {
 
   test.each([
     ['nothing', () => {}],
-    ['a new function', (w) => w.functions.push(fn('api.leave', 'uuid', '', ['authenticated']))],
+    [
+      'a new function with a check',
+      (w) => w.functions.push(fn('api.leave', 'uuid', "'kv:forbidden'", ['authenticated'])),
+    ],
+    [
+      'a new function for the server',
+      (w) => w.functions.push(fn('api.leave', 'uuid', '', ['service_role'])),
+    ],
+    [
+      'another name with the same checks',
+      (w) => (find(w.functions, 'groups.leave').name = 'groups.go'),
+    ],
+    [
+      'a function that only the server can call now',
+      (w) => (find(w.functions, 'api.join').who = ['service_role']),
+    ],
     ['one more check', (w) => (find(w.functions, 'api.join').body += "'kv:conflict'")],
     ['a function that is gone', (w) => w.functions.shift()],
-    ['a table that is gone', (w) => w.relations.splice(1, 1)],
+    [
+      'a table that is gone, with its trigger',
+      (w) => {
+        w.relations.splice(1, 1);
+        w.triggers.pop();
+      },
+    ],
     [
       'other arguments with the same checks',
       (w) => (find(w.functions, 'api.join').args = 'uuid, text'),
     ],
     [
-      'a new table',
-      (w) => w.relations.push({ name: 'groups.notes', view: false, rls: true, rights: {} }),
+      'a new table with its row rule',
+      (w) => {
+        w.relations.push({ name: 'groups.notes', view: false, rls: true, rights: {} });
+        w.policies.push({ ...w.policies[0], table: 'groups.notes' });
+      },
     ],
   ])('%s', (_, change) => {
     expect(lost(page(change))).toEqual([]);
@@ -201,12 +288,16 @@ describe('the pull request that changes the page', () => {
       encoding: 'utf8',
     });
     if (res.status !== 0) throw new Error(res.stderr);
-    return JSON.parse(res.stdout).map((k) => k.kind);
+    const found = JSON.parse(res.stdout);
+    reasons = found.flatMap((k) => k.because);
+    return found.map((k) => k.kind);
   };
+  let reasons;
 
   test('waits when a check is gone from a function', () => {
     commit(page((w) => (w.functions[0].body = 'return;')));
     expect(kinds()).toEqual(['who can see or do what']);
+    expect(reasons).toEqual([`${FILE}: api.join no longer has moderation.admit('join')`]);
   });
 
   test('waits when the page is gone, or moved', () => {
@@ -219,7 +310,7 @@ describe('the pull request that changes the page', () => {
   });
 
   test("doesn't wait when the page only gains lines", () => {
-    commit(page((w) => w.functions.push(fn('api.leave', 'uuid', '', ['authenticated']))));
+    commit(page((w) => w.functions.push(fn('api.leave', 'uuid', '', ['service_role']))));
     expect(kinds()).toEqual([]);
   });
 });

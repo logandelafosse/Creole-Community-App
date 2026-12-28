@@ -4,6 +4,8 @@ Written from the database by `npm run types:gen`. Don't edit it. CI fails when i
 
 **Visitors** haven't signed in. **Members** have, whatever the state of their account: the checks inside each function decide about suspended members, moderators and admins. **The server** is the app's own functions.
 
+Photos in the `media` storage bucket are open to anyone who has their address ([Data and security](../data-and-security.md)). The row rules here don't cover that.
+
 ## What visitors can call
 
 | Function | Runs with |
@@ -139,6 +141,7 @@ Written from the database by `npm run types:gen`. Don't edit it. CI fails when i
 | `api.deliver_notifications(bigint)` |
 | `api.drop_push_tokens(bigint)` |
 | `api.due_purges()` |
+| `api.enroll_robots(uuid, uuid, uuid)` |
 | `api.give_back_sli_days(jsonb)` |
 | `api.health_alerts()` |
 | `api.health_checks()` |
@@ -248,7 +251,7 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 | `storage.objects` | `kv_posts_select` | members | select | `((bucket_id = 'posts'::text) AND ( SELECT identity.can_participate(( SELECT auth.uid() AS uid)) AS can_participate) AND (((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) OR content.post_photo_visible( CASE WHEN ((storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) THEN ((storage.foldername(name))[2])::uuid ELSE NULL::uuid END)))` |  |
 | `storage.objects` | `kv_posts_select_case` | members | select | `((bucket_id = 'posts'::text) AND ( SELECT identity.can_participate(( SELECT auth.uid() AS uid)) AS can_participate) AND moderation.may_see_case_photo( CASE WHEN ((storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) THEN ((storage.foldername(name))[2])::uuid ELSE NULL::uuid END))` |  |
 
-## Tables that nobody but the database's own functions can reach
+## Tables that neither visitors nor members can reach
 
 - `content.link_previews`
 - `content.post_revisions`
@@ -271,11 +274,13 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 - `groups.join_requests`
 - `groups.memberships`
 - `groups.removals`
+- `groups.robot_groups`
 - `identity.apple_token_attempts`
 - `identity.apple_tokens`
 - `identity.invite_attempts`
 - `identity.invite_codes`
 - `identity.invite_redemptions`
+- `identity.robots`
 - `kernel.config`
 - `kernel.domain_events`
 - `kernel.invariant_exemptions`
@@ -321,9 +326,32 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 - `sources.sources`
 - `sources.sync_state`
 
+## Triggers
+
+These run by themselves when a row changes. Some of them refuse a change that would break a rule.
+
+| Table | Trigger | Runs | State |
+| --- | --- | --- | --- |
+| `auth.users` | `keep_password_empty_identity` | `identity.keep_password_empty` | on |
+| `auth.users` | `on_auth_user_created_identity` | `identity.on_auth_user_created` | on |
+| `content.comments` | `comments_held` | `content.open_hold_case` | on |
+| `content.posts` | `posts_held` | `content.open_hold_case` | on |
+| `events.events` | `events_check_times` | `events.check_times` | on |
+| `feedback.issue_links` | `queue_erasure` | `feedback.queue_link_erasure` | on |
+| `feedback.submissions` | `queue_erasure` | `feedback.queue_item_erasure` | on |
+| `identity.accounts` | `accounts_guard_access_state` | `identity.guard_access_state` | on |
+| `identity.accounts` | `accounts_member_actor` | `actors.on_account_state` | on |
+| `identity.apple_tokens` | `apple_token_gone` | `identity.apple_token_gone` | on |
+| `messaging.messages` | `messages_broadcast` | `messaging.broadcast_message` | on |
+| `moderation.actions` | `actions_append_only` | `moderation.actions_append_only` | on |
+| `moderation.actions` | `actions_no_truncate` | `moderation.actions_append_only` | on |
+| `moderation.actions` | `actions_subject_account` | `moderation.actions_subject_account` | on |
+| `moderation.evidence` | `evidence_account` | `moderation.evidence_account` | on |
+| `notifications.notifications` | `queue_push` | `notifications.queue_push` | on |
+
 ## Functions behind the API that members' own rights can run
 
-The row rules and views need these. The API doesn't offer them.
+The row rules and views need most of these, and the rest are older. The API doesn't offer them.
 
 | Function | Who |
 | --- | --- |
@@ -359,7 +387,7 @@ The row rules and views need these. The API doesn't offer them.
 
 ## The checks inside each function
 
-Each call that says who is asking or whether they may, with the fixed words in it, and each refusal the function can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
+Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
 
 | Function | Checks and refusals |
 | --- | --- |
@@ -368,105 +396,108 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `actors.decide_claim(uuid, uuid, boolean, text)` | `identity.can_participate`, `identity.require_participant`, `moderation.admit('claim_decision')`, `moderation.global_authority`, `moderation.is_hidden('profile')`, `moderation.require('claim_decision')`, `kv:already_decided`, `kv:conflict`, `kv:forbidden x2`, `kv:invalid`, `kv:invalid_transition`, `kv:not_found x2` |
 | `actors.decode_cursor(text)` | `kv:invalid x3` |
 | `actors.encode_cursor(text, uuid)` | none |
+| `actors.hidden_robot(uuid, uuid)` | none |
 | `actors.list_claims(uuid, text)` | `identity.require_participant`, `moderation.global_authority`, `kv:forbidden`, `kv:invalid` |
 | `actors.list_organizations(uuid, text, text, text)` | `actors.actor_of`, `graph.follows`, `graph.hidden_between`, `identity.require_participant`, `moderation.is_hidden('profile')`, `kv:invalid` |
+| `actors.on_account_state()` | none |
 | `actors.profile_owner(uuid)` | none |
 | `actors.profile_scope(uuid)` | none |
 | `actors.profile_set_hidden(uuid, boolean)` | none |
 | `actors.profile_snapshot(uuid)` | none |
 | `actors.purge_account(uuid)` | `actors.actor_of` |
-| `actors.submit_claim(uuid, uuid, text, uuid[])` | `identity.require_participant`, `moderation.admit('claim')`, `moderation.is_hidden('profile')`, `moderation.require('claim')`, `kv:conflict x2`, `kv:invalid`, `kv:not_found`, `kv:too_many_photos` |
+| `actors.submit_claim(uuid, uuid, text, uuid[])` | `identity.is_robot`, `identity.require_participant`, `moderation.admit('claim')`, `moderation.is_hidden('profile')`, `moderation.require('claim')`, `kv:conflict x2`, `kv:forbidden`, `kv:invalid`, `kv:not_found`, `kv:too_many_photos` |
 | `actors.update_my_profile(uuid, jsonb)` | `actors.actor_of`, `identity.require_participant`, `moderation.admit('profile', ' ', 'display_name', 'bio', 'place')`, `moderation.require('profile', ' ', 'display_name', 'bio', 'place')`, `kv:invalid x3`, `kv:not_found` |
 | `actors.update_page(uuid, uuid, jsonb)` | `actors.can_act_as`, `identity.require_participant`, `moderation.admit('page', ' ', 'name', 'description', '{}', ' ', 'lax $.contact.*', 'lax $.links[*]', 'lax $.hours.*')`, `moderation.require('page', ' ', 'name', 'description', '{}', ' ', 'lax $.contact.*', 'lax $.links[*]', 'lax $.hours.*')`, `kv:forbidden`, `kv:invalid x6`, `kv:not_found` |
 | `actors.upsert_organization(text, text, text, text, text, jsonb, text[])` | `kv:invalid` |
-| `api.accept_rules(integer)` | `auth.uid`, `kv:invalid_transition`, `kv:not_found`, `kv:rules_outdated`, `kv:unauthenticated` |
-| `api.act(jsonb, text, text, timestamp with time zone)` | `auth.uid x3`, `moderation.check_seen`, `kv:unauthenticated` |
+| `api.accept_rules(integer)` | `auth.uid`, `identity.advance('rules_accepted')`, `kv:invalid_transition`, `kv:not_found`, `kv:rules_outdated`, `kv:unauthenticated` |
+| `api.act(jsonb, text, text, timestamp with time zone)` | `auth.uid x3`, `moderation.act`, `moderation.check_seen`, `kv:unauthenticated` |
 | `api.actor_groups(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.add_comment(uuid, text, uuid, uuid)` | `auth.uid`, `kv:unauthenticated` |
-| `api.add_to_group_chat(uuid, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.admit_apple_token(uuid)` | none |
-| `api.admit_feedback(uuid, uuid, text, text, text, text, boolean, boolean, text, uuid[])` | none |
+| `api.add_comment(uuid, text, uuid, uuid)` | `auth.uid`, `content.add_comment`, `kernel.first_result('add_comment')`, `kv:unauthenticated` |
+| `api.add_to_group_chat(uuid, uuid)` | `auth.uid x2`, `messaging.add_to_group_chat`, `kv:unauthenticated` |
+| `api.admit_apple_token(uuid)` | `identity.admit_apple_token` |
+| `api.admit_feedback(uuid, uuid, text, text, text, text, boolean, boolean, text, uuid[])` | `feedback.admit_feedback` |
 | `api.apple_refresh_token(uuid)` | none |
-| `api.approve_account(uuid, boolean)` | `identity.require_admin`, `kv:invalid`, `kv:invalid_transition`, `kv:not_found` |
+| `api.approve_account(uuid, boolean)` | `identity.advance('approved')`, `identity.require_admin`, `kv:invalid`, `kv:invalid_transition`, `kv:not_found` |
 | `api.block(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.can_create_group()` | `auth.uid x2`, `groups.can_create_group`, `kv:unauthenticated` |
 | `api.can_message(uuid)` | `auth.uid x2`, `messaging.can_message`, `kv:unauthenticated` |
-| `api.cancel_deletion()` | `auth.uid`, `kv:unauthenticated` |
+| `api.cancel_deletion()` | `auth.uid`, `identity.cancel_deletion`, `kv:unauthenticated` |
 | `api.cancel_event(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.cancel_invite_code(bigint)` | `identity.require_admin`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:not_found` |
-| `api.create_event(jsonb, uuid)` | `auth.uid`, `kv:unauthenticated` |
-| `api.create_group(text, text, uuid, text, text, uuid)` | `auth.uid`, `kv:unauthenticated` |
-| `api.create_group_chat(uuid[], text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.create_event(jsonb, uuid)` | `auth.uid`, `events.create_event`, `kernel.first_result('create_event')`, `kv:unauthenticated` |
+| `api.create_group(text, text, uuid, text, text, uuid)` | `auth.uid`, `groups.create_group`, `kernel.first_result('create_group')`, `kv:unauthenticated` |
+| `api.create_group_chat(uuid[], text)` | `auth.uid x2`, `messaging.create_group_chat`, `kv:unauthenticated` |
 | `api.create_invite_codes(integer, integer, timestamp with time zone)` | `identity.require_admin`, `kv:invalid` |
-| `api.create_post(uuid, text, text, uuid[], text, uuid, uuid)` | `auth.uid`, `kv:unauthenticated` |
-| `api.decide_claim(uuid, boolean, text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.decide_join_request(uuid, boolean)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.delete_comment(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.delete_post(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.create_post(uuid, text, text, uuid[], text, uuid, uuid)` | `auth.uid`, `content.create_post`, `kernel.first_result('create_post')`, `kv:unauthenticated` |
+| `api.decide_claim(uuid, boolean, text)` | `actors.decide_claim`, `auth.uid x2`, `kv:unauthenticated` |
+| `api.decide_join_request(uuid, boolean)` | `auth.uid x2`, `groups.decide_join_request`, `kv:unauthenticated` |
+| `api.delete_comment(uuid)` | `auth.uid x2`, `content.delete_comment`, `kv:unauthenticated` |
+| `api.delete_post(uuid)` | `auth.uid x2`, `content.delete_post`, `kv:unauthenticated` |
 | `api.deliver_notifications(bigint)` | none |
 | `api.drop_push_tokens(bigint)` | none |
 | `api.due_purges()` | `identity.is_last_admin` |
-| `api.edit_post(uuid, text, text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.feedback_member_code()` | `auth.uid` |
-| `api.feedback_quota()` | `auth.uid` |
+| `api.edit_post(uuid, text, text)` | `auth.uid x2`, `content.edit_post`, `kv:unauthenticated` |
+| `api.enroll_robots(uuid, uuid, uuid)` | `ops.enroll_robots` |
+| `api.feedback_member_code()` | `auth.uid`, `feedback.feedback_member_code` |
+| `api.feedback_quota()` | `auth.uid`, `feedback.feedback_quota` |
 | `api.feedback_settings()` | none |
 | `api.finish_suggestions()` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.follow(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.follow(uuid)` | `auth.uid x2`, `graph.follow`, `kv:unauthenticated` |
 | `api.follow_counts(uuid)` | `auth.uid x4`, `identity.require_participant`, `moderation.profile_hidden_from`, `kv:unauthenticated` |
 | `api.followers(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x5`, `identity.require_participant`, `moderation.profile_hidden_from x2`, `kv:unauthenticated` |
 | `api.following(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x5`, `identity.require_participant`, `moderation.profile_hidden_from x2`, `kv:unauthenticated` |
-| `api.get_case(uuid)` | `auth.uid x2`, `moderation.is_waiting('subject_type', 'subject_id')`, `kv:unauthenticated` |
+| `api.get_case(uuid)` | `auth.uid x2`, `moderation.get_case`, `moderation.is_waiting('subject_type', 'subject_id')`, `kv:unauthenticated` |
 | `api.get_event(uuid)` | `auth.uid x3`, `identity.require_participant`, `kv:unauthenticated` |
-| `api.get_gate()` | `auth.uid`, `kv:not_found`, `kv:unauthenticated` |
+| `api.get_gate()` | `auth.uid`, `identity.rules_accepted`, `kv:not_found`, `kv:unauthenticated` |
 | `api.get_group(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.get_invite_default_days()` | `identity.require_admin` |
 | `api.get_message_policy()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.get_my_roles()` | `auth.uid`, `kv:not_active` |
-| `api.get_post(uuid)` | `auth.uid x4`, `kv:unauthenticated` |
+| `api.get_post(uuid)` | `auth.uid x4`, `content.get_post`, `kv:unauthenticated` |
 | `api.get_preferences()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.get_resource(uuid)` | `auth.uid x2`, `identity.require_participant`, `kv:not_found`, `kv:unauthenticated` |
-| `api.get_revisions(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.get_revisions(uuid)` | `auth.uid x2`, `content.get_revisions`, `kv:unauthenticated` |
 | `api.get_rules(text)` | `auth.uid`, `kv:forbidden`, `kv:invalid`, `kv:not_found`, `kv:unauthenticated` |
 | `api.get_signup_mode()` | `identity.require_admin` |
 | `api.get_subscribe_url()` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
 | `api.get_suggestions()` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.get_timeline(text, uuid, text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.get_timeline(text, uuid, text)` | `auth.uid x2`, `feed.get_timeline`, `kv:unauthenticated` |
 | `api.give_back_sli_days(jsonb)` | none |
 | `api.group_chat_max()` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
-| `api.group_chat_people(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.group_members(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.group_chat_people(uuid)` | `auth.uid x2`, `messaging.group_chat_people`, `kv:unauthenticated` |
+| `api.group_members(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x2`, `groups.group_members`, `kv:unauthenticated` |
 | `api.group_view(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.health_alerts()` | none |
 | `api.health_checks()` | none |
 | `api.health_pulse()` | none |
-| `api.import_source(text, jsonb, text)` | none |
+| `api.import_source(text, jsonb, text)` | `sources.record_import` |
 | `api.job_finish(bigint, text, jsonb, text)` | none |
 | `api.job_start(text)` | none |
-| `api.join(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.leave(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.leave_conversation(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.list_actions(jsonb, text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.join(uuid)` | `auth.uid x2`, `groups.join`, `kv:unauthenticated` |
+| `api.leave(uuid)` | `auth.uid x2`, `groups.leave`, `kv:unauthenticated` |
+| `api.leave_conversation(uuid)` | `auth.uid x2`, `messaging.leave_conversation`, `kv:unauthenticated` |
+| `api.list_actions(jsonb, text)` | `auth.uid x2`, `moderation.list_actions`, `kv:unauthenticated` |
 | `api.list_article_sections()` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
 | `api.list_articles(text, text)` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
-| `api.list_claims(text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.list_comments(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x3`, `kv:unauthenticated` |
+| `api.list_claims(text)` | `actors.list_claims`, `auth.uid x2`, `kv:unauthenticated` |
+| `api.list_comments(uuid, timestamp with time zone, uuid, integer)` | `auth.uid x3`, `content.list_comments`, `kv:unauthenticated` |
 | `api.list_conversations(timestamp with time zone, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_events(text, uuid, text)` | `auth.uid x3`, `identity.require_participant`, `kv:invalid x3`, `kv:unauthenticated` |
 | `api.list_invite_codes(bigint)` | `identity.require_admin` |
 | `api.list_invite_uses(bigint)` | `identity.require_admin` |
 | `api.list_join_requests(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_learning_resources(text, text)` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
-| `api.list_messages(uuid, timestamp with time zone, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.list_messages(uuid, timestamp with time zone, uuid)` | `auth.uid x2`, `messaging.list_messages`, `kv:unauthenticated` |
 | `api.list_notifications(timestamp with time zone, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_organizations(text, text, text)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_pending_accounts()` | `identity.require_admin` |
-| `api.list_queue(text, uuid, text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.list_queue(text, uuid, text)` | `auth.uid x2`, `moderation.list_queue`, `kv:unauthenticated` |
 | `api.list_sign_in_methods()` | none |
-| `api.list_staff(text)` | `identity.require_admin`, `identity.require_participant`, `kv:invalid` |
-| `api.list_word_filter()` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.list_staff(text)` | `identity.is_robot`, `identity.require_admin`, `identity.require_participant`, `kv:invalid` |
+| `api.list_word_filter()` | `auth.uid x2`, `moderation.list_word_filter`, `kv:unauthenticated` |
 | `api.mark_alerts(jsonb)` | none |
-| `api.mark_read(uuid, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.mark_seen(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.mark_read(uuid, uuid)` | `auth.uid x2`, `messaging.mark_read`, `kv:unauthenticated` |
+| `api.mark_seen(uuid)` | `auth.uid x2`, `notifications.mark_seen`, `kv:unauthenticated` |
 | `api.media_forget(uuid[])` | none |
 | `api.media_orphans(integer)` | none |
 | `api.media_unrecognised_uploads()` | none |
@@ -482,25 +513,25 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `api.outbox_release(bigint[])` | none |
 | `api.outbox_status()` | none |
 | `api.postable_groups()` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.publish_rules(text, text, text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.publish_rules(text, text, text)` | `auth.uid x2`, `moderation.publish_rules`, `kv:unauthenticated` |
 | `api.purge_account(uuid)` | none |
 | `api.push_claim()` | none |
 | `api.push_done(jsonb)` | none |
 | `api.push_receipts_due()` | none |
-| `api.react(text, uuid, text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.record_feedback_erasure(bigint, text, text)` | none |
-| `api.record_feedback_issue(uuid, integer)` | none |
+| `api.react(text, uuid, text)` | `auth.uid x2`, `content.react`, `kv:unauthenticated` |
+| `api.record_feedback_erasure(bigint, text, text)` | `feedback.record_feedback_erasure` |
+| `api.record_feedback_issue(uuid, integer)` | `feedback.record_feedback_issue` |
 | `api.record_receipts(jsonb)` | none |
 | `api.record_screening(text, uuid, text, jsonb)` | none |
-| `api.redeem_invite(text)` | `auth.uid`, `kv:invalid_transition`, `kv:not_found`, `kv:unauthenticated` |
-| `api.register_media(uuid, text, integer, integer, integer)` | `auth.uid`, `kv:unauthenticated` |
+| `api.redeem_invite(text)` | `auth.uid`, `identity.advance('invite_redeemed')`, `kv:invalid_transition`, `kv:not_found`, `kv:unauthenticated` |
+| `api.register_media(uuid, text, integer, integer, integer)` | `auth.uid`, `media.register_media`, `kv:unauthenticated` |
 | `api.register_push_token(text, text)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.relationship(uuid)` | `auth.uid x2`, `sources.is_source_page`, `kv:unauthenticated` |
-| `api.remove_member(uuid, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.remove_member(uuid, uuid)` | `auth.uid x2`, `groups.remove_member`, `kv:unauthenticated` |
 | `api.remove_push_token(text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.report(text, uuid, text, text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.request_deletion()` | `auth.uid`, `kv:unauthenticated` |
-| `api.request_link_preview(text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.report(text, uuid, text, text)` | `auth.uid x2`, `moderation.report`, `kv:unauthenticated` |
+| `api.request_deletion()` | `auth.uid`, `identity.request_deletion`, `kv:unauthenticated` |
+| `api.request_link_preview(text)` | `auth.uid x2`, `content.request_link_preview`, `kv:unauthenticated` |
 | `api.save_link_preview(text, text, text, text)` | none |
 | `api.save_ui_language(text)` | `auth.uid`, `kv:forbidden`, `kv:invalid`, `kv:not_found`, `kv:unauthenticated` |
 | `api.screening_backlog(integer, integer)` | none |
@@ -508,31 +539,31 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `api.screening_timeout_ms()` | none |
 | `api.search_groups(text, text, uuid, integer)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.search_resources(text, text, text, text)` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
-| `api.send(uuid, text, uuid)` | `auth.uid`, `kv:unauthenticated` |
-| `api.set_going(uuid, boolean)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.send(uuid, text, uuid)` | `auth.uid`, `kernel.first_result('send')`, `messaging.send`, `kv:unauthenticated` |
+| `api.set_going(uuid, boolean)` | `auth.uid x2`, `events.set_going`, `kv:unauthenticated` |
 | `api.set_message_policy(text)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.set_organizer(uuid, uuid, boolean)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.set_organizer(uuid, uuid, boolean)` | `auth.uid x2`, `groups.set_organizer`, `kv:unauthenticated` |
 | `api.set_preference(text, boolean)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.set_role(uuid, text, boolean)` | `auth.uid x2`, `moderation.set_role`, `kv:unauthenticated` |
 | `api.set_signup_mode(text)` | `identity.require_admin`, `kv:invalid` |
-| `api.set_suggestions(jsonb)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.set_suggestions(jsonb)` | `auth.uid x2`, `feed.set_suggestions`, `kv:unauthenticated` |
 | `api.sli_report(integer, date)` | none |
-| `api.store_apple_token(uuid, text)` | none |
-| `api.submit_age_check(integer, integer, text)` | `auth.uid`, `kv:invalid x2`, `kv:unauthenticated` |
-| `api.submit_claim(uuid, text, uuid[])` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.store_apple_token(uuid, text)` | `identity.store_apple_token` |
+| `api.submit_age_check(integer, integer, text)` | `auth.uid`, `identity.advance('age_adult', 'age_minor')`, `kv:invalid x2`, `kv:unauthenticated` |
+| `api.submit_claim(uuid, text, uuid[])` | `actors.submit_claim`, `auth.uid x2`, `kv:unauthenticated` |
 | `api.suggestions_due()` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.sync_events(text, jsonb, text)` | none |
-| `api.sync_source(text, jsonb, text)` | none |
+| `api.sync_events(text, jsonb, text)` | `sources.record_events` |
+| `api.sync_source(text, jsonb, text)` | `sources.record_sync` |
 | `api.take_sli_days()` | none |
 | `api.touch_active_day()` | `auth.uid`, `kv:forbidden`, `kv:not_found`, `kv:unauthenticated` |
 | `api.unblock(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.undo_action(bigint, text)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.undo_action(bigint, text)` | `auth.uid x2`, `moderation.undo_action`, `kv:unauthenticated` |
 | `api.unfollow(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.unmute(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.update_event(uuid, jsonb)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.update_my_profile(jsonb)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.update_page(uuid, jsonb)` | `auth.uid x2`, `kv:unauthenticated` |
-| `api.update_word_filter(jsonb)` | `auth.uid x2`, `kv:unauthenticated` |
+| `api.update_event(uuid, jsonb)` | `auth.uid x2`, `events.update_event`, `kv:unauthenticated` |
+| `api.update_my_profile(jsonb)` | `actors.update_my_profile`, `auth.uid x2`, `kv:unauthenticated` |
+| `api.update_page(uuid, jsonb)` | `actors.update_page`, `auth.uid x2`, `kv:unauthenticated` |
+| `api.update_word_filter(jsonb)` | `auth.uid x2`, `moderation.update_word_filter`, `kv:unauthenticated` |
 | `api.weekly_report(date)` | none |
 | `content.add_comment(uuid, uuid, uuid, text)` | `actors.actor_of`, `actors.can_act_as`, `content.target_open_to('post')`, `graph.hidden_between x2`, `moderation.admit('comment')`, `moderation.require`, `kv:forbidden`, `kv:invalid x2`, `kv:not_found` |
 | `content.author_card(uuid, uuid)` | `moderation.is_hidden('profile')` |
@@ -553,6 +584,7 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `content.is_link(text)` | none |
 | `content.link_title(text)` | none |
 | `content.list_comments(uuid, uuid, timestamp with time zone, uuid, integer)` | `auth.uid`, `content.comment_visible_to`, `identity.require_participant`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
+| `content.open_hold_case()` | none |
 | `content.plain_link(text)` | none |
 | `content.plain_text(text, integer)` | none |
 | `content.post_counts(uuid, uuid)` | `content.visible_comment_count` |
@@ -571,7 +603,7 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `content.react(uuid, text, uuid, text)` | `content.target_open_to`, `graph.me`, `moderation.admit('reaction')`, `moderation.require('reaction')`, `kv:invalid`, `kv:not_found` |
 | `content.reaction_summary(uuid, text, uuid)` | `actors.actor_of x3`, `graph.hidden_between`, `moderation.is_hidden('profile')` |
 | `content.refresh_subject_preview(uuid, text, uuid, jsonb)` | none |
-| `content.release_comment(uuid)` | `actors.actor_of x2`, `graph.hidden_between x2` |
+| `content.release_comment(uuid)` | `actors.actor_of x2`, `graph.any_block_between x2`, `graph.hidden_between x2` |
 | `content.release_post(uuid)` | none |
 | `content.request_link_preview(uuid, text)` | `auth.uid`, `content.is_link`, `identity.require_participant`, `moderation.admit('unfurl')`, `moderation.require('unfurl')`, `kv:forbidden`, `kv:invalid` |
 | `content.revise_subject_post(uuid, jsonb, boolean, text)` | none |
@@ -583,7 +615,8 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `content.visible_comment_count(uuid, uuid)` | `actors.actor_of`, `content.visible_to`, `graph.hidden_between`, `groups.sees_past_block`, `moderation.is_hidden('profile')` |
 | `content.visible_to(uuid, content.posts)` | `actors.actor_of`, `graph.hidden_between`, `groups.can_view`, `groups.sees_past_block`, `identity.can_participate`, `moderation.is_hidden('post')` |
 | `events.can_manage(uuid, events.events)` | `actors.can_act_as` |
-| `events.cancel_event(uuid, uuid)` | `moderation.admit('event')`, `moderation.require('event')`, `kv:invalid` |
+| `events.cancel_event(uuid, uuid)` | `events.managed`, `moderation.admit('event')`, `moderation.require('event')`, `kv:invalid` |
+| `events.check_times()` | `kv:invalid` |
 | `events.create_event(uuid, jsonb)` | `actors.actor_of`, `actors.can_act_as`, `events.require_under_limit`, `groups.can_post`, `moderation.admit('event', '\n', 'title', 'description', 'place')`, `kv:forbidden`, `kv:invalid x2` |
 | `events.ends(timestamp with time zone, timestamp with time zone)` | none |
 | `events.event_rows(uuid, uuid[])` | `actors.actor_of`, `events.can_manage` |
@@ -600,8 +633,8 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `events.review_text(uuid)` | none |
 | `events.scan_reminders()` | none |
 | `events.screening_text(uuid)` | none |
-| `events.set_going(uuid, uuid, boolean)` | `actors.actor_of`, `auth.uid`, `moderation.admit('event')`, `moderation.require('event')`, `kv:invalid x2`, `kv:not_found` |
-| `events.update_event(uuid, uuid, jsonb)` | `groups.can_post`, `moderation.admit('event', '\n', 'title', 'description', 'place')`, `kv:forbidden`, `kv:invalid x4` |
+| `events.set_going(uuid, uuid, boolean)` | `actors.actor_of`, `actors.hidden_robot`, `auth.uid`, `moderation.admit('event')`, `moderation.require('event')`, `kv:invalid x2`, `kv:not_found` |
+| `events.update_event(uuid, uuid, jsonb)` | `events.managed`, `groups.can_post`, `moderation.admit('event', '\n', 'title', 'description', 'place')`, `kv:forbidden`, `kv:invalid x4` |
 | `events.upsert_external(text, text, uuid, jsonb, text, boolean)` | `kv:invalid x2` |
 | `feed.actor_posts(uuid, timestamp with time zone, uuid, integer)` | none |
 | `feed.decode_cursor(text)` | `kv:invalid x3` |
@@ -610,16 +643,16 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `feed.finish_suggestions(uuid)` | `actors.actor_of`, `moderation.admit('suggestions')`, `moderation.require('suggestions')` |
 | `feed.following(uuid[], uuid[], uuid, timestamp with time zone, uuid, integer)` | `graph.hidden_between`, `groups.is_public` |
 | `feed.get_suggestions(uuid)` | `actors.actor_of`, `graph.follows`, `graph.hidden_between`, `identity.require_participant`, `moderation.is_hidden('profile')` |
-| `feed.get_timeline(uuid, text, uuid, text)` | `actors.actor_of x2`, `auth.uid`, `graph.blocked_between`, `graph.sees_past_block`, `groups.can_view`, `identity.require_participant`, `kv:forbidden`, `kv:invalid`, `kv:not_found x2`, `kv:private_group` |
+| `feed.get_timeline(uuid, text, uuid, text)` | `actors.actor_of x2`, `auth.uid`, `graph.blocked_between`, `graph.sees_past_block`, `groups.can_view`, `groups.member_group_ids`, `identity.require_participant`, `kv:forbidden`, `kv:invalid`, `kv:not_found x2`, `kv:private_group` |
 | `feed.group_posts(uuid, timestamp with time zone, uuid, integer)` | none |
 | `feed.purge_account(uuid)` | none |
-| `feed.set_suggestions(uuid, jsonb)` | `identity.has_role('admin')`, `moderation.admit('suggestions')`, `moderation.require('suggestions')`, `kv:forbidden`, `kv:invalid x4`, `kv:not_found x2` |
+| `feed.set_suggestions(uuid, jsonb)` | `groups.is_robots`, `identity.has_role('admin')`, `moderation.admit('suggestions')`, `moderation.require('suggestions')`, `kv:forbidden`, `kv:invalid x4`, `kv:not_found x2` |
 | `feed.suggestions_due(uuid)` | `identity.require_participant` |
-| `feedback.admit_feedback(uuid, uuid, text, text, text, text, boolean, boolean, text, uuid[])` | `kv:busy`, `kv:feedback_off`, `kv:forbidden x3`, `kv:invalid x2`, `kv:not_found x2`, `kv:rate_limited x4` |
+| `feedback.admit_feedback(uuid, uuid, text, text, text, text, boolean, boolean, text, uuid[])` | `feedback.member_code_for x2`, `kv:busy`, `kv:feedback_off`, `kv:forbidden x3`, `kv:invalid x2`, `kv:not_found x2`, `kv:rate_limited x4` |
 | `feedback.answer(feedback.submissions, boolean)` | none |
 | `feedback.contact_for(text)` | none |
 | `feedback.erase_tick()` | none |
-| `feedback.feedback_member_code(uuid)` | `kv:forbidden`, `kv:unauthenticated` |
+| `feedback.feedback_member_code(uuid)` | `feedback.member_code_for`, `kv:forbidden`, `kv:unauthenticated` |
 | `feedback.feedback_quota(uuid)` | `kv:forbidden`, `kv:unauthenticated` |
 | `feedback.flag(jsonb, boolean)` | none |
 | `feedback.member_code_for(uuid)` | `kv:conflict`, `kv:not_found` |
@@ -629,19 +662,21 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `feedback.next_feedback_erasures()` | none |
 | `feedback.prune_tick()` | none |
 | `feedback.purge_account(uuid)` | none |
+| `feedback.queue_item_erasure()` | none |
+| `feedback.queue_link_erasure()` | none |
 | `feedback.record_feedback_erasure(bigint, text, text)` | `kv:invalid`, `kv:not_found` |
 | `feedback.record_feedback_issue(uuid, integer)` | `kv:invalid`, `kv:not_found` |
 | `feedback.screenshots_for(text)` | none |
 | `feedback.signing_up(identity.accounts)` | none |
 | `graph.any_block_between(uuid, uuid)` | none |
 | `graph.block(uuid, uuid)` | `graph.me_for_safety`, `graph.require_known_other` |
-| `graph.blocked_between(uuid, uuid)` | `graph.may_ask_about x2` |
-| `graph.follow(uuid, uuid)` | `graph.follows`, `graph.me`, `graph.require_other`, `moderation.admit('follow')`, `moderation.require('follow')`, `kv:not_found` |
+| `graph.blocked_between(uuid, uuid)` | `actors.hidden_robot x2`, `graph.may_ask_about x2` |
+| `graph.follow(uuid, uuid)` | `graph.blocked_between`, `graph.follows`, `graph.me`, `graph.require_other`, `moderation.admit('follow')`, `moderation.require('follow')`, `kv:not_found` |
 | `graph.follow_counts(uuid, uuid)` | `graph.blocked_between`, `graph.hidden_between x2`, `graph.me`, `graph.sees_past_block` |
 | `graph.followee_ids(uuid)` | `actors.actor_of`, `auth.uid x2` |
 | `graph.follows(uuid, uuid)` | none |
-| `graph.hidden_between(uuid, uuid)` | `graph.may_ask_about` |
-| `graph.hides(uuid, uuid)` | none |
+| `graph.hidden_between(uuid, uuid)` | `actors.hidden_robot`, `graph.may_ask_about` |
+| `graph.hides(uuid, uuid)` | `actors.hidden_robot` |
 | `graph.list_follows(uuid, uuid, text, timestamp with time zone, uuid, integer)` | `graph.blocked_between`, `graph.hidden_between`, `graph.me`, `graph.sees_past_block`, `kv:invalid` |
 | `graph.may_ask_about(uuid)` | `actors.can_act_as`, `auth.uid x2` |
 | `graph.me(uuid)` | `actors.actor_of`, `identity.require_participant`, `kv:not_found` |
@@ -651,27 +686,29 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `graph.my_muted(uuid, timestamp with time zone, uuid, integer)` | `graph.me`, `kv:invalid` |
 | `graph.purge_account(uuid)` | `actors.actor_of` |
 | `graph.relationship(uuid, uuid)` | `graph.follows x2`, `graph.me` |
-| `graph.require_known_other(uuid, uuid)` | `kv:invalid`, `kv:not_found` |
+| `graph.require_known_other(uuid, uuid)` | `actors.hidden_robot`, `kv:invalid`, `kv:not_found` |
 | `graph.require_other(uuid, uuid)` | `kv:invalid`, `kv:not_found` |
 | `graph.sees_past_block(uuid, uuid)` | `actors.actor_of`, `auth.uid x2`, `graph.hides`, `identity.can_participate`, `identity.has_role('admin')`, `identity.has_role('moderator')` |
 | `graph.unblock(uuid, uuid)` | `graph.me_for_safety` |
 | `graph.unfollow(uuid, uuid)` | `graph.me_for_safety` |
 | `graph.unmute(uuid, uuid)` | `graph.me_for_safety` |
 | `groups.actor_groups(uuid, uuid)` | `graph.blocked_between`, `graph.sees_past_block`, `groups.me`, `moderation.is_hidden('profile')` |
-| `groups.avatar_visible(uuid)` | `actors.actor_of`, `auth.uid x2`, `graph.blocked_between`, `graph.hides`, `graph.sees_past_block`, `moderation.is_hidden('profile')` |
+| `groups.avatar_visible(uuid)` | `actors.actor_of`, `actors.hidden_robot`, `auth.uid x2`, `graph.blocked_between`, `graph.hides`, `graph.sees_past_block`, `moderation.is_hidden('profile')` |
 | `groups.bootstrap_owner(uuid)` | `actors.actor_of`, `identity.has_role('admin')`, `kv:forbidden` |
 | `groups.can_create_group(uuid)` | `groups.me`, `identity.has_role('admin')` |
 | `groups.can_post(uuid, uuid)` | `groups.may_ask_about`, `identity.can_participate` |
 | `groups.can_view(uuid, uuid)` | `actors.actor_of`, `groups.may_ask_about` |
-| `groups.create_group(uuid, text, text, uuid, text, text)` | `groups.can_create_group`, `groups.me`, `moderation.admit('group', '\n')`, `moderation.require('group', '\n')`, `kv:invalid x2` |
+| `groups.create_group(uuid, text, text, uuid, text, text)` | `groups.can_create_group`, `groups.me`, `identity.is_robot`, `moderation.admit('group', '\n')`, `moderation.require('group', '\n')`, `kv:forbidden`, `kv:invalid x2` |
 | `groups.decide_join_request(uuid, uuid, boolean)` | `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:already_decided`, `kv:invalid`, `kv:not_found x2` |
-| `groups.get_group(uuid, uuid)` | `groups.can_post`, `groups.me` |
+| `groups.get_group(uuid, uuid)` | `groups.can_post`, `groups.hidden_from`, `groups.me` |
 | `groups.group_members(uuid, uuid, timestamp with time zone, uuid, integer)` | `graph.hidden_between`, `groups.me`, `groups.sees_past_block`, `moderation.is_hidden('profile')`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
-| `groups.group_view(uuid, uuid)` | `groups.can_post`, `groups.can_view`, `groups.me`, `groups.was_removed` |
+| `groups.group_view(uuid, uuid)` | `groups.can_post`, `groups.can_view`, `groups.hidden_from`, `groups.me`, `groups.was_removed` |
+| `groups.hidden_from(uuid, uuid)` | `groups.is_robots` |
 | `groups.is_organizer(uuid, uuid)` | `groups.may_ask_about` |
 | `groups.is_owner(uuid, uuid)` | none |
 | `groups.is_public(uuid)` | none |
-| `groups.join(uuid, uuid)` | `groups.me`, `groups.was_removed`, `moderation.admit('join_group')`, `moderation.require('join_group')`, `kv:not_found` |
+| `groups.is_robots(uuid)` | none |
+| `groups.join(uuid, uuid)` | `groups.is_robots`, `groups.me`, `groups.was_removed`, `identity.is_robot`, `moderation.admit('join_group')`, `moderation.require('join_group')`, `kv:not_found` |
 | `groups.leave(uuid, uuid)` | `graph.me_for_safety`, `kv:owner_must_hand_over` |
 | `groups.list_join_requests(uuid, uuid)` | `groups.me`, `groups.require_organizer`, `moderation.is_hidden('profile')` |
 | `groups.lock_member(uuid, uuid)` | `kv:not_found`, `kv:owner_role_fixed` |
@@ -682,35 +719,40 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `groups.photo_visible(uuid)` | `auth.uid` |
 | `groups.postable_groups(uuid)` | `groups.can_post`, `groups.me` |
 | `groups.purge_account(uuid)` | `actors.actor_of` |
-| `groups.remove_member(uuid, uuid, uuid)` | `groups.is_owner`, `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:forbidden`, `kv:invalid` |
+| `groups.remove_member(uuid, uuid, uuid)` | `groups.is_owner`, `groups.lock_member`, `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:forbidden`, `kv:invalid` |
 | `groups.require_organizer(uuid, uuid)` | `groups.is_organizer`, `kv:forbidden` |
-| `groups.search_groups(uuid, text, text, uuid, integer)` | `groups.me`, `kv:invalid` |
+| `groups.search_groups(uuid, text, text, uuid, integer)` | `groups.hidden_from`, `groups.me`, `kv:invalid` |
 | `groups.seed_group_ids()` | none |
 | `groups.sees_past_block(uuid, uuid, uuid)` | `actors.actor_of`, `graph.hides`, `graph.sees_past_block`, `groups.is_organizer`, `identity.can_participate` |
-| `groups.set_organizer(uuid, uuid, uuid, boolean)` | `groups.is_owner`, `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:forbidden`, `kv:invalid x2` |
+| `groups.set_organizer(uuid, uuid, uuid, boolean)` | `groups.is_owner`, `groups.lock_member`, `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:forbidden`, `kv:invalid x2` |
 | `groups.was_removed(uuid, uuid)` | none |
 | `identity.active_days(uuid)` | none |
 | `identity.admit_apple_token(uuid)` | `kv:not_found` |
-| `identity.advance(uuid, text)` | `kv:invalid`, `kv:invalid_transition`, `kv:not_found`, `kv:rules_not_accepted` |
+| `identity.advance(uuid, text)` | `identity.rules_accepted`, `kv:invalid`, `kv:invalid_transition`, `kv:not_found`, `kv:rules_not_accepted` |
 | `identity.apple_refresh_token(uuid)` | none |
+| `identity.apple_token_gone()` | none |
 | `identity.bootstrap_invite_codes(integer, integer)` | `kv:invalid` |
 | `identity.can_participate(uuid)` | `identity.participation_problem` |
-| `identity.cancel_deletion(uuid)` | `identity.is_last_admin`, `kv:invalid_transition`, `kv:rate_limited` |
+| `identity.cancel_deletion(uuid)` | `identity.advance('cancel_deletion')`, `identity.is_last_admin`, `kv:invalid_transition`, `kv:rate_limited` |
 | `identity.change_role(uuid, uuid, text, boolean)` | `identity.has_role('admin') x2`, `kv:forbidden`, `kv:invalid x2`, `kv:last_admin`, `kv:not_found` |
-| `identity.cleanup_pending()` | none |
+| `identity.cleanup_pending()` | `identity.advance('request_deletion')` |
 | `identity.config_text(text, text)` | none |
 | `identity.current_rules_version()` | none |
 | `identity.end_sessions(uuid)` | none |
 | `identity.grant_first_admin(text)` | `kv:admin_exists`, `kv:invalid`, `kv:not_active`, `kv:not_found` |
+| `identity.guard_access_state()` | `kv:invalid_transition x2` |
 | `identity.has_role(uuid, text)` | none |
 | `identity.invite_hash(text)` | none |
 | `identity.is_last_admin(uuid)` | `identity.has_role('admin')` |
-| `identity.participation_problem(uuid)` | none |
+| `identity.is_robot(uuid)` | none |
+| `identity.keep_password_empty()` | none |
+| `identity.on_auth_user_created()` | none |
+| `identity.participation_problem(uuid)` | `identity.rules_accepted` |
 | `identity.purge_account(uuid)` | none |
 | `identity.purge_apple_token(uuid)` | none |
 | `identity.purge_apple_token_attempts(uuid)` | none |
 | `identity.purge_tick()` | none |
-| `identity.request_deletion(uuid)` | `identity.is_last_admin`, `kv:invalid_transition`, `kv:last_admin` |
+| `identity.request_deletion(uuid)` | `identity.advance('request_deletion')`, `identity.is_last_admin`, `kv:invalid_transition`, `kv:last_admin` |
 | `identity.require_admin()` | `auth.uid`, `identity.has_role('admin')`, `kv:forbidden`, `kv:not_active`, `kv:unauthenticated` |
 | `identity.require_for_safety(uuid)` | `identity.require_participant` |
 | `identity.require_participant(uuid)` | `identity.participation_problem` |
@@ -718,7 +760,7 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `identity.rules_accepted(uuid)` | none |
 | `identity.store_apple_token(uuid, text)` | `kv:invalid`, `kv:not_found` |
 | `identity.store_rules_version(uuid, text, text, text)` | `kv:invalid` |
-| `identity.suspend(uuid)` | none |
+| `identity.suspend(uuid)` | `identity.advance('suspend')` |
 | `identity.vault_on()` | none |
 | `kernel.claim_events(integer)` | none |
 | `kernel.config(text)` | none |
@@ -753,6 +795,7 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `media.unregistered_uploads(integer)` | none |
 | `messaging.add_to_group_chat(uuid, uuid, uuid)` | `actors.actor_of`, `messaging.is_participant x2`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:conversation_closed`, `kv:forbidden`, `kv:not_accepting_messages`, `kv:not_found` |
 | `messaging.avatar_visible(uuid)` | `actors.actor_of`, `auth.uid`, `moderation.is_hidden('profile')` |
+| `messaging.broadcast_message()` | none |
 | `messaging.can_message(uuid, uuid)` | `graph.me`, `messaging.refusal` |
 | `messaging.channel_events(messaging.messages)` | `graph.blocked_between`, `identity.can_participate`, `messaging.visible_to` |
 | `messaging.create_group_chat(uuid, uuid[], text)` | `actors.actor_of`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:blocked_term`, `kv:invalid` |
@@ -779,6 +822,8 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `messaging.set_message_policy(uuid, text)` | `graph.me`, `moderation.admit('profile')`, `moderation.require('profile')`, `kv:invalid` |
 | `messaging.visible_to(uuid, messaging.messages)` | `graph.blocked_between`, `moderation.is_hidden('message')`, `moderation.is_hidden('profile')` |
 | `moderation.act(uuid, jsonb, text, text, timestamp with time zone)` | `identity.has_role('admin') x3`, `identity.require_participant`, `moderation.admit('moderate')`, `moderation.global_authority`, `moderation.has_authority`, `moderation.is_own_subject`, `moderation.is_waiting`, `moderation.require('moderate')`, `kv:already_decided`, `kv:conflict`, `kv:forbidden x6`, `kv:invalid x6`, `kv:not_found x2` |
+| `moderation.actions_append_only()` | `kv:append_only` |
+| `moderation.actions_subject_account()` | none |
 | `moderation.admit(text, text)` | `auth.uid`, `identity.participation_problem`, `kv:invalid` |
 | `moderation.apply_screening(text, uuid, text)` | `moderation.is_hidden` |
 | `moderation.bootstrap_admin(text)` | `actors.actor_of`, `identity.grant_first_admin` |
@@ -787,7 +832,8 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `moderation.community_scope(uuid)` | none |
 | `moderation.community_set_hidden(uuid, boolean)` | `kv:invalid` |
 | `moderation.community_snapshot(uuid)` | none |
-| `moderation.end_suspensions()` | none |
+| `moderation.end_suspensions()` | `identity.advance('reinstate')` |
+| `moderation.evidence_account()` | none |
 | `moderation.expire_evidence()` | none |
 | `moderation.filter_match(text)` | none |
 | `moderation.forget_subjects(text, uuid[])` | none |
@@ -822,7 +868,7 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `moderation.subject_owner(text, uuid)` | none |
 | `moderation.text_hash(text)` | none |
 | `moderation.trust_tier(uuid)` | none |
-| `moderation.undo_action(uuid, bigint, text)` | `actors.actor_of`, `identity.has_role('admin')`, `identity.require_participant`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
+| `moderation.undo_action(uuid, bigint, text)` | `actors.actor_of`, `identity.advance('reinstate')`, `identity.has_role('admin')`, `identity.require_participant`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
 | `moderation.undo_of(moderation.actions)` | none |
 | `moderation.update_word_filter(uuid, jsonb)` | `identity.has_role('admin')`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:forbidden`, `kv:invalid x2` |
 | `notifications.deliver(bigint)` | `actors.actor_of x4`, `actors.can_act_as`, `content.target_open_to('comment', 'comment_id')`, `content.target_open_to('post')`, `graph.hidden_between`, `groups.is_organizer`, `moderation.global_authority`, `moderation.is_hidden`, `notifications.is_on` |
@@ -837,11 +883,13 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `notifications.push_done(jsonb)` | `kv:invalid` |
 | `notifications.push_receipts_due()` | none |
 | `notifications.push_tick()` | none |
+| `notifications.queue_push()` | none |
 | `notifications.record_receipts(jsonb)` | `kv:invalid` |
 | `notifications.register_push_token(uuid, text, text)` | `identity.require_participant`, `kv:invalid` |
 | `notifications.remove_push_token(uuid, text)` | `kv:invalid` |
 | `notifications.report_items(jsonb, text)` | none |
 | `notifications.set_preference(uuid, text, boolean)` | `identity.require_participant`, `kv:invalid` |
+| `ops.enroll_robots(uuid, uuid, uuid)` | `actors.actor_of x6`, `identity.advance('age_adult')`, `identity.advance('approved')`, `identity.advance('invite_redeemed')`, `identity.advance('rules_accepted')`, `kv:not_a_new_account`, `kv:robots_exist` |
 | `ops.give_back_sli_days(jsonb)` | none |
 | `ops.grade(interval, interval, interval)` | none |
 | `ops.health_alerts()` | none |
@@ -866,8 +914,8 @@ Each call that says who is asking or whether they may, with the fixed words in i
 | `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
-| `sources.record_import(text, jsonb, text)` | `kv:invalid x3`, `kv:not_found` |
-| `sources.record_sync(text, jsonb, text)` | `kv:not_found` |
+| `sources.record_import(text, jsonb, text)` | `library.upsert_resource('title', 'type', 'description', 'url', 'image_url')`, `kv:invalid x3`, `kv:not_found` |
+| `sources.record_sync(text, jsonb, text)` | `sources.ingest_articles`, `kv:not_found` |
 | `sources.register_source(text, uuid, text, jsonb)` | `kv:invalid x2` |
 | `sources.row_contact(jsonb)` | none |
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |

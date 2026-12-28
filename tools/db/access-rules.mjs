@@ -17,7 +17,7 @@ const QUERY = String.raw`
 with app as (
   select oid, nspname from pg_namespace n
   where nspname !~ '^(pg_|_)' and nspname not in (
-    'information_schema', 'public', 'tests', 'extensions', 'auth', 'storage', 'realtime', 'graphql',
+    'information_schema', 'tests', 'extensions', 'auth', 'storage', 'realtime', 'graphql',
     'graphql_public', 'vault', 'net', 'cron', 'pgsodium', 'pgsodium_masks', 'supabase_functions',
     'supabase_migrations', 'pgbouncer', 'pgtle')
   and not exists (select from pg_depend d
@@ -50,13 +50,18 @@ select jsonb_build_object(
       'limits', permissive = 'RESTRICTIVE', 'cmd', cmd, 'using', qual, 'check', with_check)), '[]')
     from pg_policies
     where schemaname in (select nspname from app) or schemaname in ('storage', 'realtime')),
+  'triggers', (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'table', c.relnamespace::regnamespace || '.' || c.relname, 'name', t.tgname,
+      'function', p.pronamespace::regnamespace || '.' || p.proname, 'on', t.tgenabled in ('O', 'A'))), '[]')
+    from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
+    where not t.tgisinternal and p.pronamespace in (select oid from app)),
   'functions', (
     select coalesce(jsonb_agg(jsonb_build_object(
       'name', a.nspname || '.' || p.proname,
       'args', (select coalesce(string_agg(format_type(t.t, null), ', ' order by t.n), '')
                from unnest(p.proargtypes) with ordinality t (t, n)),
       'owner_rights', p.prosecdef,
-      'trigger', p.prorettype in ('trigger'::regtype, 'event_trigger'::regtype),
       'body', coalesce(p.prosrc, '') || coalesce(pg_get_function_sqlbody(p.oid), ''),
       'who', (select coalesce(jsonb_agg(w.role), '[]') from who w
               where has_function_privilege(w.role, p.oid, 'execute')
@@ -73,20 +78,31 @@ export function readRules(url) {
   return JSON.parse(execFileSync('psql', args, { encoding: 'utf8', maxBuffer: 1 << 28 }));
 }
 
-// Functions that say who is asking, or whether they may.
+// Functions that say who is asking, or whether they may, by their names.
 const DECIDES =
-  /^(me|me_for_safety|actor_of|require|refusal|hides|follows|admit|visible_to|check_seen|((can|may|require|sees|is|has|was|check)_\w+)|\w*(visible|hidden|blocked|authority|participation|participate|_role|staff|admin|open_to)\w*)$/;
+  /^(me|me_for_safety|actor_of|require|refusal|hides|follows|join|admit|visible_to|check_seen|rules_accepted|member_group_ids|((can|may|require|sees|is|has|was|check)_\w+)|\w*(visible|hidden|blocked|block_between|authority|participation|participate|_role|staff|admin|open_to)\w*)$/;
+
+/** The functions worth naming in another one: those that decide, and those that can refuse. */
+export function asking(functions) {
+  const refuses = (body) =>
+    [...plainSql(body).matchAll(/'kv:([a-z_]+)/g)].some(([, code]) => code !== 'invalid');
+  return new Set(
+    functions
+      .filter((f) => DECIDES.test(f.name.split('.')[1]) || refuses(f.body))
+      .map((f) => f.name),
+  );
+}
 
 /**
- * What a piece of SQL asks before it answers: the calls that say who is asking or whether they may,
- * with any fixed words in them, and the refusals it can give. Each with how often it stands there.
+ * What a piece of SQL asks before it answers: the calls to `known` functions (asking, above), with
+ * any fixed words in them, and the refusals it can give. Each with how often it stands there.
  */
 export function checksIn(body, known) {
   const text = plainSql(body);
   const found = [];
   for (const m of text.matchAll(/\b([a-z_]+)\.([a-z_0-9]+)\s*\(/g)) {
     const name = `${m[1]}.${m[2]}`;
-    const asks = name === 'auth.uid' || (known.has(name) && DECIDES.test(m[2]));
+    const asks = name === 'auth.uid' || known.has(name);
     if (!asks) continue;
     // The words in the call's own brackets, such as the 'admin' in has_role(me, 'admin').
     let depth = 0;
@@ -119,8 +135,8 @@ const table = (head, rows) =>
     : 'None.';
 
 /** The page. One line for each rule, so that a change to a rule is a changed line. */
-export function renderRules({ relations, policies, functions }) {
-  const known = new Set(functions.map((f) => f.name));
+export function renderRules({ relations, policies, triggers, functions }) {
+  const known = asking(functions);
   const label = (f) => code(`${f.name}(${f.args})`);
   const rights = (r, role) => r.rights[role]?.join(', ') ?? 'nothing';
   const checks = (body) => checksIn(body, known).map(code).join(', ') || 'none';
@@ -131,7 +147,7 @@ export function renderRules({ relations, policies, functions }) {
   const views = relations.filter((r) => r.view).sort(byName);
   const reachable = (r) => r.rights.anon || r.rights.authenticated;
   const shut = tables.filter((r) => !reachable(r));
-  const inside = functions.filter((f) => !f.trigger).sort(byName);
+  const inside = [...functions].sort(byName);
   const inner = functions
     .filter(
       (f) =>
@@ -143,6 +159,8 @@ export function renderRules({ relations, policies, functions }) {
 Written from the database by \`npm run types:gen\`. Don't edit it. CI fails when it doesn't match the migrations, and a pull request that takes a protection away here waits for the owner ([Changes that wait for the owner](../agents/owner-review.md)).
 
 **Visitors** haven't signed in. **Members** have, whatever the state of their account: the checks inside each function decide about suspended members, moderators and admins. **The server** is the app's own functions.
+
+Photos in the \`media\` storage bucket are open to anyone who has their address ([Data and security](../data-and-security.md)). The row rules here don't cover that.
 
 ## What visitors can call
 
@@ -207,7 +225,7 @@ ${table(
 ${table(
   ['Table', 'Rule', 'For', 'To', 'Which rows', 'What they may write'],
   [...policies]
-    .sort((a, b) => (a.table + a.name < b.table + b.name ? -1 : 1))
+    .sort((a, b) => (a.table + ' ' + a.name < b.table + ' ' + b.name ? -1 : 1))
     .map((p) => [
       code(p.table),
       code(p.name) + (p.limits ? ' (narrows the others)' : ''),
@@ -218,13 +236,24 @@ ${table(
     ]),
 )}
 
-## Tables that nobody but the database's own functions can reach
+## Tables that neither visitors nor members can reach
 
 ${shut.map((t) => `- ${code(t.name)}${t.rls ? '' : ': row rules **off**'}`).join('\n') || 'None.'}
 
+## Triggers
+
+These run by themselves when a row changes. Some of them refuse a change that would break a rule.
+
+${table(
+  ['Table', 'Trigger', 'Runs', 'State'],
+  [...triggers]
+    .sort((a, b) => (a.table + ' ' + a.name < b.table + ' ' + b.name ? -1 : 1))
+    .map((t) => [code(t.table), code(t.name), code(t.function), t.on ? 'on' : '**off**']),
+)}
+
 ## Functions behind the API that members' own rights can run
 
-The row rules and views need these. The API doesn't offer them.
+The row rules and views need most of these, and the rest are older. The API doesn't offer them.
 
 ${table(
   ['Function', 'Who'],
@@ -233,7 +262,7 @@ ${table(
 
 ## The checks inside each function
 
-Each call that says who is asking or whether they may, with the fixed words in it, and each refusal the function can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
+Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
 
 ${table(
   ['Function', 'Checks and refusals'],
