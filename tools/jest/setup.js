@@ -50,3 +50,8 @@ if (typeof jest !== 'undefined') {
     isRunningInExpoGo: jest.fn(() => false),
   }));
 }
+
+// Jest stops a test after 5 s. A busy machine with an empty cache can need that long
+// for a test with nothing wrong in it: it broke main three times on Dec 18, 2026, and
+// the slowest tests still take 4 to 5 s there. The limit is for a test that hangs.
+jest.setTimeout(30_000);

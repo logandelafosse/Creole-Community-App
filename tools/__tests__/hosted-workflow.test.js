@@ -98,6 +98,8 @@ test('no other workflow uses these environments or secrets', () => {
         ? ["${{ needs.look.outputs.ask == 'true' && 'owner-review' || '' }}"]
         : [],
     );
-    expect(other).not.toMatch(/secrets\.(SUPABASE|SENTRY)_/);
+    // One address to send problems to. It can't read Sentry or change anything there.
+    const send = file === 'random-failures.yml' ? /secrets\.SENTRY_DSN\b/g : /(?!)/;
+    expect(other.replace(send, '')).not.toMatch(/secrets\.(SUPABASE|SENTRY)_/);
   }
 });
