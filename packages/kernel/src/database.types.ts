@@ -177,6 +177,9 @@ export type Database = {
               "post_id": string,"reason": string,"state": string
             }[]
                            },
+"enroll_robots":
+{ Args: { "keeper": string,"reader": string,"writer": string }; Returns: string
+                           },
 "feedback_member_code":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
