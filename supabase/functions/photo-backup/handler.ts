@@ -96,6 +96,8 @@ export const BUDGET_MS = 75_000;
 /** Codes the next file would meet too, so work stops at once. */
 const STOPS = new Set(['cap_exceeded', 'provider_config']);
 export const stops = (code: string) => STOPS.has(code);
+/** Codes that say nothing about the next file, however many files they meet. */
+const ONE_FILE = new Set(['photo_gone', 'copy_damaged', 'http_404']);
 
 export function parse(body: unknown): Result<BackupInput> {
   if (body === null) return ok({ restore: false });
@@ -123,8 +125,8 @@ async function each(
     const batch = files.slice(at, at + BATCH);
     const { done, code } = await act(batch);
     let kept = done.length;
-    // A batch with nothing done is an outage, not one bad file.
-    let stop = code !== null && (stops(code) || kept === 0);
+    // A batch with nothing done is an outage, unless those files are simply gone.
+    let stop = code !== null && (stops(code) || (kept === 0 && !ONE_FILE.has(code)));
     if (code) tally.code ??= code;
     if (kept > 0) {
       const recorded = await record(done);

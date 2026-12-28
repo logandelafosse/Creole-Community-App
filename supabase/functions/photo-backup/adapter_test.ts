@@ -270,7 +270,7 @@ Deno.test(
     photos.slice(1).forEach((p) => one.stored.set(copyName(p), 'x'));
     await one.adapter.open();
     const batch = await one.adapter.copy(photos);
-    assertEquals([batch.done.length, batch.code], [19, 'storage']);
+    assertEquals([batch.done.length, batch.code], [19, 'photo_gone']);
 
     const slow = setup();
     photos.forEach((p) => slow.stored.set(copyName(p), 'x'));

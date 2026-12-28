@@ -167,6 +167,22 @@ Deno.test('a full bucket, a refused key or an outage stops the copying', async (
   }
 });
 
+Deno.test('any number of gone files never hides the good ones behind them', async () => {
+  const act = (code: string) => (batch: PhotoFile[]) =>
+    batch[0]?.name === file(0).name ? { done: [], code } : { done: batch, code: null };
+  const f = fake({ claim: ok(files(3 * BATCH)), act: act('photo_gone') });
+  const stats = { ...STATS, copied: 2 * BATCH, failed: BATCH };
+  assertEquals(await handle({ restore: false }, f), ok(stats));
+  assertEquals(f.finished, [['failed', stats, 'copy:photo_gone']]);
+  for (const code of ['http_404', 'copy_damaged']) {
+    const back = fake({ unchecked: ok(files(3 * BATCH)), act: act(code) });
+    assertEquals(
+      await handle({ restore: true }, back),
+      ok({ checked: 2 * BATCH, restored: 0, failed: BATCH, left: 0 }),
+    );
+  }
+});
+
 Deno.test('copies that could not be noted count as not made', async () => {
   const f = fake({ claim: ok(files(2 * BATCH)), note: err('timeout') });
   const stats = { ...STATS, failed: BATCH };

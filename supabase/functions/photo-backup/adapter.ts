@@ -217,7 +217,7 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     const { data, error } = await deps.files.download(file.bucket, file.name);
     if (error || !data) {
       deps.log('warn', 'photo_not_read', { bucket: file.bucket });
-      return err('storage');
+      return err(isGone(error) ? 'photo_gone' : 'storage');
     }
     const bytes = new Uint8Array(await data.arrayBuffer());
     const sum = await sha1(bytes);

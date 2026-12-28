@@ -32,7 +32,8 @@ The function is off until its two secrets are set. Then the run is `ok` with `"o
 | `provider_config` | A secret is missing or wrong, the key opens more than one bucket, the bucket is public, or it is not the bucket the copies are in. The function's log line `backup_config` or `b2_refused` says which |
 | `not_configured` | Both secrets are gone, and there are copies. Set them again, or [turn it off](#turn-it-off) properly |
 | `provider_unavailable`, `timeout`, `network` | Backblaze is down, or some files are too slow. The next run copies what is left |
-| `storage` | Supabase Storage could not read or write a file. If it's the same count each day, those files were gone before their first copy |
+| `photo_gone` | Storage still lists files that were gone before their first copy, as after a restore. Nothing can bring them back, and the check fails until they are off the list. See which: `select bucket, name from media.backups where copied_at is null;`. If they don't open in the dashboard (Storage), delete them there |
+| `storage` | Supabase Storage could not read or write a file. The next run tries again |
 | `more_versions` | A copy had over 100 versions. The next run deletes the rest |
 
 3. No runs: see [cron job failure](job-failure.md), step 3.
@@ -49,7 +50,7 @@ After a photo went missing, and after every restore of the database.
 4. `select media.backup_tick(true);`, and read its answer by its number, as above. It looks for the file of every photo that has a copy, and puts back only those that are gone, each checked against its checksum. `checked` counts the files that are there now, `restored` those it put back, and `left` those still to look at.
 5. Repeat step 4 until `left` is 0. If `left` stops going down, `failed` and the function's log say why (`copy_damaged`: the copy doesn't match its checksum, and is not used).
 
-If the whole Supabase project is lost: restore the database to a new project, and check that the buckets are there. Deploy the functions and set the two secrets, with the same bucket. Then do the steps above.
+If the whole Supabase project is lost: restore the database to a new project, and check that the buckets are there. Run the `functions` job, then the `cron-secret` job, for the new project ([Run the steps from GitHub](../deployment.md#run-the-steps-from-github)): without the second, `backup_tick` answers nothing, or calls the lost project. Set the two secrets, with the same Backblaze bucket. Run `analyze media.media; analyze media.backups; analyze storage.objects;`, or the counts can take minutes. Then do the steps above.
 
 After a restore to an earlier day, the database doesn't know of the copies made since that day, so nothing would delete them. Finish the steps above, then [change the bucket](#change-the-bucket).
 
@@ -59,8 +60,10 @@ The copies in the old bucket may be the only ones of some photos. Never delete i
 
 1. [Put lost photos back](#put-lost-photos-back) until `left` is 0, so that every photo is in Storage.
 2. Make the new bucket and key, and set both secrets ([turn it on](#turn-it-on), steps 3 to 5).
-3. `delete from media.backups;`, then run it by hand until a run copies nothing and says `"failed":0,"overdue":0`.
+3. `delete from media.backups;`, then run it by hand until a run copies nothing and says `"failed":0,"overdue":0` (for `photo_gone`, see [first checks](#first-checks)).
 4. In Backblaze, check that the new bucket holds as many files as `select count(*) from media.backups where copied_at is not null;`. Then delete the old bucket's files, the bucket and its key.
+
+A database restored to a day before the change names the old bucket, and every run answers `provider_config`. Then: `update media.backups set store = '<the new bucket's id>', checked_at = null;`, and put lost photos back.
 
 ## Turn it on
 
