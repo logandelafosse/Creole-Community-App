@@ -1,7 +1,7 @@
 -- Local stack only: `supabase start` and `supabase db reset` run this after
 -- the migrations. Never applied to hosted projects (migrate.mjs ignores it).
 --
--- Day-one data that dev and prod need too (config keys, rules version 1, the
+-- Day-one data that dev and prod need too (config keys, the rules, the
 -- reason codes, the word filter, organization types, notification types, the
 -- sign-up mode, the Jou Jòrdi, Nouzòt and Chinbo pages, the Music and
 -- Louisiana History groups, the suggestion list) is in the migrations, last

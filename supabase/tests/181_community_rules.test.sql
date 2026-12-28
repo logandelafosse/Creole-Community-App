@@ -26,10 +26,10 @@ select is(
 update kernel.config set value = '"open"' where key = 'identity.signup_mode';
 select tests.make_account() as id \gset new_
 select identity.advance(:'new_id', 'age_adult');
-select ok(
-  pg_temp.as_account(:'new_id', $$select body from api.get_rules('en')$$)
-    like 'Welcome to Nouzòt,%11. Nouzòt is for adults, 18 and over.%suspend or close an account.',
-  'the rules step shows the whole text');
+-- The md5 of the approved text, line breaks included.
+select is(
+  pg_temp.as_account(:'new_id', $$select md5(body) from api.get_rules('en')$$),
+  '062d9ce6d8fd03fdae4da4205e955653', 'the rules step shows the whole approved text');
 select ok(
   pg_temp.as_account(:'new_id', $$select body from api.get_rules('lou')$$) !~* 'placeholder',
   'and no placeholder text in any language');

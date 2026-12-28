@@ -122,7 +122,7 @@ select is(pg_temp.as_account(:'new_id',
   'pending_rules', 'an invite code opens the rules step');
 select is(pg_temp.as_account(:'new_id',
     $q$select api.accept_rules((select version from api.get_rules('en')))$q$),
-  'active', 'accepting rules version 1 makes the account active');
+  'active', 'accepting the current rules makes the account active');
 select is(pg_temp.as_account(:'new_id',
     $q$select api.update_my_profile('{"display_name": "Tester"}')::text$q$),
   '', 'the profile step takes a name');
