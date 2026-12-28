@@ -194,7 +194,8 @@ select is(pg_temp.as_owner($q$select moderation.bootstrap_admin('k99-logan@examp
 -- Finish the gate for that account.
 select is(identity.advance(:'logan_id', 'age_adult'), 'pending_invite', 'age step done');
 select is(identity.advance(:'logan_id', 'invite_redeemed'), 'pending_rules', 'invite step done');
-insert into identity.rules_acceptances (account_id, version) values (:'logan_id', 1);
+insert into identity.rules_acceptances (account_id, version)
+values (:'logan_id', identity.current_rules_version());
 select is(identity.advance(:'logan_id', 'rules_accepted'), 'active', 'the account is active');
 
 select is(pg_temp.as_owner($q$select moderation.bootstrap_admin(' K99-Logan@Example.test ')::text$q$),
