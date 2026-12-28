@@ -71,7 +71,10 @@ Deno.test('nothing about a member goes out, under any name', () => {
   const { body, refused } = metricsEnvelope([...tries, good], 'dev', NOW);
   assertEquals(refused, tries.length);
   assertEquals(JSON.parse((body ?? '').split('\n')[1] ?? '').item_count, 1);
-  for (const s of secrets) assertEquals((body ?? '').includes(s), false);
+  for (const s of secrets) {
+    assertEquals((body ?? '').includes(s), false);
+    assertEquals(metricsEnvelope([good], s, NOW).body?.includes(s), false);
+  }
 });
 
 Deno.test('a number needs its word, a name of its own and a real value', () => {

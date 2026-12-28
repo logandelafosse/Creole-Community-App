@@ -8,8 +8,8 @@
 --   of the same day keeps it, so a count that still moves afterwards (a post edited two
 --   days later) changes api.sli_report and not what Sentry has.
 -- * api.take_sli_days() marks the rows not taken yet and returns them, in one statement, so
---   two runs can't take the same row. Only the last three days, the ones the roll-up
---   still visits: older rows stay as they are.
+--   two runs can't take the same row. Only the last three complete days, the ones the
+--   roll-up still visits: today is not over, and older rows stay as they are.
 -- * api.give_back_sli_days() clears the mark when Sentry refused them; the next run takes
 --   them again.
 
@@ -22,9 +22,9 @@ set search_path = ''
 as $$
   update ops.sli_daily d
   set sent_at = now()
-  where d.sent_at is null
-    and d.day >= (now() at time zone
-      identity.config_text('identity.day_time_zone', 'America/Chicago'))::date - 3
+  from (select (now() at time zone
+    identity.config_text('identity.day_time_zone', 'America/Chicago'))::date as today) x
+  where d.sent_at is null and d.day between x.today - 3 and x.today - 1
   returning d.day, d.sli, d.good, d.total
 $$;
 

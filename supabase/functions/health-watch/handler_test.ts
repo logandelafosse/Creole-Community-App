@@ -61,6 +61,7 @@ function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fak
     phoneOn: true,
     mailOn: true,
     now: () => new Date('2026-12-24T20:00:00Z'),
+    numbersMs: 1000,
     startRun: () => Promise.resolve(ok(7)),
     alerts: () => Promise.resolve(due),
     mark: (taken) => {
@@ -303,17 +304,34 @@ Deno.test('numbers Sentry refuses are given back, and the run is still fine', as
       takeGoalDays: () => Promise.resolve(ok([yesterday])),
       sendMetrics: () => Promise.resolve(err(code)),
     });
-  const refused = sending('http_429');
-  assertEquals(await handle(run, refused), ok({ failing: 0, phone: 0, mail: 0 }));
-  assertEquals(refused.givenBack, [yesterday]);
-  assertEquals(refused.checkIns, ['ok']);
-  assertEquals(refused.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
-
+  for (const code of ['http_429', 'http_403', 'bad_dsn']) {
+    const refused = sending(code);
+    assertEquals(await handle(run, refused), ok({ failing: 0, phone: 0, mail: 0 }));
+    assertEquals(refused.givenBack, [yesterday]);
+    assertEquals(refused.checkIns, ['ok']);
+    assertEquals(refused.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+  }
   // Sentry may have counted these, so they are not sent again.
-  const slow = sending('timeout');
-  await handle(run, slow);
-  assertEquals(slow.givenBack, []);
-  assertEquals(slow.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+  for (const code of ['timeout', 'network', 'http_502', 'http_504', 'not_listed']) {
+    const unsure = sending(code);
+    await handle(run, unsure);
+    assertEquals(unsure.givenBack, []);
+    assertEquals(unsure.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+  }
+});
+
+Deno.test('numbers that hang or break never hold up the run', async () => {
+  for (const takeGoalDays of [
+    () => new Promise<Result<GoalDay[]>>(() => {}),
+    () => Promise.reject(new Error('broken')),
+  ]) {
+    const f = fake(ok([alert()]), { numbersMs: 5, takeGoalDays });
+    assertEquals(await handle(run, f), ok({ failing: 1, phone: 1, mail: 1 }));
+    assertEquals(f.checkIns, ['ok']);
+    assertEquals(f.finished, [
+      [7, 'ok', { failing: 1, phone: 1, mail: 1, channels: 2, metrics: 0 }, undefined],
+    ]);
+  }
 });
 
 Deno.test('when the goal days cannot be read, the rest still goes', async () => {

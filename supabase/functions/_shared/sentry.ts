@@ -6,7 +6,8 @@
 // is added here, where a reviewer sees it.
 //
 // Sentry takes numbers as a "trace_metric" item in an envelope, in the shape its own kit
-// sends (@sentry/core, metrics/envelope). It adds up counters and has no way to replace one, so whoever sends a counter must not send it twice.
+// sends (@sentry/core, metrics/envelope). It adds up counters and has no way to replace
+// one, so whoever sends a counter must not send it twice.
 
 export interface Dsn {
   origin: string;
@@ -50,6 +51,9 @@ const METRICS = {
   'health.failing': { type: 'gauge', words: {} },
 } as const;
 
+/** What KV_ENVIRONMENT may be; anything else goes as unknown. */
+const ENVIRONMENTS = ['dev', 'prod'];
+
 export type MetricName = keyof typeof METRICS;
 
 export interface Metric {
@@ -88,7 +92,7 @@ export function metricsEnvelope(
     type: METRICS[name].type,
     value,
     attributes: {
-      'sentry.environment': text(environment),
+      'sentry.environment': text(ENVIRONMENTS.includes(environment) ? environment : 'unknown'),
       ...Object.fromEntries(Object.entries(words).map(([key, word]) => [key, text(word)])),
     },
   }));

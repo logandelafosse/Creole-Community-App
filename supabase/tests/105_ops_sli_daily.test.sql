@@ -37,7 +37,7 @@ select has_table('ops', 'sli_daily', 'ops.sli_daily exists');
 select is(
   array(select s.sli || ':' || s.target || ':' || s.min_events from ops.slis s order by 1),
   array['outbox_fresh:0.99:200', 'reminders_on_time:0.99:200', 'screening_timely:0.99:200'],
-  'three SLIs, each 99% with the 200-event rule');
+  'three SLIs, each 99% with the 200-event rule (also listed in functions/_shared/sentry.ts)');
 select is(
   array(select c.column_name::text from information_schema.columns c
         where c.table_schema = 'ops' and c.table_name = 'sli_daily' order by c.ordinal_position),
@@ -234,6 +234,7 @@ delete from ops.sli_daily;
 insert into ops.sli_daily (day, sli, good, total)
 select (now() at time zone 'America/Chicago')::date - v.ago, v.sli, v.good, v.total
 from (values
+  (0, 'outbox_fresh', 1, 1),
   (1, 'outbox_fresh', 9, 10),
   (1, 'reminders_on_time', 0, 0),
   (3, 'outbox_fresh', 4, 4),
@@ -241,7 +242,7 @@ from (values
 ) v (ago, sli, good, total);
 select is(pg_temp.take(),
   array['1:outbox_fresh:9/10', '1:reminders_on_time:0/0', '3:outbox_fresh:4/4'],
-  'the server takes the last three days, a day with no events included; older days stay');
+  'the server takes the last three complete days, a day with no events included; today and older days stay');
 select is(pg_temp.take(), '{}'::text[], 'a day is taken once');
 
 select ok(ops.roll_up_sli((now() at time zone 'America/Chicago')::date - 1) > 0,

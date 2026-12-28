@@ -84,6 +84,8 @@ export interface HealthWatchAdapter {
   phoneOn: boolean;
   mailOn: boolean;
   now(): Date;
+  /** How long the numbers may take before the run ends without them. */
+  numbersMs: number;
   startRun(): Promise<Result<number>>;
   alerts(): Promise<Result<Alert[]>>;
   mark(taken: Taken[]): Promise<Result<number>>;
@@ -95,6 +97,7 @@ export interface HealthWatchAdapter {
   takeGoalDays(): Promise<Result<GoalDay[]>>;
   /** The next run takes these again. */
   giveBackGoalDays(days: GoalDay[]): Promise<Result<number>>;
+  /** not_listed: the rest was sent, and some may not be (METRICS in _shared/sentry.ts). */
   sendMetrics(metrics: Metric[]): Promise<Result<null>>;
   finishRun(
     runId: number,
@@ -202,7 +205,9 @@ async function sendTest(adapter: HealthWatchAdapter): Promise<Result<HealthWatch
   return ok({ phone, mail, check_in });
 }
 
-/** Sends the run's numbers. True when Sentry took them all. */
+/** Codes that say Sentry did not take the numbers. After any other, it may have. */
+const REFUSED = /^(bad_dsn|http_4\d\d)$/;
+
 async function sendNumbers(adapter: HealthWatchAdapter, failing: number): Promise<boolean> {
   const taken = await adapter.takeGoalDays();
   const days = taken.ok ? taken.value : [];
@@ -213,9 +218,22 @@ async function sendNumbers(adapter: HealthWatchAdapter, failing: number): Promis
       { name: 'goal.total', value: total, words: { goal: sli } },
     ]),
   ]);
-  // After a timeout Sentry may have counted them, and a day counted twice can't be undone.
-  if (!sent.ok && sent.code !== 'timeout' && days.length > 0) await adapter.giveBackGoalDays(days);
+  // A day counted twice can't be undone, so only a sure refusal is sent again.
+  if (!sent.ok && REFUSED.test(sent.code) && days.length > 0) await adapter.giveBackGoalDays(days);
   return taken.ok && sent.ok;
+}
+
+/** Sends the run's numbers, within numbersMs. True when Sentry took them all. */
+async function numbersSent(adapter: HealthWatchAdapter, failing: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), adapter.numbersMs);
+  });
+  try {
+    return await Promise.race([sendNumbers(adapter, failing).catch(() => false), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function handle(
@@ -297,14 +315,17 @@ export async function handle(
     if (!marked.ok) errors.push(`mark:${marked.code}`);
   }
 
+  let metrics = false;
   if (mailOn) {
     // A failure no channel took: Sentry's cron monitor is the last way to say so.
     const unheard = failing.some((a) => !a.repeated && !phoneTook.has(a) && !mailTook.has(a));
-    const checked = await adapter.checkIn(unheard ? 'error' : 'ok');
+    const [checked, sent] = await Promise.all([
+      adapter.checkIn(unheard ? 'error' : 'ok'),
+      numbersSent(adapter, failing.length),
+    ]);
+    metrics = sent;
     if (!checked.ok) errors.push(`check_in:${checked.code}`);
   }
-
-  const metrics = mailOn && (await sendNumbers(adapter, failing.length));
 
   const out = { failing: failing.length, phone: phoneTook.size, mail: mailTook.size };
   const done = await adapter.finishRun(

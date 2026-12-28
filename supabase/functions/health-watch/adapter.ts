@@ -21,6 +21,8 @@ import {
 import type { Alert, GoalDay, HealthWatchAdapter } from './handler.ts';
 
 export const TIMEOUT_MS = 10_000;
+/** For the numbers as a whole: take the days, send, give back. */
+export const NUMBERS_MS = 12_000;
 export const MONITOR = 'health-watch';
 const CLIENT = 'nouzot-health-watch';
 const NTFY_SERVER = 'https://ntfy.sh';
@@ -63,7 +65,8 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
         body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      await res.body?.cancel();
+      // The answer's text is not needed, and trouble dropping it is not a failed send.
+      await res.body?.cancel().catch(() => {});
       if (res.ok) return ok(null);
       code = `http_${res.status}`;
     } catch (e) {
@@ -80,6 +83,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
     // A DSN that can't be read counts as on, so every run fails instead of looking off.
     mailOn: Boolean(dsnText),
     now: deps.now,
+    numbersMs: NUMBERS_MS,
     startRun: () => callRpc<number>(deps.service, 'job_start', { job: 'health-watch' }),
     alerts: async () => {
       const rows = await callRpc<Alert[] | null>(deps.service, 'health_alerts');
@@ -166,14 +170,15 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
       if (!dsn) return err('bad_dsn');
       const { body, refused } = metricsEnvelope(metrics, environment, deps.now());
       if (refused > 0) deps.log('error', 'metrics_not_listed', { refused });
-      if (body === null) return ok(null);
-      return await post(
+      if (body === null) return refused > 0 ? err('not_listed') : ok(null);
+      const sent = await post(
         'sentry_metrics',
         envelopeUrl(dsn),
         envelopeHeaders(dsn, CLIENT),
         body,
         'metrics_not_sent',
       );
+      return sent.ok && refused > 0 ? err('not_listed') : sent;
     },
     finishRun: async (runId, status, stats, error) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {

@@ -130,7 +130,7 @@ Deno.test('numbers go to Sentry in one request; one not on the list stays here',
   const { adapter, sent, logs } = setup();
   const failing = { name: 'health.failing' as const, value: 2 };
   const unknown = { name: 'goal.good' as const, value: 1, words: { goal: 'not_a_goal' } };
-  assertEquals(await adapter.sendMetrics([failing, unknown]), ok(null));
+  assertEquals(await adapter.sendMetrics([failing, unknown]), err('not_listed'));
   assertEquals(sent.length, 1);
   assertEquals(sent[0]?.url, 'https://o42.ingest.us.sentry.io/api/99/envelope/');
   assertEquals(sent[0]?.headers.get('content-type'), 'application/x-sentry-envelope');
@@ -152,6 +152,16 @@ Deno.test('numbers Sentry refuses are a code, logged as numbers and not as an al
   assertEquals(logs, [
     ['error', 'metrics_not_sent', { channel: 'sentry_metrics', code: 'http_429' }],
   ]);
+});
+
+Deno.test('a 200 is sent, even when its answer cannot be dropped', async () => {
+  const body = new ReadableStream({
+    cancel: () => {
+      throw new Error('reset');
+    },
+  });
+  const { adapter } = setup({ fetch: () => Promise.resolve(new Response(body)) });
+  assertEquals(await adapter.sendMetrics([{ name: 'health.failing', value: 0 }]), ok(null));
 });
 
 Deno.test('goal days are taken and given back by day and name', async () => {
