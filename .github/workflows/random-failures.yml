@@ -1,0 +1,37 @@
+name: Random failures
+
+# Once a day: which tests, device flows or steps failed and passed on the same code?
+# It reads the runs that happened anyway and starts no test (tools/ci/random-failures.mjs).
+# Each one goes to Sentry as a problem in the environment `ci`, and to this run's summary.
+# What to do with one: docs/testing.md, "Tests that fail at random".
+
+on:
+  schedule:
+    - cron: '30 7 * * *' # 1:30 AM in Louisiana (CST)
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: random-failures
+
+jobs:
+  look:
+    # Only main's copy may send to Sentry.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node tools/ci/random-failures.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
