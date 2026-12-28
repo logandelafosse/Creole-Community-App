@@ -60,21 +60,14 @@ export const KINDS = {
         String.raw`^tools\/(hosted|sentry|app)\/`,
         String.raw`^scripts\/db\/((migrate|bootstrap|import-library)\.mjs|verify\.sql)$`,
         String.raw`^tools\/db\/(migrate|bootstrap|library|pg)-lib\.mjs$`,
-        String.raw`^apps\/mobile\/(eas|backends)\.json$|(^|\/)\.eas\/|^\.github\/workflows\/hosted\.yml$`,
+        String.raw`^apps\/mobile\/((eas|backends)\.json|app\.config\.\w+)$|(^|\/)\.eas\/|^\.github\/workflows\/hosted\.yml$`,
         String.raw`^(scripts|tools)\/(.*\/)?package\.json$|(^|\/)(npm-shrinkwrap\.json$|node_modules\/)`,
         String.raw`^supabase\/functions\/(.*\/)?(deno\.jsonc?|deno\.lock|import_map\.json)$`,
-        String.raw`^\.env(?!\.example$)`,
+        String.raw`(^|\/)\.env(?!\.example$)`,
       ].join('|'),
     ),
-    // The package that talks to the database, a file that is only a link to another, and the lines
-    // of the app's settings that keep dev and live apart.
-    test: (f) =>
-      f.driver === true ||
-      f.link === true ||
-      (f.path === 'apps/mobile/app.config.ts' &&
-        /checkBackend|EAS_PROJECT_ID|EXPO_PUBLIC_SUPABASE|APP_VARIANT|variantOf/.test(
-          f.text ?? '',
-        )),
+    // The package that talks to the database, and a file that is only a link to another.
+    test: (f) => f.driver === true || f.link === true,
   },
 };
 

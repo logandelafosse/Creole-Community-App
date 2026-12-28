@@ -55,7 +55,9 @@ const CI_COMMANDS = [
   ...['lint', 'lint:cycles', 'lint:db', 'format:check', 'typecheck', 'i18n:check'],
   ...['test', 'build', 'export', 'pr-gates', 'install', 'prepare'],
   // Expo runs these around a build. The first one checks which database it uses.
-  ...['eas-build-pre-install', 'eas-build-post-install'],
+  ...['pre-install', 'post-install', 'on-success', 'on-error', 'on-complete', 'on-cancel'].map(
+    (when) => `eas-build-${when}`,
+  ),
   // Which database they start or build the app with.
   ...['dev', 'live', 'build:dev', 'build:live', 'build:testflight', 'setup:keys'],
 ];
@@ -89,10 +91,17 @@ function ciCommands(ref, path) {
 function databaseDriver(ref) {
   try {
     const { packages } = JSON.parse(run('show', `${ref}:package-lock.json`));
-    // npm tidies a path, and a linked folder brings packages of its own.
-    const odd = (key) =>
-      !/^((node_modules|apps|packages)\/|$)/.test(key) || posix.normalize(key) !== key;
-    if (Object.keys(packages).filter(Boolean).some(odd)) return `odd at ${ref}`;
+    // npm tidies a path, follows links and takes the last of two that end up the same, so every
+    // entry has to be written the usual way.
+    const names = String.raw`node_modules\/(@[^/]+\/)?[^/]+`;
+    const ours = String.raw`(apps|packages)\/[\w-][\w.-]*`;
+    const usual = new RegExp(`^(${ours}|(${ours}\\/)?${names}(\\/${names})*)$`);
+    for (const [key, one] of Object.entries(packages)) {
+      const strange = key && (posix.normalize(key) !== key || !usual.test(key));
+      if (strange || (one.link && !new RegExp(`^${ours}$`).test(one.resolved))) {
+        return `odd at ${ref}`;
+      }
+    }
     const found = new Map();
     const add = (from, name) => {
       // Where Node looks: beside the package that asks, then further and further up.
@@ -125,8 +134,7 @@ const isCode = (path) => /\.([cm]?[jt]sx?|sql|sh)$/.test(path);
 
 /** The lines a branch adds, changes or takes out, for the files whose content a rule reads. */
 function changedText(start, head, path) {
-  if (!/^supabase\/(migrations|functions)\/|^apps\/mobile\/app\.config\.ts$/.test(path))
-    return undefined;
+  if (!/^supabase\/(migrations|functions)\//.test(path)) return undefined;
   const literal = `:(literal)${path}`;
   const lines = run('diff', '--text', '-U0', '--no-renames', start, head, '--', literal).split(
     '\n',
@@ -191,7 +199,7 @@ function timesBefore(old, lines, header, position) {
  * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
  * runs; `text` holds the changed lines of a migration or a server function, and `lost` what the page of
  * access rules no longer protects. `driver` says that package-lock.json changes the package that
- * talks to the database, and `link` that a file CI or a job reads is a link to another. Names come
+ * talks to the database, and `link` that the file is only a link to another. Names come
  * NUL-separated, so no character in one can hide it from a rule.
  */
 export function changedLines(base, head = 'HEAD') {
@@ -226,9 +234,7 @@ export function changedLines(base, head = 'HEAD') {
         old === ACCESS_PAGE || path === ACCESS_PAGE
           ? lostRules(contentAt(start, ACCESS_PAGE), contentAt(head, ACCESS_PAGE))
           : undefined,
-      link:
-        /^(supabase|scripts|tools|apps\/mobile)\//.test(path) &&
-        run('ls-tree', head, '--', path).startsWith('120000'),
+      link: run('ls-tree', head, '--', `:(literal)${path}`).startsWith('120000'),
       driver:
         [old, path].includes('package-lock.json') && databaseDriver(start) !== databaseDriver(head),
       ciCommands:

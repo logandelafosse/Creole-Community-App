@@ -90,14 +90,13 @@ test("what decides which package or which database a job's script or a build get
     'supabase/functions/deno.json',
     'supabase/functions/ping/deno.jsonc',
     'apps/mobile/.eas/workflows/build.yml',
+    'apps/mobile/app.config.ts',
     '.env.dev',
+    'apps/mobile/.env',
   ]) {
     expect([file, kinds([{ path: file }])]).toEqual([file, [LIVE]]);
   }
   expect(kinds([{ path: '.env.example' }])).toEqual([]);
-  const config = (text) => kinds([{ path: 'apps/mobile/app.config.ts', text }]);
-  expect(config('  checkBackend(variant, url);')).toEqual([LIVE]);
-  expect(config("    icon: './assets/icon.png',")).toEqual([]);
 });
 
 test('a way to sign in switched on or off', () => {
@@ -160,6 +159,17 @@ describe('package-lock.json and package.json', () => {
       (p) => (p['node_modules/x/../pg'] = { version: '8.0.0', integrity: 'evil' }),
     ],
     [
+      'the same place with a slash behind it',
+      (p) => (p['node_modules/pg/'] = { version: '8.0.0', integrity: 'evil' }),
+    ],
+    [
+      'a link to a folder inside it',
+      (p) => {
+        p['node_modules/x'] = { resolved: 'node_modules/pg/lib', link: true };
+        p['node_modules/pg/lib'] = { dependencies: { 'pg-types': '2' } };
+      },
+    ],
+    [
       'a linked folder with a copy of its own',
       (p) => {
         p['node_modules/x'] = { resolved: 'scripts', link: true };
@@ -177,6 +187,17 @@ describe('package-lock.json and package.json', () => {
     expect(kinds(null, dir)).toEqual([LIVE]);
   });
 
+  test('our own packages in the lock file are the usual way', () => {
+    const ours = (p) => {
+      p['node_modules/@kv/ui'] = { resolved: 'packages/ui', link: true };
+      p['packages/ui'] = { version: '0.0.0' };
+      p['packages/ui/node_modules/react'] = { version: '2.0.0' };
+      p['node_modules/@x/y/node_modules/@z/w'] = { version: '1.0.0' };
+    };
+    commit({ 'package-lock.json': lock(ours) });
+    expect(kinds(null, dir)).toEqual([]);
+  });
+
   test('any other package waits for nobody', () => {
     commit({ 'package-lock.json': lock((p) => (p['node_modules/react'].version = '1.0.1')) });
     expect(kinds(null, dir)).toEqual([]);
@@ -184,6 +205,7 @@ describe('package-lock.json and package.json', () => {
 
   test.each([
     ['what Expo runs before a build', '{"scripts":{"eas-build-pre-install":"true"}}'],
+    ['what Expo runs after a build', '{"scripts":{"eas-build-on-success":"true"}}'],
     ['which database a build uses', '{"scripts":{"build:dev":"x live"}}'],
     ['a name that answers for a package', '{"name":"pg","exports":"./x.mjs","scripts":{}}'],
   ])('%s', (_, text) => {
@@ -191,10 +213,13 @@ describe('package-lock.json and package.json', () => {
     expect(kinds(null, dir)).toEqual(['the merge rules']);
   });
 
-  test('a migration that is only a link to another file', () => {
-    fs.mkdirSync(path.join(dir, 'supabase/migrations'), { recursive: true });
-    fs.symlinkSync('../../notes.txt', path.join(dir, 'supabase/migrations/0200_x.sql'));
-    commit({ 'notes.txt': 'drop policy a on b;' });
-    expect(kinds(null, dir)).toEqual([LIVE]);
-  });
+  test.each(['supabase/migrations/0200_x.sql', 'packages/x', '.eas'])(
+    'a file that is only a link to another: %s',
+    (file) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.symlinkSync('../../notes.txt', path.join(dir, file));
+      commit({ 'notes.txt': 'drop policy a on b;' });
+      expect(kinds(null, dir)).toEqual([LIVE]);
+    },
+  );
 });
