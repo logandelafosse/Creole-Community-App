@@ -218,6 +218,21 @@ describe('a change that takes a protection away', () => {
       ['api.join is new, members can call it, and it checks nothing'],
     ],
     [
+      'a check that moved to a new function with the same name',
+      (w) => {
+        const { body } = find(w.functions, 'api.join');
+        find(w.functions, 'api.join').body = 'return;';
+        w.functions.push(fn('api.join', 'uuid, text', body, ['authenticated']));
+      },
+      ["api.join no longer has moderation.admit('join')"],
+    ],
+    [
+      "members' own rights can run an inner function that has other arguments now",
+      (w) =>
+        Object.assign(find(w.functions, 'groups.leave'), { args: 'text', who: ['authenticated'] }),
+      ["groups.leave: members' own rights can run it now"],
+    ],
+    [
       'a new function that only checks its input',
       (w) => w.functions.push(fn('api.leave', 'uuid', "'kv:invalid'", ['authenticated'])),
       ['api.leave is new, members can call it, and it checks nothing'],

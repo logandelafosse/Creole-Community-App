@@ -64,6 +64,15 @@ export function lostRules(before, after) {
   const fresh = [...has].filter(([name]) => !had.has(name));
   const missing = (checks, from) =>
     [...checks].filter(([check, times]) => (from?.get(check) ?? 0) < times).map(([check]) => check);
+  // The same function first: a new one with its name could bring the checks that it lost.
+  const itself = (page) => checksByFunction(rows(page, CHECKS), (label) => label);
+  const [hadItself, hasItself] = [itself(old), itself(now)];
+  for (const [label, checks] of hadItself) {
+    if (!hasItself.has(label)) continue;
+    for (const check of missing(checks, hasItself.get(label))) {
+      lost.push(`${nameOf(label)} no longer has ${check}`);
+    }
+  }
   for (const [name, checks] of had) {
     if (has.has(name)) {
       for (const check of missing(checks, has.get(name))) {
@@ -90,7 +99,6 @@ export function lostRules(before, after) {
   };
   if (before) {
     const [was, wasByName, is] = [level(old), level(old, nameOf), level(now)];
-    const own = checksByFunction(rows(now, CHECKS), (label) => label);
     const asks = (checks) => [...(checks?.keys() ?? [])].some((check) => check !== 'kv:invalid');
     for (const [label, n] of is) {
       const name = nameOf(label);
@@ -99,15 +107,15 @@ export function lostRules(before, after) {
       const moved = [...was.keys()].some((one) => nameOf(one) === name && !is.has(one));
       const before = was.get(label) ?? (moved ? wasByName.get(name) : undefined);
       if (n > before) lost.push(`${name}: ${people} can call it now`);
-      else if (before === undefined && n > 0 && !asks(own.get(label))) {
+      else if (before === undefined && n > 0 && !asks(hasItself.get(label))) {
         lost.push(`${name} is new, ${people} can call it, and it checks nothing`);
       }
     }
     // Not in the API, and still: a function that was there, and that members' rights can run now.
-    const [ran, known] = [new Set(), new Set(rows(old, CHECKS).map(([label]) => label))];
-    for (const [label] of rows(old, INNER)) ran.add(label);
+    const ran = new Set(rows(old, INNER).flatMap(([label]) => [label, nameOf(label)]));
     for (const [label] of rows(now, INNER)) {
-      if (known.has(label) && !ran.has(label)) {
+      const there = hadItself.has(label);
+      if (there ? !ran.has(label) : had.has(nameOf(label)) && !ran.has(nameOf(label))) {
         lost.push(`${nameOf(label)}: members' own rights can run it now`);
       }
     }
@@ -146,5 +154,5 @@ export function lostRules(before, after) {
       }
     }
   }
-  return lost;
+  return [...new Set(lost)];
 }
