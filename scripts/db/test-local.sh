@@ -92,6 +92,9 @@ psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/invariant_exemptions.sql >/dev/
 echo "Checking supabase/seed.sql applies (rolled back) ..."
 { echo 'begin;'; cat supabase/seed.sql; echo 'rollback;'; } | psql "$URL" -X -q -v ON_ERROR_STOP=1 >/dev/null
 
+echo "Checking who can see and do what (docs/security/access-rules.md) ..."
+node tools/db/access-rules.mjs "$URL" --check
+
 echo "Running pgTAP ..."
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -c 'create extension if not exists pgtap with schema extensions' >/dev/null
 psql "$URL" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/_helpers.sql >/dev/null

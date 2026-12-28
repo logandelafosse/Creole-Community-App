@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// Writes packages/kernel/src/database.types.ts from this branch's migrations, on this machine:
+// Writes packages/kernel/src/database.types.ts and docs/security/access-rules.md from this branch's
+// migrations, on this machine:
 // a fresh local database with every migration (scripts/db/up.sh, no Docker needed), then the
 // Supabase CLI at the version CI uses, from npm. Same output as the CI `db` job, in seconds.
-//   npm run types:gen                # write the file
-//   npm run types:gen -- --check     # fail when the committed file differs; only when this branch
-//                                    # changes migrations or the file (pr-ready runs this)
+//   npm run types:gen                # write both files
+//   npm run types:gen -- --check     # fail when a committed file differs; only when this branch
+//                                    # changes migrations or a file (pr-ready runs this)
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { RULES_FILE, readRules, renderRules } from './access-rules.mjs';
 import { TYPES_FILE } from './types-pull.mjs';
 
 /** The Supabase CLI version the workflow installs, so both sides write the same file. */
@@ -28,9 +30,9 @@ export function plainUrl(url) {
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
-/** Whether this branch, or a parent it is stacked on, touches the migrations or the types file. */
+/** Whether this branch, or a parent it is stacked on, touches the migrations or a file made from them. */
 function changesTypes() {
-  const paths = ['--', 'supabase/migrations', TYPES_FILE];
+  const paths = ['--', 'supabase/migrations', 'tools/db/access-rules.mjs', TYPES_FILE, RULES_FILE];
   const base = git('merge-base', 'origin/main', 'HEAD');
   return Boolean(
     git('diff', '--name-only', base, ...paths) ||
@@ -41,7 +43,21 @@ function changesTypes() {
 /** A reason the file could not be checked, as opposed to a file that is wrong. */
 class NotChecked extends Error {}
 
-function generate() {
+/** Writes a file made from the migrations, or says that it is out of date. */
+function compare(file, next, check) {
+  const old = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  if (next === old) {
+    console.log(`${file} matches the migrations.`);
+  } else if (check) {
+    console.error(`${file} does not match the migrations. Run npm run types:gen.`);
+    process.exitCode = 1;
+  } else {
+    writeFileSync(file, next);
+    console.log(`Wrote ${file}. Commit it.`);
+  }
+}
+
+function generate(check) {
   const database = `kv_types_${process.pid}`; // Its own name: two worktrees may run at once.
   const up = spawnSync('bash', ['scripts/db/up.sh'], {
     encoding: 'utf8',
@@ -53,6 +69,7 @@ function generate() {
   try {
     if (up.status === 2) throw new NotChecked(up.stderr.trim());
     if (up.status !== 0) throw new Error((up.stderr || up.stdout).trim());
+    compare(RULES_FILE, renderRules(readRules(printed('KV_DEV_URL'))), check);
     const version = cliVersion(readFileSync('.github/workflows/ci.yml', 'utf8'));
     const args = ['--yes', `supabase@${version}`, 'gen', 'types', 'typescript', '--schema', 'api'];
     const cli = spawnSync('npx', [...args, '--db-url', plainUrl(printed('KV_DEV_URL'))], {
@@ -77,21 +94,14 @@ function generate() {
 function main() {
   const check = process.argv.includes('--check');
   if (check && !changesTypes()) {
-    console.log('This branch changes no migration, so the api types are the same.');
+    console.log(
+      'This branch changes no migration, so the api types and the access rules are the same.',
+    );
     return;
   }
   // Ctrl-C or a timeout ends the step under way; the database still goes.
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
-  const next = generate();
-  if (next === readFileSync(TYPES_FILE, 'utf8')) {
-    console.log(`${TYPES_FILE} matches the migrations.`);
-  } else if (check) {
-    console.error(`${TYPES_FILE} does not match the migrations. Run npm run types:gen.`);
-    process.exitCode = 1;
-  } else {
-    writeFileSync(TYPES_FILE, next);
-    console.log(`Wrote ${TYPES_FILE}. Commit it.`);
-  }
+  compare(TYPES_FILE, generate(check), check);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
