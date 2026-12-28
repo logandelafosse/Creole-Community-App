@@ -197,6 +197,12 @@ describe("the GitHub environment's own rules", () => {
         "its only required reviewer must be the repo's owner",
       ]);
     }
+    const locksHimOut = {
+      ...live,
+      protection_rules: [{ ...live.protection_rules[0], prevent_self_review: true }],
+    };
+    expect(hosted('environmentProblems', 'owner-review', live, main, 'o')).toEqual([]);
+    expect(hosted('environmentProblems', 'owner-review', locksHimOut, main, 'o')).toHaveLength(1);
     expect(
       hosted('environmentProblems', 'dev', { ...policy, can_admins_bypass: true }, main),
     ).toEqual(['administrators must not be able to bypass its rules']);

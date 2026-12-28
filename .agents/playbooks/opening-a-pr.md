@@ -1,0 +1,15 @@
+---
+extends: opening-a-pr
+when: The work is done on its branch and its pull request is next.
+---
+
+# Opening a pull request, in this repo
+
+Read "Using a playbook" in `docs/agents/pstack.md` first.
+
+- **Replace** "Rebase into small, landable commits" with small commits on the branch. Merge `main` in, never rebase a pushed branch. A stacked branch moves with `npm run restack`.
+- **Replace** "Run `/deslop` over the diff before commit" with `npm run pr-ready`.
+- **Before** "Title:" run `npm run pr-gates`. It says whether the change waits for the owner (`docs/agents/owner-review.md`).
+- **Replace** "Body: a one-minute briefing under 40 lines" with one of the two forms, every part filled in: `.github/PULL_REQUEST_TEMPLATE/owner-review.md` when the change waits for the owner, `.github/pull_request_template.md` otherwise. Screenshots go under `## Verification` when members see a change (`AGENTS.md`, "Design").
+- **After** "Stack follow-ups by base branch" get the `reviewer` agent's pass. Put it after `**Reviewer's verdict:**` before the owner is asked.
+- **After** "Opening a PR does not start a babysit" subscribe to its activity (`AGENTS.md`, "Waiting on CI"). Never press Approve for the owner.

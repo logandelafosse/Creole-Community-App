@@ -19,7 +19,6 @@ The playbooks name things this repo has its own version of:
 | A subagent, `poteto-agent`, or "your configured model" | The agents in `.agents/agents/`: `coding-specialist` and `fixer` write, `reviewer` reviews, `explore` and `general` read. They run on the session's own model |
 | The driver skill, "the matching surface" | The `verify-app` skill for screens, a local database for SQL, a Deno test for a server function |
 | Another skill, such as **architect**, **how** or **why** | `node_modules/open-pstack/plugin/skills/<name>/SKILL.md` |
-| Run **Opening a PR** | Don't open that playbook. Follow steps 5 to 8 of [Workflow](../../AGENTS.md#workflow) and the pull request template, with every heading filled in |
 | Rebase | Never on a branch that is pushed. Merge `main` in. A stacked branch moves with `npm run restack` |
 | Reproduce it "until it fires" | If it doesn't happen on `main`, or it's already fixed, stop and report that. Don't build a bug to fix |
 | "Non-negotiables", "the Subagents section", "the Models section" | This table and `AGENTS.md` |
@@ -33,9 +32,9 @@ Don't load the `poteto-mode` skill itself. It tells agents to act on outside too
 
 | Use | Playbooks |
 | --- | --- |
-| With an add-on | feature, bug-fix, multi-phase-plan |
+| With an add-on | feature, bug-fix, multi-phase-plan, opening-a-pr |
 | As they are | investigation, refactoring, perf-issue, prototype |
-| Not without the owner's yes | The rest, but for Opening a PR (above). `autonomous-run` and the autopilots start work and merges without a person. `worktree-cleanup` deletes folders. `session-pickup` and `pause-safely` keep notes on one computer, where `docs/agents/handover/` keeps them for everyone |
+| Not without the owner's yes | The rest. `autonomous-run` and the autopilots start work and merges without a person. `worktree-cleanup` deletes folders. `session-pickup` and `pause-safely` keep notes on one computer, where `docs/agents/handover/` keeps them for everyone |
 
 ## Changing the version
 
@@ -44,7 +43,7 @@ Don't load the `poteto-mode` skill itself. It tells agents to act on outside too
 1. Read what changed in the playbooks and skills this page names.
 2. In a pull request of its own, change the version with `npm install --save-exact -D open-pstack@<version>`, then `.agents/pstack.json`. The edit guard refuses agents that file, so the owner makes that edit. `npx jest --selectProjects tools --testPathPatterns pstack` prints the new values.
 3. Read each step that an add-on quotes again, even when the test passes. The test only sees that the quoted words are still there.
-4. Get the owner's yes, and add the line `Owner approved: <what the owner said, and when>`. The gate asks for it on Dependabot's pull requests too.
+4. The pull request waits for the owner's approval on GitHub ([Changes that wait for the owner](owner-review.md)), Dependabot's too.
 
 ## Repo invariants
 

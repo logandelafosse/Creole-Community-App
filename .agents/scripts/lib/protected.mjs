@@ -1,10 +1,14 @@
 // Files only the owner decides about. The edit guard (hook-guard-paths.mjs) refuses an agent's
-// change to them, and the PR gates ask for the owner's yes in the description.
+// change to them, and a pull request that changes one waits for his approval (owner-review.mjs).
 
 export const OWNER_FILES = [
   {
     test: (rel) => /^\.github\/workflows(\/|$)/.test(rel),
     why: 'Workflows need a person to change them.',
+  },
+  {
+    test: (rel) => rel.startsWith('.github/PULL_REQUEST_TEMPLATE/'),
+    why: "The owner's form for the changes he reviews is his to change.",
   },
   {
     test: (rel) => /^(\.github\/|docs\/)?CODEOWNERS$/.test(rel),
@@ -16,7 +20,7 @@ export const OWNER_FILES = [
   },
   {
     test: (rel) =>
-      /^\.agents\/scripts\/(lib\/|(pr-gates|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
+      /^\.agents\/scripts\/(lib\/|(pr-gates|owner-review|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
         rel,
       ) || rel === '.claude/settings.json',
     why: 'The gates and the guards decide what may merge. The owner decides about them.',
