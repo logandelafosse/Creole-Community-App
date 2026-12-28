@@ -174,6 +174,16 @@ Deno.test('any number of gone files never hides the good ones behind them', asyn
   const stats = { ...STATS, copied: 2 * BATCH, failed: BATCH };
   assertEquals(await handle({ restore: false }, f), ok(stats));
   assertEquals(f.finished, [['failed', stats, 'copy:photo_gone']]);
+  // What came after them is the news.
+  const full = fake({
+    claim: ok(files(3 * BATCH)),
+    act: (batch) => ({
+      done: [],
+      code: batch[0]?.name === file(0).name ? 'photo_gone' : 'cap_exceeded',
+    }),
+  });
+  await handle({ restore: false }, full);
+  assertEquals(full.finished[0]?.[2], 'copy:cap_exceeded');
   for (const code of ['http_404', 'copy_damaged']) {
     const back = fake({ unchecked: ok(files(3 * BATCH)), act: act(code) });
     assertEquals(

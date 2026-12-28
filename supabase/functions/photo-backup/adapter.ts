@@ -202,7 +202,7 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
           if (OUTAGES.has(result.code)) fails++;
           halted ||= stops(result.code) || fails >= FAILS;
           // What stopped the work says more than one file's trouble.
-          if (code === null || stops(result.code)) code = result.code;
+          if (code === null || code === 'photo_gone' || stops(result.code)) code = result.code;
         }
       }),
     );
@@ -215,9 +215,14 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     lane: { to: UploadUrl | null },
   ): Promise<Result<null>> => {
     const { data, error } = await deps.files.download(file.bucket, file.name);
+    if (isGone(error)) {
+      // A database restored to an earlier day may not know that this photo has a copy.
+      const back = await restoreOne(on, file, { restored: 0 });
+      return !back.ok && back.code === 'http_404' ? err('photo_gone') : back;
+    }
     if (error || !data) {
       deps.log('warn', 'photo_not_read', { bucket: file.bucket });
-      return err(isGone(error) ? 'photo_gone' : 'storage');
+      return err('storage');
     }
     const bytes = new Uint8Array(await data.arrayBuffer());
     const sum = await sha1(bytes);

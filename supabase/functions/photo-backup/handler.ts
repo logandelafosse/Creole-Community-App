@@ -127,7 +127,7 @@ async function each(
     let kept = done.length;
     // A batch with nothing done is an outage, unless those files are simply gone.
     let stop = code !== null && (stops(code) || (kept === 0 && !ONE_FILE.has(code)));
-    if (code) tally.code ??= code;
+    if (code && (!tally.code || ONE_FILE.has(tally.code))) tally.code = code;
     if (kept > 0) {
       const recorded = await record(done);
       if (!recorded.ok) {

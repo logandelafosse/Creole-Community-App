@@ -322,6 +322,18 @@ Deno.test('a lost photo comes back as it was, even while Storage lists it', asyn
   assertEquals(state.calls.filter((c) => c === 'download').length, 2);
 });
 
+Deno.test('a run puts back a lost photo whose copy a restored database forgot', async () => {
+  const { adapter, stored, uploads } = setup();
+  stored.set(copyName(photo(1)), 'the photo');
+  await adapter.open();
+  await adapter.copy([photo(1)]);
+  stored.clear();
+  assertEquals(await adapter.copy([photo(1)]), { done: [photo(1)], code: null });
+  assertEquals(stored.get(copyName(photo(1))), 'the photo');
+  assertEquals(uploads.length, 1);
+  assertEquals(await adapter.copy([photo(2)]), { done: [], code: 'photo_gone' });
+});
+
 Deno.test('gone is one answer; every other error leaves the file alone', () => {
   assertEquals(isGone({ status: 400, statusCode: '404' }), true);
   assertEquals(isGone({ status: 404 }), true);
