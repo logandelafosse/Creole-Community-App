@@ -4,16 +4,27 @@
 // which works as the password, is in no address. KV_NTFY_TOKEN is optional: the
 // public server counts messages without one by the sender's IP address, which
 // hosted functions share with other projects.
-// Sentry: an event as an envelope, and a cron check-in that also creates the
-// monitor. Both addresses come from the DSN (docs.sentry.io, Crons over HTTP).
+// Sentry: an event and the numbers, each as an envelope (_shared/sentry.ts), and a cron
+// check-in that also creates the monitor. Every address comes from the DSN
+// (docs.sentry.io, Crons over HTTP).
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
-import type { Alert, HealthWatchAdapter } from './handler.ts';
+import {
+  envelope,
+  envelopeHeaders,
+  envelopeUrl,
+  metricsEnvelope,
+  parseDsn,
+} from '../_shared/sentry.ts';
+import type { Alert, GoalDay, HealthWatchAdapter } from './handler.ts';
 
 export const TIMEOUT_MS = 10_000;
+/** For the numbers as a whole: take the days, send, give back. */
+export const NUMBERS_MS = 12_000;
 export const MONITOR = 'health-watch';
+const CLIENT = 'nouzot-health-watch';
 const NTFY_SERVER = 'https://ntfy.sh';
 const PAGES = 'https://github.com/logandelafosse/Creole-Community-App/blob/main/';
 
@@ -26,25 +37,11 @@ export interface WatchDeps {
   ntfyTopic: string | undefined;
   /** KV_NTFY_TOKEN; optional. */
   ntfyToken: string | undefined;
-  /** KV_SENTRY_DSN; unset means no mail and no check-ins. */
+  /** KV_SENTRY_DSN; unset means no mail, no check-ins and no numbers. */
   sentryDsn: string | undefined;
   fetch: typeof fetch;
   now: () => Date;
   log: Logger;
-}
-
-export interface Dsn {
-  origin: string;
-  project: string;
-  publicKey: string;
-}
-
-/** https://<public key>@<host>/<project id> */
-export function parseDsn(dsn: string): Dsn | null {
-  const m = /^https:\/\/([0-9a-f]+)@([a-z0-9.-]+)\/(\d+)$/i.exec(dsn.trim());
-  return m?.[1] && m[2] && m[3]
-    ? { publicKey: m[1], origin: `https://${m[2]}`, project: m[3] }
-    : null;
 }
 
 export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
@@ -58,6 +55,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
     url: string,
     headers: Record<string, string>,
     body: string,
+    event = 'alert_not_sent',
   ): Promise<Result<null>> => {
     let code: string;
     try {
@@ -67,14 +65,15 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
         body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      await res.body?.cancel();
+      // The answer's text is not needed, and trouble dropping it is not a failed send.
+      await res.body?.cancel().catch(() => {});
       if (res.ok) return ok(null);
       code = `http_${res.status}`;
     } catch (e) {
       const name = (e as { name?: unknown } | null)?.name;
       code = name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network';
     }
-    deps.log('error', 'alert_not_sent', { channel, code });
+    deps.log('error', event, { channel, code });
     return err(code);
   };
 
@@ -84,6 +83,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
     // A DSN that can't be read counts as on, so every run fails instead of looking off.
     mailOn: Boolean(dsnText),
     now: deps.now,
+    numbersMs: NUMBERS_MS,
     startRun: () => callRpc<number>(deps.service, 'job_start', { job: 'health-watch' }),
     alerts: async () => {
       const rows = await callRpc<Alert[] | null>(deps.service, 'health_alerts');
@@ -128,12 +128,9 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
       };
       return post(
         'sentry',
-        `${dsn.origin}/api/${dsn.project}/envelope/`,
-        {
-          'content-type': 'application/x-sentry-envelope',
-          'x-sentry-auth': `Sentry sentry_version=7, sentry_client=nouzot-health-watch/1.0, sentry_key=${dsn.publicKey}`,
-        },
-        [{ event_id, sent_at }, { type: 'event' }, event].map((x) => JSON.stringify(x)).join('\n'),
+        envelopeUrl(dsn),
+        envelopeHeaders(dsn, CLIENT),
+        envelope({ event_id, sent_at }, { type: 'event' }, event),
       );
     },
     checkIn: (status) => {
@@ -156,6 +153,32 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
           },
         }),
       );
+    },
+    takeGoalDays: async () => {
+      const rows = await callRpc<GoalDay[] | null>(deps.service, 'take_sli_days');
+      if (!rows.ok) deps.log('error', 'goal_days_not_taken', { code: rows.code });
+      return rows.ok ? ok(rows.value ?? []) : rows;
+    },
+    giveBackGoalDays: async (days) => {
+      const back = await callRpc<number>(deps.service, 'give_back_sli_days', {
+        days: days.map(({ day, sli }) => ({ day, sli })),
+      });
+      if (!back.ok) deps.log('error', 'goal_days_lost', { code: back.code, days: days.length });
+      return back;
+    },
+    sendMetrics: async (metrics) => {
+      if (!dsn) return err('bad_dsn');
+      const { body, refused } = metricsEnvelope(metrics, environment, deps.now());
+      if (refused > 0) deps.log('error', 'metrics_not_listed', { refused });
+      if (body === null) return refused > 0 ? err('not_listed') : ok(null);
+      const sent = await post(
+        'sentry_metrics',
+        envelopeUrl(dsn),
+        envelopeHeaders(dsn, CLIENT),
+        body,
+        'metrics_not_sent',
+      );
+      return sent.ok && refused > 0 ? err('not_listed') : sent;
     },
     finishRun: async (runId, status, stats, error) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {

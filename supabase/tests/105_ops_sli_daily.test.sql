@@ -3,7 +3,7 @@
 -- be run again; ops.sli_daily_tick() rolls up the last three days and records its run;
 -- ops.sli_report applies the small-numbers rule (plan rule 1); only the server reads it.
 begin;
-select plan(28);
+select plan(40);
 -- The events here are on a set day, long past.
 update kernel.config set value = '36500' where key = 'events.max_length_days';
 
@@ -37,12 +37,12 @@ select has_table('ops', 'sli_daily', 'ops.sli_daily exists');
 select is(
   array(select s.sli || ':' || s.target || ':' || s.min_events from ops.slis s order by 1),
   array['outbox_fresh:0.99:200', 'reminders_on_time:0.99:200', 'screening_timely:0.99:200'],
-  'three SLIs, each 99% with the 200-event rule');
+  'three SLIs, each 99% with the 200-event rule (also listed in functions/_shared/sentry.ts)');
 select is(
   array(select c.column_name::text from information_schema.columns c
         where c.table_schema = 'ops' and c.table_name = 'sli_daily' order by c.ordinal_position),
-  array['day', 'sli', 'good', 'total', 'rolled_at'],
-  'sli_daily keeps counts only');
+  array['day', 'sli', 'good', 'total', 'rolled_at', 'sent_at'],
+  'sli_daily keeps counts and times only');
 select is(
   (select e.subject || ':' || e.cron_job || ':' || e.level from ops.expectations e
    where e.key = 'job_ops_sli_daily'),
@@ -196,6 +196,73 @@ select is(
 select is(
   (select max(d.day) from ops.sli_daily d),
   (now() at time zone 'America/Chicago')::date - 1, 'the newest day is yesterday');
+
+-- Sent to Sentry once ---------------------------------------------------------------------------
+
+-- Every row the server takes, as day offset:sli:good/total.
+create function pg_temp.take() returns text[]
+language plpgsql as $$
+declare r text[];
+begin
+  perform tests.set_service();
+  select coalesce(array_agg(((now() at time zone 'America/Chicago')::date - t.day) || ':' || t.sli
+    || ':' || t.good || '/' || t.total order by t.day desc, t.sli), '{}')
+  into r from api.take_sli_days() t;
+  perform tests.reset_role();
+  return r;
+end $$;
+create function pg_temp.give_back(days jsonb) returns integer
+language plpgsql as $$
+declare n integer;
+begin
+  perform tests.set_service();
+  n := api.give_back_sli_days(give_back.days);
+  perform tests.reset_role();
+  return n;
+end $$;
+
+select ok(not pg_temp.can_run('anon', 'select * from api.take_sli_days()'),
+  'a visitor cannot take the days');
+select ok(not pg_temp.can_run('member', 'select * from api.take_sli_days()'),
+  'a member cannot take the days');
+select ok(not pg_temp.can_run('anon', $$ select api.give_back_sli_days('[]') $$),
+  'a visitor cannot give days back');
+select ok(not pg_temp.can_run('member', $$ select api.give_back_sli_days('[]') $$),
+  'a member cannot give days back');
+
+delete from ops.sli_daily;
+insert into ops.sli_daily (day, sli, good, total)
+select (now() at time zone 'America/Chicago')::date - v.ago, v.sli, v.good, v.total
+from (values
+  (0, 'outbox_fresh', 1, 1),
+  (1, 'outbox_fresh', 9, 10),
+  (1, 'reminders_on_time', 0, 0),
+  (3, 'outbox_fresh', 4, 4),
+  (4, 'outbox_fresh', 7, 7)
+) v (ago, sli, good, total);
+-- Counted by hand while its day was not over, and that day is over now.
+insert into ops.sli_daily (day, sli, good, total, rolled_at)
+values ((now() at time zone 'America/Chicago')::date - 2, 'outbox_fresh', 1, 1, now() - interval '2 days');
+select is(pg_temp.take(),
+  array['1:outbox_fresh:9/10', '1:reminders_on_time:0/0', '3:outbox_fresh:4/4'],
+  'the server takes the last three days, a day with no events included; older days and days counted before they were over stay');
+select is(pg_temp.take(), '{}'::text[], 'a day is taken once');
+
+select ok(ops.roll_up_sli((now() at time zone 'America/Chicago')::date - 1) > 0,
+  'the next morning rolls the same day up again');
+select is(
+  array(select x from unnest(pg_temp.take()) x where x like '%outbox_fresh%'),
+  '{}'::text[], 'and it is not taken again');
+
+select is(
+  pg_temp.give_back(jsonb_build_array(jsonb_build_object(
+    'day', (now() at time zone 'America/Chicago')::date - 3, 'sli', 'outbox_fresh'))),
+  1, 'a day Sentry refused is given back');
+select is(pg_temp.take(), array['3:outbox_fresh:4/4'], 'and only that day is taken again');
+select is(
+  pg_temp.give_back('[{"day": "2020-01-01", "sli": "outbox_fresh"}]'), 0,
+  'a day that is not there changes nothing');
+select is(pg_temp.give_back('[]'), 0, 'neither does an empty list');
 
 -- Nothing but counts ------------------------------------------------------------------------------
 

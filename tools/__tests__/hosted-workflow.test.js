@@ -98,6 +98,6 @@ test('no other workflow uses these environments or secrets', () => {
         ? ["${{ needs.look.outputs.ask == 'true' && 'owner-review' || '' }}"]
         : [],
     );
-    expect(other).not.toMatch(/secrets\.SUPABASE_/);
+    expect(other).not.toMatch(/secrets\.(SUPABASE|SENTRY)_/);
   }
 });

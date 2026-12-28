@@ -31,7 +31,7 @@ end $$;
 
 -- Version 1 ---------------------------------------------------------------------
 
--- The versions here are numbered from 1: the community's own text (0151) has its own test.
+-- The versions here are numbered from 1: the community's own text (0151, 0152) has its own test.
 delete from identity.rules_versions where version > 1;
 
 select ok(
