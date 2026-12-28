@@ -127,7 +127,7 @@ The interface ships in English only until a qualified speaker supplies checked s
 
 ## Things that need a person
 
-Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, the pstack version (`.agents/pstack.json`), Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), app store consoles, and paid services. Agents never create a hosted project or an account, and never add, read, print or ask for a secret.
+Auth configuration, RLS policies, existing migrations, the files in `.agents/scripts/lib/protected.mjs` (workflows, the gates and guards, CI's check scripts, `kernel.invariant_exemptions`, the pstack version, the code owners file), the commands CI runs from a `package.json`, Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), app store consoles, and paid services. Agents never create a hosted project or an account, and never add, read, print or ask for a secret.
 
 ### Hosted projects and builds
 

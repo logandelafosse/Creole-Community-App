@@ -1,5 +1,5 @@
 // PR shape rules. Change limits here only.
-import { namedPaths, OWNER_FILES } from './protected.mjs';
+import { ownerReason } from './protected.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -22,7 +22,7 @@ export const REQUIRED_HEADINGS = [
   'Verification',
 ];
 
-// files: [{ path, added, deleted }] as from `git diff --numstat`.
+// files: what changedLines (stack.mjs) returns.
 export function countProductionLines(files) {
   return files
     .filter((f) => isProductionPath(f.path))
@@ -166,9 +166,7 @@ export function checkUiEvidence(body, files, { isAgent }) {
  * Without a description to read (body null) it only warns.
  */
 export function checkProtectedFiles(body, files) {
-  const changed = files
-    .flatMap((f) => namedPaths(f.path))
-    .filter((p) => OWNER_FILES.some((o) => o.test(p)));
+  const changed = files.filter(ownerReason).map((f) => (f.from ? `${f.from}, ${f.path}` : f.path));
   if (!changed.length) return { level: 'ok', message: 'No protected file changed.' };
   if (/^owner approved:[^\S\r\n]*\S/im.test(stripComments(body || ''))) {
     return { level: 'ok', message: `Protected files changed, with the owner's approval named.` };
@@ -219,7 +217,7 @@ export function runGates({ body, files, branch, author, checkBody = true }) {
   // Dependabot writes its own description; the template is for people and agents. A person reads
   // each of its pull requests, and pstack's version also needs the owner's yes in words.
   if (isDependabot(author)) {
-    const pstack = files.filter((f) => namedPaths(f.path).includes('.agents/pstack.json'));
+    const pstack = files.filter((f) => [f.from, f.path].includes('.agents/pstack.json'));
     if (pstack.length) {
       results.push(['Protected files', checkProtectedFiles(checkBody ? body : null, pstack)]);
     }

@@ -117,13 +117,14 @@ Reviewers use [REVIEW.md](../REVIEW.md), which lists what blocks a merge. Read i
 
 These changes need the owner's review:
 
-- Migrations and row-level security policies
-- Workflows in `.github/workflows/`
+- Row-level security policies
+- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
+- Migrations that already exist
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration
 - Package updates from Dependabot
 
-For a change to a workflow, to `.github/CODEOWNERS`, to `supabase/invariant_exemptions.sql`, or to `.agents/pstack.json`, the `pr-gates` job also looks for a line that starts with `Owner approved:` in the description. Write what the owner said, and when. It asks every pull request except Dependabot's, which it asks only about `.agents/pstack.json`.
+For a change to a file in `.agents/scripts/lib/protected.mjs`, to a migration that already exists, or to a command CI runs, the `pr-gates` job also looks for a line that starts with `Owner approved:` in the description. Write what the owner said, and when. The job runs `main`'s copy of the gates, so a change to a gate counts only once it is merged. It asks every pull request except Dependabot's, which it asks only about `.agents/pstack.json`.
 
 A pull request is merged when the review passes and every required job is green. It's squashed into one commit.
 
@@ -131,6 +132,6 @@ A pull request is merged when the review passes and every required job is green.
 
 Much of this project is written by coding agents, and they follow the same rules. If you use one, point it to [AGENTS.md](../AGENTS.md). You're responsible for what it writes.
 
-A hook, `.agents/scripts/hook-guard-paths.mjs`, checks the protected files while an agent works: workflows, the code owners file, the exemption list, the pstack version, generated types, and migrations that already exist. It gives the same answer from any folder and any worktree. `.claude/settings.json` runs it for edits and for `Bash` calls, so it also refuses a shell command that plainly writes one of them, such as a redirect, `sed -i`, `cp`, `mv`, or `rm`. The `pr-gates` job checks the files that a pull request changes.
+A hook, `.agents/scripts/hook-guard-paths.mjs`, checks the protected files while an agent works: the files in `.agents/scripts/lib/protected.mjs`, generated types, and migrations that already exist. It gives the same answer from any folder and any worktree. `.claude/settings.json` runs it for edits and for `Bash` calls, so it also refuses a shell command that plainly writes one of them, such as a redirect, `sed -i`, `cp`, `mv`, or `rm`. The `pr-gates` job checks the files that a pull request changes.
 
 If your branch name starts with `claude/`, `agent/`, `codex/`, or `opencode/`, the `pr-gates` job asks for more when you change screens or styles: at least four screenshots, and a line that starts with `Design:`. If no member can see the change, write `No UI change: <reason>` instead of adding screenshots. That doesn't work for theme, style, or image files. For the details, see [Design](../AGENTS.md#design).
