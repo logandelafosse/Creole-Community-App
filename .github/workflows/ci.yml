@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run before it. On main each commit is a
+# group of its own, so every merge gets a finished run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -150,5 +152,9 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-      - name: Scan the full git history
-        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --verbose .'
+      # The checkout brings every branch along. HEAD keeps the scan to main and this
+      # pull request, so a key on someone else's branch fails that branch alone.
+      # --remerge-diff also reads what a merge commit itself added, and --text what a
+      # .gitattributes file calls binary.
+      - name: Scan the history of main and this pull request
+        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .'

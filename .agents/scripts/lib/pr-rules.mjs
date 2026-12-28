@@ -194,7 +194,10 @@ export function checksNotRun(paths) {
       /^(apps|packages|tools\/(release|ui-evidence))\/|^tools\/export-all\.js$|^package(-lock)?\.json$/,
       'build: npm run build',
     ],
-    [/./, 'secrets: gitleaks git --config .gitleaks.toml .'],
+    [
+      /./,
+      'secrets: gitleaks git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .',
+    ],
   ]
     .filter(([re]) => touches(re))
     .map(([, check]) => check);

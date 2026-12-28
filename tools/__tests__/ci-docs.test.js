@@ -25,6 +25,19 @@ describe('CI workflow and docs/testing.md', () => {
     for (const job of jobNames(ci)) expect(doc).toContain(`\`${job}\``);
   });
 
+  test('every run on main finishes, and a new push to a pull request replaces the run before it', () => {
+    const [, group] = /^concurrency:\n {2}group: (.+)$/m.exec(ci);
+    expect(group).toBe("ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
+  });
+
+  test('the secret scan reads only main and the pull request, in CI and in the docs', () => {
+    const scan =
+      '--ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .';
+    expect(ci).toContain(scan);
+    expect(doc).toContain(scan);
+    expect(read('.agents/scripts/lib/pr-rules.mjs')).toContain(scan);
+  });
+
   test('every workflow sets permissions and pins actions by SHA', () => {
     const dir = path.join(root, '.github', 'workflows');
     for (const file of fs.readdirSync(dir)) {
