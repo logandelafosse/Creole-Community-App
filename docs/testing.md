@@ -28,9 +28,9 @@ Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`
 
 A test that fails now and then with nothing wrong stops somebody's pull request, and teaches people to run checks again until they pass.
 
-The `random-failures` workflow finds them once a day without running a test. The same code is often tested more than once: a pull request and then `main`, or a run that was started again. When a job of `ci` or `smoke` failed once and passed once on the same code, the workflow lists the tests, the device flow or the step that failed. Each one is a problem in Sentry, in the environment `ci`, with a count that goes up each time. The workflow's summary has the same list with a link to both runs. It can't see a test that failed on code that never ran again.
+The `random-failures` workflow finds them once a day without running a test. The same code is often tested more than once: a pull request and then `main`, or a run that was started again. When a job of `ci` or `smoke` failed once and passed once on the same code, the workflow lists the tests, the device flow or the step that failed. Each one is a problem in Sentry (Issues, environment `ci`), with a count that goes up each time. The workflow's summary has the same list with a link to both runs. It can't see a test that failed on code that never ran again, or a job that was stopped before it ended.
 
-Sentry gets them through the repository secret `SENTRY_DSN`, the same address as the app's. It can only send. Without it the workflow still writes its summary, with a warning.
+Sentry gets them through the repository secret `SENTRY_DSN`, the same address as the app's. It can only send. Without it the workflow still writes its summary, and fails when there was something to send. The next look then starts from the same day.
 
 When a test is on that list, or a check fails and then passes on the same commit:
 

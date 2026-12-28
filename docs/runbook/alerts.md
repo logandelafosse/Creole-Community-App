@@ -19,7 +19,7 @@ If this check fails, alerts may not be arriving. `health-watch` can't report tha
 
 ## The dashboard and Sentry's own alerts
 
-The dashboard "Nouzòt: does it work?" in Sentry shows the background goals against their targets, failing health checks, errors, crashes and open problems. A problem in the environment `ci` is a check that fails at random ([Tests that fail at random](../testing.md#tests-that-fail-at-random)), not something a member met. The dashboard, and these monitors, come from `tools/sentry/definition.mjs`. Change that file in a pull request, then run the `sentry` job ([Hosted jobs](../agents/hosted-jobs.md)). A change made by hand in Sentry is put back by the next run.
+The dashboard "Nouzòt: does it work?" in Sentry shows the background goals against their targets, failing health checks, errors, crashes and open problems. It, and these monitors, come from `tools/sentry/definition.mjs`. Change that file in a pull request, then run the `sentry` job ([Hosted jobs](../agents/hosted-jobs.md)). A change made by hand in Sentry is put back by the next run.
 
 | Monitor | It opens a problem, and sends mail, when | What to do |
 | --- | --- | --- |

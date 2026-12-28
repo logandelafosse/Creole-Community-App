@@ -51,8 +51,7 @@ function widget(title, description, layout, displayType, widgetType, query, more
 export const dashboard = {
   title: 'Nouzòt: does it work?',
   period: '28d',
-  // `ci` is what fails at random in our own checks (tools/ci/random-failures.mjs).
-  environment: [ENVIRONMENT, 'ci'],
+  environment: [ENVIRONMENT],
   widgets: [
     ...GOALS.map(([goal, title, description], i) =>
       widget(
@@ -96,7 +95,7 @@ export const dashboard = {
     ),
     widget(
       'Errors',
-      'From the app, the server and our own checks.',
+      'From the app and the server.',
       { x: 3, y: 4, w: 3, h: 2 },
       'bar',
       'error-events',

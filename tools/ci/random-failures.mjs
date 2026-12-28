@@ -45,11 +45,12 @@ const plain = (log) =>
  * `job` is GitHub's job and `log` its log ('' when GitHub no longer has it).
  */
 export function whatFailed(job, log) {
-  if (REASON.test(log)) return [];
+  // Without steps the job never started: no machine, or a limit on the account.
+  if (REASON.test(log) || !job.steps?.length) return [];
   const names = new Set();
   let file = '';
   for (const line of plain(log)) {
-    const failed = /^FAIL (?:\S+ )?(\S+\.(?:test\.\w+|test\.sql))\b/.exec(line);
+    const failed = /^FAIL (?:\S+ )?(\S+\.test\.\w+)\b/.exec(line);
     if (failed) {
       file = failed[1];
       if (file.endsWith('.sql')) names.add(file);
@@ -57,48 +58,67 @@ export function whatFailed(job, log) {
     // After one flow fails, the ones behind it often fail with it.
     const flow = /^\[Failed\] ([\w-]+) \(/.exec(line)?.[1];
     if (flow) return [`device flow: ${flow}`];
-    const test = /^\s+● (.+)$/.exec(line)?.[1];
+    const test = /^ {2}● (.+)$/.exec(line)?.[1];
     if (test === 'Test suite failed to run') names.add(`${file}: doesn't start`);
-    else if (test?.includes(' › ')) names.add(`${file}: ${test}`);
+    else if (test && file && test !== 'Console') names.add(`${file}: ${test}`);
+    const deno = /^(.+) => (?:\.\/)?(\S+_test\.ts):\d+:\d+$/.exec(line);
+    if (deno) names.add(`${deno[2]}: ${deno[1]}`);
   }
-  if (names.size > MANY) return [`${names.size > 20 ? 'over 20' : 'over 5'} tests at once`];
+  if (names.size > MANY) return [`over ${MANY} tests at once`];
   if (names.size) return [...names];
-  const step = job.steps?.find((one) => FAILED.includes(one.conclusion))?.name;
-  return [step ? `step: ${step}` : 'the job itself'];
+  const step = job.steps.find((one) => FAILED.includes(one.conclusion))?.name;
+  // An action's version isn't part of its name.
+  return [step ? `step: ${step.replace(/@[0-9a-f]{40}\b/, '')}` : 'the job itself'];
 }
 
-/** The commit a job's log says it tested. For a pull request that is its merge with `main`. */
-export const testedCommit = (log) =>
-  /\+([0-9a-f]{40}):refs\/remotes\/(?:pull\/\d+\/merge|origin\/)/.exec(log)?.[1];
+/**
+ * The commit a job's log says it tested: actions/checkout asks git for it and prints it. For a
+ * pull request that is its merge with `main`.
+ */
+export function testedCommit(log) {
+  const lines = plain(log);
+  const asked = lines.findIndex((line) => /\bgit log -1 --format=%H$/.test(line));
+  return /^[0-9a-f]{40}$/.exec(lines[asked + 1] ?? '')?.[0];
+}
+
+/** Whether a green job really tested. A quiet night's `smoke` skips every step and is green. */
+const tested = (job) =>
+  job.conclusion === 'success' &&
+  (job.workflow !== 'smoke.yml' ||
+    job.steps?.some((s) => /^Run the .*\bflows?$/.test(s.name) && s.conclusion === 'success'));
 
 /**
  * Jobs that failed and passed on what looks like the same code: [{ failed, passed }], where the
- * later of the two ended after `since`. `runs` is [{ tree, workflow, jobs }]. A job has `run`,
- * GitHub's number of its run, which is the same when a run was started again.
+ * later of the two runs ended in the window. `runs` is [{ run, tree, workflow, jobs }], one for
+ * each attempt; `run` is GitHub's number, the same when a run was started again.
  */
-export function mixedJobs(runs, since) {
+export function mixedJobs(runs, { since, until }) {
   const groups = new Map();
-  for (const { tree, workflow, jobs } of runs) {
+  for (const { run, tree, workflow, jobs } of runs) {
+    // A run is on the list once all of it has ended.
+    const ended = Math.max(...jobs.map((job) => Date.parse(job.completed_at) || 0));
     for (const job of jobs) {
-      const key = [workflow, job.name, tree].join('\n');
-      groups.set(key, [...(groups.get(key) ?? []), { ...job, workflow }]);
+      const group = [workflow, job.name, tree].join('\n');
+      if (!groups.has(group)) groups.set(group, new Map());
+      // Starting only the failed jobs again copies the others into the new attempt.
+      const same = `${run} ${job.completed_at} ${job.conclusion}`;
+      if (!groups.get(group).has(same)) {
+        groups.get(group).set(same, { ...job, run, workflow, ended });
+      }
     }
   }
   const mixed = [];
-  for (const jobs of groups.values()) {
-    const passes = jobs.filter((job) => job.conclusion === 'success');
+  for (const group of groups.values()) {
+    const jobs = [...group.values()];
     for (const failed of jobs.filter((job) => FAILED.includes(job.conclusion))) {
       // The same run started again is surely the same code. Then the one that ended first.
-      const [passed] = passes
+      const [passed] = jobs
+        .filter(tested)
         .filter((job) => job.run === failed.run || !NEEDS_MORE_THAN_CODE.includes(job.name))
-        .sort(
-          (a, b) =>
-            (b.run === failed.run) - (a.run === failed.run) ||
-            Date.parse(a.completed_at) - Date.parse(b.completed_at),
-        );
+        .sort((a, b) => (b.run === failed.run) - (a.run === failed.run) || a.ended - b.ended);
       if (!passed) continue;
-      const known = Math.max(Date.parse(failed.completed_at), Date.parse(passed.completed_at));
-      if (known > since) mixed.push({ failed, passed });
+      const known = Math.max(failed.ended, passed.ended);
+      if (known > since && known <= until) mixed.push({ failed, passed });
     }
   }
   return mixed;
@@ -106,7 +126,10 @@ export function mixedJobs(runs, since) {
 
 /** One failure, as Sentry's envelope takes it. The same failure always has the same event ID. */
 export function sentryEnvelope({ failed, passed, name }) {
-  const id = createHash('sha256').update(`${failed.id}\n${name}`).digest('hex').slice(0, 32);
+  const id = createHash('sha256')
+    .update([failed.run, failed.name, failed.completed_at, name].join('\n'))
+    .digest('hex')
+    .slice(0, 32);
   const event = {
     event_id: id,
     timestamp: failed.completed_at,
@@ -142,7 +165,7 @@ export async function send(dsn, body, post = fetch) {
 export function summary(found, since) {
   const from = new Date(since).toISOString().slice(0, 16).replace('T', ' ');
   if (!found.length) return `Nothing failed at random since ${from} UTC.\n`;
-  const cell = (text) => text.replace(/[`|<>\[\]\r\n]/g, ' ');
+  const cell = (text) => `\`${text.replace(/[`|\r\n]/g, ' ')}\``;
   return [
     `Failed and passed on the same code, since ${from} UTC:`,
     '',
@@ -150,7 +173,7 @@ export function summary(found, since) {
     '| --- | --- | --- | --- |',
     ...found.map(
       ({ name, failed, passed }) =>
-        `| ${cell(name)} | ${cell(failed.name)} | [${failed.completed_at.slice(0, 10)}](${failed.html_url}) | [run](${passed.html_url}) |`,
+        `| ${cell(name)} | ${failed.name} | [${failed.completed_at.slice(0, 10)}](${failed.html_url}) | [run](${passed.html_url}) |`,
     ),
     '',
   ].join('\n');
@@ -167,8 +190,18 @@ async function each(items, work) {
   return results;
 }
 
-/** Everything that failed at random since then. `api` reads one GitHub path, `log` a job's log. */
-export async function find({ api, log, since, now = Date.now() }) {
+/** `work`, or `otherwise` when GitHub no longer has it. Any other error stops the look. */
+const unlessGone = (work, otherwise) =>
+  work.catch((error) => {
+    if (/HTTP (404|410|422)\b/.test(`${error.message} ${error.stderr ?? ''}`)) return otherwise;
+    throw error;
+  });
+
+/**
+ * Everything found in the window. `api` reads one GitHub path, `log` a job's log. GitHub allows
+ * a workflow 1,000 reads an hour, so it reads jobs only where something can have gone wrong.
+ */
+export async function find({ api, log, since, until = Date.now() }) {
   const from = new Date(since - LOOK_BACK).toISOString().slice(0, 10);
   const listed = [];
   for (const workflow of WORKFLOWS) {
@@ -181,37 +214,43 @@ export async function find({ api, log, since, now = Date.now() }) {
       if (runs.length < 100 || page === 10) break;
     }
   }
-  const times = new Map();
-  for (const { workflow, tree } of listed) {
-    times.set(workflow + tree, (times.get(workflow + tree) ?? 0) + 1);
+  // One group for each version of the code. A run without a tree is a group of its own.
+  const groups = new Map();
+  for (const run of listed) {
+    const key = `${run.workflow} ${run.tree ?? run.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), run]);
   }
-  const again = listed.filter(
-    (r) => r.run_attempt > 1 || (r.tree && times.get(r.workflow + r.tree) > 1),
-  );
-  const attempts = again.flatMap((run) =>
-    Array.from({ length: run.run_attempt }, (_, i) => ({ ...run, attempt: i + 1 })),
-  );
+  const attempts = [...groups.values()]
+    .filter(
+      (group) =>
+        (group.length > 1 || group[0].run_attempt > 1) &&
+        group.some((run) => run.run_attempt > 1 || run.conclusion !== 'success') &&
+        group.some((run) => Date.parse(run.updated_at) > since),
+    )
+    .flat()
+    .flatMap((run) =>
+      Array.from({ length: run.run_attempt }, (_, i) => ({ ...run, attempt: i + 1 })),
+    );
   const runs = await each(attempts, async ({ id, attempt, tree, workflow }) => {
     const { jobs } = await api(`actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`);
-    return { tree: tree ?? id, workflow, jobs: jobs.map((job) => ({ ...job, run: id })) };
+    return { run: id, tree: tree ?? id, workflow, jobs };
   });
 
   const treeOf = async (text) => {
     const commit = testedCommit(text);
-    return commit && (await api(`git/commits/${commit}`).catch(() => null))?.tree.sha;
+    return commit && (await unlessGone(api(`git/commits/${commit}`), null))?.tree.sha;
   };
-  const found = await each(mixedJobs(runs, since), async ({ failed, passed }) => {
-    const text = await log(failed.id).catch(() => '');
+  const found = await each(mixedJobs(runs, { since, until }), async ({ failed, passed }) => {
+    const text = await unlessGone(log(failed.id), '');
     if (failed.run !== passed.run) {
       // A pull request is tested together with `main` as it was then. Only the logs say which.
-      const [one, other] = [await treeOf(text), await treeOf(await log(passed.id).catch(() => ''))];
+      const [one, other] = [await treeOf(text), await treeOf(await unlessGone(log(passed.id), ''))];
       if (!one || one !== other) return [];
     }
     return whatFailed(failed, text).map((name) => ({ failed, passed, name }));
   });
   return found
     .flat()
-    .filter(({ failed }) => Date.parse(failed.completed_at) <= now)
     .sort((a, b) => Date.parse(a.failed.completed_at) - Date.parse(b.failed.completed_at));
 }
 
@@ -223,26 +262,29 @@ async function main() {
   const api = async (path) => JSON.parse(await read(path));
 
   const asked = process.argv.indexOf('--since');
-  let since = asked === -1 ? NaN : Date.parse(process.argv[asked + 1]);
+  let since = Date.parse(process.argv[asked + 1]);
+  let until = Date.now();
   if (asked === -1) {
-    // From where the last good run began, so a night that failed is made up for.
-    const { workflow_runs: runs } = await api(
+    // From where the last good look ended, so nothing is missed or sent twice, and a night that
+    // failed is made up for. Ten minutes back, because GitHub lists a run a little after its end.
+    const start = (run) => Date.parse(run.created_at) - 600_000;
+    until = start(await api(`actions/runs/${process.env.GITHUB_RUN_ID}`));
+    const { workflow_runs: good } = await api(
       `actions/workflows/${SELF}/runs?status=success&branch=main&per_page=1`,
     );
-    since = Math.max(Date.parse(runs[0]?.created_at ?? 0), Date.now() - LOOK_BACK);
-    if (!runs.length) since = Date.now() - 2 * DAY;
+    since = Math.max(good.length ? start(good[0]) : until - 2 * DAY, until - LOOK_BACK);
   }
   if (Number.isNaN(since)) throw new Error('--since needs a day, such as 2026-12-18.');
 
-  const found = await find({ api, log: (id) => read(`actions/jobs/${id}/logs`), since });
+  const found = await find({ api, log: (id) => read(`actions/jobs/${id}/logs`), since, until });
   const text = summary(found, since);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
   if (asked !== -1) return;
   const dsn = process.env.SENTRY_DSN;
-  if (!dsn) {
-    console.log('::warning::SENTRY_DSN is not set, so nothing went to Sentry (docs/testing.md).');
-    return;
+  if (!dsn && found.length) {
+    // Red, so that the next look starts from here again.
+    throw new Error('SENTRY_DSN is not set, so nothing went to Sentry (docs/testing.md).');
   }
   for (const one of found) await send(dsn, sentryEnvelope(one));
   console.log(`Sent to Sentry: ${found.length}.`);
