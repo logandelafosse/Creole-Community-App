@@ -15,8 +15,11 @@
 -- * Between a robot and a member it works like a block, both ways, for profiles, follows
 --   and messages. A robot does see members' posts, because "Home loads" is one of the
 --   things it checks.
--- * What those functions don't cover: the groups list and a group's page
---   (groups.hidden_from), the review queue and the action log, and the weekly report.
+-- * What those functions don't cover has its own line: the groups list and a group's page
+--   (groups.hidden_from), cases and the action log (moderation.about_robot), the staff
+--   search, the weekly report and the check on waiting cases.
+-- * A robot leaves nothing on what isn't a robot's: it can't join another group, go to
+--   another event, report a member or claim a page.
 
 create table identity.robots (
   account_id uuid primary key references identity.accounts (account_id) on delete cascade,
@@ -145,21 +148,198 @@ begin
 end
 $$;
 
+-- A block or a mute names who it is about, so it can't be the way to meet a robot.
+create or replace function graph.require_known_other(me uuid, actor uuid)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if require_known_other.actor is null or require_known_other.actor = require_known_other.me then
+    raise exception 'kv:invalid';
+  end if;
+  if not exists (
+    select from actors.actors a where a.actor_id = require_known_other.actor
+  ) or actors.hidden_robot(require_known_other.me, require_known_other.actor) then
+    raise exception 'kv:not_found';
+  end if;
+end
+$$;
+
+create or replace function api.list_staff(search text default null)
+returns table(account_id uuid, actor_id uuid, name text, roles text[])
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  q text := kernel.normalize(list_staff.search);
+begin
+  perform identity.require_participant(identity.require_admin());
+  if length(q) > 60 then
+    raise exception 'kv:invalid';
+  end if;
+  if q is null then
+    return query
+    select r.account_id, a.actor_id, m.display_name, array_agg(r.role order by r.role)
+    from identity.roles r
+    left join actors.actors a on a.account_id = r.account_id
+    left join actors.member_profiles m on m.actor_id = a.actor_id
+    group by r.account_id, a.actor_id, m.display_name
+    order by m.display_name nulls last, r.account_id;
+  else
+    return query
+    select a.account_id, a.actor_id, m.display_name,
+           array(select r.role from identity.roles r
+                 where r.account_id = a.account_id order by r.role)
+    from actors.actors a
+    join actors.member_profiles m on m.actor_id = a.actor_id
+    join identity.accounts x on x.account_id = a.account_id
+    where a.kind = 'member' and a.status = 'active' and x.access_state = 'active'
+      and strpos(kernel.normalize(m.display_name), q) > 0
+      and not identity.is_robot(a.account_id)
+    order by m.display_name, a.account_id
+    limit 20;
+  end if;
+end
+$$;
+
+create or replace function actors.submit_claim(account uuid, page uuid, proof_text text, media_ids uuid[])
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare
+  proof text := btrim(submit_claim.proof_text);
+  ids uuid[] := coalesce(submit_claim.media_ids, '{}');
+  new_claim uuid;
+begin
+  perform identity.require_participant(submit_claim.account);
+  perform moderation.require(moderation.admit('claim', proof));
+  if identity.is_robot(submit_claim.account) then
+    raise exception 'kv:forbidden';
+  end if;
+
+  if not exists (
+    select from actors.actors a
+    where a.actor_id = submit_claim.page and a.kind = 'page' and a.status = 'active'
+  ) or moderation.is_hidden('profile', submit_claim.page) then
+    raise exception 'kv:not_found';
+  end if;
+  if cardinality(ids) > kernel.config_int('actors.claim_max_photos', 4) then
+    raise exception 'kv:too_many_photos';
+  end if;
+  if coalesce(proof, '') = '' or length(proof) > 2000
+     or exists (select from actors.pages p
+                where p.actor_id = submit_claim.page and p.organization_type is null)
+     or (select count(distinct m.media_id) from media.media m
+         where m.media_id = any (ids) and m.owner_account_id = submit_claim.account
+           and m.purpose = 'claim') <> cardinality(ids) then
+    raise exception 'kv:invalid';
+  end if;
+  if exists (select from actors.pages p where p.actor_id = submit_claim.page and p.claimed)
+     or exists (select from actors.page_roles r where r.page_actor_id = submit_claim.page)
+     or exists (select from actors.claims c
+                where c.page_actor_id = submit_claim.page
+                  and c.account_id = submit_claim.account and c.state = 'pending') then
+    raise exception 'kv:conflict';
+  end if;
+
+  insert into actors.claims (page_actor_id, account_id, proof_text, proof_media_ids)
+  values (submit_claim.page, submit_claim.account, proof, ids)
+  returning claim_id into new_claim;
+
+  perform kernel.emit('claim.submitted', jsonb_build_object(
+    'claim_id', new_claim,
+    'page_id', submit_claim.page,
+    'recipients', coalesce((
+      select jsonb_agg(distinct jsonb_build_object('account', r.account_id, 'role', 'moderator'))
+      from identity.roles r
+      where r.role in ('moderator', 'admin') and r.account_id <> submit_claim.account
+    ), '[]'::jsonb)));
+  return new_claim;
+exception
+  when unique_violation then
+    raise exception 'kv:conflict';
+end
+$$;
+
+-- A member still sees the photo of someone they blocked, to know who it is. Not a robot's.
+create or replace function groups.avatar_visible(media uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select from actors.member_profiles p
+    join actors.actors a on a.actor_id = p.actor_id and a.status = 'active'
+    cross join (select auth.uid() as account, actors.actor_of(auth.uid()) as actor_id) me
+    where p.avatar_media_id = avatar_visible.media
+      and me.actor_id is not null
+      and not moderation.is_hidden('profile', a.actor_id)
+      and (
+        not graph.blocked_between(me.actor_id, a.actor_id)
+        or graph.sees_past_block(me.account, a.actor_id)
+        or (graph.hides(me.actor_id, a.actor_id)
+            and not actors.hidden_robot(me.actor_id, a.actor_id))
+        or exists (
+          select from groups.memberships mine
+          join groups.groups g on g.group_id = mine.group_id and g.state = 'active'
+          where mine.actor_id = me.actor_id and mine.role in ('organizer', 'owner')
+            and (exists (select from groups.memberships m
+                         where m.group_id = g.group_id and m.actor_id = a.actor_id)
+                 or exists (select from groups.join_requests r
+                            where r.group_id = g.group_id and r.actor_id = a.actor_id
+                              and r.state = 'pending')))
+      ))
+$$;
+
 -- Groups ----------------------------------------------------------------------------------------
 
--- The robots' own group, for whoever is not a robot.
+-- The group made for the robots. It stays on this list when their accounts are deleted, so
+-- that the group they leave behind doesn't appear.
+create table groups.robot_groups (
+  group_id uuid primary key references groups.groups (group_id) on delete cascade
+);
+alter table groups.robot_groups enable row level security;
+revoke all on groups.robot_groups from public, anon, authenticated;
+grant select on groups.robot_groups to service_role;
+
+-- The robots' group, or one that a robot owns.
+create function groups.is_robots("group" uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (select from groups.robot_groups r where r.group_id = is_robots."group")
+    or exists (
+      select from groups.memberships m
+      join actors.actors a on a.actor_id = m.actor_id
+      join identity.robots r on r.account_id = a.account_id
+      where m.group_id = is_robots."group" and m.role = 'owner')
+$$;
+
+-- The robots' group, for whoever is not a robot.
 create function groups.hidden_from(viewer uuid, "group" uuid)
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select exists (
-    select from groups.memberships m
-    where m.group_id = hidden_from."group" and m.role = 'owner'
-      and actors.hidden_robot(hidden_from.viewer, m.actor_id))
+  select groups.is_robots(hidden_from."group")
+    and not exists (
+      select from identity.robots r
+      join actors.actors a on a.account_id = r.account_id
+      where a.actor_id = hidden_from.viewer)
 $$;
-revoke execute on function groups.hidden_from(uuid, uuid) from public, anon, authenticated;
+revoke execute on function groups.is_robots(uuid), groups.hidden_from(uuid, uuid)
+from public, anon, authenticated;
 
 create or replace function groups.search_groups(account uuid, search text default null, cursor_name text default null, cursor_id uuid default null, page_size integer default 30)
 returns table(group_id uuid, name text, description text, photo_media_id uuid, visibility text, join_policy text, member_count integer, my_role text)
@@ -271,7 +451,8 @@ begin
   select * into target
   from groups.groups g
   where g.group_id = "join"."group" and g.state = 'active';
-  if not found or groups.hidden_from(me, target.group_id) then
+  -- A member doesn't meet the robots' group, and a robot joins no other.
+  if not found or groups.is_robots(target.group_id) <> identity.is_robot("join".account) then
     raise exception 'kv:not_found';
   end if;
 
@@ -309,7 +490,64 @@ begin
 end
 $$;
 
+-- Events ----------------------------------------------------------------------------------------
+
+create or replace function events.set_going(account uuid, event uuid, going boolean)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  me uuid;
+  e events.events;
+begin
+  perform moderation.require(moderation.admit('event'));
+  if set_going.account is distinct from auth.uid() or set_going.going is null then
+    raise exception 'kv:invalid';
+  end if;
+  me := actors.actor_of(set_going.account);
+  select x.* into e from events.events x
+  where x.event_id = set_going.event
+    and (not set_going.going
+         or exists (select from content.posts_visible p where p.post_id = x.post_id));
+  -- A robot goes only to a robot's event, or it would be counted on a member's.
+  if not found or actors.hidden_robot(e.organizer_actor_id, me) then
+    raise exception 'kv:not_found';
+  end if;
+
+  if set_going.going then
+    if e.state <> 'scheduled' or events.ends(e.starts_at, e.ends_at) < now() then
+      raise exception 'kv:invalid';
+    end if;
+    insert into events.rsvps (event_id, actor_id) values (e.event_id, me) on conflict do nothing;
+  else
+    delete from events.rsvps r where r.event_id = e.event_id and r.actor_id = me;
+  end if;
+  if found then
+    perform kernel.emit('event.going', jsonb_build_object(
+      'event_id', e.event_id, 'actor_id', me, 'going', set_going.going));
+  end if;
+  return (select r.going_count from events.event_rows(set_going.account, array[e.event_id]) r);
+end
+$$;
+
 -- Moderation ------------------------------------------------------------------------------------
+
+-- A case or an action about something of a robot's, or in the robots' group. Only a robot
+-- meets those: the one that keeps the group decides them.
+create function moderation.about_robot(subject_type text, subject_id uuid, scope_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select groups.is_robots(about_robot.scope_id)
+    or identity.is_robot(
+      moderation.subject_owner(about_robot.subject_type, about_robot.subject_id))
+$$;
+revoke execute on function moderation.about_robot(text, uuid, uuid)
+from public, anon, authenticated;
 
 create or replace function moderation.list_queue(account uuid, scope_kind text, scope_id uuid, cursor text default null)
 returns table(case_id uuid, subject_type text, subject_id uuid, opened_at timestamptz, wait_seconds integer, report_count integer, reasons text[], next_cursor text)
@@ -347,9 +585,8 @@ begin
       and (after_id is null or (c.opened_at, c.case_id) > (after_at, after_id))
       -- #171: get_case and act refuse a subject the caller owns, so the queue omits it.
       and not moderation.is_own_subject(list_queue.account, c.subject_type, c.subject_id)
-      -- Cases about a robot are for the robot that keeps their group.
       and (identity.is_robot(list_queue.account)
-           or not identity.is_robot(moderation.subject_owner(c.subject_type, c.subject_id)))
+           or not moderation.about_robot(c.subject_type, c.subject_id, c.scope_id))
     order by c.opened_at, c.case_id
     limit page_size + 1);
   more := cardinality(ids) > page_size;
@@ -381,7 +618,7 @@ as $$
   select moderation.has_authority(may_open_case.account, c.scope_kind, c.scope_id)
     and not moderation.is_own_subject(may_open_case.account, c.subject_type, c.subject_id)
     and (identity.is_robot(may_open_case.account)
-         or not identity.is_robot(moderation.subject_owner(c.subject_type, c.subject_id)))
+         or not moderation.about_robot(c.subject_type, c.subject_id, c.scope_id))
 $$;
 
 create or replace function moderation.list_actions(account uuid, filter jsonb, cursor text default null)
@@ -427,6 +664,7 @@ begin
       and (before is null or a.action_id < before)
       and not identity.is_robot(a.actor_account_id)
       and not identity.is_robot(a.subject_account_id)
+      and not (a.scope_kind = 'group' and groups.is_robots(a.scope_id))
     order by a.action_id desc
     limit page_size + 1);
   more := cardinality(ids) > page_size;
@@ -456,6 +694,463 @@ begin
 exception
   when invalid_text_representation then
     raise exception 'kv:invalid';
+end
+$$;
+
+create or replace function moderation.report(account uuid, subject_type text, subject_id uuid, reason text, note text default null)
+returns void
+language plpgsql
+ SECURITY DEFINER
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  t moderation.subject_types;
+  snap jsonb;
+  owner uuid;
+  scope record;
+  the_case uuid;
+  clean_note text := nullif(btrim(report.note), '');
+  added integer;
+begin
+  -- Without the note: it may quote the words that were reported.
+  perform moderation.require(moderation.admit('report'));
+  perform identity.require_participant(report.account);
+
+  select * into t from moderation.subject_types s where s.type = report.subject_type;
+  if not found or report.subject_id is null
+     or report.reason is null or length(coalesce(clean_note, '')) > 1000 then
+    raise exception 'kv:invalid';
+  end if;
+
+  execute format('select %s($1)', t.snapshot_fn::regproc) into snap using report.subject_id;
+  if snap is null then
+    raise exception 'kv:not_found';
+  end if;
+  execute format('select %s($1)', t.owner_fn::regproc) into owner using report.subject_id;
+  if owner = report.account then
+    raise exception 'kv:invalid';
+  end if;
+  -- A robot reports only a robot, or the case would reach the moderators. Nor the reverse.
+  if identity.is_robot(owner) <> identity.is_robot(report.account) then
+    raise exception 'kv:not_found';
+  end if;
+
+  select c.case_id into the_case
+  from moderation.cases c
+  where c.subject_type = report.subject_type and c.subject_id = report.subject_id
+    and c.state = 'open';
+
+  if the_case is null then
+    execute format('select * from %s($1)', t.scope_fn::regproc) into scope using report.subject_id;
+    insert into moderation.cases (subject_type, subject_id, scope_kind, scope_id)
+    values (report.subject_type, report.subject_id, scope.scope_kind, scope.scope_id)
+    on conflict (subject_type, subject_id) where state = 'open' do nothing
+    returning case_id into the_case;
+
+    if the_case is null then
+      -- Another report opened it at the same moment.
+      select c.case_id into the_case
+      from moderation.cases c
+      where c.subject_type = report.subject_type and c.subject_id = report.subject_id
+        and c.state = 'open';
+    else
+      insert into moderation.evidence (case_id, snapshot) values (the_case, snap);
+      perform kernel.emit('case.opened', jsonb_build_object(
+        'case_id', the_case,
+        'subject_type', report.subject_type,
+        'scope_kind', scope.scope_kind,
+        'scope_id', scope.scope_id));
+    end if;
+  end if;
+
+  -- One report per member per case; a second is quietly the same report.
+  insert into moderation.reports (case_id, reporter_account_id, reason, note)
+  values (the_case, report.account, report.reason, clean_note)
+  on conflict (case_id, reporter_account_id) do nothing;
+  get diagnostics added = row_count;
+
+  if added > 0 then
+    perform kernel.emit('report.created', jsonb_build_object(
+      'case_id', the_case, 'subject_type', report.subject_type));
+  end if;
+end
+$$;
+
+create or replace function moderation.act(account uuid, target jsonb, action text, note text, until timestamptz DEFAULT NULL::timestamptz)
+returns bigint
+language plpgsql
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  why text := nullif(btrim(act.note), '');
+  c moderation.cases;
+  t moderation.subject_types;
+  s_type text;
+  s_id uuid;
+  sc_kind text;
+  sc_id uuid;
+  owner uuid;
+  glob boolean := moderation.global_authority(act.account, null);
+  waits boolean;
+  changed integer := 0;
+  sanction uuid;
+  logged bigint;
+begin
+  perform identity.require_participant(act.account);
+  perform moderation.require(moderation.admit('moderate'));
+  if act.action is null
+     or act.action not in ('hide', 'restore', 'warn', 'suspend', 'dismiss', 'reopen')  -- K89
+     or why is null or length(why) > 1000 or jsonb_typeof(act.target) is distinct from 'object'
+     or (act.until is not null) <> (act.action = 'suspend') or act.until <= now() then
+    raise exception 'kv:invalid';
+  end if;
+
+  if act.target ? 'case_id' then
+    select * into c from moderation.cases x
+    where x.case_id = (act.target ->> 'case_id')::uuid for update;
+    if c.case_id is null then
+      raise exception 'kv:not_found';
+    end if;
+    s_type := c.subject_type;
+    s_id := c.subject_id;
+  else
+    s_type := act.target ->> 'subject_type';
+    s_id := (act.target ->> 'subject_id')::uuid;
+    select * into c from moderation.cases x
+    where x.subject_type = s_type and x.subject_id = s_id and x.state = 'open' for update;
+  end if;
+  select * into t from moderation.subject_types x where x.type = s_type;
+  if t.type is null or s_id is null then
+    raise exception 'kv:invalid';
+  end if;
+  if c.case_id is not null then
+    sc_kind := c.scope_kind;
+    sc_id := c.scope_id;
+  else
+    execute format('select * from %s($1)', t.scope_fn::regproc) into sc_kind, sc_id using s_id;
+    if sc_kind is null then
+      raise exception 'kv:not_found';
+    end if;
+  end if;
+
+  if not identity.is_robot(act.account)
+     and moderation.about_robot(s_type, s_id, sc_id) then
+    raise exception 'kv:not_found';
+  end if;
+
+  if act.action in ('warn', 'suspend', 'reopen') and not glob then  -- K89: reopen
+    raise exception 'kv:forbidden';
+  elsif not moderation.has_authority(act.account, sc_kind, sc_id) then
+    raise exception 'kv:forbidden';
+  end if;
+  execute format('select %s($1)', t.owner_fn::regproc) into owner using s_id;
+  if moderation.is_own_subject(act.account, s_type, s_id) then
+    raise exception 'kv:forbidden';
+  end if;
+  -- An admin's profile is hidden by another admin only.
+  if act.action = 'hide' and s_type = 'profile' and identity.has_role(owner, 'admin')
+     and not identity.has_role(act.account, 'admin') then
+    raise exception 'kv:forbidden';
+  end if;
+  -- Only global authority undoes a global moderator's hide.
+  if act.action = 'restore' and not glob and (
+    select a.scope_kind from moderation.actions a
+    where a.subject_type = s_type and a.subject_id = s_id and a.action = 'hide'
+    order by a.action_id desc limit 1) = 'global' then
+    raise exception 'kv:forbidden';
+  end if;
+  waits := moderation.is_waiting(s_type, s_id);
+  -- The log records the authority used.
+  if glob then
+    sc_kind := 'global';
+    sc_id := null;
+  end if;
+  if act.action = 'dismiss' and c.case_id is null then
+    raise exception 'kv:invalid';
+  elsif act.action = 'dismiss' and c.state <> 'open' then
+    raise exception 'kv:already_decided';
+  -- Held content leaves its queue published or hidden. A caller who read the case
+  -- before its author's edit was held is told that it changed.
+  elsif act.action = 'dismiss' and waits then
+    raise exception 'kv:conflict';
+  -- K89: a reopen names a closed case, and waits while a newer case on the
+  -- subject is open (one open case per subject).
+  elsif act.action = 'reopen' and (
+    not (act.target ? 'case_id') or c.state = 'open'
+    or exists (select from moderation.cases x
+               where x.subject_type = s_type and x.subject_id = s_id and x.state = 'open')) then
+    raise exception 'kv:invalid';
+  end if;
+
+  if act.action = 'hide' then
+    insert into moderation.hidden_subjects (subject_type, subject_id) values (s_type, s_id)
+    on conflict do nothing;
+    get diagnostics changed = row_count;
+    execute format('select %s($1, true)', t.set_hidden_fn::regproc) using s_id;
+  elsif act.action = 'restore' then
+    delete from moderation.hidden_subjects h where h.subject_type = s_type and h.subject_id = s_id;
+    get diagnostics changed = row_count;
+    execute format('select %s($1, false)', t.set_hidden_fn::regproc) using s_id;
+  elsif act.action in ('warn', 'suspend') then
+    if owner is null then
+      raise exception 'kv:invalid';
+    elsif identity.has_role(owner, 'admin') then
+      raise exception 'kv:forbidden';
+    end if;
+    insert into moderation.sanctions (account_id, kind, until, case_id)
+    values (owner, case when act.action = 'warn' then 'warning' else 'suspension' end,
+            act.until, c.case_id)
+    returning sanction_id into sanction;
+    if act.action = 'suspend' then
+      perform identity.suspend(owner);  -- K96
+    end if;
+  end if;
+
+  insert into moderation.actions
+    (actor_account_id, scope_kind, scope_id, action, subject_type, subject_id, note, case_id)
+  values (act.account, sc_kind, sc_id, act.action, s_type, s_id, why, c.case_id)
+  returning action_id into logged;
+
+  -- K89: the case goes back to its queues; the subject stays as it is.
+  if act.action = 'reopen' then
+    update moderation.cases x set state = 'open', closed_at = null where x.case_id = c.case_id;
+    perform kernel.emit('case.reopened', jsonb_build_object(
+      'case_id', c.case_id, 'action_id', logged, 'scope_kind', c.scope_kind,
+      'scope_id', c.scope_id));
+  end if;
+
+  -- A warning or a suspension is about the author: held content still waits.
+  if c.case_id is not null and c.state = 'open'
+     and not (waits and act.action in ('warn', 'suspend')) then
+    update moderation.cases x
+    set state = case when act.action = 'dismiss' then 'dismissed' else 'resolved' end,
+        closed_at = now()
+    where x.case_id = c.case_id;
+    perform kernel.emit('case.closed', jsonb_build_object(
+      'case_id', c.case_id, 'action_id', logged, 'scope_kind', c.scope_kind,
+      'scope_id', c.scope_id));
+  end if;
+  if changed > 0 then
+    perform kernel.emit(
+      case when act.action = 'hide' then 'content.hidden' else 'content.restored' end,
+      jsonb_build_object(
+        'subject_type', s_type, 'subject_id', s_id, 'case_id', c.case_id, 'action_id', logged,
+        'reason', 'action',
+        'recipients', case when owner is null then '[]'::jsonb
+          else jsonb_build_array(jsonb_build_object('account', owner, 'role', 'author')) end));
+  end if;
+  if sanction is not null then
+    perform kernel.emit('sanction.created', jsonb_build_object(
+      'sanction_id', sanction, 'account_id', owner, 'case_id', c.case_id, 'action_id', logged,
+      'kind', case when act.action = 'warn' then 'warning' else 'suspension' end,
+      'recipients', jsonb_build_array(jsonb_build_object('account', owner, 'role', 'sanctioned'))));
+  end if;
+  return logged;
+exception
+  when invalid_text_representation then
+    raise exception 'kv:invalid';
+end
+$$;
+
+create or replace function content.get_revisions(account uuid, post uuid)
+returns table(revision integer, text text, content_language text, created_at timestamptz)
+language plpgsql
+stable
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  scope record;
+  authority regprocedure;
+  allowed boolean;
+begin
+  perform identity.require_participant(get_revisions.account);
+  if get_revisions.account is distinct from auth.uid() then
+    raise exception 'kv:forbidden';
+  end if;
+
+  select * into scope from content.post_scope(get_revisions.post);
+  allowed := moderation.global_authority(get_revisions.account, null);
+  if not allowed and scope.scope_kind is not null then
+    select s.authority_fn into authority from moderation.scopes s where s.kind = scope.scope_kind;
+    execute format('select %s($1, $2)', authority::regproc)
+      into allowed using get_revisions.account, scope.scope_id;
+  end if;
+  if not coalesce(allowed, false) then
+    raise exception 'kv:forbidden';
+  end if;
+  if scope.scope_kind is null
+     or (not identity.is_robot(get_revisions.account)
+         and moderation.about_robot('post', get_revisions.post, scope.scope_id)) then
+    raise exception 'kv:not_found';
+  end if;
+
+  return query
+  select r.revision, r.text, r.content_language, r.created_at
+  from content.post_revisions r
+  where r.post_id = get_revisions.post
+  order by r.revision;
+end
+$$;
+
+-- The check on waiting cases ------------------------------------------------------------------
+
+create or replace function ops.run_check(e ops.expectations)
+returns table(status text, level text, observed bigint, items bigint, detail text)
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  age interval;
+  age2 interval;
+  n bigint;
+  n2 bigint;
+  last_at timestamptz;
+  last_done timestamptz;
+  failures bigint;
+  stuck bigint;
+  warn_after interval := e.warn_after;
+  fail_after interval := e.fail_after;
+  p ops.part;
+  ga ops.part;
+begin
+  if not e.watched then
+    return query select 'skip', e.level, null::bigint, null::bigint, 'not_recorded';
+    return;
+  end if;
+
+  if e.kind = 'outbox' then
+    -- Claimable rows: how long each has waited since it could be claimed (its first
+    -- attempt, or the end of its backoff). Rows in a retry backoff: age since emitted.
+    select now() - min(greatest(d.created_at, d.next_attempt_at))
+             filter (where d.next_attempt_at <= now()),
+           count(*) filter (where d.next_attempt_at <= now()),
+           now() - min(d.created_at) filter (where d.next_attempt_at > now()),
+           count(*) filter (where d.next_attempt_at > now())
+    into age, n, age2, n2
+    from kernel.domain_events d
+    where d.delivered_at is null and d.parked_at is null;
+    p := ops.worst_part(array[
+      (ops.grade(age, warn_after, fail_after), e.level,
+       coalesce(extract(epoch from age), 0)::bigint, n, 'lag_seconds')::ops.part,
+      (ops.grade(age2, warn_after, fail_after), 'ticket',
+       coalesce(extract(epoch from age2), 0)::bigint, n2, 'retry_lag_seconds')::ops.part]);
+
+  elsif e.kind = 'job' then
+    select max(r.started_at), max(r.started_at) filter (where r.status <> 'running')
+    into last_at, last_done
+    from kernel.job_runs r where r.job = e.subject;
+    -- Failed runs since the newest finished run that did not fail.
+    select count(*) into failures
+    from kernel.job_runs r
+    where r.job = e.subject and r.status = 'failed'
+      and r.started_at > coalesce((select max(o.started_at) from kernel.job_runs o
+                                   where o.job = e.subject and o.status = 'ok'), '-infinity');
+    -- Runs left running, with no finished run after them (a later run clears them).
+    select count(*) into stuck
+    from kernel.job_runs r
+    where r.job = e.subject and r.status = 'running'
+      and r.started_at > coalesce(last_done, '-infinity')
+      and r.started_at < now() - make_interval(
+        mins => kernel.config_int('ops.stuck_run_minutes', 10));
+    if last_at is null and fail_after is null then
+      ga := ('pass', e.level, null, 0, 'no_runs')::ops.part;
+    elsif last_at is null then
+      age := now() - e.created_at;
+      ga := (case when age > fail_after then 'fail' else 'warn' end, e.level,
+             extract(epoch from age)::bigint, 0, 'never_ran')::ops.part;
+    else
+      age := now() - last_at;
+      ga := (ops.grade(age, warn_after, fail_after), e.level,
+             extract(epoch from age)::bigint, 0, 'since_last_run')::ops.part;
+    end if;
+    p := ops.worst_part(array[
+      ga,
+      (case when failures = 0 then 'pass' when failures >= e.fail_count then 'fail'
+            else 'warn' end, e.level, failures, failures, 'failed_runs')::ops.part,
+      (case when stuck > 0 then 'fail' else 'pass' end, 'ticket', stuck, stuck,
+       'stuck_run')::ops.part]);
+
+  elsif e.kind = 'sync' then
+    if warn_after is null or fail_after is null then
+      age := make_interval(mins => greatest(1, kernel.config_int('sources.sync_interval_minutes', 30)));
+      warn_after := coalesce(warn_after, 3 * age);
+      fail_after := coalesce(fail_after, 6 * age);
+    end if;
+    -- A source fails when its last run failed and it has had no good run within
+    -- fail_after, or (rss) its last good run is older than fail_after. A failed events
+    -- feed, a failure after a recent good run, or an rss feed never synced or past
+    -- warn_after warns.
+    select coalesce(max(g.grade), 0), count(*) filter (where g.grade > 0)
+    into failures, n
+    from sources.sources s
+    join sources.sync_state ss on ss.source_key = s.source_key
+    cross join lateral (select case
+      when ss.last_error is not null
+           and (ss.last_ok_at is null or ss.last_ok_at < now() - fail_after) then 2
+      when s.kind = 'rss' and ss.last_ok_at < now() - fail_after then 2
+      when ss.last_error is not null or ss.events_error is not null then 1
+      when s.kind = 'rss' and (ss.last_ok_at is null or ss.last_ok_at < now() - warn_after)
+        then 1
+      else 0 end) g (grade);
+    p := (case failures when 2 then 'fail' when 1 then 'warn' else 'pass' end, e.level,
+          n, n, 'failing_sources')::ops.part;
+
+  elsif e.kind = 'purge' then
+    -- The same accounts api.due_purges() hands the purge job (never the last admin).
+    select now() - min(a.purge_at),
+           count(*) filter (where a.purge_at < now() - warn_after)
+    into age, n
+    from identity.accounts a
+    where a.access_state in ('deletion_pending', 'age_ineligible')
+      and a.purge_at is not null and a.purge_at <= now()
+      and not identity.is_last_admin(a.account_id);
+    p := (ops.grade(age, warn_after, fail_after), e.level,
+          coalesce(extract(epoch from age), 0)::bigint, n, 'overdue_seconds')::ops.part;
+
+  elsif e.kind = 'queue' and e.subject = 'feedback.submissions' then
+    -- Items admitted but not yet filed as an issue.
+    select now() - min(s.created_at),
+           count(*) filter (where s.created_at < now() - warn_after)
+    into age, n
+    from feedback.submissions s
+    where s.state = 'pending';
+    p := (ops.grade(age, warn_after, fail_after), e.level,
+          coalesce(extract(epoch from age), 0)::bigint, n, 'oldest_pending_seconds')::ops.part;
+
+  elsif e.kind = 'queue' and e.subject = 'feedback.erasures' then
+    -- Deleted accounts' feedback issues not yet erased in the private repo.
+    select now() - min(x.queued_at),
+           count(*) filter (where x.queued_at < now() - warn_after)
+    into age, n
+    from feedback.erasures x
+    where x.done_at is null;
+    p := (ops.grade(age, warn_after, fail_after), e.level,
+          coalesce(extract(epoch from age), 0)::bigint, n, 'oldest_unerased_seconds')::ops.part;
+
+  elsif e.kind = 'queue' and e.subject = 'kernel.domain_events' then
+    -- Events given up and not looked at since: any one fails, whatever its age.
+    select count(*) into n
+    from kernel.domain_events d
+    where d.delivered_at is null and d.parked_at is not null
+      and (d.acknowledged_at is null or d.acknowledged_at < d.parked_at);
+    p := (case when n > 0 then 'fail' else 'pass' end, e.level, n, n, 'parked_events')::ops.part;
+
+  elsif e.kind = 'queue' then
+    select now() - min(c.opened_at),
+           count(*) filter (where c.opened_at < now() - warn_after)
+    into age, n
+    from moderation.cases c
+    where c.state = 'open'
+      and not moderation.about_robot(c.subject_type, c.subject_id, c.scope_id);
+    p := (ops.grade(age, warn_after, fail_after), e.level,
+          coalesce(extract(epoch from age), 0)::bigint, n, 'oldest_open_seconds')::ops.part;
+  end if;
+
+  return query select p.status, p.level, p.observed, p.items, p.detail;
 end
 $$;
 
@@ -507,18 +1202,19 @@ begin atomic
   select 'cases_closed_within_24h', w.day0,
     (select count(*) from moderation.cases ca
      where ca.opened_at >= w.t0 and ca.opened_at < w.t1
-       and not identity.is_robot(moderation.subject_owner(ca.subject_type, ca.subject_id))
+       and not moderation.about_robot(ca.subject_type, ca.subject_id, ca.scope_id)
        and ca.closed_at is not null and ca.closed_at <= ca.opened_at + interval '24 hours'),
     (select count(*) from moderation.cases ca
      where ca.opened_at >= w.t0 and ca.opened_at < w.t1
-       and not identity.is_robot(moderation.subject_owner(ca.subject_type, ca.subject_id)))
+       and not moderation.about_robot(ca.subject_type, ca.subject_id, ca.scope_id))
   from w;
 end;
 
 -- Setting them up -------------------------------------------------------------------------------
 
 -- Makes three new accounts the robots, takes them through sign-up, and makes their group.
--- Returns the group. Running it again with the same accounts changes nothing.
+-- Returns the group. Running it again with the same accounts changes nothing. To replace
+-- them, delete all three accounts first.
 create function ops.enroll_robots(writer uuid, reader uuid, keeper uuid)
 returns uuid
 language plpgsql
@@ -573,7 +1269,7 @@ begin
   insert into groups.groups (name, description, visibility, join_policy)
   values ('Robots', 'Automatic checks. No member sees this group.', 'private', 'approval')
   returning group_id into the_group;
-  -- The keeper first: a group is the robots' own from the moment it has an owner.
+  insert into groups.robot_groups (group_id) values (the_group);
   insert into groups.memberships (group_id, actor_id, role) values
     (the_group, actors.actor_of(enroll_robots.keeper), 'owner'),
     (the_group, actors.actor_of(enroll_robots.writer), 'member'),

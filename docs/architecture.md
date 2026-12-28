@@ -109,7 +109,9 @@ Both paths use the same rule for posts. `content.visible_to` checks the post's s
 
 A robot is one of three accounts of our own that try the app on a real server, so that we hear when posting, blocking, or loading Home stops working. They're listed in `identity.robots`, and only the server can add one, from an account that hasn't started to sign up. No robot exists until the function that runs them does.
 
-Nobody who isn't a robot meets one: not in a list, a count, a notice, the review queue, the action log, or the weekly report. Moderators and admins are no exception. The rule is `actors.hidden_robot`, which the functions that check blocks ask too, so a read that respects blocks also leaves robots out. The robots' group has its own check, `groups.hidden_from`. Between a robot and a member, the rule works like a block in both directions, except that a robot sees members' posts, as anyone does on Home.
+Nobody who isn't a robot meets one: not in a list, a count, a notice, the review queue, the action log, or the weekly report. Moderators and admins are no exception. The rule is `actors.hidden_robot`, which the functions that check blocks ask too, so a read that respects blocks also leaves robots out. The robots' group has its own check, `groups.hidden_from`, and cases about robots have `moderation.about_robot`. Between a robot and a member, the rule works like a block in both directions, except that a robot sees members' posts, as anyone does on Home. A robot can't join a member's group, go to a member's event, report a member, or claim a page. It could comment on or like a member's post, but nobody would see that or have it counted.
+
+To replace the robots, delete all three accounts and enroll three new ones. The old group stays hidden.
 
 `supabase/tests/182_robots_out_of_sight.test.sql` calls every read that a member can make. When you add one, add it there too.
 

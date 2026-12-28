@@ -7,7 +7,7 @@
 -- that only reads. A new one fails this file until it is in `checked`, or in `personal`
 -- with the reason it can't show anyone else.
 begin;
-select plan(32);
+select plan(45);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -102,10 +102,19 @@ insert into graph.follows (follower_actor_id, followee_actor_id)
 values (:'w_actor', :'v_actor'), (:'w_actor', :'r_actor'), (:'r_actor', :'w_actor');
 select pg_temp.as_account(:'w_id', format('select api.open_direct(%L)::text', :'r_actor')) as conv \gset w_
 select pg_temp.as_account(:'w_id', format('select api.send(%L, ''Check'')::text', :'w_conv')) as _ \gset
+select pg_temp.as_account(:'w_id', format('select api.create_group_chat(array[%L, %L]::uuid[], ''Check'')::text',
+  :'r_actor', :'k_actor')) as chat \gset w_
 select pg_temp.as_account(:'w_id', format('select c.event_id::text from api.create_event(%L) c',
   jsonb_build_object('group', :'g_id', 'content_language', 'en', 'title', 'Check event',
     'starts_at', now() + interval '2 days', 'time_zone', 'America/Chicago', 'mode', 'online',
     'online_url', 'https://example.com/r'))) as event \gset w_
+insert into content.post_revisions (post_id, revision, text, content_language)
+select :'w_post', coalesce(max(v.revision), 0) + 1, 'Check, edited', 'en'
+from content.post_revisions v where v.post_id = :'w_post';
+select gen_random_uuid() as photo \gset w_
+insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
+values (:'w_photo', :'w_id', 'avatar', 'media', :'w_id' || '/' || :'w_photo', 10, 10, 100);
+update actors.member_profiles set avatar_media_id = :'w_photo' where actor_id = :'w_actor';
 select pg_temp.as_account(:'r_id', format(
   'select ''ok'' from (select api.report(''post'', %L, ''spam'')) x', :'w_post')) as done \gset rep_
 select case_id as id from moderation.cases where subject_id = :'w_post' \gset c_
@@ -131,7 +140,7 @@ insert into checked values
   ('api.get_timeline(text,uuid,text)',
      array['''everyone''', '''following''', format('''actor'', %L', :'w_actor'),
            format('''group'', %L', :'g_id')]),
-  ('api.group_chat_people(uuid)', array[format('%L', :'w_conv')]),
+  ('api.group_chat_people(uuid)', array[format('%L', :'w_chat')]),
   ('api.group_members(uuid,timestamp with time zone,uuid,integer)', array[format('%L', :'g_id')]),
   ('api.group_view(uuid)', array[format('%L', :'g_id')]),
   ('api.list_actions(jsonb,text)', array['''{}''', format('%L',
@@ -139,7 +148,7 @@ insert into checked values
   ('api.list_comments(uuid,timestamp with time zone,uuid,integer)',
      array[format('%L', :'v_post'), format('%L', :'w_post')]),
   ('api.list_conversations(timestamp with time zone,uuid)', array['']),
-  ('api.list_events(text,uuid,text)', array['', format('''group'', %L', :'g_id')]),
+  ('api.list_events(text,uuid,text)', array['', format('null, %L', :'g_id')]),
   ('api.list_invite_uses(bigint)', array['1']),
   ('api.list_join_requests(uuid)', array[format('%L', :'g_id')]),
   ('api.list_messages(uuid,timestamp with time zone,uuid)', array[format('%L', :'w_conv')]),
@@ -147,7 +156,7 @@ insert into checked values
   ('api.list_organizations(text,text,text)', array['', 'search => ''Robot''']),
   ('api.list_pending_accounts()', array['']),
   ('api.list_queue(text,uuid,text)', array['''global'', null', format('''group'', %L', :'g_id')]),
-  ('api.list_staff(text)', array['''moderator''', '''admin''']),
+  ('api.list_staff(text)', array['', '''Robot''']),
   ('api.my_blocked()', array['']),
   ('api.my_muted(timestamp with time zone,uuid,integer)', array['']),
   ('api.postable_groups()', array['']),
@@ -171,7 +180,7 @@ insert into personal values
   ('api.group_chat_max()', 'A setting.'),
   ('api.list_article_sections()', 'News.'),
   ('api.list_articles(text,text)', 'News.'),
-  ('api.list_claims(text)', 'Claims on pages; a robot makes none.'),
+  ('api.list_claims(text)', 'Claims on pages. A robot can''t make one, checked below.'),
   ('api.list_invite_codes(bigint)', 'Codes an admin made; a robot makes none.'),
   ('api.list_learning_resources(text,text)', 'The library.'),
   ('api.list_sign_in_methods()', 'A setting.'),
@@ -180,6 +189,8 @@ insert into personal values
   ('api.suggestions_due()', 'The caller''s own sign-up.');
 
 -- Which reads answer `account` with a robot, or with something of theirs.
+-- A refusal other than 'not found' or 'not yours' is named in the answer: a call that fails
+-- for another reason has shown nothing, and proves nothing.
 create function pg_temp.found_by(account uuid) returns text[]
 language plpgsql as $$
 declare
@@ -203,6 +214,9 @@ begin
           current_setting('kv.robots')) into n;
       exception when others then
         n := 0;
+        if sqlerrm not in ('kv:not_found', 'kv:forbidden', 'kv:private_group') then
+          out := out || (c.fn || ': ' || sqlerrm);
+        end if;
       end;
       perform tests.reset_role();
       if n > 0 and not c.fn = any (out) then
@@ -215,7 +229,7 @@ end $$;
 grant select on checked to public;
 select set_config('kv.robots', concat_ws('|', 'Robot', 'Check', :'g_id', :'w_id', :'r_id', :'k_id',
   :'w_actor', :'r_actor', :'k_actor', :'w_post', :'w_open_post', :'w_comment', :'w_conv',
-  :'w_event', :'c_id'), true);
+  :'w_event', :'c_id', :'w_photo', :'w_chat'), true);
 
 select is(pg_temp.found_by(:'v_id'), '{}'::text[], 'no read shows a member anything of a robot');
 select is(pg_temp.found_by(:'ad_id'), '{}'::text[], 'nor an admin who is a moderator too');
@@ -230,12 +244,14 @@ select is(pg_temp.found_by(:'r_id'), array[
   'api.get_group(uuid)',
   'api.get_post(uuid)',
   'api.get_timeline(text,uuid,text)',
+  'api.group_chat_people(uuid)',
   'api.group_members(uuid,timestamp with time zone,uuid,integer)',
   'api.group_view(uuid)',
   'api.list_comments(uuid,timestamp with time zone,uuid,integer)',
   'api.list_conversations(timestamp with time zone,uuid)',
   'api.list_events(text,uuid,text)',
   'api.list_messages(uuid,timestamp with time zone,uuid)',
+  'api.media_view',
   'api.my_actors',
   'api.my_profile',
   'api.postable_groups()',
@@ -280,6 +296,46 @@ select is(
     'select count(*)::text from api.get_timeline(''everyone'') where post_id = %L', :'v_post')),
   '1', 'but Home shows a robot what members post, as it does for anyone');
 
+-- What a robot can't do to a member's things, where it would show.
+select pg_temp.as_account(:'v_id', format('select c.event_id::text from api.create_event(%L) c',
+  jsonb_build_object('content_language', 'en', 'title', 'A party', 'starts_at',
+    now() + interval '2 days', 'time_zone', 'America/Chicago', 'mode', 'online',
+    'online_url', 'https://example.com/p'))) as event \gset v_
+insert into groups.groups (name, visibility, join_policy) values ('Owls', 'public', 'open')
+returning group_id as id \gset owls_
+insert into groups.memberships (group_id, actor_id, role) values (:'owls_id', :'v_actor', 'owner');
+select is(pg_temp.as_account(:'w_id', format('select api.set_going(%L, true)::text', :'v_event')),
+  'error: kv:not_found', 'a robot can''t go to a member''s event');
+select is(pg_temp.as_account(:'w_id', format('select api."join"(%L)', :'owls_id')),
+  'error: kv:not_found', 'or join a member''s group');
+select is(pg_temp.as_account(:'w_id', format(
+    'select api.report(''post'', %L, ''spam'')::text', :'v_post')),
+  'error: kv:not_found', 'or report a member''s post');
+select is(pg_temp.as_account(:'w_id', format(
+    'select api.submit_claim(%L, ''Mine'')::text', :'v_actor')),
+  'error: kv:forbidden', 'or claim a page');
+select is(pg_temp.as_account(:'r_id', format('select api.set_going(%L, true)::text', :'w_event')),
+  '1', 'but it can go to a robot''s event');
+
+-- Someone who got hold of an id.
+select is(pg_temp.as_account(:'v_id', format('select api.block(%L)::text', :'w_actor')),
+  'error: kv:not_found', 'a member can''t block a robot, which would name it in their list');
+select is(pg_temp.as_account(:'v_id', format('select api.mute(%L)::text', :'w_actor')),
+  'error: kv:not_found', 'or mute one');
+select is(pg_temp.as_account(:'v_id', format(
+    'select api.report(''post'', %L, ''spam'')::text', :'w_open_post')),
+  'error: kv:not_found', 'or report one');
+select is(pg_temp.as_account(:'ad_id', format(
+    'select api.act(%L, ''hide'', ''x'')::text', jsonb_build_object('case_id', :'c_id'))),
+  'error: kv:not_found', 'an admin can''t act on a robot''s case');
+select is(pg_temp.as_account(:'ad_id', format('select count(*)::text from api.get_revisions(%L)', :'w_post')),
+  'error: kv:not_found', 'or read what a robot''s post said before');
+
+-- A robot's case that waits is the robot check's own news, not the moderators'.
+update moderation.cases set opened_at = now() - interval '30 hours' where case_id = :'c_id';
+select is((select r.status from ops.expectations e, ops.run_check(e) r where e.key = 'moderation_cases'),
+  'pass', 'a robot''s case that waits is not late work for the moderators');
+
 -- A robot's event tells no member.
 select count(*) as n from notifications.notifications where recipient_account_id in (:'v_id', :'ad_id') \gset before_
 select count(notifications.deliver(e.id)) as _ from kernel.domain_events e where e.delivered_at is null \gset
@@ -315,10 +371,12 @@ select results_eq(
             ('member_posts', 0, 1), ('new_members', 2, null) $$,
   'the weekly report counts the members, and no robot, post or case of theirs');
 
--- An account that goes takes its place on the list with it.
-delete from auth.users where id = :'r_id';
-select is((select string_agg(r.job, ',' order by r.job) from identity.robots r), 'keeper,writer',
-  'deleting a robot''s account takes it off the list');
+-- When the accounts go, what they leave stays out of sight, or going back would show it.
+delete from auth.users where id in (:'w_id', :'r_id', :'k_id');
+select is((select count(*) from identity.robots), 0::bigint,
+  'deleting the robots'' accounts takes them off the list');
+select is(pg_temp.found_by(:'v_id'), '{}'::text[], 'a member still finds nothing of theirs');
+select is(pg_temp.found_by(:'ad_id'), '{}'::text[], 'nor does an admin, in the log or elsewhere');
 
 select set_eq(
   $$ select p.oid::regprocedure::text from pg_proc p
