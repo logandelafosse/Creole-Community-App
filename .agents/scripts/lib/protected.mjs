@@ -14,6 +14,10 @@ export const OWNER_FILES = [
     test: (rel) => rel === 'supabase/invariant_exemptions.sql',
     why: 'The invariant exemption list is owner-reviewed.',
   },
+  {
+    test: (rel) => rel === '.agents/pstack.json',
+    why: "pstack's version is the owner's call: its files tell agents what to do.",
+  },
 ];
 
 /** The paths in one `git diff --numstat` name: `a/{b => c}/d` and `a => b` name two. */

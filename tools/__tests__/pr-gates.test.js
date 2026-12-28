@@ -87,6 +87,7 @@ describe('protected files', () => {
       '.github/workflows/ci.yml',
       '.github/CODEOWNERS',
       'supabase/invariant_exemptions.sql',
+      '.agents/pstack.json',
     ]) {
       const without = gate(fullBody, change('docs/a.md', file));
       expect([without.level, without.message]).toEqual(['error', expect.stringContaining(file)]);
@@ -122,7 +123,11 @@ describe('protected files', () => {
         ?.level;
     expect(run({ branch: 'claude/x' })).toBe('error');
     expect(run({ branch: 'fix/x', author: 'someone' })).toBe('error');
-    expect(run({ branch: 'dependabot/x', author: 'dependabot[bot]' })).toBeUndefined();
+    const dependabot = { branch: 'dependabot/x', author: 'dependabot[bot]' };
+    expect(run(dependabot)).toBeUndefined();
+    const pin = change('package.json', '.agents/pstack.json');
+    expect(run({ ...dependabot, files: pin })).toBe('error');
+    expect(run({ ...dependabot, files: pin, body: approved })).toBe('ok');
     expect(run({ branch: 'fix/x', checkBody: false })).toBe('warn');
   });
 });

@@ -2,7 +2,49 @@
 
 pstack is the agent workflow for this repo. The repo rules outrank it: when pstack and `AGENTS.md` disagree, `AGENTS.md` wins and the conflict is reported in the PR.
 
-The plugin is pinned to one version in `.claude/settings.json`. Upgrading it is a PR of its own that a person reviews.
+It comes as an npm package, [`open-pstack`](https://github.com/michael-denyer/pstack-claude), the Claude Code version of [Cursor's pstack](https://github.com/cursor/plugins/tree/main/pstack). `npm ci` puts it in `node_modules/open-pstack/plugin/`, in the cloud and on a computer alike. Agents read its files from there. Nothing installs the plugin, runs its installer or turns on its hooks.
+
+## Using a playbook
+
+A playbook is a list of steps for one kind of work.
+
+1. Find the work in the table in `AGENTS.md` ("Playbooks") and open the playbook: `node_modules/open-pstack/plugin/skills/poteto-mode/playbooks/<name>.md`. If the file isn't there, run `npm ci`.
+2. Open this repo's add-on, if the table names one, in `.agents/playbooks/`. It says what to put before, after or in place of a step, which it quotes. Where the two differ, the add-on wins.
+3. Put the steps on the task list. A step you leave out stays there with its reason.
+
+The playbooks name things this repo has its own version of:
+
+| The playbook says | Here |
+| --- | --- |
+| A subagent, `poteto-agent`, or "your configured model" | The agents in `.agents/agents/`: `coding-specialist` and `fixer` write, `reviewer` reviews, `explore` and `general` read. They run on the session's own model |
+| The driver skill, "the matching surface" | The `verify-app` skill for screens, a local database for SQL, a Deno test for a server function |
+| Another skill, such as **architect**, **how** or **why** | `node_modules/open-pstack/plugin/skills/<name>/SKILL.md` |
+| Run **Opening a PR** | Don't open that playbook. Follow steps 5 to 8 of [Workflow](../../AGENTS.md#workflow) and the pull request template, with every heading filled in |
+| Rebase | Never on a branch that is pushed. Merge `main` in. A stacked branch moves with `npm run restack` |
+| Reproduce it "until it fires" | If it doesn't happen on `main`, or it's already fixed, stop and report that. Don't build a bug to fix |
+| "Non-negotiables", "the Subagents section", "the Models section" | This table and `AGENTS.md` |
+| **figure-it-out**, for large work | The multi-phase-plan playbook |
+| `/deslop`, **no-comments**, **unslop** | Skip them. Lint, Prettier and `REVIEW.md` do this here |
+| Never block on the human, "just do it" | Reversible work on a branch only. What needs the owner's yes in `AGENTS.md` and `docs/agents/` still does |
+
+Don't load the `poteto-mode` skill itself. It tells agents to act on outside tools without asking.
+
+## Which playbooks
+
+| Use | Playbooks |
+| --- | --- |
+| With an add-on | feature, bug-fix, multi-phase-plan |
+| As they are | investigation, refactoring, perf-issue, prototype |
+| Not without the owner's yes | The rest, but for Opening a PR (above). `autonomous-run` and the autopilots start work and merges without a person. `worktree-cleanup` deletes folders. `session-pickup` and `pause-safely` keep notes on one computer, where `docs/agents/handover/` keeps them for everyone |
+
+## Changing the version
+
+`package.json` names one exact version. `.agents/pstack.json` holds that version, its fingerprint on npm and a hash of the files agents read. Only the owner decides about that file, because these files tell agents what to do. To move to a new version:
+
+1. Read what changed in the playbooks and skills this page names.
+2. In a pull request of its own, change the version with `npm install --save-exact -D open-pstack@<version>`, then `.agents/pstack.json`. The edit guard refuses agents that file, so the owner makes that edit. `npx jest --selectProjects tools --testPathPatterns pstack` prints the new values.
+3. Read each step that an add-on quotes again, even when the test passes. The test only sees that the quoted words are still there.
+4. Get the owner's yes, and add the line `Owner approved: <what the owner said, and when>`. The gate asks for it on Dependabot's pull requests too.
 
 ## Repo invariants
 
