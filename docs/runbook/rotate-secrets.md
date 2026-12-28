@@ -30,7 +30,7 @@ Edge Functions get `SUPABASE_SERVICE_ROLE_KEY` from Supabase itself. Rotating it
 ## Alert channels (`KV_NTFY_TOPIC`, `KV_NTFY_TOKEN`, `KV_SENTRY_DSN`)
 
 1. ntfy: subscribe to a new random topic in the phone app, set it as `KV_NTFY_TOPIC`, then unsubscribe from the old one. A token is revoked in the ntfy account.
-2. Sentry: make a new client key in the project's settings (Client Keys), set its DSN as `KV_SENTRY_DSN`, then disable the old key. `SENTRY_SETUP_TOKEN` (GitHub, environment `dev`): make a new personal token in Sentry, set it, then delete the old one.
+2. Sentry: make a new client key in the project's settings (Client Keys), set its DSN as `KV_SENTRY_DSN` and as the GitHub repository secret `SENTRY_DSN`, then disable the old key. `SENTRY_SETUP_TOKEN` (GitHub, environment `dev`): make a new personal token in Sentry, set it, then delete the old one.
 3. Send a test: [Alerts](alerts.md#fix).
 
 ## Later secrets
