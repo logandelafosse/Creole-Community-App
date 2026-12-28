@@ -19,6 +19,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | The owner's approval, for the changes in [Changes that wait for the owner](agents/owner-review.md) | `npm run pr-gates` says whether a change waits | `owner-review` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
+| Jest and the database tests, ten times each night, not required | `node tools/repeat/repeat.mjs jest 10 <folder>`, or `db` | `repeat` (own workflow) |
 
 Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
 `build` fails if any one of the three platform exports fails; the log names the platform.
@@ -78,6 +79,20 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 - An unmocked `fetch`, `XMLHttpRequest` or `WebSocket` throws `NetworkCallInTest`.
   Mock it with `jest.spyOn(globalThis, 'fetch')` or use a fake client.
 - `npm run test:changed` runs only tests related to files changed since `origin/main`.
+
+## Tests that fail at random
+
+A test that fails now and then with nothing wrong stops somebody's pull request and teaches people to run checks again until they pass. Five of the first nine failed runs on `main` were two such tests.
+
+The `repeat` workflow (`.github/workflows/repeat.yml`) runs Jest and the database tests ten times each at night, when `main` changed in the last two days. Every other Jest run happens on a machine kept busy, because most of these tests depend on speed. A failed night opens a GitHub issue labelled `bug`, or comments on the open one. The issue names each test and how many of the ten runs it failed in. Run it by hand from Actions, Repeat, Run workflow.
+
+When a test is on that list, or a check fails and then passes on the same commit:
+
+1. Run it alone, many times: `npx jest --selectProjects <project> --runTestsByPath <file>` in a loop, and once more with every core busy.
+2. Look for these causes. The test changes something before the screen has read it, as in the Directory test, where the server recovered before the first failure. The test draws a random value that can meet a fixed one, as in the feedback test. Or it counts on being fast.
+3. Fix the cause. Don't skip the test, run the check again until it's green, or add a retry.
+
+Jest stops a test after 30 seconds, not its usual 5 (`tools/jest/setup.js`). The limit is there for a test that hangs. On a busy machine six tests with nothing wrong took 5 to 10 seconds.
 
 ## PR gates
 
