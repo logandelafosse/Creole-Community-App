@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PR gates: line limits, template headings, the owner's yes for protected files,
-// UI evidence and design line for agent PRs. In CI it reads the pull_request event. Locally:
+// UI evidence and design line for agent PRs. In CI this is main's copy, which reads the pull request
+// as data: its description from the event, its files from git. Locally:
 //   node .agents/scripts/pr-gates.mjs [--base <ref>] [--body-file pr.md]
 // Locally the base defaults to the branch this one is stacked on (the closest
 // unmerged remote branch in its history), else origin/main.
@@ -20,14 +21,16 @@ let body = '';
 let branch = '';
 let author = '';
 let base = arg('--base');
+let head = 'HEAD';
 let checkBody = true;
 
-if (process.env.GITHUB_EVENT_PATH && process.env.GITHUB_EVENT_NAME === 'pull_request') {
+if (process.env.GITHUB_EVENT_PATH && process.env.GITHUB_EVENT_NAME === 'pull_request_target') {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   body = event.pull_request.body ?? '';
   branch = event.pull_request.head.ref;
   author = event.pull_request.user?.login ?? '';
   base = event.pull_request.base.sha;
+  head = event.pull_request.head.sha;
 } else {
   branch = git('rev-parse', '--abbrev-ref', 'HEAD');
   if (!base) {
@@ -39,7 +42,7 @@ if (process.env.GITHUB_EVENT_PATH && process.env.GITHUB_EVENT_NAME === 'pull_req
   else checkBody = false;
 }
 
-const files = changedLines(base);
+const files = changedLines(base, head);
 const results = runGates({ body, files, branch, author, checkBody });
 let failed = false;
 for (const [name, r] of results) {

@@ -1,5 +1,13 @@
 # Changes here need the owner's review once branch protection requires it.
 /supabase/migrations/ @logandelafosse
 /.github/workflows/ @logandelafosse
+/.agents/scripts/lib/ @logandelafosse
+/.agents/scripts/pr-gates.mjs @logandelafosse
+/.agents/scripts/pre-merge.mjs @logandelafosse
+/.agents/scripts/hook-guard-paths.mjs @logandelafosse
+/.agents/scripts/hook-pr-description.mjs @logandelafosse
+/.agents/pstack.json @logandelafosse
+/.claude/settings.json @logandelafosse
+/.gitleaks.toml @logandelafosse
 # The Kouri-Vini term list gets an owner when localized strings are added (K-later).
 /supabase/invariant_exemptions.sql @logandelafosse

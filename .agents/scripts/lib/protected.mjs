@@ -15,17 +15,33 @@ export const OWNER_FILES = [
     why: 'The invariant exemption list is owner-reviewed.',
   },
   {
+    test: (rel) =>
+      /^\.agents\/scripts\/(lib\/|(pr-gates|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
+        rel,
+      ) || rel === '.claude/settings.json',
+    why: 'The gates and the guards decide what may merge. The owner decides about them.',
+  },
+  {
+    test: (rel) =>
+      /^(scripts|tools\/db)\/check-[^/]+\.mjs$/.test(rel) ||
+      /^\.gitleaks(\.toml|ignore)$/.test(rel) ||
+      /(^|\/)\.npmrc$/.test(rel),
+    why: 'CI checks need a person to change them.',
+  },
+  {
     test: (rel) => rel === '.agents/pstack.json',
     why: "pstack's version is the owner's call: its files tell agents what to do.",
   },
 ];
 
-/** The paths in one `git diff --numstat` name: `a/{b => c}/d` and `a => b` name two. */
-export function namedPaths(name) {
-  const braces = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(name);
-  if (braces) {
-    const [, before, from, to, after] = braces;
-    return [from, to].map((part) => `${before}${part}${after}`.replaceAll('//', '/'));
+/** Why a changed file (changedLines in stack.mjs) needs the owner's yes, or undefined. */
+export function ownerReason(file) {
+  const names = [file.from, file.path].filter(Boolean);
+  const rule = OWNER_FILES.find((o) => names.some((name) => o.test(name)));
+  if (rule) return rule.why;
+  if (file.existed && names[0].startsWith('supabase/migrations/')) {
+    return 'Existing migrations are immutable. Add a new migration file instead.';
   }
-  return name.split(' => ');
+  if (file.ciCommands) return 'It changes a command that CI runs.';
+  return undefined;
 }

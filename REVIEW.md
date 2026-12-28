@@ -50,4 +50,4 @@ A claim in a PR is backed by a test, a command output, or a screenshot. "Works o
 
 ## Paths that need a person
 
-`supabase/migrations/` (existing files), RLS policies, auth configuration, `.github/workflows/`, `kernel.invariant_exemptions`, `.agents/pstack.json`, and `CODEOWNERS`.
+`supabase/migrations/` (existing files), RLS policies, auth configuration, the files in `.agents/scripts/lib/protected.mjs` (workflows, the gates and guards, CI's check scripts, `kernel.invariant_exemptions`, `.agents/pstack.json`, `CODEOWNERS`), and the commands CI runs from a `package.json`.

@@ -25,6 +25,36 @@ describe('CI workflow and docs/testing.md', () => {
     for (const job of jobNames(ci)) expect(doc).toContain(`\`${job}\``);
   });
 
+  test('every run on main finishes, and a new push to a pull request replaces the run before it', () => {
+    const [, group] = /^concurrency:\n {2}group: (.+)$/m.exec(ci);
+    expect(group).toBe("ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
+  });
+
+  test('the secret scan reads only main and the pull request, in CI and in the docs', () => {
+    const scan =
+      '--ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .';
+    expect(ci).toContain(scan);
+    expect(doc).toContain(scan);
+    expect(read('.agents/scripts/lib/pr-rules.mjs')).toContain(scan);
+  });
+
+  test("only pr-gates runs with main's rights for a pull request, and it runs nothing from it", () => {
+    const dir = path.join(root, '.github', 'workflows');
+    const privileged = fs
+      .readdirSync(dir)
+      .filter((file) =>
+        /^\s*(pull_request_target|workflow_run):/m.test(read(`.github/workflows/${file}`)),
+      );
+    expect(privileged).toEqual(['pr-gates.yml']);
+    const gates = read('.github/workflows/pr-gates.yml');
+    expect(gates).toContain('ref: main');
+    expect(gates).toContain('persist-credentials: false');
+    expect(gates.match(/^permissions:\n(?: {2}.+\n)+/m)[0]).toBe(
+      'permissions:\n  contents: read\n',
+    );
+    expect(gates).not.toMatch(/npm|npx|git (checkout|switch|merge|pull)|cache:|secrets\./);
+  });
+
   test('every workflow sets permissions and pins actions by SHA', () => {
     const dir = path.join(root, '.github', 'workflows');
     for (const file of fs.readdirSync(dir)) {
