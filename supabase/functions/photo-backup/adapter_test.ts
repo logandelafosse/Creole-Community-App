@@ -5,7 +5,17 @@ import { assertEquals } from '@std/assert';
 import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { err, ok } from '../_shared/result.ts';
-import { AUTHORIZE, b2Code, copyName, type Files, LANES, makeAdapter, sha1 } from './adapter.ts';
+import {
+  AUTHORIZE,
+  b2Code,
+  copyName,
+  FAILS,
+  type Files,
+  isGone,
+  LANES,
+  makeAdapter,
+  sha1,
+} from './adapter.ts';
 import type { PhotoFile } from './handler.ts';
 
 const photo = (n: number): PhotoFile => ({ bucket: 'posts', name: `acct/m${n}/feed.jpg` });
@@ -117,25 +127,31 @@ function setup(
   const stored = new Map<string, string>();
   const lines: string[] = [];
   const uploads: Array<{ contentType: string; upsert: boolean }> = [];
+  /** Files that Storage fails to read, though they may be there. */
+  const unreadable = new Set<string>();
   const store: Files = {
     download: (bucket, name) => {
+      if (unreadable.has(`${bucket}/${name}`)) {
+        return Promise.resolve({ data: null, error: { status: 500, statusCode: '500' } });
+      }
       const text = stored.get(`${bucket}/${name}`);
       return Promise.resolve(
         text === undefined
-          ? { data: null, error: { message: 'Object not found' } }
+          ? { data: null, error: { status: 400, statusCode: '404' } }
           : { data: new Blob([text]), error: null },
       );
     },
     upload: (bucket, name, body, options) => {
       uploads.push(options);
       const at = `${bucket}/${name}`;
-      if (stored.has(at)) return Promise.resolve({ error: { statusCode: '409' } });
+      // As Storage does while its list still names the file.
+      if (!options.upsert) return Promise.resolve({ error: { statusCode: '409' } });
       stored.set(at, new TextDecoder().decode(body));
       return Promise.resolve({ error: null });
     },
   };
   const adapter = makeAdapter({
-    service: opts.rpc ?? (() => Promise.resolve({ data: null, error: null })),
+    service: opts.rpc ?? (() => Promise.resolve({ data: true, error: null })),
     files: store,
     keyId: 'keyId' in opts ? opts.keyId : 'id',
     key: 'key' in opts ? opts.key : 'key',
@@ -143,7 +159,7 @@ function setup(
     now: () => 0,
     log: makeLogger('photo-backup', (l) => lines.push(l)),
   });
-  return { adapter, b2: provider.state, stored, lines, uploads };
+  return { adapter, b2: provider.state, stored, unreadable, lines, uploads };
 }
 
 Deno.test('SHA-1 is written as B2 reads it', async () => {
@@ -181,6 +197,20 @@ Deno.test('only a key for one private bucket is taken', async () => {
     assertEquals(await adapter.copy([photo(1)]), { done: [], code: 'provider_config' });
     assertEquals(state.versions, []);
   }
+});
+
+Deno.test('a key for another bucket than the copies are in is refused', async () => {
+  const asked: unknown[] = [];
+  const { adapter, b2: state } = setup({
+    rpc: (fn, args) => {
+      asked.push([fn, args]);
+      return Promise.resolve({ data: false, error: null });
+    },
+  });
+  assertEquals(await adapter.open(), err('provider_config'));
+  assertEquals(asked, [['photo_backup_store_ok', { store: 'b1' }]]);
+  assertEquals(await adapter.remove([photo(1)]), { done: [], code: 'provider_config' });
+  assertEquals(state.calls, ['b2_authorize_account', 'b2_list_buckets']);
 });
 
 Deno.test('photos are copied under their own names, encrypted, a few at a time', async () => {
@@ -223,7 +253,8 @@ Deno.test(
     await down.adapter.open();
     down.b2.refuse.b2_upload_file = Array.from({ length: 99 }, () => [503, 'service_unavailable']);
     assertEquals(await down.adapter.copy(photos), { done: [], code: 'provider_unavailable' });
-    assertEquals(down.b2.calls.filter((c) => c === 'b2_upload_file').length, 2 * LANES);
+    const tries = down.b2.calls.filter((c) => c === 'b2_upload_file').length;
+    assertEquals(tries >= 2 * FAILS && tries <= 4 * LANES, true, String(tries));
 
     const full = setup();
     photos.forEach((p) => full.stored.set(copyName(p), 'x'));
@@ -240,6 +271,16 @@ Deno.test(
     await one.adapter.open();
     const batch = await one.adapter.copy(photos);
     assertEquals([batch.done.length, batch.code], [19, 'storage']);
+
+    const slow = setup();
+    photos.forEach((p) => slow.stored.set(copyName(p), 'x'));
+    await slow.adapter.open();
+    // A passing outage costs no photo.
+    slow.b2.refuse.b2_upload_file = [
+      [503, 'service_unavailable'],
+      [503, 'service_unavailable'],
+    ];
+    assertEquals((await slow.adapter.copy(photos)).done.length, 20);
   },
 );
 
@@ -261,20 +302,33 @@ Deno.test('a delete takes every version of that copy and no other', async () => 
   assertEquals(await adapter.remove([near]), { done: [], code: 'provider_config' });
 });
 
-Deno.test('a lost photo comes back as it was', async () => {
-  const { adapter, b2: state, stored, uploads } = setup();
+Deno.test('a lost photo comes back as it was, even while Storage lists it', async () => {
+  const { adapter, stored, unreadable, uploads, b2: state } = setup();
   stored.set(copyName(photo(1)), 'the photo');
   stored.set(copyName(photo(2)), 'another');
+  stored.set(copyName(photo(4)), 'newer');
   await adapter.open();
-  await adapter.copy([photo(1), photo(2)]);
+  await adapter.copy([photo(1), photo(2), photo(4)]);
   stored.delete(copyName(photo(1)));
-  // One is lost, one is still there, one was never copied.
-  const batch = await adapter.restore([photo(1), photo(2), photo(3)]);
+  unreadable.add(copyName(photo(4)));
+  // One is lost, one is there, one has no copy, one can't be read just now.
+  const batch = await adapter.restore([photo(1), photo(2), photo(3), photo(4)]);
   assertEquals(batch.done.map((p) => p.name).sort(), [photo(1).name, photo(2).name]);
-  assertEquals(batch.code, 'http_404');
+  assertEquals(batch.restored, 1);
+  assertEquals(['http_404', 'storage'].includes(batch.code ?? ''), true);
   assertEquals(stored.get(copyName(photo(1))), 'the photo');
-  assertEquals(uploads[0], { contentType: 'image/jpeg', upsert: false });
-  assertEquals(state.versions.length, 2);
+  // Only what is surely gone is written.
+  assertEquals(uploads, [{ contentType: 'image/jpeg', upsert: true }]);
+  assertEquals(state.calls.filter((c) => c === 'download').length, 2);
+});
+
+Deno.test('gone is one answer; every other error leaves the file alone', () => {
+  assertEquals(isGone({ status: 400, statusCode: '404' }), true);
+  assertEquals(isGone({ status: 404 }), true);
+  assertEquals(isGone({ status: 400, statusCode: 'NoSuchKey' }), true);
+  for (const error of [null, {}, { status: 500 }, { status: 403, statusCode: '403' }]) {
+    assertEquals(isGone(error), false);
+  }
 });
 
 Deno.test('a damaged copy is not put back', async () => {
@@ -288,7 +342,11 @@ Deno.test('a damaged copy is not put back', async () => {
   // The first read is what the SHA-1 is worked out from; then the bytes change.
   let reads = 0;
   Object.defineProperty(version, 'body', { get: () => (reads++ === 0 ? bytesOf('oops') : real) });
-  assertEquals(await adapter.restore([photo(1)]), { done: [], code: 'copy_damaged' });
+  assertEquals(await adapter.restore([photo(1)]), {
+    done: [],
+    code: 'copy_damaged',
+    restored: 0,
+  });
   assertEquals(stored.size, 0);
 });
 
@@ -307,10 +365,13 @@ Deno.test('the log names no photo, account or key', async () => {
 
 Deno.test('the adapter calls the backup and job RPCs', async () => {
   const calls: Array<[string, Record<string, unknown> | undefined]> = [];
+  const state = { copies: 5, overdue: 1, stale: 0, missing: 2, lost: 0, unchecked: 4 };
   const replies: Record<string, unknown> = {
     job_start: 3,
     photo_backup_claim: [photo(1)],
-    photo_backup_state: [{ overdue: 1, missing: 2 }],
+    photo_backup_state: [state],
+    photo_backup_store_ok: true,
+    photo_backup_checked: 1,
     photo_backup_copied: 1,
     photo_backup_forget: 1,
   };
@@ -320,23 +381,30 @@ Deno.test('the adapter calls the backup and job RPCs', async () => {
       return Promise.resolve({ data: replies[fn] ?? null, error: null });
     },
   });
-  const stats = { off: false, copied: 0, removed: 0, failed: 0, overdue: 0, missing: 0 };
+  const stats = {
+    ...{ off: false, copied: 0, removed: 0, failed: 0 },
+    ...{ overdue: 0, stale: 0, missing: 0, lost: 0 },
+  };
+  assertEquals(await adapter.open(), ok(null));
   assertEquals(await adapter.startRun(), ok(3));
   assertEquals(await adapter.claim(), ok([photo(1)]));
   assertEquals(await adapter.markCopied([photo(1)]), ok(1));
   assertEquals(await adapter.expired(), ok([]));
   assertEquals(await adapter.forget([photo(1)]), ok(1));
-  assertEquals(await adapter.state(), ok({ overdue: 1, missing: 2 }));
-  assertEquals(await adapter.missing(), ok([]));
+  assertEquals(await adapter.state(), ok(state));
+  assertEquals(await adapter.unchecked(), ok([]));
+  assertEquals(await adapter.markChecked([photo(1)]), ok(1));
   assertEquals(await adapter.finishRun(3, 'ok', stats), ok(null));
   assertEquals(calls, [
+    ['photo_backup_store_ok', { store: 'b1' }],
     ['job_start', { job: 'photo-backup' }],
-    ['photo_backup_claim', { n: 1000 }],
+    ['photo_backup_claim', { store: 'b1', n: 1000 }],
     ['photo_backup_copied', { files: [photo(1)] }],
-    ['photo_backup_expired', { n: 200 }],
+    ['photo_backup_expired', { n: 1000 }],
     ['photo_backup_forget', { files: [photo(1)] }],
     ['photo_backup_state', {}],
-    ['photo_backup_missing', { n: 1000 }],
+    ['photo_backup_unchecked', { n: 1000 }],
+    ['photo_backup_checked', { files: [photo(1)] }],
     ['job_finish', { run_id: 3, status: 'ok', stats, error: null }],
   ]);
 });

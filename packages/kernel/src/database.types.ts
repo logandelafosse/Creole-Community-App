@@ -496,8 +496,11 @@ export type Database = {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
                            },
+"photo_backup_checked":
+{ Args: { "files": Json }; Returns: number
+                           },
 "photo_backup_claim":
-{ Args: { "n"?: number }; Returns: {
+{ Args: { "n"?: number,"store": string }; Returns: {
               "bucket": string,"name": string
             }[]
                            },
@@ -512,14 +515,17 @@ export type Database = {
 "photo_backup_forget":
 { Args: { "files": Json }; Returns: number
                            },
-"photo_backup_missing":
-{ Args: { "n"?: number }; Returns: {
-              "bucket": string,"name": string
-            }[]
-                           },
 "photo_backup_state":
 { Args: Record<PropertyKey, never>; Returns: {
-              "missing": number,"overdue": number
+              "copies": number,"lost": number,"missing": number,"overdue": number,"stale": number,"unchecked": number
+            }[]
+                           },
+"photo_backup_store_ok":
+{ Args: { "store": string }; Returns: boolean
+                           },
+"photo_backup_unchecked":
+{ Args: { "n"?: number }; Returns: {
+              "bucket": string,"name": string
             }[]
                            },
 "postable_groups":

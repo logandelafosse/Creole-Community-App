@@ -1,14 +1,16 @@
 // photo-backup: keeps a copy of members' photos outside Supabase, whose own daily backup
 // leaves files out. Cron calls it once a day. One run: record the run, copy the photos
 // that have no copy yet, delete the copies whose photo has been gone for
-// media.backup_keep_days, then ask the database whether a photo is overdue or missing.
-// The run is `failed`, so an alert goes out, when a copy or a delete failed, a photo has
-// waited over a day, or a photo the app still uses is gone from Storage.
+// media.backup_keep_days, then ask the database what is late or gone. The run is `failed`,
+// so an alert goes out, when a copy or a delete failed, or media.backup_state() counts
+// anything late, missing or lost.
 //
-// With {"restore": true} it puts those missing photos back from the copies instead, and
-// records no run.
+// With {"restore": true} it looks for the file of every photo that has a copy, puts back
+// those that are gone, and records no run. What it doesn't finish, the next call goes on
+// with, until `left` is 0.
 //
-// Off until its secrets are set (docs/runbook/photo-backup.md): the run is `ok`, `off`.
+// Off until its secrets are set (docs/runbook/photo-backup.md): the run is `ok`, `off`. Once
+// there are copies, `off` is a failure: nothing would delete them.
 // The database decides which files; nothing here chooses.
 
 import { err, ok, type Result } from '../_shared/result.ts';
@@ -20,14 +22,20 @@ export interface PhotoFile {
   name: string;
 }
 
+/** media.backup_state(), which says what each counts. */
 export interface State {
-  /** Photos over a day old without a copy. */
+  copies: number;
   overdue: number;
-  /** Photos in use, copied, and gone from Storage. */
+  stale: number;
   missing: number;
+  lost: number;
+  unchecked: number;
 }
 
-export interface BackupStats extends State {
+/** Any of these above 0 fails the run. */
+const LATE_OR_GONE = ['overdue', 'stale', 'missing', 'lost'] as const;
+
+export interface BackupStats extends Pick<State, (typeof LATE_OR_GONE)[number]> {
   off: boolean;
   copied: number;
   removed: number;
@@ -35,15 +43,21 @@ export interface BackupStats extends State {
 }
 
 export interface RestoreStats {
-  found: number;
+  /** Files looked for, and there now. */
+  checked: number;
+  /** Of those, the ones put back. */
   restored: number;
   failed: number;
+  /** Files still to look for. */
+  left: number;
 }
 
 /** What became of a batch: the files done, and the code of a failure if any wasn't. */
 export interface Batch {
   done: PhotoFile[];
   code: string | null;
+  /** For a restore: how many of `done` were gone and are back. */
+  restored?: number;
 }
 
 export interface BackupAdapter {
@@ -51,7 +65,7 @@ export interface BackupAdapter {
   on: boolean;
   now(): number;
   startRun(): Promise<Result<number>>;
-  /** Signs in, and checks that the key opens one bucket and that it is private. */
+  /** Signs in, and checks that the key opens one private bucket, the one the copies are in. */
   open(): Promise<Result<null>>;
   claim(): Promise<Result<PhotoFile[]>>;
   copy(files: PhotoFile[]): Promise<Batch>;
@@ -60,8 +74,9 @@ export interface BackupAdapter {
   remove(files: PhotoFile[]): Promise<Batch>;
   forget(files: PhotoFile[]): Promise<Result<number>>;
   state(): Promise<Result<State>>;
-  missing(): Promise<Result<PhotoFile[]>>;
+  unchecked(): Promise<Result<PhotoFile[]>>;
   restore(files: PhotoFile[]): Promise<Batch>;
+  markChecked(files: PhotoFile[]): Promise<Result<number>>;
   finishRun(
     runId: number,
     status: 'ok' | 'failed',
@@ -78,9 +93,9 @@ export interface BackupInput {
 export const BATCH = 20;
 /** No new batch after this long; an edge function may run about 150 seconds. */
 export const BUDGET_MS = 75_000;
-/** Trouble with one file. After any other code the next file would fail too, so work stops. */
-const ONE_FILE = new Set(['storage', 'copy_damaged', 'http_400', 'http_404']);
-export const stops = (code: string) => !ONE_FILE.has(code);
+/** Codes the next file would meet too, so work stops at once. */
+const STOPS = new Set(['cap_exceeded', 'provider_config']);
+export const stops = (code: string) => STOPS.has(code);
 
 export function parse(body: unknown): Result<BackupInput> {
   if (body === null) return ok({ restore: false });
@@ -108,7 +123,8 @@ async function each(
     const batch = files.slice(at, at + BATCH);
     const { done, code } = await act(batch);
     let kept = done.length;
-    let stop = code !== null && stops(code);
+    // A batch with nothing done is an outage, not one bad file.
+    let stop = code !== null && (stops(code) || kept === 0);
     if (code) tally.code ??= code;
     if (kept > 0) {
       const recorded = await record(done);
@@ -131,20 +147,32 @@ async function restore(adapter: BackupAdapter): Promise<Result<RestoreStats>> {
   const until = adapter.now() + BUDGET_MS;
   const opened = await adapter.open();
   if (!opened.ok) return opened;
-  const files = await adapter.missing();
+  const files = await adapter.unchecked();
   if (!files.ok) return files;
-  const back = await each(
+  let restored = 0;
+  const looked = await each(
     files.value,
     adapter,
     until,
-    (batch) => adapter.restore(batch),
-    (done) => Promise.resolve(ok(done.length)),
+    async (batch) => {
+      const result = await adapter.restore(batch);
+      restored += result.restored ?? 0;
+      return result;
+    },
+    (done) => adapter.markChecked(done),
   );
-  return ok({ found: files.value.length, restored: back.done, failed: back.failed });
+  const state = await adapter.state();
+  if (!state.ok) return state;
+  return ok({
+    checked: looked.done,
+    restored,
+    failed: looked.failed,
+    left: state.value.unchecked,
+  });
 }
 
 async function backUp(adapter: BackupAdapter): Promise<Result<BackupStats>> {
-  const until = adapter.now() + BUDGET_MS;
+  const start = adapter.now();
   const run = await adapter.startRun();
   if (!run.ok) return run;
   const stats: BackupStats = {
@@ -153,28 +181,33 @@ async function backUp(adapter: BackupAdapter): Promise<Result<BackupStats>> {
     removed: 0,
     failed: 0,
     overdue: 0,
+    stale: 0,
     missing: 0,
+    lost: 0,
   };
   const stopped = async (step: string, code: string): Promise<Result<never>> => {
     await adapter.finishRun(run.value, 'failed', stats, `${step}:${code}`);
     return err(code);
   };
   if (!adapter.on) {
-    await adapter.finishRun(run.value, 'ok', stats);
-    return ok(stats);
+    const state = await adapter.state();
+    if (!state.ok) return await stopped('state', state.code);
+    if (state.value.copies > 0) return await stopped('open', 'not_configured');
+    const done = await adapter.finishRun(run.value, 'ok', stats);
+    return done.ok ? ok(stats) : done;
   }
 
   const opened = await adapter.open();
   if (!opened.ok) return await stopped('open', opened.code);
 
   const errors: string[] = [];
-  // Deletes first: erasing on time is a promise to members, and it frees room.
+  // Deletes first, in up to half the time: erasing on time is a promise to members.
   const old = await adapter.expired();
   if (!old.ok) return await stopped('expired', old.code);
   const removed = await each(
     old.value,
     adapter,
-    until,
+    start + BUDGET_MS / 2,
     (batch) => adapter.remove(batch),
     (done) => adapter.forget(done),
   );
@@ -186,7 +219,7 @@ async function backUp(adapter: BackupAdapter): Promise<Result<BackupStats>> {
   const copied = await each(
     fresh.value,
     adapter,
-    until,
+    start + BUDGET_MS,
     (batch) => adapter.copy(batch),
     (done) => adapter.markCopied(done),
   );
@@ -196,10 +229,10 @@ async function backUp(adapter: BackupAdapter): Promise<Result<BackupStats>> {
 
   const state = await adapter.state();
   if (!state.ok) return await stopped('state', state.code);
-  stats.overdue = state.value.overdue;
-  stats.missing = state.value.missing;
-  if (stats.overdue > 0) errors.push('overdue');
-  if (stats.missing > 0) errors.push('missing');
+  for (const what of LATE_OR_GONE) {
+    stats[what] = state.value[what];
+    if (stats[what] > 0) errors.push(what);
+  }
 
   const done = await adapter.finishRun(
     run.value,

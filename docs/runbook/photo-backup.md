@@ -4,44 +4,63 @@ Check `job_photo_backup`. Owner: Logan. Level: ticket. Warns when the daily run 
 
 ## What it means
 
-Supabase's daily backup holds the database, not the photos: "Database backups do not include objects you store via the Storage API" ([Supabase's page](https://supabase.com/docs/guides/platform/backups)). So each day at 10:00 UTC `kv-photo-backup` calls the `photo-backup` function, which copies new photos to a private bucket at [Backblaze B2](https://www.backblaze.com/cloud-storage).
+Supabase's daily backup holds the database, not the photos. The database only lists them: after a restore the list is back, and the files may not be ([Supabase's page](https://supabase.com/docs/guides/platform/backups)). So each day at 10:00 UTC `kv-photo-backup` calls the `photo-backup` function, which copies new photos to a private bucket at [Backblaze B2](https://www.backblaze.com/cloud-storage).
 
 | | |
 | --- | --- |
 | Copied | Profile, page, group and post photos that the app has a record of (buckets `media` and `posts`) |
 | Not copied | Claim proof and feedback screenshots: private papers with a short use |
 | A copy is deleted | About 15 days after the photo's record went, by clean-up or an account's erasure (`media.backup_keep_days`, 14, never under 8). That is longer than the 7 days Supabase keeps a database backup on the Pro plan, so a restored database still finds its photos |
-| A photo gone from Storage that the app still uses | Its copy stays, and every run fails until it is [put back](#put-lost-photos-back) |
+| The copy of a photo in use | Never deleted |
 
-The function is off until its two secrets are set. Then the run is `ok` with `"off": true`, and there is no copy of any photo.
+The function is off until its two secrets are set. Then the run is `ok` with `"off": true`, and no photo has a copy.
+
+**What the check can't see:** a file gone from Storage while the database still lists it, once it has a copy. That is what a restored database looks like, so always [put lost photos back](#put-lost-photos-back) after one, whatever the check says.
 
 ## First checks
 
 1. The last runs: `select started_at, status, stats, error from kernel.job_runs where job = 'photo-backup' order by id desc limit 5;`
-2. `stats`: `copied`, `removed` (old copies deleted), `failed` (files that could not be copied or deleted), `overdue` (photos over a day old without a copy), `missing` (photos gone from Storage). `error` names the step and the code:
+2. `stats` counts files: `copied`, `removed` (old copies deleted), `failed` (not copied or deleted), and the words below. `error` names the step and the code:
 
 | Code | It means |
 | --- | --- |
-| `missing` | Photos the app uses are gone from Storage. [Put them back](#put-lost-photos-back) |
-| `overdue` | More new photos than one run copies, or some that can't be read. Run it again by hand (below) |
+| `missing` | Photos the app uses are gone from Storage, and have a copy. [Put them back](#put-lost-photos-back) |
+| `lost` | Photos of the last week are gone and had no copy yet. Nothing can bring them back. Find out why; the check passes once they are a week old |
+| `overdue` | Photos over a day old have no copy: more came in than one run copies, or some can't be read. Run it again by hand (below) |
+| `stale` | Copies are three days late to be deleted. Run it again by hand until `stale` is 0: members were promised about 15 days |
 | `cap_exceeded` | The bucket is full, or a daily limit of the free plan is spent. The first 10 GB are free; see Caps & Alerts in Backblaze |
-| `provider_config` | A secret is missing or wrong, the key opens more than one bucket, or the bucket is public. The function's log line `backup_config` or `b2_refused` says which |
-| `provider_unavailable`, `timeout`, `network` | Backblaze is down. The next run copies what is left |
-| `storage` | Supabase Storage refused a file. The next run tries again |
+| `provider_config` | A secret is missing or wrong, the key opens more than one bucket, the bucket is public, or it is not the bucket the copies are in. The function's log line `backup_config` or `b2_refused` says which |
+| `not_configured` | Both secrets are gone, and there are copies. Set them again, or [turn it off](#turn-it-off) properly |
+| `provider_unavailable`, `timeout`, `network` | Backblaze is down, or some files are too slow. The next run copies what is left |
+| `storage` | Supabase Storage could not read or write a file. If it's the same count each day, those files were gone before their first copy |
+| `more_versions` | A copy had over 100 versions. The next run deletes the rest |
 
 3. No runs: see [cron job failure](job-failure.md), step 3.
 
-To run it now, from the SQL editor: `select media.backup_tick();`. The answer is in `select status_code, content from net._http_response order by id desc limit 1;` a minute or two later. Every step is safe to repeat.
+To run it now, from the SQL editor: `select media.backup_tick();`. It gives a number. Its answer, up to two minutes later: `select status_code, content from net._http_response where id = <that number>;`. Every step is safe to repeat.
 
 ## Put lost photos back
 
-1. Which: `select * from media.backup_missing();`. Find out why they went before you go on, so that they don't go again.
-2. `select media.backup_tick(true);`. It checks each copy against its checksum, writes it back under its own name, and overwrites nothing. The answer (above) says how many it `found`, `restored` and `failed`.
-3. More than about a thousand: run it again until `found` is 0.
+After a photo went missing, and after every restore of the database.
 
-If the whole Supabase project is lost, restore the database to a new project first, with the Storage buckets that its migrations make, set the two secrets there, then do the steps above.
+1. If accounts are waiting for their erasure ([purge failure](purge-failure.md)), fix that first: their photos were deleted on purpose.
+2. Find out why the photos went, so that they don't go again.
+3. Start from the beginning: `update media.backups set checked_at = null;`.
+4. `select media.backup_tick(true);`, and read its answer by its number, as above. It looks for the file of every photo that has a copy, and puts back only those that are gone, each checked against its checksum. `checked` counts the files that are there now, `restored` those it put back, and `left` those still to look at.
+5. Repeat step 4 until `left` is 0. If `left` stops going down, `failed` and the function's log say why (`copy_damaged`: the copy doesn't match its checksum, and is not used).
 
-After any restore of the database to an earlier day, the database no longer knows of the copies made since that day, so nothing would delete them. Put lost photos back, then start a new bucket: do steps 2 to 4 of [turning it on](#turn-it-on) with a new bucket and key, run `delete from media.backups;`, run the backup until `overdue` is 0, and delete the old bucket.
+If the whole Supabase project is lost: restore the database to a new project, and check that the buckets are there. Deploy the functions and set the two secrets, with the same bucket. Then do the steps above.
+
+After a restore to an earlier day, the database doesn't know of the copies made since that day, so nothing would delete them. Finish the steps above, then [change the bucket](#change-the-bucket).
+
+## Change the bucket
+
+The copies in the old bucket may be the only ones of some photos. Never delete it before step 4.
+
+1. [Put lost photos back](#put-lost-photos-back) until `left` is 0, so that every photo is in Storage.
+2. Make the new bucket and key, and set both secrets ([turn it on](#turn-it-on), steps 3 to 5).
+3. `delete from media.backups;`, then run it by hand until a run copies nothing and says `"failed":0,"overdue":0`.
+4. In Backblaze, check that the new bucket holds as many files as `select count(*) from media.backups where copied_at is not null;`. Then delete the old bucket's files, the bucket and its key.
 
 ## Turn it on
 
@@ -52,7 +71,11 @@ Per hosted project, each with its own bucket and key. Values go only where this 
 3. Make a bucket: **Private**, default encryption on, Object Lock off (a locked copy could not be deleted when a member leaves). In its lifecycle settings, keep all versions, the default.
 4. Under Application Keys, add a key. Allow access to **that bucket only**, type Read and Write, no name prefix and no duration. The key is shown once.
 5. In the Supabase dashboard, Edge Functions, Secrets: `KV_BACKUP_B2_KEY_ID` (the keyID) and `KV_BACKUP_B2_KEY` (the applicationKey).
-6. Run it: `select media.backup_tick();`. The answer should say `"off":false` and no `failed`. `provider_config` means step 3 or 4 went another way.
+6. Run it: `select media.backup_tick();`. The answer should say `"off":false` and `"failed":0`. `provider_config` means step 3, 4 or 5 went another way.
 7. Try a restore, once per project, with a test photo of your own: after a run has copied it, delete the file in the dashboard (Storage), then [put it back](#put-lost-photos-back) and look at it in the app.
 
 Before launch, the [privacy policy](../legal/privacy-policy.md) must name Backblaze and say how long copies last. The draft does.
+
+## Turn it off
+
+Taking the secrets away while there are copies fails the check, because nothing would delete them when a member leaves. In this order: delete the bucket's files, the bucket and the key at Backblaze, unset both secrets, then `delete from media.backups;`.

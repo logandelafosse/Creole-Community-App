@@ -13,16 +13,22 @@ export const AUTHORIZE = 'https://api.backblazeb2.com/b2api/v4/b2_authorize_acco
 export const TIMEOUT_MS = 10_000;
 /** Files at once. Each has its own upload address, as B2 asks. */
 export const LANES = 4;
+/** This many outages end a batch. One alone may be that file's own trouble. */
+export const FAILS = 3;
+const OUTAGES = new Set(['provider_unavailable', 'timeout', 'network', 'unknown']);
 
 /** Supabase Storage, one bucket at a time. */
 export interface Files {
-  download(bucket: string, name: string): PromiseLike<{ data: Blob | null; error: unknown }>;
+  download(
+    bucket: string,
+    name: string,
+  ): PromiseLike<{ data: Blob | null; error: { status?: number; statusCode?: string } | null }>;
   upload(
     bucket: string,
     name: string,
     body: Uint8Array<ArrayBuffer>,
     options: { contentType: string; upsert: boolean },
-  ): PromiseLike<{ error: { message?: string; statusCode?: string } | null }>;
+  ): PromiseLike<{ error: unknown }>;
 }
 
 export interface BackupDeps {
@@ -70,6 +76,10 @@ export async function sha1(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', bytes));
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+/** Storage has no such file. Any other error leaves that open, so nothing is written over it. */
+export const isGone = (error: { status?: number; statusCode?: string } | null) =>
+  error?.status === 404 || error?.statusCode === '404' || error?.statusCode === 'NoSuchKey';
 
 /** One word for what B2 answered: whose turn it is to act, and whether others will fail. */
 export function b2Code(status: number, code: string): string {
@@ -153,11 +163,16 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     });
     if (!listed.ok) return listed;
     if (listed.value.buckets?.[0]?.bucketType !== 'allPrivate') return refuse('bucket_not_private');
+    const same = await callRpc<boolean>(deps.service, 'photo_backup_store_ok', {
+      store: on.bucketId,
+    });
+    if (!same.ok) return same;
+    if (!same.value) return refuse('copies_in_another_bucket');
     account = on;
     return ok(null);
   };
 
-  /** Runs `one` on the files, LANES at a time, until one fails in a way the rest would. */
+  /** Runs `one` on the files, LANES at a time, until they fail in a way the rest would. */
   const inLanes = async <S>(
     files: PhotoFile[],
     lane: () => S,
@@ -169,6 +184,7 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     let code: string | null = null;
     let next = 0;
     let halted = false;
+    let fails = 0;
     await Promise.all(
       Array.from({ length: Math.min(LANES, files.length) }, async () => {
         const state = lane();
@@ -183,9 +199,10 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
             done.push(file);
             continue;
           }
-          halted ||= stops(result.code);
+          if (OUTAGES.has(result.code)) fails++;
+          halted ||= stops(result.code) || fails >= FAILS;
           // What stopped the work says more than one file's trouble.
-          if (code === null || (halted && !stops(code))) code = result.code;
+          if (code === null || stops(result.code)) code = result.code;
         }
       }),
     );
@@ -247,15 +264,28 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
       { bucketId: on.bucketId, prefix: name, startFileName: name, maxFileCount: 100 },
     );
     if (!listed.ok) return listed;
-    for (const { fileId, fileName } of listed.value.files ?? []) {
+    const files = listed.value.files ?? [];
+    for (const { fileId, fileName } of files) {
       if (fileName !== name) continue;
       const gone = await post<unknown>(on, 'b2_delete_file_version', { fileName, fileId });
       if (!gone.ok && gone.code !== 'file_not_present') return gone;
     }
-    return ok(null);
+    // A full page may not be the last: the next run takes the rest.
+    return files.length < 100 ? ok(null) : err('more_versions');
   };
 
-  const restoreOne = async (on: Account, file: PhotoFile): Promise<Result<null>> => {
+  /** Looks for the file itself: Storage's list outlives its files when a database is restored. */
+  const restoreOne = async (
+    on: Account,
+    file: PhotoFile,
+    count: { restored: number },
+  ): Promise<Result<null>> => {
+    const { data, error: unread } = await deps.files.download(file.bucket, file.name);
+    if (data) return ok(null);
+    if (!isGone(unread)) {
+      deps.log('warn', 'photo_not_read', { bucket: file.bucket });
+      return err('storage');
+    }
     const res = await call(
       'b2_download_file_by_name',
       `${on.downloads}/file/${encodeURIComponent(on.bucketName)}/${encodeName(copyName(file))}`,
@@ -269,12 +299,15 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     }
     const { error } = await deps.files.upload(file.bucket, file.name, bytes, {
       contentType: 'image/jpeg',
-      upsert: false,
+      // The list may still name the file, which only an upsert gets past.
+      upsert: true,
     });
-    // Already there: someone, or an earlier try, put it back.
-    if (!error || error.statusCode === '409') return ok(null);
-    deps.log('warn', 'photo_not_written', { bucket: file.bucket });
-    return err('storage');
+    if (error) {
+      deps.log('warn', 'photo_not_written', { bucket: file.bucket });
+      return err('storage');
+    }
+    count.restored++;
+    return ok(null);
   };
 
   const list = async (fn: string, n: number): Promise<Result<PhotoFile[]>> => {
@@ -288,10 +321,17 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     now: deps.now,
     startRun: () => callRpc<number>(deps.service, 'job_start', { job: 'photo-backup' }),
     open,
-    claim: () => list('photo_backup_claim', 1000),
+    claim: async () => {
+      const store = account?.bucketId ?? null;
+      const rows = await callRpc<PhotoFile[] | null>(deps.service, 'photo_backup_claim', {
+        store,
+        n: 1000,
+      });
+      return rows.ok ? ok(rows.value ?? []) : rows;
+    },
     copy: (files) => inLanes(files, () => ({ to: null as UploadUrl | null }), copyOne),
     markCopied: (files) => note('photo_backup_copied', files),
-    expired: () => list('photo_backup_expired', 200),
+    expired: () => list('photo_backup_expired', 1000),
     remove: (files) => inLanes(files, () => null, removeOne),
     forget: (files) => note('photo_backup_forget', files),
     state: async () => {
@@ -300,8 +340,13 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
       const row = rows.value?.[0];
       return row ? ok(row) : err('unknown');
     },
-    missing: () => list('photo_backup_missing', 1000),
-    restore: (files) => inLanes(files, () => null, restoreOne),
+    unchecked: () => list('photo_backup_unchecked', 1000),
+    restore: async (files) => {
+      const count = { restored: 0 };
+      const batch = await inLanes(files, () => count, restoreOne);
+      return { ...batch, restored: count.restored };
+    },
+    markChecked: (files) => note('photo_backup_checked', files),
     finishRun: async (runId, status, stats, error) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {
         run_id: runId,

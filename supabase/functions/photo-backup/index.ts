@@ -2,7 +2,7 @@ import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { serve } from '../_shared/serve.ts';
 import { callerDeps, denoEnv, serviceClient } from '../_shared/service.ts';
-import { makeAdapter } from './adapter.ts';
+import { makeAdapter, TIMEOUT_MS } from './adapter.ts';
 import { spec } from './handler.ts';
 
 serve(spec, () => {
@@ -15,7 +15,13 @@ serve(spec, () => {
     adapter: makeAdapter({
       service: (fn, args) => rpc.rpc(fn, args),
       files: {
-        download: (bucket, name) => client.storage.from(bucket).download(name),
+        download: (bucket, name) =>
+          client.storage.from(bucket).download(
+            name,
+            // Past any cache: a restore must know whether the file itself is there.
+            { cacheNonce: crypto.randomUUID() },
+            { signal: AbortSignal.timeout(TIMEOUT_MS) },
+          ),
         upload: (bucket, name, body, options) =>
           client.storage.from(bucket).upload(name, body, options),
       },

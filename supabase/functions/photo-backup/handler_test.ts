@@ -21,8 +21,11 @@ const STATS: BackupStats = {
   removed: 0,
   failed: 0,
   overdue: 0,
+  stale: 0,
   missing: 0,
+  lost: 0,
 };
+const STATE: State = { copies: 0, overdue: 0, stale: 0, missing: 0, lost: 0, unchecked: 0 };
 
 interface Fake extends BackupAdapter {
   steps: string[];
@@ -34,7 +37,7 @@ interface Opts {
   open?: Result<null>;
   claim?: Result<PhotoFile[]>;
   expired?: Result<PhotoFile[]>;
-  missing?: Result<PhotoFile[]>;
+  unchecked?: Result<PhotoFile[]>;
   state?: Result<State>;
   act?: (batch: PhotoFile[]) => Batch;
   note?: Result<number>;
@@ -73,9 +76,10 @@ function fake(o: Opts = {}): Fake {
     expired: () => Promise.resolve(o.expired ?? ok([])),
     remove: act('remove'),
     forget: note('forget'),
-    state: () => Promise.resolve(o.state ?? ok({ overdue: 0, missing: 0 })),
-    missing: () => Promise.resolve(o.missing ?? ok([])),
+    state: () => Promise.resolve(o.state ?? ok(STATE)),
+    unchecked: () => Promise.resolve(o.unchecked ?? ok([])),
     restore: act('restore'),
+    markChecked: note('checked'),
     finishRun: (_id, status, stats, error) => {
       f.finished.push([status, { ...stats }, error]);
       return Promise.resolve(ok(null));
@@ -118,23 +122,46 @@ Deno.test('a run deletes old copies, then copies new photos, noting each batch',
   assertEquals(f.finished, [['ok', stats, undefined]]);
 });
 
-Deno.test('one unreadable photo does not stop the others, and fails the run', async () => {
+Deno.test('once there are copies, a backup without its secrets is a failure', async () => {
+  const f = fake({ on: false, state: ok({ ...STATE, copies: 2 }) });
+  assertEquals(await handle({ restore: false }, f), err('not_configured'));
+  assertEquals(f.finished, [['failed', { ...STATS, off: true }, 'open:not_configured']]);
+});
+
+Deno.test('deletes take half the time at most, so copies are made every day', async () => {
   const f = fake({
-    claim: ok(files(BATCH + 1)),
-    act: (batch) =>
-      batch.length === BATCH
-        ? { done: batch.slice(1), code: 'storage' }
-        : { done: batch, code: null },
+    expired: ok(files(10 * BATCH)),
+    claim: ok(files(10 * BATCH)),
+    takes: BUDGET_MS / 4,
   });
-  const stats = { ...STATS, copied: BATCH, failed: 1 };
-  assertEquals(await handle({ restore: false }, f), ok(stats));
-  assertEquals(f.finished, [['failed', stats, 'copy:storage']]);
+  assertEquals(
+    await handle({ restore: false }, f),
+    ok({ ...STATS, removed: 2 * BATCH, copied: 2 * BATCH }),
+  );
+});
+
+Deno.test('one bad photo does not stop the others, and fails the run', async () => {
+  for (const code of ['storage', 'timeout', 'provider_unavailable']) {
+    const f = fake({
+      claim: ok(files(BATCH + 1)),
+      act: (batch) =>
+        batch.length === BATCH ? { done: batch.slice(1), code } : { done: batch, code: null },
+    });
+    const stats = { ...STATS, copied: BATCH, failed: 1 };
+    assertEquals(await handle({ restore: false }, f), ok(stats));
+    assertEquals(f.finished, [['failed', stats, `copy:${code}`]]);
+  }
 });
 
 Deno.test('a full bucket, a refused key or an outage stops the copying', async () => {
-  for (const code of ['cap_exceeded', 'provider_config', 'provider_unavailable', 'timeout']) {
-    const f = fake({ claim: ok(files(3 * BATCH)), act: () => ({ done: [file(0)], code }) });
-    const stats = { ...STATS, copied: 1, failed: BATCH - 1 };
+  const cases: Array<[string, PhotoFile[]]> = [
+    ['cap_exceeded', [file(0)]],
+    ['provider_config', [file(0)]],
+    ['timeout', []],
+  ];
+  for (const [code, done] of cases) {
+    const f = fake({ claim: ok(files(3 * BATCH)), act: () => ({ done, code }) });
+    const stats = { ...STATS, copied: done.length, failed: BATCH - done.length };
     assertEquals(await handle({ restore: false }, f), ok(stats));
     assertEquals(f.finished, [['failed', stats, `copy:${code}`]]);
   }
@@ -153,11 +180,13 @@ Deno.test('a long list ends when the time is up; the next run goes on', async ()
   assertEquals(f.finished[0]?.[0], 'ok');
 });
 
-Deno.test('a photo that waits too long, or is gone from Storage, fails the run', async () => {
-  const f = fake({ state: ok({ overdue: 4, missing: 1 }) });
-  const stats = { ...STATS, overdue: 4, missing: 1 };
-  assertEquals(await handle({ restore: false }, f), ok(stats));
-  assertEquals(f.finished, [['failed', stats, 'overdue,missing']]);
+Deno.test('anything late, missing or lost fails the run', async () => {
+  for (const what of ['overdue', 'stale', 'missing', 'lost'] as const) {
+    const f = fake({ state: ok({ ...STATE, copies: 9, unchecked: 9, [what]: 4 }) });
+    const stats = { ...STATS, [what]: 4 };
+    assertEquals(await handle({ restore: false }, f), ok(stats));
+    assertEquals(f.finished, [['failed', stats, what]]);
+  }
 });
 
 Deno.test('a step that fails outright ends the run with its name', async () => {
@@ -174,23 +203,31 @@ Deno.test('a step that fails outright ends the run with its name', async () => {
   }
 });
 
-Deno.test('a restore puts missing photos back and records no run', async () => {
+Deno.test('a restore looks at every photo, says what it put back, and what is left', async () => {
   const f = fake({
-    missing: ok(files(BATCH + 2)),
+    unchecked: ok(files(BATCH + 2)),
+    state: ok({ ...STATE, copies: 50, unchecked: 7 }),
     act: (batch) =>
-      batch.length === 2 ? { done: [file(0)], code: 'copy_damaged' } : { done: batch, code: null },
+      batch.length === 2
+        ? { done: [file(0)], code: 'copy_damaged', restored: 1 }
+        : { done: batch, code: null, restored: 3 },
   });
   assertEquals(
     await handle({ restore: true }, f),
-    ok({ found: BATCH + 2, restored: BATCH + 1, failed: 1 }),
+    ok({ checked: BATCH + 1, restored: 4, failed: 1, left: 7 }),
   );
-  assertEquals(f.steps, ['open', `restore ${BATCH}`, 'restore 2']);
+  assertEquals(f.steps, ['open', `restore ${BATCH}`, `checked ${BATCH}`, 'restore 2', 'checked 1']);
   assertEquals(f.finished, []);
 });
 
-Deno.test('a restore without the secrets says so', async () => {
+Deno.test('a restore that cannot start says why', async () => {
   assertEquals(await handle({ restore: true }, fake({ on: false })), err('not_configured'));
-  const f = fake({ open: err('provider_config') });
-  assertEquals(await handle({ restore: true }, f), err('provider_config'));
-  assertEquals(await handle({ restore: true }, fake({ missing: err('timeout') })), err('timeout'));
+  const cases: Array<[Opts, string]> = [
+    [{ open: err('provider_config') }, 'provider_config'],
+    [{ unchecked: err('timeout') }, 'timeout'],
+    [{ state: err('timeout') }, 'timeout'],
+  ];
+  for (const [opts, code] of cases) {
+    assertEquals(await handle({ restore: true }, fake(opts)), err(code));
+  }
 });

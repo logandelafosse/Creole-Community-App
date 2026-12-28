@@ -160,12 +160,14 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.outbox_failed(bigint, text)` |
 | `api.outbox_release(bigint[])` |
 | `api.outbox_status()` |
-| `api.photo_backup_claim(integer)` |
+| `api.photo_backup_checked(jsonb)` |
+| `api.photo_backup_claim(text, integer)` |
 | `api.photo_backup_copied(jsonb)` |
 | `api.photo_backup_expired(integer)` |
 | `api.photo_backup_forget(jsonb)` |
-| `api.photo_backup_missing(integer)` |
 | `api.photo_backup_state()` |
+| `api.photo_backup_store_ok(text)` |
+| `api.photo_backup_unchecked(integer)` |
 | `api.purge_account(uuid)` |
 | `api.push_claim()` |
 | `api.push_done(jsonb)` |
@@ -524,12 +526,14 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.outbox_failed(bigint, text)` | none |
 | `api.outbox_release(bigint[])` | none |
 | `api.outbox_status()` | none |
-| `api.photo_backup_claim(integer)` | none |
+| `api.photo_backup_checked(jsonb)` | none |
+| `api.photo_backup_claim(text, integer)` | none |
 | `api.photo_backup_copied(jsonb)` | none |
 | `api.photo_backup_expired(integer)` | none |
 | `api.photo_backup_forget(jsonb)` | none |
-| `api.photo_backup_missing(integer)` | none |
 | `api.photo_backup_state()` | none |
+| `api.photo_backup_store_ok(text)` | none |
+| `api.photo_backup_unchecked(integer)` | none |
 | `api.postable_groups()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.publish_rules(text, text, text)` | `auth.uid x2`, `moderation.publish_rules`, `kv:unauthenticated` |
 | `api.purge_account(uuid)` | none |
@@ -804,13 +808,15 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `library.encode_cursor(text, uuid)` | none |
 | `library.search(text, text, text, text)` | `kv:invalid x2` |
 | `library.upsert_resource(text, text, text, text, text, text, boolean, text, text, text[])` | `kv:invalid x2`, `kv:not_found` |
-| `media.backup_claim(integer)` | none |
+| `media.backup_checked(jsonb)` | none |
+| `media.backup_claim(text, integer)` | none |
 | `media.backup_copied(jsonb)` | none |
 | `media.backup_expired(integer)` | none |
 | `media.backup_forget(jsonb)` | none |
-| `media.backup_missing(integer)` | none |
 | `media.backup_state()` | none |
+| `media.backup_store_ok(text)` | none |
 | `media.backup_tick(boolean)` | none |
+| `media.backup_unchecked(integer)` | none |
 | `media.cleanup_tick()` | none |
 | `media.forget(uuid[])` | none |
 | `media.orphans(integer)` | none |
