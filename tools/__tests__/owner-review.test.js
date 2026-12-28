@@ -193,6 +193,9 @@ describe('the names of the checks that a workflow makes', () => {
     ['on the next line', job('name: >-\n      owner-review')],
     ['under a quoted key', job("'name': owner-review")],
     ['under an odd key', job('? name\n    : owner-review')],
+    ['behind an anchor', job('name: &a owner-review')],
+    ['behind an anchor, on the next line', job('name: &a\n      owner-review')],
+    ['after an odd space', job('\u00A0name: owner-review')],
     ['from an anchor', job('<<: *gate')],
     ['four spaces in', workflow('jobs:\n    x:\n        name: owner-review\n        runs-on: x')],
     ['three spaces in', workflow('jobs:\n   x:\n      name: owner-review\n      runs-on: x')],
@@ -233,6 +236,9 @@ describe('the names of the checks that a workflow makes', () => {
     ['statuses', 'permissions:\n  contents: read\n  statuses: write'],
     ['on one line', 'permissions: {checks: write}'],
     ['in quotes', 'permissions:\n  "checks": "write"'],
+    ['nothing under it', 'permissions:'],
+    ['only inside quotes', 'x: "\npermissions: read-all\nz: "'],
+    ["only inside a line's quotes", "env:\n  A: '\npermissions: read-all\nz: '"],
   ])('rights that could write any check: %s', (_, permissions) => {
     expect(problem(workflow('jobs:\n  x:\n    runs-on: x', permissions))).not.toBe('');
   });

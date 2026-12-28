@@ -281,7 +281,7 @@ export const approvalJob = (change) => `Approved change ${change}`;
  * have to be written the plain way, as every workflow here is, and anything else is a problem.
  */
 export function workflowProblem(file, text) {
-  if (/[\t\u0085\u2028\u2029]|\r(?!\n)/.test(text)) return 'has a tab or an odd line break';
+  if (/[^\S \r\n]|\u0085|\r(?!\n)/.test(text)) return 'has a tab or an odd space or line break';
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
@@ -300,6 +300,13 @@ export function workflowProblem(file, text) {
   if (new Set(keys).size !== keys.length) return 'has a part that stands there twice';
   if (!keys.includes('on')) return 'needs `on:`';
   if (top.at(-1).line !== 'jobs:') return 'needs a plain `jobs:` as its last part';
+  for (const line of lines.slice(0, lines.lastIndexOf('jobs:'))) {
+    const rest = line.replace(/'[^']*'|"[^"\\]*"/g, '');
+    const count = (signs) => [...rest].filter((sign) => signs.includes(sign)).length;
+    if (/['"]/.test(rest) || count('[{(') !== count(']})')) {
+      return `opens quotes or brackets that don't end on the same line: \`${line.trim().slice(0, 40)}\``;
+    }
+  }
 
   if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
     const on = lines.slice(lines.indexOf('on:') + 1);
@@ -321,6 +328,9 @@ export function workflowProblem(file, text) {
     const at = /^( *)permissions:(.*)$/.exec(line);
     if (!at || at[1].length > 4) continue;
     if (!['', ' {}', ' read-all'].includes(at[2])) return 'needs its `permissions:` as a list';
+    if (at[2] === '' && (lines[i + 1]?.search(/\S/) ?? 0) <= at[1].length) {
+      return 'has nothing under `permissions:`';
+    }
     for (const right of lines.slice(i + 1)) {
       if (right.search(/\S/) <= at[1].length) break;
       const [, name, level] = /^ +([a-z-]+): (read|write|none)$/.exec(right) ?? [];
@@ -344,7 +354,7 @@ export function workflowProblem(file, text) {
     } else if (indent === 4) {
       const [, key, value] = /^ {4}([\w-]+):(?: (.*))?$/.exec(line) ?? [];
       if (!key) return 'has a line in a job that is no plain `key:`, four spaces in';
-      if (key === 'name' && (!/^[\w .,&+()/-]+$/.test(value ?? '') || gate(value))) {
+      if (key === 'name' && (!/^\w[\w .,&+()/-]*$/.test(value ?? '') || gate(value))) {
         return 'has a job whose `name:` is a gate, or not plain words';
       }
     } else if (indent < 4 || /^ {2}\S/.test(before)) {
