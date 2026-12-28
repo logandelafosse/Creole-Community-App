@@ -13,11 +13,17 @@
 // tries again, and the run is recorded as failed. So is a run with no channel:
 // nobody would hear of a failure.
 //
+// It also sends Sentry the numbers to chart and alert on: how many checks fail now, and,
+// once a day, each goal's counts for the days rolled up that morning (ops.sli_daily).
+// Alerts come first: numbers Sentry doesn't take never make a run fail, they only show as
+// "metrics": 0 in the run's record.
+//
 // With {"test": true} it sends one test alert to every channel instead.
 // The words here are for the operator, in English, so they don't come from the
 // catalog. They hold check names, codes and counts, never member data.
 
 import { err, ok, type Result } from '../_shared/result.ts';
+import type { Metric } from '../_shared/sentry.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 
 export interface Alert {
@@ -61,6 +67,14 @@ export interface MailAlert {
   alert: Pick<Alert, 'check_key' | 'level' | 'detail' | 'observed' | 'items' | 'runbook'>;
 }
 
+/** One goal's counts for one day, as api.take_sli_days() gives them. */
+export interface GoalDay {
+  day: string;
+  sli: string;
+  good: number;
+  total: number;
+}
+
 /** off: the channel's secret is not set. */
 export type Sent = 'ok' | 'off' | (string & Record<never, never>);
 
@@ -77,6 +91,11 @@ export interface HealthWatchAdapter {
   sendMail(alert: MailAlert): Promise<Result<null>>;
   /** Tells Sentry's cron monitor this run happened. */
   checkIn(status: 'ok' | 'error'): Promise<Result<null>>;
+  /** The goal days not sent yet. They count as sent from here on. */
+  takeGoalDays(): Promise<Result<GoalDay[]>>;
+  /** The next run takes these again. */
+  giveBackGoalDays(days: GoalDay[]): Promise<Result<number>>;
+  sendMetrics(metrics: Metric[]): Promise<Result<null>>;
   finishRun(
     runId: number,
     status: 'ok' | 'failed',
@@ -183,6 +202,22 @@ async function sendTest(adapter: HealthWatchAdapter): Promise<Result<HealthWatch
   return ok({ phone, mail, check_in });
 }
 
+/** Sends the run's numbers. True when Sentry took them all. */
+async function sendNumbers(adapter: HealthWatchAdapter, failing: number): Promise<boolean> {
+  const taken = await adapter.takeGoalDays();
+  const days = taken.ok ? taken.value : [];
+  const sent = await adapter.sendMetrics([
+    { name: 'health.failing', value: failing },
+    ...days.flatMap(({ sli, good, total }): Metric[] => [
+      { name: 'goal.good', value: good, words: { goal: sli } },
+      { name: 'goal.total', value: total, words: { goal: sli } },
+    ]),
+  ]);
+  // After a timeout Sentry may have counted them, and a day counted twice can't be undone.
+  if (!sent.ok && sent.code !== 'timeout' && days.length > 0) await adapter.giveBackGoalDays(days);
+  return taken.ok && sent.ok;
+}
+
 export async function handle(
   input: HealthWatchInput,
   adapter: HealthWatchAdapter,
@@ -269,11 +304,13 @@ export async function handle(
     if (!checked.ok) errors.push(`check_in:${checked.code}`);
   }
 
+  const metrics = mailOn && (await sendNumbers(adapter, failing.length));
+
   const out = { failing: failing.length, phone: phoneTook.size, mail: mailTook.size };
   const done = await adapter.finishRun(
     run.value,
     errors.length > 0 ? 'failed' : 'ok',
-    { ...out, channels: Number(phoneOn) + Number(mailOn) },
+    { ...out, channels: Number(phoneOn) + Number(mailOn), metrics: Number(metrics) },
     errors.length > 0 ? [...new Set(errors)].join(',') : undefined,
   );
   return done.ok ? ok(out) : done;

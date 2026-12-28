@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { err, ok } from '../_shared/result.ts';
-import { makeAdapter, parseDsn, type WatchDeps } from './adapter.ts';
+import { makeAdapter, type WatchDeps } from './adapter.ts';
 
 const DSN = 'https://abc123@o42.ingest.us.sentry.io/99';
 const TOPIC = ['nouzot', 'dev', 'test'].join('-');
@@ -48,17 +48,6 @@ const mail = {
     runbook: 'docs/runbook/outbox-lag.md',
   },
 };
-
-Deno.test('a DSN gives the host, project and public key', () => {
-  assertEquals(parseDsn(DSN), {
-    publicKey: 'abc123',
-    origin: 'https://o42.ingest.us.sentry.io',
-    project: '99',
-  });
-  for (const bad of ['', 'abc', 'http://a@b/1', 'https://abc@host/', 'https://host/1']) {
-    assertEquals(parseDsn(bad), null);
-  }
-});
 
 Deno.test('a phone message keeps the topic in the body, out of the address', async () => {
   const { adapter, sent } = setup();
@@ -112,6 +101,7 @@ Deno.test('unset secrets turn a channel off; an unreadable DSN fails instead', a
   assertEquals(adapter.mailOn, true);
   assertEquals(await adapter.sendMail(mail), err('bad_dsn'));
   assertEquals(await adapter.checkIn('ok'), err('bad_dsn'));
+  assertEquals(await adapter.sendMetrics([{ name: 'health.failing', value: 0 }]), err('bad_dsn'));
   assertEquals(sent, []);
 });
 
@@ -134,4 +124,49 @@ Deno.test('mark passes on what each channel took', async () => {
   const taken = [{ check_key: 'outbox_lag', resolved: false, phone: true, mail: false }];
   assertEquals(await adapter.mark(taken), ok(1));
   assertEquals(calls, [['mark_alerts', { sent: taken }]]);
+});
+
+Deno.test('numbers go to Sentry in one request; one not on the list stays here', async () => {
+  const { adapter, sent, logs } = setup();
+  const failing = { name: 'health.failing' as const, value: 2 };
+  const unknown = { name: 'goal.good' as const, value: 1, words: { goal: 'not_a_goal' } };
+  assertEquals(await adapter.sendMetrics([failing, unknown]), ok(null));
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0]?.url, 'https://o42.ingest.us.sentry.io/api/99/envelope/');
+  assertEquals(sent[0]?.headers.get('content-type'), 'application/x-sentry-envelope');
+  assertEquals(
+    sent[0]?.headers.get('x-sentry-auth'),
+    'Sentry sentry_version=7, sentry_client=nouzot-health-watch/1.0, sentry_key=abc123',
+  );
+  const { items } = JSON.parse((sent[0]?.body ?? '').split('\n')[2] ?? '');
+  assertEquals(
+    items.map((i: { name: string; value: number }) => [i.name, i.value]),
+    [['health.failing', 2]],
+  );
+  assertEquals(logs, [['error', 'metrics_not_listed', { refused: 1 }]]);
+});
+
+Deno.test('numbers Sentry refuses are a code, logged as numbers and not as an alert', async () => {
+  const { adapter, logs } = setup({}, 429);
+  assertEquals(await adapter.sendMetrics([{ name: 'health.failing', value: 0 }]), err('http_429'));
+  assertEquals(logs, [
+    ['error', 'metrics_not_sent', { channel: 'sentry_metrics', code: 'http_429' }],
+  ]);
+});
+
+Deno.test('goal days are taken and given back by day and name', async () => {
+  const day = { day: '2026-12-27', sli: 'outbox_fresh', good: 9, total: 10 };
+  const calls: unknown[] = [];
+  const { adapter } = setup({
+    service: (fn, args) => {
+      calls.push([fn, args]);
+      return Promise.resolve({ data: fn === 'take_sli_days' ? [day] : 1, error: null });
+    },
+  });
+  assertEquals(await adapter.takeGoalDays(), ok([day]));
+  assertEquals(await adapter.giveBackGoalDays([day]), ok(1));
+  assertEquals(calls, [
+    ['take_sli_days', {}],
+    ['give_back_sli_days', { days: [{ day: '2026-12-27', sli: 'outbox_fresh' }] }],
+  ]);
 });

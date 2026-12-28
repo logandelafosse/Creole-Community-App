@@ -1,10 +1,12 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { err, ok, type Result } from '../_shared/result.ts';
+import type { Metric } from '../_shared/sentry.ts';
 import {
   describe,
   handle,
   parse,
   type Alert,
+  type GoalDay,
   type HealthWatchAdapter,
   type MailAlert,
   type PhoneMessage,
@@ -42,6 +44,8 @@ interface Fake extends HealthWatchAdapter {
   marked: Taken[];
   checkIns: string[];
   finished: unknown[];
+  metrics: Metric[];
+  givenBack: GoalDay[];
 }
 
 function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fake {
@@ -51,6 +55,8 @@ function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fak
     marked: [],
     checkIns: [],
     finished: [],
+    metrics: [],
+    givenBack: [],
     environment: 'dev',
     phoneOn: true,
     mailOn: true,
@@ -71,6 +77,15 @@ function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fak
     },
     checkIn: (status) => {
       f.checkIns.push(status);
+      return Promise.resolve(ok(null));
+    },
+    takeGoalDays: () => Promise.resolve(ok([])),
+    giveBackGoalDays: (days) => {
+      f.givenBack.push(...days);
+      return Promise.resolve(ok(days.length));
+    },
+    sendMetrics: (metrics) => {
+      f.metrics.push(...metrics);
       return Promise.resolve(ok(null));
     },
     finishRun: (id, status, stats, error) => {
@@ -103,7 +118,9 @@ Deno.test('a quiet run sends nothing and checks in', async () => {
   assertEquals(await handle(run, f), ok({ failing: 0, phone: 0, mail: 0 }));
   assertEquals([f.phone, f.mail, f.marked], [[], [], []]);
   assertEquals(f.checkIns, ['ok']);
-  assertEquals(f.finished, [[7, 'ok', { failing: 0, phone: 0, mail: 0, channels: 2 }, undefined]]);
+  assertEquals(f.finished, [
+    [7, 'ok', { failing: 0, phone: 0, mail: 0, channels: 2, metrics: 1 }, undefined],
+  ]);
 });
 
 Deno.test('a page goes to the phone, urgent, and to mail; a ticket goes to mail only', async () => {
@@ -156,7 +173,7 @@ Deno.test('a ticket mail refuses goes to the phone, and stays due for mail', asy
   assertEquals(f.phone[0]?.title, 'Nouzòt dev: job_media_cleanup needs a look');
   assertEquals(f.marked, [took('job_media_cleanup', true, false)]);
   assertEquals(f.finished, [
-    [7, 'failed', { failing: 1, phone: 1, mail: 0, channels: 2 }, 'mail:bad_dsn'],
+    [7, 'failed', { failing: 1, phone: 1, mail: 0, channels: 2, metrics: 1 }, 'mail:bad_dsn'],
   ]);
   // The next run: the phone had it, mail has not.
   const next = fake(ok([ticket({ phone_due: false, repeated: true })]), {
@@ -171,7 +188,7 @@ Deno.test('a page the phone refuses is marked for mail only', async () => {
   assertEquals(await handle(run, f), ok({ failing: 1, phone: 0, mail: 1 }));
   assertEquals(f.marked, [took('outbox_lag', false, true)]);
   assertEquals(f.finished, [
-    [7, 'failed', { failing: 1, phone: 0, mail: 1, channels: 2 }, 'phone:http_429'],
+    [7, 'failed', { failing: 1, phone: 0, mail: 1, channels: 2, metrics: 1 }, 'phone:http_429'],
   ]);
   assertEquals(f.checkIns, ['ok']);
 });
@@ -233,7 +250,7 @@ Deno.test('with no channel the run fails, and nothing is marked', async () => {
   await handle(run, f);
   assertEquals(f.marked, []);
   assertEquals(f.finished, [
-    [7, 'failed', { failing: 1, phone: 0, mail: 0, channels: 0 }, 'no_channel'],
+    [7, 'failed', { failing: 1, phone: 0, mail: 0, channels: 0, metrics: 0 }, 'no_channel'],
   ]);
 });
 
@@ -255,8 +272,68 @@ Deno.test('a mark or check-in that fails fails the run', async () => {
   });
   await handle(run, f);
   assertEquals(f.finished, [
-    [7, 'failed', { failing: 1, phone: 1, mail: 1, channels: 2 }, 'mark:unknown,check_in:http_500'],
+    [
+      7,
+      'failed',
+      { failing: 1, phone: 1, mail: 1, channels: 2, metrics: 1 },
+      'mark:unknown,check_in:http_500',
+    ],
   ]);
+});
+
+const yesterday: GoalDay = { day: '2026-12-23', sli: 'outbox_fresh', good: 9, total: 10 };
+const quiet = { failing: 0, phone: 0, mail: 0, channels: 2 };
+
+Deno.test('Sentry gets how many checks fail, and each goal day not sent yet', async () => {
+  const f = fake(ok([alert(), alert({ resolved: true })]), {
+    takeGoalDays: () => Promise.resolve(ok([yesterday])),
+  });
+  await handle(run, f);
+  assertEquals(f.metrics, [
+    { name: 'health.failing', value: 1 },
+    { name: 'goal.good', value: 9, words: { goal: 'outbox_fresh' } },
+    { name: 'goal.total', value: 10, words: { goal: 'outbox_fresh' } },
+  ]);
+  assertEquals(f.givenBack, []);
+});
+
+Deno.test('numbers Sentry refuses are given back, and the run is still fine', async () => {
+  const sending = (code: string) =>
+    fake(ok([]), {
+      takeGoalDays: () => Promise.resolve(ok([yesterday])),
+      sendMetrics: () => Promise.resolve(err(code)),
+    });
+  const refused = sending('http_429');
+  assertEquals(await handle(run, refused), ok({ failing: 0, phone: 0, mail: 0 }));
+  assertEquals(refused.givenBack, [yesterday]);
+  assertEquals(refused.checkIns, ['ok']);
+  assertEquals(refused.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+
+  // Sentry may have counted these, so they are not sent again.
+  const slow = sending('timeout');
+  await handle(run, slow);
+  assertEquals(slow.givenBack, []);
+  assertEquals(slow.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+});
+
+Deno.test('when the goal days cannot be read, the rest still goes', async () => {
+  const f = fake(ok([]), { takeGoalDays: () => Promise.resolve(err('network')) });
+  await handle(run, f);
+  assertEquals(f.metrics, [{ name: 'health.failing', value: 0 }]);
+  assertEquals(f.finished, [[7, 'ok', { ...quiet, metrics: 0 }, undefined]]);
+});
+
+Deno.test('without Sentry no goal day is taken', async () => {
+  let taken = 0;
+  const f = fake(ok([]), {
+    mailOn: false,
+    takeGoalDays: () => {
+      taken += 1;
+      return Promise.resolve(ok([yesterday]));
+    },
+  });
+  await handle(run, f);
+  assertEquals([taken, f.metrics], [0, []]);
 });
 
 Deno.test('a test reaches every channel, records no run and marks nothing', async () => {
@@ -264,7 +341,7 @@ Deno.test('a test reaches every channel, records no run and marks nothing', asyn
   assertEquals(await handle({ test: true }, f), ok({ phone: 'ok', mail: 'ok', check_in: 'ok' }));
   assertEquals(f.phone[0]?.title, 'Nouzòt dev: test alert');
   assertEquals(f.mail.length, 1);
-  assertEquals([f.marked, f.finished], [[], []]);
+  assertEquals([f.marked, f.finished, f.metrics], [[], [], []]);
 });
 
 Deno.test('a test says which channel is off or refused', async () => {
