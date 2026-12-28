@@ -159,6 +159,82 @@ test('every step that erases an account waits for the owner', () => {
   expect(files.filter((file) => !call('ownerKinds', { files: [file] }).length)).toEqual([]);
 });
 
+describe('the names of the checks that a workflow makes', () => {
+  const problem = (text, file = 'x.yml') =>
+    call('workflowProblem', `.github/workflows/${file}`, text);
+  const workflow = (jobs, permissions = 'permissions:\n  contents: read') =>
+    `name: Extra\non:\n  pull_request:\n${permissions}\n${jobs}\n`;
+  const job = (line) => workflow(`jobs:\n  x:\n    ${line}\n    runs-on: ubuntu-latest`);
+
+  test('every workflow of the repo is fine as it is', () => {
+    const dir = path.join(root, '.github/workflows');
+    for (const file of fs.readdirSync(dir)) {
+      const text = fs.readFileSync(path.join(dir, file), 'utf8');
+      expect([file, problem(text, file)]).toEqual([file, '']);
+      expect([file, problem(text.replaceAll('\n', '\r\n'), file)]).toEqual([file, '']);
+    }
+  });
+
+  test('plain names are fine, and so is a workflow that is gone', () => {
+    expect(problem(job('name: Build and test (Android)  # nightly'))).toBe('');
+    expect(problem(job('needs: [a, b]'))).toBe('');
+    expect(problem('')).toBe('');
+  });
+
+  test.each([
+    ['a job', workflow('jobs:\n  owner-review:\n    runs-on: x')],
+    ['its name', job('name: owner-review')],
+    ['in capitals', job('name: Owner-Review')],
+    ['with a comment', job('name: pr-gates # the check')],
+    ['in quotes', job("name: 'owner-review'")],
+    ['with an escape', job('name: "owner\\x2dreview"')],
+    ['from a matrix', job('name: ${{ matrix.n }}')],
+    ['on the next line', job('name: >-\n      owner-review')],
+    ['under a quoted key', job("'name': owner-review")],
+    ['under an odd key', job('? name\n    : owner-review')],
+    ['from an anchor', job('<<: *gate')],
+    ['four spaces in', workflow('jobs:\n    x:\n        name: owner-review\n        runs-on: x')],
+    ['three spaces in', workflow('jobs:\n   x:\n      name: owner-review\n      runs-on: x')],
+    ['six spaces in', workflow('jobs:\n  x:\n      name: owner-review\n      runs-on: x')],
+    ['on one line', workflow('jobs:\n  x: {name: owner-review, runs-on: x}')],
+    ['all on one line', workflow('jobs: {x: {name: owner-review, runs-on: x}}')],
+    ['under quoted jobs', workflow('"jobs":\n  x:\n    name: owner-review')],
+    ['under a second jobs', workflow('jobs:\n  x:\n    runs-on: x\njobs:\n  y:\n    runs-on: x')],
+    ['after a tab', workflow('jobs:\n  x:\n    name:\towner-review')],
+    [
+      'after an odd line break',
+      workflow('jobs:\n  x:\n    runs-on: x\u2028    name: owner-review'),
+    ],
+  ])("a gate's name: %s", (_, text) => {
+    expect(problem(text)).not.toBe('');
+  });
+
+  test.each([
+    ['none named', ''],
+    ['everything', 'permissions: write-all'],
+    ['checks', 'permissions:\n  checks: write'],
+    ['statuses', 'permissions:\n  contents: read\n  statuses: write'],
+    ['on one line', 'permissions: {checks: write}'],
+    ['in quotes', 'permissions:\n  "checks": "write"'],
+  ])('rights that could write any check: %s', (_, permissions) => {
+    expect(problem(workflow('jobs:\n  x:\n    runs-on: x', permissions))).not.toBe('');
+  });
+
+  test('the same rights in a job, and others that are fine', () => {
+    expect(problem(job('permissions:\n      checks: write'))).toContain('checks: write');
+    expect(problem(job('permissions:\n      issues: write'))).toBe('');
+    expect(problem(job('permissions: {}'))).toBe('');
+  });
+
+  test('a gate itself starts only on the event that runs the copy from main', () => {
+    const gate = (on) =>
+      problem(`name: PR gates\non:\n${on}\njobs:\n  pr-gates:\n`, 'pr-gates.yml');
+    expect(gate('  pull_request_target:\n    types: [opened]')).toBe('');
+    expect(gate('  pull_request:\n    types: [opened]')).not.toBe('');
+    expect(gate('  pull_request_target:\n    types: [opened]\n  pull_request:')).not.toBe('');
+  });
+});
+
 describe("the owner's form", () => {
   const problems = (body) => call('ownerTemplateProblems', body);
 
@@ -423,7 +499,7 @@ describe('the check as GitHub runs it', () => {
       commit();
       expect(await look()).toMatchObject({
         status: 1,
-        out: expect.stringContaining("under a gate's name"),
+        out: expect.stringContaining('Two checks could end up with one name'),
       });
     }
     git('checkout', '-q', '-B', 'change', 'main');

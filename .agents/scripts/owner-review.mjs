@@ -8,9 +8,9 @@ import { environmentProblems } from '../../tools/hosted/hosted-lib.mjs';
 import {
   approvedBefore,
   describeKinds,
-  impersonatesGate,
   ownerKinds,
   ownerTemplateProblems,
+  workflowProblem,
 } from './lib/owner-review.mjs';
 import { isDependabot } from './lib/pr-rules.mjs';
 import { changeHash, changedLines, contentAt as at } from './lib/stack.mjs';
@@ -73,12 +73,10 @@ if (pr?.head?.sha !== event.head.sha) {
   stop('This run is for older code. The newest run answers for the pull request.');
 }
 const files = changedLines(pr.base.sha, pr.head.sha);
-const twice = files
-  .map((f) => f.path)
-  .filter(
-    (path) => /^\.github\/workflows\//.test(path) && impersonatesGate(path, at(pr.head.sha, path)),
-  );
-if (twice.length) stop(`${twice.join(', ')} would report a second check under a gate's name.`);
+for (const { path } of files.filter((f) => /^\.github\/workflows\//.test(f.path))) {
+  const problem = workflowProblem(path, at(pr.head.sha, path));
+  if (problem) stop(`${path} ${problem}. Two checks could end up with one name.`);
+}
 
 const kinds = ownerKinds({ files, body: pr.body ?? '', branch: pr.head.ref });
 const change = changeHash(pr.base.sha, pr.head.sha);

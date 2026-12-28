@@ -273,17 +273,72 @@ export function approvedBefore({ runs, number, change, owner }) {
 export const approvalJob = (change) => `Approved change ${change}`;
 
 /**
- * Whether a workflow in the pull request would report under a gate's name, beside the real one.
- * GitHub can't tell two checks with one name apart. `file` is its path and `text` its content.
+ * Whether a workflow in the pull request could report under a gate's name, beside the real one:
+ * '' when it can't, or what to change. GitHub can't tell two checks with one name apart. `file` is
+ * its path and `text` its content.
+ *
+ * YAML has many ways to write a name, and nothing here reads YAML. So the parts that decide one
+ * have to be written the plain way, as every workflow here is, and anything else is a problem.
  */
-export function impersonatesGate(file, text) {
-  const lines = text.split('\n').filter((line) => line.trim() && !/^\s*#/.test(line));
-  if (!lines.length) return false;
-  const yaml = `${lines.join('\n')}\n`;
+export function workflowProblem(file, text) {
+  if (/[\t\u0085\u2028\u2029]|\r(?!\n)/.test(text)) return 'has a tab or an odd line break';
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
+    .filter(Boolean);
+  if (!lines.length) return '';
   if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
-    return !/^on:\n {2}pull_request_target:\n( {4}.*\n)+(?! )/m.test(yaml);
+    return /^on:\n {2}pull_request_target:\n( {4}.*\n)+(?! )/m.test(`${lines.join('\n')}\n`)
+      ? ''
+      : 'has to start on `pull_request_target` alone, as the gate that it is';
   }
-  return /[{\s'"](owner-review|pr-gates)['"]?\s*:|^ {4}['"]?name['"]?:\s*([>|]\S*\s*)?['"]?(owner-review|pr-gates)['"]?\s*$/m.test(
-    yaml,
-  );
+
+  const top = lines
+    .filter((line) => /^\S/.test(line))
+    .map((line) => /^([\w-]+):( |$)/.exec(line)?.[1]);
+  if (top.includes(undefined)) return 'has a line at the left edge that is no plain `key:`';
+  if (top.filter((key) => key === 'jobs').length !== 1 || !lines.includes('jobs:')) {
+    return 'needs one plain `jobs:`';
+  }
+  if (!top.includes('permissions')) return 'needs `permissions:`';
+
+  // Someone who may write checks can give one any name.
+  for (const [i, line] of lines.entries()) {
+    const at = /^( *)permissions:(.*)$/.exec(line);
+    if (!at || at[1].length > 4) continue;
+    if (!['', ' {}', ' read-all'].includes(at[2])) return 'needs its `permissions:` as a list';
+    for (const right of lines.slice(i + 1)) {
+      if (right.search(/\S/) <= at[1].length) break;
+      const [, name, level] = /^ +([a-z-]+): (read|write|none)$/.exec(right) ?? [];
+      if (!name) return 'has a line under `permissions:` that is no plain `name: read`';
+      if (level === 'write' && ['checks', 'statuses'].includes(name)) {
+        return `may not have \`${name}: write\`, since it could then report any check`;
+      }
+    }
+  }
+
+  const start = lines.indexOf('jobs:') + 1;
+  const length = lines.slice(start).findIndex((line) => /^\S/.test(line));
+  const jobs = lines.slice(start, length === -1 ? undefined : start + length);
+  const gate = (name) => /^(owner-review|pr-gates)$/i.test(name.trim());
+  if (jobs[0]?.search(/\S/) !== 2) return 'has jobs that are not two spaces in';
+  let before = '';
+  for (const line of jobs) {
+    const indent = line.search(/\S/);
+    if (indent === 2) {
+      const name = /^ {2}([\w-]+):$/.exec(line)?.[1];
+      if (!name) return 'has a job that is no plain `name:`, two spaces in';
+      if (gate(name)) return `has a job called \`${name}\``;
+    } else if (indent === 4) {
+      const [, key, value] = /^ {4}([\w-]+):(?: (.*))?$/.exec(line) ?? [];
+      if (!key) return 'has a line in a job that is no plain `key:`, four spaces in';
+      if (key === 'name' && (!/^[\w .()/-]+$/.test(value ?? '') || gate(value))) {
+        return 'has a job whose `name:` is a gate, or not plain words';
+      }
+    } else if (indent < 4 || /^ {2}\S/.test(before)) {
+      return 'has a job whose lines are not two and four spaces in';
+    }
+    before = line;
+  }
+  return '';
 }
