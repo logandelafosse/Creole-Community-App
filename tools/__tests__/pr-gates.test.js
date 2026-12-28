@@ -18,6 +18,8 @@ function call(fn, ...args) {
   return JSON.parse(res.stdout);
 }
 
+const { ownerBody } = require('../jest/owner-body');
+
 const fullBody = [
   '## Why',
   'Because.',
@@ -79,75 +81,25 @@ describe('template headings', () => {
   });
 });
 
-describe('protected files', () => {
+describe('the description', () => {
   const change = (...paths) => paths.map((p) => ({ path: p, added: 1, deleted: 1 }));
-  const gate = (body, files) => call('checkProtectedFiles', body, files);
-  const approved = `${fullBody}\nOwner approved: "yes, add the job", 25 December`;
+  const template = (over) =>
+    Object.fromEntries(call('runGates', { body: fullBody, files: change('docs/a.md'), ...over }))
+      .Template;
 
-  test("a protected file needs a line with the owner's yes", () => {
-    for (const file of [
-      '.github/workflows/ci.yml',
-      '.github/CODEOWNERS',
-      'supabase/invariant_exemptions.sql',
-      '.agents/pstack.json',
-      '.agents/scripts/pr-gates.mjs',
-      '.agents/scripts/lib/pr-rules.mjs',
-      '.claude/settings.json',
-      'scripts/check-i18n.mjs',
-      'tools/db/check-migrations.mjs',
-      '.gitleaks.toml',
-      '.gitleaksignore',
-      '.npmrc',
-    ]) {
-      const without = gate(fullBody, change('docs/a.md', file));
-      expect([without.level, without.message]).toEqual(['error', expect.stringContaining(file)]);
-      expect(gate(approved, change(file)).level).toBe('ok');
-    }
-    const others = ['docs/a.md', '.github/pull_request_template.md', '.agents/scripts/restack.mjs'];
-    expect(gate(fullBody, change(...others)).level).toBe('ok');
+  test('a change that waits for the owner takes his form, and the others either one', () => {
+    const workflow = change('.github/workflows/ci.yml');
+    expect(template({ files: workflow }).level).toBe('error');
+    expect(template({ files: workflow, body: ownerBody }).level).toBe('ok');
+    expect(template({ body: ownerBody }).level).toBe('ok');
+    expect(template({}).level).toBe('ok');
+    expect(template({ body: 'Hello' }).level).toBe('error');
   });
 
-  test('an empty line or one in a comment does not count', () => {
-    const files = change('.github/workflows/ci.yml');
-    expect(gate(`${fullBody}\nOwner approved:  `, files).level).toBe('error');
-    expect(gate(`${fullBody}\nOwner approved:\n\nMore text.`, files).level).toBe('error');
-    expect(gate(`${fullBody}\r\nOwner approved: \r\nMore text.`, files).level).toBe('error');
-    expect(gate(`${fullBody}\n<!-- Owner approved: yes -->`, files).level).toBe('error');
-  });
-
-  test('a file moved into or out of a protected folder counts', () => {
-    for (const [from, to] of [
-      ['.github/workflows/ci.yml', '.github/old/ci.yml'],
-      ['.github/workflows/ci.yml', 'docs/ci.yml'],
-      ['ci.yml', '.github/workflows/ci.yml'],
-    ]) {
-      const moved = [{ path: to, from, added: 0, deleted: 0 }];
-      expect(gate(fullBody, moved).level).toBe('error');
-    }
-  });
-
-  test('a migration that exists, and a command CI runs, count; new ones and other scripts do not', () => {
-    const migration = { path: 'supabase/migrations/0001_a.sql', added: 1, deleted: 0 };
-    expect(gate(fullBody, [{ ...migration, existed: true }]).level).toBe('error');
-    expect(gate(fullBody, [{ ...migration, existed: false }]).level).toBe('ok');
-    const pkg = { path: 'package.json', added: 1, deleted: 1, existed: true };
-    expect(gate(fullBody, [{ ...pkg, ciCommands: true }]).level).toBe('error');
-    expect(gate(fullBody, [{ ...pkg, ciCommands: false }]).level).toBe('ok');
-  });
-
-  test('any branch and author is asked, but not Dependabot; no description only warns', () => {
-    const files = change('.github/workflows/ci.yml');
-    const run = (over) =>
-      Object.fromEntries(call('runGates', { body: fullBody, files, ...over }))['Protected files']
-        ?.level;
-    expect(run({ branch: 'claude/x' })).toBe('error');
-    expect(run({ branch: 'fix/x', author: 'someone' })).toBe('error');
-    const dependabot = { branch: 'dependabot/x', author: 'dependabot[bot]' };
-    expect(run(dependabot)).toBeUndefined();
+  test('Dependabot writes its own', () => {
     const pin = change('package.json', '.agents/pstack.json');
-    expect(run({ ...dependabot, files: pin })).toBe('error');
-    expect(run({ ...dependabot, files: pin, body: approved })).toBe('ok');
-    expect(run({ branch: 'fix/x', checkBody: false })).toBe('warn');
+    const author = 'dependabot[bot]';
+    expect(template({ files: pin, author, body: 'Bumps x.' }).level).toBe('ok');
   });
 });
 
@@ -428,7 +380,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
     write('supabase/migrations/0002_b.sql', 'select 2;\n');
     expect(gate()).toEqual({
       status: 0,
-      out: expect.stringContaining('No protected file changed'),
+      out: expect.stringContaining('Owner review: Not needed'),
     });
   });
 
@@ -437,7 +389,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
     const text = fs.readFileSync(path.join(dir, rulesFile), 'utf8');
     write(rulesFile, text.replace('PRODUCTION_LINE_LIMIT = 1000', 'PRODUCTION_LINE_LIMIT = 9999'));
     write('packages/kernel/src/a.ts', 'export {};\n'.repeat(1001));
-    const { status, out } = gate(`${fullBody}\nOwner approved: "yes", 28 December`);
+    const { status, out } = gate(ownerBody);
     expect(status).toBe(1);
     expect(out).toContain('1001 production lines changed; the limit is 1000');
   });
@@ -485,9 +437,12 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
       },
     ],
     ['a workflow with an odd name', () => write('.github/workflows/é "x".yml', 'on: push\n')],
-  ])("%s needs the owner's yes", (_, change) => {
+  ])('%s waits for the owner', (_, change) => {
     change();
     const { status, out } = gate();
-    expect([status, out]).toEqual([1, expect.stringContaining("They need the owner's yes")]);
+    expect([status, out]).toEqual([
+      1,
+      expect.stringContaining("Waits for the owner's press of Approve: the merge rules"),
+    ]);
   });
 });

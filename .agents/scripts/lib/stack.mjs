@@ -1,8 +1,9 @@
 // Stacked branches: a PR built on another open PR's branch.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
-const run = (...args) =>
-  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+const MAX = 64 * 1024 * 1024;
+const run = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: MAX }).trim();
 const ok = (...args) => {
   try {
     execFileSync('git', args, { stdio: 'ignore' });
@@ -69,13 +70,79 @@ function ciCommands(ref, path) {
 const lineCount = (ref, path) =>
   ok('cat-file', '-e', `${ref}:${path}`) ? run('show', `${ref}:${path}`).split('\n').length : 0;
 
+/** A file as it is at a commit; empty when it isn't there. */
+export const contentAt = (ref, path) =>
+  ok('cat-file', '-e', `${ref}:${path}`) ? `${run('show', `${ref}:${path}`)}\n` : '';
+
 const isCode = (path) => /\.([cm]?[jt]sx?|sql|sh)$/.test(path);
+
+/** The lines a branch adds, changes or takes out, for the files whose content a rule reads. */
+function changedText(start, head, path) {
+  if (!/^supabase\/(migrations|functions)\//.test(path)) return undefined;
+  const literal = `:(literal)${path}`;
+  const lines = run('diff', '--text', '-U0', '--no-renames', start, head, '--', literal).split(
+    '\n',
+  );
+  return lines
+    .slice(lines.findIndex((line) => line.startsWith('@@')))
+    .filter((line) => /^[+-]/.test(line))
+    .map((line) => line.slice(1))
+    .join('\n');
+}
+
+/** What git prints, byte for byte: latin1 keeps each byte as one character. */
+const bytes = (...args) => execFileSync('git', args, { encoding: 'latin1', maxBuffer: MAX });
+
+/**
+ * One hash for what a branch changes, whatever main did meanwhile elsewhere: each file's diff with
+ * ten lines around every change. Line numbers stay out, so bringing a branch up to date keeps the
+ * hash. Where the same lines stand in the file more than once, it counts which ones changed.
+ */
+export function changeHash(base, head) {
+  const start = run('merge-base', base, head);
+  const options = ['--no-ext-diff', '--no-textconv', '--no-renames', '--binary', '--full-index'];
+  const hash = createHash('sha256');
+  const names = bytes('diff', '--name-only', '--no-renames', '-z', start, head).split('\0');
+  for (const name of names.filter(Boolean)) {
+    const path = Buffer.from(name, 'latin1').toString();
+    const lines = bytes('diff', ...options, '-U10', start, head, '--', `:(literal)${path}`).split(
+      '\n',
+    );
+    const old = ok('cat-file', '-e', `${start}:${path}`)
+      ? bytes('cat-file', '-p', `${start}:${path}`).split('\n')
+      : [];
+    lines.forEach((line, i) => {
+      // A binary file's index line stays: it names the content.
+      if (line.startsWith('index ') && !lines[i + 1]?.startsWith('GIT binary patch')) return;
+      const at = /^@@ -(\d+)\S* \+\S+ @@/.exec(line);
+      hash.update(
+        at ? `@@ ${timesBefore(old, lines, i, Number(at[1]) - 1)}\n` : `${line}\n`,
+        'latin1',
+      );
+    });
+  }
+  return hash.digest('hex').slice(0, 32);
+}
+
+/** How often the lines a hunk starts from stand in the old file before the hunk. */
+function timesBefore(old, lines, header, position) {
+  let end = lines.findIndex((line, i) => i > header && line.startsWith('@@ '));
+  if (end === -1) end = lines.length;
+  const from = lines.slice(header + 1, end).filter((line) => /^[ -]/.test(line));
+  if (!from.length) return 0;
+  let count = 0;
+  for (let i = 0; i < position; i++) {
+    if (from.every((line, k) => old[i + k] === line.slice(1))) count++;
+  }
+  return count;
+}
 
 /**
  * What a branch changes since it left the base, for the PR gates:
- * [{ path, from, added, deleted, existed, ciCommands }]. `from` is the old name of a file that
+ * [{ path, from, added, deleted, existed, ciCommands, text }]. `from` is the old name of a file that
  * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
- * runs. Names come NUL-separated, so no character in one can hide it from a rule.
+ * runs; `text` holds the changed lines of a migration or a server function. Names come
+ * NUL-separated, so no character in one can hide it from a rule.
  */
 export function changedLines(base, head = 'HEAD') {
   const start = run('merge-base', base, head);
@@ -104,6 +171,7 @@ export function changedLines(base, head = 'HEAD') {
       added: Number(added) || 0,
       deleted: Number(deleted) || 0,
       existed,
+      text: changedText(start, head, path),
       ciCommands:
         existed &&
         /(^|\/)package\.json$/.test(old) &&

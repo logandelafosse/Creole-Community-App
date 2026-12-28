@@ -12,4 +12,4 @@ Read "Using a playbook" in `docs/agents/pstack.md` first. A security flaw that i
 - **In** "Delegate implementation to a subagent" use one `coding-specialist` for one bug. A second bug found on the way gets its own pull request.
 - **After** "Verify on the same surface" look for the same mistake elsewhere: the other functions, screens or modules that follow the same pattern. Fix them here only when it is the same cause and the same few lines.
 - **In** "the failing repro lands before the fix" the new test fails on `main` and passes on the branch. Put both outputs under `## Verification`. If no cheap test can show the bug, say why there.
-- **After** "Opening a PR" start the `reviewer` agent. Every pull request here gets one, whatever its size.
+- **Before** "Opening a PR" start the `reviewer` agent on the branch. Every pull request here gets one, whatever its size.

@@ -1,0 +1,73 @@
+name: Owner review
+
+# Four kinds of change wait for the owner's press of Approve on GitHub, and so does
+# every fix from the daily audit (docs/agents/owner-review.md). This runs main's
+# copy. The pull request is only read: its description, and its files through git.
+# Never check out, install or run anything from it here.
+run-name: '#${{ github.event.pull_request.number }} ${{ github.event.pull_request.head.sha }}'
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: owner-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Does it wait for the owner?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ask: ${{ steps.look.outputs.ask }}
+      change: ${{ steps.look.outputs.change }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the pull request's commits, without checking them out
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$NUMBER/head"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .agents/scripts/owner-review.mjs
+
+  # The required check. For a change that waits, the environment holds it until the
+  # owner answers. It always runs, because GitHub counts a skipped job as passed, and
+  # it waits itself, so an older green on the same commit can't stand in for it.
+  owner-review:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ needs.look.outputs.ask == 'true' && 'owner-review' || '' }}
+    steps:
+      - env:
+          LOOK: ${{ needs.look.result }}
+          ASK: ${{ needs.look.outputs.ask }}
+        run: |
+          echo "look: $LOOK, waited for the owner: $ASK"
+          [ "$LOOK" = success ] && { [ "$ASK" = true ] || [ "$ASK" = false ]; }
+
+  # Its name says which change he approved: the same change needs no second press.
+  record:
+    name: Approved change ${{ needs.look.outputs.change }}
+    needs: [look, owner-review]
+    if: needs.look.outputs.ask == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The owner approved this change."

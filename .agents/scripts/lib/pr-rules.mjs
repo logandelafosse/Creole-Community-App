@@ -1,5 +1,5 @@
 // PR shape rules. Change limits here only.
-import { ownerReason } from './protected.mjs';
+import { describeKinds, ownerKinds, ownerTemplateProblems } from './owner-review.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -161,23 +161,24 @@ export function checkUiEvidence(body, files, { isAgent }) {
 }
 
 /**
- * A change to a file only the owner decides about says that the owner approved it. It asks every
- * pull request, since agents open theirs from any branch name and with the owner's account.
- * Without a description to read (body null) it only warns.
+ * A change that waits for the owner is written for him: his own template, filled in. The others may
+ * use either form.
  */
-export function checkProtectedFiles(body, files) {
-  const changed = files.filter(ownerReason).map((f) => (f.from ? `${f.from}, ${f.path}` : f.path));
-  if (!changed.length) return { level: 'ok', message: 'No protected file changed.' };
-  if (/^owner approved:[^\S\r\n]*\S/im.test(stripComments(body || ''))) {
-    return { level: 'ok', message: `Protected files changed, with the owner's approval named.` };
+export function checkDescription(body, kinds) {
+  const problems = ownerTemplateProblems(body);
+  if (!kinds.length) {
+    const shorter = checkTemplate(body);
+    return shorter.level === 'ok' || problems.length ? shorter : OWNER_FORM;
   }
+  if (!problems.length) return OWNER_FORM;
   return {
-    level: body === null ? 'warn' : 'error',
+    level: 'error',
     message:
-      `Protected files changed (${changed.join(', ')}). They need the owner's yes: add a line ` +
-      '"Owner approved: <what the owner said, and when>" to the description, or leave them out.',
+      'This change waits for the owner, so the description takes his form ' +
+      `(.github/PULL_REQUEST_TEMPLATE/owner-review.md). ${problems.join(' ')}`,
   };
 }
+const OWNER_FORM = { level: 'ok', message: "The owner's form, filled in." };
 
 /** The CI jobs that check these files and that `npm run pr-ready` does not run. */
 export function checksNotRun(paths) {
@@ -210,23 +211,27 @@ export function isDependabot(author = '') {
 }
 
 export function runGates({ body, files, branch, author, checkBody = true }) {
+  const kinds = ownerKinds({ files, body, branch });
   const results = [
     ['Line limit', checkLineLimit(files)],
     ['Test line limit', checkTestLimit(files)],
+    [
+      'Owner review',
+      {
+        level: 'ok',
+        message: kinds.length
+          ? `Waits for the owner's press of Approve: ${describeKinds(kinds)}.`
+          : 'Not needed.',
+      },
+    ],
   ];
-  // Dependabot writes its own description; the template is for people and agents. A person reads
-  // each of its pull requests, and pstack's version also needs the owner's yes in words.
+  // Dependabot writes its own description; the template is for people and agents.
   if (isDependabot(author)) {
-    const pstack = files.filter((f) => [f.from, f.path].includes('.agents/pstack.json'));
-    if (pstack.length) {
-      results.push(['Protected files', checkProtectedFiles(checkBody ? body : null, pstack)]);
-    }
     results.push(['Template', { level: 'ok', message: 'Skipped for Dependabot.' }]);
     return results;
   }
-  results.push(['Protected files', checkProtectedFiles(checkBody ? body : null, files)]);
   if (checkBody) {
-    results.push(['Template', checkTemplate(body)]);
+    results.push(['Template', checkDescription(body, kinds)]);
     results.push([
       'UI evidence',
       checkUiEvidence(body, files, { isAgent: isAgentPr({ branch, author }) }),

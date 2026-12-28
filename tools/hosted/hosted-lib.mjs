@@ -99,16 +99,21 @@ export function environmentProblems(target, environment, branches, owner) {
     problems.push('its only allowed branch must be main');
   }
   // Agents use the owner's GitHub account, which is an administrator's.
-  if (environment?.can_admins_bypass === true) {
+  const bypass = environment?.can_admins_bypass;
+  if (bypass === true || (target === 'owner-review' && bypass !== false)) {
     problems.push('administrators must not be able to bypass its rules');
   }
-  if (target === 'live') {
+  if (target === 'live' || target === 'owner-review') {
     const reviewers = (environment?.protection_rules ?? [])
       .filter((r) => r.type === 'required_reviewers')
       .flatMap((r) => r.reviewers ?? [])
       .map((r) => r.reviewer?.login);
     if (reviewers.length !== 1 || !owner || reviewers[0] !== owner) {
       problems.push("its only required reviewer must be the repo's owner");
+    }
+    // GitHub counts what an agent pushes as the owner's own, so this would lock him out.
+    if ((environment?.protection_rules ?? []).some((r) => r.prevent_self_review === true)) {
+      problems.push('"Prevent self-review" must be off, because agents push from his account');
     }
   }
   return problems;
