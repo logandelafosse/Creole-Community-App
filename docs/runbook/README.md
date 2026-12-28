@@ -23,6 +23,8 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `job_send_push` | `send-push` runs (each minute, and after a delivery) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_screening_sweep` | Screening sweeps (every 15 minutes) | 35 min without a run, or 1 failed sweep | 50 min, or 3 failed sweeps in a row | ticket | [job-failure.md](job-failure.md) |
 | `job_health_watch` | `health-watch` runs (every 5 minutes) | 15 min without a run, or 1 failed run | 30 min, or 3 failed runs in a row | ticket | [alerts.md](alerts.md) |
+| `job_robot_sign_in`, `job_robot_home`, `job_robot_block` | Whether our robots can sign in, load Home and block (every 5 minutes, once turned on) | 1 failed try; for sign-in, 15 min without a run | 2 failed tries in a row; for sign-in, 30 min | ticket | [robot-check.md](robot-check.md) |
+| `job_robot_leak` | Whether a block between two robots hides them from each other | | any | page | [robot-check.md](robot-check.md) |
 | `job_events_reminders` | Not checked yet (`skip`): it records a run only when it reminds someone, always `ok`, and when it raises it leaves no row, so no row can show it failing | | | ticket | [job-failure.md](job-failure.md) |
 | `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 3 intervals (90 min) | no good run in 6 intervals (3 h) after a failure (feeds: no good run in 6 intervals) | ticket | [sync-failure.md](sync-failure.md) |
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
@@ -54,6 +56,7 @@ Alerts:
 - [Purge failure](purge-failure.md)
 - [Moderation queue too old](moderation-queue.md)
 - [Feedback not sent](feedback.md)
+- [A robot can't do what a member does](robot-check.md)
 - [Alerts don't arrive, or need setting up](alerts.md)
 
 Tasks:

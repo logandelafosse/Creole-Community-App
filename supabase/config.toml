@@ -108,6 +108,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.robot-check]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.screen-content]
 verify_jwt = false
 import_map = "./functions/deno.json"

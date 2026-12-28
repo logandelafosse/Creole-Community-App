@@ -23,6 +23,8 @@ It returns one row for each check, with the worst first. Each row has a status, 
 
 Each check also has a level. A `page` check covers something that members notice within minutes, such as push notifications. A `ticket` check can wait until the next day.
 
+Three robot accounts also try the app every five minutes on the projects where they're turned on, and their checks (`job_robot_*`) say which part stopped working. See [Robots](runbook/robot-check.md).
+
 The `health-watch` function reads these checks every five minutes, and sends an alert to a phone and by email when one starts to fail. It isn't turned on for any hosted project yet, so until then someone has to run the query. For how it works and how to turn it on, see [Alerts](runbook/alerts.md).
 
 On a new database, checks for jobs that have never run start as `warn` and then turn to `fail`, and so does `outbox_lag` once there are events to deliver. That's expected until the functions and their secrets are in place, and it's normal on a local database. `sync_sources` shows `warn` until the first sync.

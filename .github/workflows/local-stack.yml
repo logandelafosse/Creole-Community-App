@@ -2,9 +2,10 @@ name: local-stack
 
 # Starts the local Supabase stack from supabase/config.toml and seed.sql and
 # signs up an account end to end (tools/local/e2e.mjs), then posts photos in the
-# web app against the stack's real Storage (tools/local/photos.mjs). Runs when
-# those files or the photo code change, so `npm run local:start` keeps working
-# for people trying the app.
+# web app against the stack's real Storage (tools/local/photos.mjs), and runs the
+# robot check, whole and with Home broken (tools/local/robots.mjs). Runs when
+# those files, the robot check or the photo code change, so `npm run local:start`
+# keeps working for people trying the app.
 on:
   workflow_dispatch:
   pull_request:
@@ -14,6 +15,8 @@ on:
       - supabase/seed.sql
       - supabase/migrations/**
       - supabase/templates/**
+      - supabase/functions/_shared/**
+      - supabase/functions/robot-check/**
       - tools/local/**
       - packages/media/**
       - apps/mobile/src/compose/**
@@ -50,6 +53,11 @@ jobs:
           LOCAL_PUBLISHABLE_KEY=$(printf '%s' "$STATUS" | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(s.PUBLISHABLE_KEY||s.ANON_KEY||"")')
           export LOCAL_PUBLISHABLE_KEY
           node tools/local/e2e.mjs
+      - name: Robots try the app, then find what is broken on purpose
+        run: |
+          LOCAL_STATUS=$(supabase status -o json)
+          export LOCAL_STATUS
+          node tools/local/robots.mjs
       - name: Post photos in the web app
         env:
           EXPO_NO_TELEMETRY: '1'

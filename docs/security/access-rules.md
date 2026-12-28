@@ -168,6 +168,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.record_feedback_issue(uuid, integer)` |
 | `api.record_receipts(jsonb)` |
 | `api.record_screening(text, uuid, text, jsonb)` |
+| `api.robots()` |
 | `api.save_link_preview(text, text, text, text)` |
 | `api.screening_backlog(integer, integer)` |
 | `api.screening_subject(text, uuid)` |
@@ -537,6 +538,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.report(text, uuid, text, text)` | `auth.uid x2`, `moderation.report`, `kv:unauthenticated` |
 | `api.request_deletion()` | `auth.uid`, `identity.request_deletion`, `kv:unauthenticated` |
 | `api.request_link_preview(text)` | `auth.uid x2`, `content.request_link_preview`, `kv:unauthenticated` |
+| `api.robots()` | none |
 | `api.save_link_preview(text, text, text, text)` | none |
 | `api.save_ui_language(text)` | `auth.uid`, `kv:forbidden`, `kv:invalid`, `kv:not_found`, `kv:unauthenticated` |
 | `api.screening_backlog(integer, integer)` | none |
@@ -906,10 +908,14 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `ops.health_watch_tick(boolean)` | none |
 | `ops.mark_alerts(jsonb)` | none |
 | `ops.prune_tick()` | none |
+| `ops.robot_check_tick()` | none |
+| `ops.robot_enabled()` | none |
+| `ops.robots()` | `actors.actor_of x2`, `actors.hidden_robot`, `groups.is_robots`, `moderation.is_hidden('post')` |
 | `ops.roll_up_sli(date)` | `kv:invalid` |
 | `ops.run_check(ops.expectations)` | `identity.is_last_admin` |
 | `ops.sli_daily_tick()` | none |
 | `ops.sli_report(integer, date)` | none |
+| `ops.switch_robot(boolean)` | `kv:invalid` |
 | `ops.take_sli_days()` | none |
 | `ops.unwatched_cron_jobs()` | none |
 | `ops.weekly_report(date)` | `identity.is_robot x4` |

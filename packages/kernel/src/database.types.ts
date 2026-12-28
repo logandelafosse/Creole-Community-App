@@ -566,6 +566,9 @@ export type Database = {
               "cached": boolean,"fetched_at": string,"image_url": string,"max_bytes": number,"max_redirects": number,"site_name": string,"timeout_ms": number,"title": string
             }[]
                            },
+"robots":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "save_link_preview":
 { Args: { "page_image_url"?: string,"page_site_name"?: string,"page_title"?: string,"url": string }; Returns: {
               "fetched_at": string,"image_url": string,"site_name": string,"title": string
