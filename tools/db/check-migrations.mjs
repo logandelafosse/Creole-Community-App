@@ -42,7 +42,8 @@ export function migrationProblems(nameStatus, renames = []) {
 const number = (name) => (/^(\d{4})_/.exec(name) ?? [])[1];
 
 /** Problems with migration numbers: `base` and `here` are file names. */
-export function numberProblems(base, here) {
+// `renames`: approved ones, as above. A renamed file is not one the branch hasn't seen.
+export function numberProblems(base, here, renames = []) {
   const problems = [];
   const seen = new Map();
   for (const name of here.filter(number)) {
@@ -55,7 +56,10 @@ export function numberProblems(base, here) {
   const added = here.filter((f) => number(f) && !onBase.has(f));
   // A migration written before the base's newest one can bring back an older version of the same
   // function, with a check gone from it that docs/security/access-rules.md still lists.
-  const unseen = base.filter((f) => number(f) && !here.includes(f));
+  const unseen = base.filter(
+    (f) =>
+      number(f) && !here.includes(f) && !renames.some((r) => r.from === f && here.includes(r.to)),
+  );
   if (added.length && unseen.length) {
     problems.push(
       `The base has migrations that this branch hasn't seen (${unseen.join(', ')}). ` +
@@ -85,7 +89,10 @@ function main() {
     .filter(Boolean)
     .map((p) => p.slice(MIGRATIONS.length));
   const hereNames = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql'));
-  const problems = [...migrationProblems(out, renames), ...numberProblems(baseNames, hereNames)];
+  const problems = [
+    ...migrationProblems(out, renames),
+    ...numberProblems(baseNames, hereNames, renames),
+  ];
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);

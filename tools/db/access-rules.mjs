@@ -4,6 +4,7 @@
 //   node tools/db/access-rules.mjs <connection-url>          # print the page
 //   node tools/db/access-rules.mjs <connection-url> --check  # fail when the committed page differs
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -53,7 +54,8 @@ select jsonb_build_object(
   'triggers', (
     select coalesce(jsonb_agg(jsonb_build_object(
       'table', c.relnamespace::regnamespace || '.' || c.relname, 'name', t.tgname,
-      'function', p.pronamespace::regnamespace || '.' || p.proname, 'on', t.tgenabled in ('O', 'A'))), '[]')
+      'function', p.pronamespace::regnamespace || '.' || p.proname, 'body', p.prosrc,
+      'def', pg_get_triggerdef(t.oid), 'on', t.tgenabled in ('O', 'A'))), '[]')
     from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
     where not t.tgisinternal and p.pronamespace in (select oid from app)),
   'functions', (
@@ -85,7 +87,7 @@ const DECIDES =
 /** The functions worth naming in another one: those that decide, and those that can refuse. */
 export function asking(functions) {
   const refuses = (body) =>
-    [...plainSql(body).matchAll(/'kv:([a-z_]+)/g)].some(([, code]) => code !== 'invalid');
+    [...plainSql(body).matchAll(/'kv:([a-z_%]+)/g)].some(([, code]) => code !== 'invalid');
   return new Set(
     functions
       .filter((f) => DECIDES.test(f.name.split('.')[1]) || refuses(f.body))
@@ -115,7 +117,7 @@ export function checksIn(body, known) {
     const words = text.slice(m.index + m[0].length, end).match(/'(?:[^']|'')*'/g) ?? [];
     found.push(words.length ? `${name}(${words.join(', ')})` : name);
   }
-  for (const [, code] of text.matchAll(/'(kv:[a-z_]+)/g)) found.push(code);
+  for (const [, code] of text.matchAll(/'(kv:[a-z_%]+)/g)) found.push(code);
   const count = new Map();
   for (const one of found) count.set(one, (count.get(one) ?? 0) + 1);
   return [...count]
@@ -238,17 +240,31 @@ ${table(
 
 ## Tables that neither visitors nor members can reach
 
-${shut.map((t) => `- ${code(t.name)}${t.rls ? '' : ': row rules **off**'}`).join('\n') || 'None.'}
+${table(
+  ['Table', 'Row rules'],
+  shut.map((t) => [code(t.name), t.rls ? 'on' : '**off**']),
+)}
 
 ## Triggers
 
-These run by themselves when a row changes. Some of them refuse a change that would break a rule.
+These run by themselves when a row changes. Some of them refuse a change that would break a rule. The last column changes when the code that runs does.
 
 ${table(
-  ['Table', 'Trigger', 'Runs', 'State'],
+  ['Table', 'Trigger', 'When it runs', 'State', 'Code'],
   [...triggers]
     .sort((a, b) => (a.table + ' ' + a.name < b.table + ' ' + b.name ? -1 : 1))
-    .map((t) => [code(t.table), code(t.name), code(t.function), t.on ? 'on' : '**off**']),
+    .map((t) => [
+      code(t.table),
+      code(t.name),
+      code(t.def.replace(/^CREATE (CONSTRAINT )?TRIGGER \S+ /, '')),
+      t.on ? 'on' : '**off**',
+      code(
+        createHash('sha256')
+          .update(flat(plainSql(t.body)))
+          .digest('hex')
+          .slice(0, 8),
+      ),
+    ]),
 )}
 
 ## Functions behind the API that members' own rights can run
@@ -262,7 +278,7 @@ ${table(
 
 ## The checks inside each function
 
-Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
+Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give (\`kv:%\` when another function chose which). A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
 
 ${table(
   ['Function', 'Checks and refusals'],

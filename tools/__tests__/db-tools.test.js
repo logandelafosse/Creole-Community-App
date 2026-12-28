@@ -389,7 +389,8 @@ describe('approved migration renames', () => {
 });
 
 describe('migration numbers', () => {
-  const numbers = (base, here) => call('check-migrations.mjs', 'numberProblems', base, here);
+  const numbers = (base, here, renames = []) =>
+    call('check-migrations.mjs', 'numberProblems', base, here, renames);
 
   test('two files with one number fail', () => {
     const here = ['0066_a.sql', '0067_b.sql', '0067_c.sql'];
@@ -412,6 +413,10 @@ describe('migration numbers', () => {
     expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql', '0068_b.sql'])).toEqual([
       expect.stringContaining("hasn't seen (0067_x.sql)"),
     ]);
+    // The owner approved another number for it, to repair two with the same one.
+    const renames = [{ from: '0067_x.sql', to: '0069_x.sql' }];
+    const base = ['0066_a.sql', '0067_x.sql', '0068_b.sql'];
+    expect(numbers(base, ['0066_a.sql', '0068_b.sql', '0069_x.sql'], renames)).toEqual([]);
     // Without a migration of its own, the branch can't bring back an older function.
     expect(numbers(['0066_a.sql', '0067_x.sql'], ['0066_a.sql'])).toEqual([]);
   });

@@ -13,23 +13,25 @@ const cellsOf = (line) =>
 function sections(page) {
   const found = {};
   let heading = '';
-  for (const line of (page ?? '').split('\n')) {
+  for (const line of (page ?? '').split(/\r?\n/)) {
     if (line.startsWith('## ')) found[(heading = line.slice(3))] = [];
     else if (/^\| `/.test(line)) found[heading]?.push(cellsOf(line));
-    else if (/^- `/.test(line)) found[heading]?.push([line.slice(2)]);
   }
   return found;
 }
 
-/** How often each check and refusal stands in a function, whatever its arguments. */
-function checksByFunction(rows = []) {
+const nameOf = (label) => label.replace(/\(.*$/, '').replace(/`/g, '');
+
+/** How often each check and refusal stands in a function, whatever its arguments (or `by` label). */
+function checksByFunction(rows, by = nameOf) {
   const all = new Map();
-  for (const [label, list] of rows) {
-    const name = label.replace(/\(.*$/, '').replace(/`/g, '');
+  for (const [label, list = ''] of rows) {
+    const name = by(label);
     const checks = all.get(name) ?? new Map();
     for (const [, text] of list.matchAll(/`([^`]+)`/g)) {
       const [, check, times] = /^(.*?)(?: x(\d+))?$/.exec(text);
-      checks.set(check, (checks.get(check) ?? 0) + Number(times ?? 1));
+      // Who is asking can be looked up once and kept, so how often says nothing.
+      checks.set(check, check === 'auth.uid' ? 1 : (checks.get(check) ?? 0) + Number(times ?? 1));
     }
     all.set(name, checks);
   }
@@ -41,17 +43,21 @@ const RULES = 'Row rules';
 const PER_TABLE = [RULES, 'Triggers'];
 const REACHED = 'Tables that visitors or members can reach';
 const SHUT = 'Tables that neither visitors nor members can reach';
+const INNER = "Functions behind the API that members' own rights can run";
 const CALLS = ['What only the server can call', 'What members can call', 'What visitors can call'];
 // What is gone from here can't be called or read any more, so nothing is lost with it.
-const MAY_GO = [...CALLS, REACHED, SHUT];
-
-const nameOf = (label) => label.replace(/\(.*$/, '').replace(/`/g, '');
+const MAY_GO = [...CALLS, INNER, REACHED, SHUT];
 
 /** What the new page no longer protects, one line for each; empty when nothing went. */
 export function lostRules(before, after) {
   const [old, now] = [sections(before), sections(after)];
   const rows = (page, heading) => page[heading] ?? [];
   const lost = [];
+  if (after) {
+    for (const heading of Object.keys(old)) {
+      if (!now[heading]) lost.push(`The page's part "${heading}" is gone`);
+    }
+  }
 
   // Checks and refusals inside each function.
   const [had, has] = [checksByFunction(rows(old, CHECKS)), checksByFunction(rows(now, CHECKS))];
@@ -73,23 +79,36 @@ export function lostRules(before, after) {
   }
 
   // Who can call what: a function that more people can call, or a new one that asks nothing.
-  const level = (page) => {
+  const level = (page, by = (label) => label) => {
     const found = new Map();
     CALLS.forEach((heading, n) =>
-      rows(page, heading).forEach(([label]) => {
-        const name = nameOf(label);
-        found.set(name, Math.max(found.get(name) ?? 0, n));
-      }),
+      rows(page, heading).forEach(([label]) =>
+        found.set(by(label), Math.max(found.get(by(label)) ?? 0, n)),
+      ),
     );
     return found;
   };
   if (before) {
-    const was = level(old);
-    for (const [name, n] of level(now)) {
-      if (was.has(name) && n > was.get(name)) {
-        lost.push(`${name}: ${CALLS[n].slice(5, -9)} can call it now`);
-      } else if (!was.has(name) && n > 0 && !has.get(name)?.size) {
-        lost.push(`${name} is new, ${CALLS[n].slice(5, -9)} can call it, and it checks nothing`);
+    const [was, wasByName, is] = [level(old), level(old, nameOf), level(now)];
+    const own = checksByFunction(rows(now, CHECKS), (label) => label);
+    const asks = (checks) => [...(checks?.keys() ?? [])].some((check) => check !== 'kv:invalid');
+    for (const [label, n] of is) {
+      const name = nameOf(label);
+      const people = CALLS[n].slice(5, -9);
+      // The same function with other arguments: its old line is gone.
+      const moved = [...was.keys()].some((one) => nameOf(one) === name && !is.has(one));
+      const before = was.get(label) ?? (moved ? wasByName.get(name) : undefined);
+      if (n > before) lost.push(`${name}: ${people} can call it now`);
+      else if (before === undefined && n > 0 && !asks(own.get(label))) {
+        lost.push(`${name} is new, ${people} can call it, and it checks nothing`);
+      }
+    }
+    // Not in the API, and still: a function that was there, and that members' rights can run now.
+    const [ran, known] = [new Set(), new Set(rows(old, CHECKS).map(([label]) => label))];
+    for (const [label] of rows(old, INNER)) ran.add(label);
+    for (const [label] of rows(now, INNER)) {
+      if (known.has(label) && !ran.has(label)) {
+        lost.push(`${nameOf(label)}: members' own rights can run it now`);
       }
     }
   }
@@ -97,13 +116,13 @@ export function lostRules(before, after) {
   const tablesOf = (page) =>
     new Set([...rows(page, REACHED), ...rows(page, SHUT)].map(([table]) => table));
   const [tablesThen, tablesNow] = [tablesOf(old), tablesOf(now)];
-  // Storage and Realtime are Supabase's tables: always there, and on no list above.
-  const theirs = (table) => /^`(storage|realtime)\./.test(table);
+  // Supabase's own tables: always there, and on no list above.
+  const theirs = (table) => /^`(auth|storage|realtime)\./.test(table);
 
   // Everything else, line by line. The first two cells name a row rule or a trigger.
   const key = (heading, row) => (PER_TABLE.includes(heading) ? row.slice(0, 2).join(' ') : row[0]);
   for (const [heading, lines] of Object.entries(old)) {
-    if (heading === CHECKS) continue;
+    if (heading === CHECKS || (after && !now[heading])) continue;
     const next = new Map(rows(now, heading).map((row) => [key(heading, row), row.join('|')]));
     for (const row of lines) {
       const line = next.get(key(heading, row));
@@ -112,7 +131,7 @@ export function lostRules(before, after) {
         // Its table is gone too, or can be reached now.
         const tableStays = tablesNow.has(row[0]) || theirs(row[0]);
         const goes = PER_TABLE.includes(heading) || heading === SHUT;
-        if (goes ? !tableStays : MAY_GO.includes(heading) || /^Functions/.test(heading)) continue;
+        if (goes ? !tableStays : MAY_GO.includes(heading)) continue;
       }
       const what = line === undefined && heading !== SHUT ? 'is gone' : 'changed';
       lost.push(`${heading}: ${key(heading, row)} ${what}`);

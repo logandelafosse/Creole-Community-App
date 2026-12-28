@@ -55,6 +55,10 @@ describe('what a function checks', () => {
   });
 });
 
+test('a refusal that another function chose', () => {
+  expect(checks("raise exception 'kv:%', problem")).toEqual(['kv:%']);
+});
+
 test('the functions that count as checks: by their name, or because they can refuse', () => {
   const functions = [
     { name: 'groups.can_post', body: 'select true' },
@@ -68,6 +72,7 @@ test('the functions that count as checks: by their name, or because they can ref
   ]);
 });
 
+const DEF = 'CREATE TRIGGER keep BEFORE DELETE ON x FOR EACH ROW EXECUTE FUNCTION y()';
 const world = {
   relations: [
     { name: 'groups.groups', view: false, rls: true, rights: { authenticated: ['read'] } },
@@ -84,8 +89,9 @@ const world = {
     },
   ],
   triggers: [
-    { table: 'groups.groups', name: 'keep', function: 'groups.kept', on: true },
-    { table: 'groups.removals', name: 'keep', function: 'groups.kept', on: true },
+    { table: 'groups.groups', name: 'keep', def: DEF, body: 'return new;', on: true },
+    { table: 'groups.removals', name: 'keep', def: DEF, body: 'return new;', on: true },
+    { table: 'auth.users', name: 'keep', def: DEF, body: 'return new;', on: true },
   ],
   functions: [
     fn('api.join', 'uuid', "perform moderation.admit('join');", ['authenticated']),
@@ -193,8 +199,38 @@ describe('a change that takes a protection away', () => {
     ],
     [
       'a trigger that is gone',
-      (w) => w.triggers.pop(),
-      ['Triggers: `groups.removals` `keep` is gone'],
+      (w) => w.triggers.splice(1, 2),
+      ['Triggers: `auth.users` `keep` is gone', 'Triggers: `groups.removals` `keep` is gone'],
+    ],
+    [
+      'when a trigger runs',
+      (w) => (w.triggers[0].def = DEF.replace('FOR EACH ROW', 'FOR EACH ROW WHEN (false)')),
+      ['Triggers: `groups.groups` `keep` changed'],
+    ],
+    [
+      'the code that a trigger runs',
+      (w) => (w.triggers[0].body = 'return old;'),
+      ['Triggers: `groups.groups` `keep` changed'],
+    ],
+    [
+      'the same name with other arguments, and no check',
+      (w) => w.functions.push(fn('api.join', 'uuid, text', '', ['authenticated'])),
+      ['api.join is new, members can call it, and it checks nothing'],
+    ],
+    [
+      'a new function that only checks its input',
+      (w) => w.functions.push(fn('api.leave', 'uuid', "'kv:invalid'", ['authenticated'])),
+      ['api.leave is new, members can call it, and it checks nothing'],
+    ],
+    [
+      "members' own rights can run an inner function",
+      (w) => (find(w.functions, 'groups.leave').who = ['authenticated']),
+      ["groups.leave: members' own rights can run it now"],
+    ],
+    [
+      'row rules off on a table that nobody reaches',
+      (w) => (find(w.relations, 'groups.removals').rls = false),
+      ['Tables that neither visitors nor members can reach: `groups.removals` changed'],
     ],
     [
       'one more row rule on a table that was there',
@@ -203,6 +239,12 @@ describe('a change that takes a protection away', () => {
     ],
   ])('%s', (_, change, expected) => {
     expect(lost(page(change))).toEqual(expected);
+  });
+
+  test('a part of the page', () => {
+    expect(lost(page().replace('## The checks inside', '## Checks inside'))).toEqual([
+      'The page\'s part "The checks inside each function" is gone',
+    ]);
   });
 
   test('the whole page', () => {
@@ -237,7 +279,7 @@ describe('a change that takes nothing away', () => {
       'a table that is gone, with its trigger',
       (w) => {
         w.relations.splice(1, 1);
-        w.triggers.pop();
+        w.triggers.splice(1, 1);
       },
     ],
     [
@@ -253,6 +295,16 @@ describe('a change that takes nothing away', () => {
     ],
   ])('%s', (_, change) => {
     expect(lost(page(change))).toEqual([]);
+  });
+
+  test('who is asking, looked up once in place of twice', () => {
+    const before = page((w) => (w.functions[0].body += 'auth.uid() auth.uid()'));
+    expect(
+      lost(
+        page((w) => (w.functions[0].body += 'auth.uid()')),
+        before,
+      ),
+    ).toEqual([]);
   });
 
   test('the first version of the page', () => {

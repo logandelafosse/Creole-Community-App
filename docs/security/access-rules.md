@@ -253,101 +253,103 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 
 ## Tables that neither visitors nor members can reach
 
-- `content.link_previews`
-- `content.post_revisions`
-- `content.reaction_kinds`
-- `content.reactions`
-- `content.subject_texts`
-- `events.events`
-- `events.reminders`
-- `events.rsvps`
-- `feed.feed_suggestions`
-- `feed.suggestions_done`
-- `feedback.erasures`
-- `feedback.issue_links`
-- `feedback.member_codes`
-- `feedback.submissions`
-- `graph.blocks`
-- `graph.follows`
-- `graph.mutes`
-- `groups.groups`
-- `groups.join_requests`
-- `groups.memberships`
-- `groups.removals`
-- `groups.robot_groups`
-- `identity.apple_token_attempts`
-- `identity.apple_tokens`
-- `identity.invite_attempts`
-- `identity.invite_codes`
-- `identity.invite_redemptions`
-- `identity.robots`
-- `kernel.config`
-- `kernel.domain_events`
-- `kernel.invariant_exemptions`
-- `kernel.job_runs`
-- `kernel.purge_steps`
-- `kernel.request_keys`
-- `kernel.write_rpcs`
-- `library.languages`
-- `library.providers`
-- `library.resource_types`
-- `library.resources`
-- `media.referrers`
-- `messaging.conversations`
-- `messaging.message_policies`
-- `messaging.messages`
-- `messaging.participants`
-- `messaging.read_cursors`
-- `moderation.actions`
-- `moderation.cases`
-- `moderation.evidence`
-- `moderation.hidden_subjects`
-- `moderation.rate_counters`
-- `moderation.reason_codes`
-- `moderation.reports`
-- `moderation.sanctions`
-- `moderation.scopes`
-- `moderation.screening_types`
-- `moderation.screenings`
-- `moderation.subject_types`
-- `moderation.word_filter`
-- `notifications.delivered_events`
-- `notifications.notification_types`
-- `notifications.notifications`
-- `notifications.preferences`
-- `notifications.push_queue`
-- `notifications.push_tickets`
-- `notifications.push_tokens`
-- `ops.alerts`
-- `ops.expectations`
-- `ops.sli_daily`
-- `ops.slis`
-- `sources.articles`
-- `sources.sources`
-- `sources.sync_state`
+| Table | Row rules |
+| --- | --- |
+| `content.link_previews` | on |
+| `content.post_revisions` | on |
+| `content.reaction_kinds` | on |
+| `content.reactions` | on |
+| `content.subject_texts` | on |
+| `events.events` | on |
+| `events.reminders` | on |
+| `events.rsvps` | on |
+| `feed.feed_suggestions` | on |
+| `feed.suggestions_done` | on |
+| `feedback.erasures` | on |
+| `feedback.issue_links` | on |
+| `feedback.member_codes` | on |
+| `feedback.submissions` | on |
+| `graph.blocks` | on |
+| `graph.follows` | on |
+| `graph.mutes` | on |
+| `groups.groups` | on |
+| `groups.join_requests` | on |
+| `groups.memberships` | on |
+| `groups.removals` | on |
+| `groups.robot_groups` | on |
+| `identity.apple_token_attempts` | on |
+| `identity.apple_tokens` | on |
+| `identity.invite_attempts` | on |
+| `identity.invite_codes` | on |
+| `identity.invite_redemptions` | on |
+| `identity.robots` | on |
+| `kernel.config` | on |
+| `kernel.domain_events` | on |
+| `kernel.invariant_exemptions` | on |
+| `kernel.job_runs` | on |
+| `kernel.purge_steps` | on |
+| `kernel.request_keys` | on |
+| `kernel.write_rpcs` | on |
+| `library.languages` | on |
+| `library.providers` | on |
+| `library.resource_types` | on |
+| `library.resources` | on |
+| `media.referrers` | on |
+| `messaging.conversations` | on |
+| `messaging.message_policies` | on |
+| `messaging.messages` | on |
+| `messaging.participants` | on |
+| `messaging.read_cursors` | on |
+| `moderation.actions` | on |
+| `moderation.cases` | on |
+| `moderation.evidence` | on |
+| `moderation.hidden_subjects` | on |
+| `moderation.rate_counters` | on |
+| `moderation.reason_codes` | on |
+| `moderation.reports` | on |
+| `moderation.sanctions` | on |
+| `moderation.scopes` | on |
+| `moderation.screening_types` | on |
+| `moderation.screenings` | on |
+| `moderation.subject_types` | on |
+| `moderation.word_filter` | on |
+| `notifications.delivered_events` | on |
+| `notifications.notification_types` | on |
+| `notifications.notifications` | on |
+| `notifications.preferences` | on |
+| `notifications.push_queue` | on |
+| `notifications.push_tickets` | on |
+| `notifications.push_tokens` | on |
+| `ops.alerts` | on |
+| `ops.expectations` | on |
+| `ops.sli_daily` | on |
+| `ops.slis` | on |
+| `sources.articles` | on |
+| `sources.sources` | on |
+| `sources.sync_state` | on |
 
 ## Triggers
 
-These run by themselves when a row changes. Some of them refuse a change that would break a rule.
+These run by themselves when a row changes. Some of them refuse a change that would break a rule. The last column changes when the code that runs does.
 
-| Table | Trigger | Runs | State |
-| --- | --- | --- | --- |
-| `auth.users` | `keep_password_empty_identity` | `identity.keep_password_empty` | on |
-| `auth.users` | `on_auth_user_created_identity` | `identity.on_auth_user_created` | on |
-| `content.comments` | `comments_held` | `content.open_hold_case` | on |
-| `content.posts` | `posts_held` | `content.open_hold_case` | on |
-| `events.events` | `events_check_times` | `events.check_times` | on |
-| `feedback.issue_links` | `queue_erasure` | `feedback.queue_link_erasure` | on |
-| `feedback.submissions` | `queue_erasure` | `feedback.queue_item_erasure` | on |
-| `identity.accounts` | `accounts_guard_access_state` | `identity.guard_access_state` | on |
-| `identity.accounts` | `accounts_member_actor` | `actors.on_account_state` | on |
-| `identity.apple_tokens` | `apple_token_gone` | `identity.apple_token_gone` | on |
-| `messaging.messages` | `messages_broadcast` | `messaging.broadcast_message` | on |
-| `moderation.actions` | `actions_append_only` | `moderation.actions_append_only` | on |
-| `moderation.actions` | `actions_no_truncate` | `moderation.actions_append_only` | on |
-| `moderation.actions` | `actions_subject_account` | `moderation.actions_subject_account` | on |
-| `moderation.evidence` | `evidence_account` | `moderation.evidence_account` | on |
-| `notifications.notifications` | `queue_push` | `notifications.queue_push` | on |
+| Table | Trigger | When it runs | State | Code |
+| --- | --- | --- | --- | --- |
+| `auth.users` | `keep_password_empty_identity` | `BEFORE INSERT OR UPDATE OF encrypted_password ON auth.users FOR EACH ROW WHEN (((new.encrypted_password)::text <> ''::text)) EXECUTE FUNCTION identity.keep_password_empty()` | on | `c0408711` |
+| `auth.users` | `on_auth_user_created_identity` | `AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION identity.on_auth_user_created()` | on | `e6fc1880` |
+| `content.comments` | `comments_held` | `AFTER INSERT ON content.comments FOR EACH ROW WHEN ((new.state = 'held'::text)) EXECUTE FUNCTION content.open_hold_case()` | on | `88511f30` |
+| `content.posts` | `posts_held` | `AFTER INSERT OR UPDATE OF text, subject_preview ON content.posts FOR EACH ROW WHEN ((new.state = 'held'::text)) EXECUTE FUNCTION content.open_hold_case()` | on | `88511f30` |
+| `events.events` | `events_check_times` | `BEFORE INSERT OR UPDATE OF starts_at, ends_at ON events.events FOR EACH ROW EXECUTE FUNCTION events.check_times()` | on | `5fbcf47f` |
+| `feedback.issue_links` | `queue_erasure` | `BEFORE DELETE ON feedback.issue_links FOR EACH ROW EXECUTE FUNCTION feedback.queue_link_erasure()` | on | `a8f1b183` |
+| `feedback.submissions` | `queue_erasure` | `BEFORE DELETE ON feedback.submissions FOR EACH ROW EXECUTE FUNCTION feedback.queue_item_erasure()` | on | `aa6c8df5` |
+| `identity.accounts` | `accounts_guard_access_state` | `BEFORE INSERT OR UPDATE ON identity.accounts FOR EACH ROW EXECUTE FUNCTION identity.guard_access_state()` | on | `71747864` |
+| `identity.accounts` | `accounts_member_actor` | `AFTER UPDATE OF access_state ON identity.accounts FOR EACH ROW WHEN ((old.access_state IS DISTINCT FROM new.access_state)) EXECUTE FUNCTION actors.on_account_state()` | on | `b0d566ec` |
+| `identity.apple_tokens` | `apple_token_gone` | `AFTER DELETE ON identity.apple_tokens FOR EACH ROW EXECUTE FUNCTION identity.apple_token_gone()` | on | `8f6a4960` |
+| `messaging.messages` | `messages_broadcast` | `AFTER INSERT OR UPDATE OF state ON messaging.messages FOR EACH ROW EXECUTE FUNCTION messaging.broadcast_message()` | on | `17107952` |
+| `moderation.actions` | `actions_append_only` | `BEFORE DELETE OR UPDATE ON moderation.actions FOR EACH ROW EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
+| `moderation.actions` | `actions_no_truncate` | `BEFORE TRUNCATE ON moderation.actions FOR EACH STATEMENT EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
+| `moderation.actions` | `actions_subject_account` | `BEFORE INSERT ON moderation.actions FOR EACH ROW EXECUTE FUNCTION moderation.actions_subject_account()` | on | `7b3dbbde` |
+| `moderation.evidence` | `evidence_account` | `BEFORE INSERT ON moderation.evidence FOR EACH ROW EXECUTE FUNCTION moderation.evidence_account()` | on | `cff0d0c1` |
+| `notifications.notifications` | `queue_push` | `AFTER INSERT OR UPDATE OF created_at ON notifications.notifications FOR EACH ROW EXECUTE FUNCTION notifications.queue_push()` | on | `3d8ecb7a` |
 
 ## Functions behind the API that members' own rights can run
 
@@ -387,7 +389,7 @@ The row rules and views need most of these, and the rest are older. The API does
 
 ## The checks inside each function
 
-Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give. A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
+Each call to a function that says who is asking, or that can refuse, with the fixed words in it, and each refusal the function itself can give (`kv:%` when another function chose which). A function with no check of its own says "none": the functions that call it, or that it calls, ask instead. This can't tell whether a check is still used the right way: the tests do that.
 
 | Function | Checks and refusals |
 | --- | --- |
@@ -698,7 +700,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `groups.can_create_group(uuid)` | `groups.me`, `identity.has_role('admin')` |
 | `groups.can_post(uuid, uuid)` | `groups.may_ask_about`, `identity.can_participate` |
 | `groups.can_view(uuid, uuid)` | `actors.actor_of`, `groups.may_ask_about` |
-| `groups.create_group(uuid, text, text, uuid, text, text)` | `groups.can_create_group`, `groups.me`, `identity.is_robot`, `moderation.admit('group', '\n')`, `moderation.require('group', '\n')`, `kv:forbidden`, `kv:invalid x2` |
+| `groups.create_group(uuid, text, text, uuid, text, text)` | `groups.can_create_group`, `groups.me`, `identity.is_robot`, `moderation.admit('group', '\n')`, `moderation.require('group', '\n')`, `kv:%`, `kv:forbidden`, `kv:invalid x2` |
 | `groups.decide_join_request(uuid, uuid, boolean)` | `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:already_decided`, `kv:invalid`, `kv:not_found x2` |
 | `groups.get_group(uuid, uuid)` | `groups.can_post`, `groups.hidden_from`, `groups.me` |
 | `groups.group_members(uuid, uuid, timestamp with time zone, uuid, integer)` | `graph.hidden_between`, `groups.me`, `groups.sees_past_block`, `moderation.is_hidden('profile')`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
@@ -755,7 +757,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `identity.request_deletion(uuid)` | `identity.advance('request_deletion')`, `identity.is_last_admin`, `kv:invalid_transition`, `kv:last_admin` |
 | `identity.require_admin()` | `auth.uid`, `identity.has_role('admin')`, `kv:forbidden`, `kv:not_active`, `kv:unauthenticated` |
 | `identity.require_for_safety(uuid)` | `identity.require_participant` |
-| `identity.require_participant(uuid)` | `identity.participation_problem` |
+| `identity.require_participant(uuid)` | `identity.participation_problem`, `kv:%` |
 | `identity.require_purge_due(uuid)` | `identity.is_last_admin`, `kv:last_admin`, `kv:not_due` |
 | `identity.rules_accepted(uuid)` | none |
 | `identity.store_apple_token(uuid, text)` | `kv:invalid`, `kv:not_found` |
@@ -793,12 +795,12 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `media.register_media(uuid, uuid, text, integer, integer, integer)` | `identity.require_participant`, `moderation.admit('feedback', 'feedback', 'photo')`, `moderation.require('feedback', 'feedback', 'photo')`, `kv:conflict`, `kv:invalid x2`, `kv:not_found` |
 | `media.unrecognised_uploads()` | none |
 | `media.unregistered_uploads(integer)` | none |
-| `messaging.add_to_group_chat(uuid, uuid, uuid)` | `actors.actor_of`, `messaging.is_participant x2`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:conversation_closed`, `kv:forbidden`, `kv:not_accepting_messages`, `kv:not_found` |
+| `messaging.add_to_group_chat(uuid, uuid, uuid)` | `actors.actor_of`, `messaging.is_participant x2`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:%`, `kv:conversation_closed`, `kv:forbidden`, `kv:not_accepting_messages`, `kv:not_found` |
 | `messaging.avatar_visible(uuid)` | `actors.actor_of`, `auth.uid`, `moderation.is_hidden('profile')` |
 | `messaging.broadcast_message()` | none |
 | `messaging.can_message(uuid, uuid)` | `graph.me`, `messaging.refusal` |
 | `messaging.channel_events(messaging.messages)` | `graph.blocked_between`, `identity.can_participate`, `messaging.visible_to` |
-| `messaging.create_group_chat(uuid, uuid[], text)` | `actors.actor_of`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:blocked_term`, `kv:invalid` |
+| `messaging.create_group_chat(uuid, uuid[], text)` | `actors.actor_of`, `messaging.refusal`, `messaging.require_room`, `moderation.admit('message')`, `moderation.require('message')`, `kv:%`, `kv:blocked_term`, `kv:invalid` |
 | `messaging.direct_between(uuid, uuid)` | none |
 | `messaging.ensure_realtime_policy()` | `messaging.may_join` |
 | `messaging.get_message_policy(uuid)` | `graph.me` |
@@ -810,7 +812,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `messaging.list_messages(uuid, uuid, timestamp with time zone, uuid)` | `graph.me`, `messaging.is_participant`, `messaging.visible_to`, `kv:invalid`, `kv:not_found` |
 | `messaging.mark_read(uuid, uuid, uuid)` | `graph.me`, `messaging.is_participant`, `messaging.visible_to`, `kv:not_found` |
 | `messaging.may_join(text)` | `auth.uid`, `identity.can_participate` |
-| `messaging.may_send(uuid, uuid, uuid, moderation.admission)` | `messaging.refusal`, `moderation.require` |
+| `messaging.may_send(uuid, uuid, uuid, moderation.admission)` | `messaging.refusal`, `moderation.require`, `kv:%` |
 | `messaging.message_owner(uuid)` | none |
 | `messaging.message_snapshot(uuid)` | `actors.actor_of`, `auth.uid x3`, `messaging.is_participant`, `messaging.visible_to x2` |
 | `messaging.open_direct(uuid, uuid)` | `actors.actor_of`, `messaging.may_send('message')`, `moderation.admit('message')` |
@@ -858,7 +860,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `moderation.purge_account(uuid)` | `actors.actor_of` |
 | `moderation.record_screening(text, uuid, text, jsonb)` | `kv:invalid` |
 | `moderation.report(uuid, text, uuid, text, text)` | `identity.require_participant`, `moderation.admit('report')`, `moderation.require('report')`, `kv:invalid x2`, `kv:not_found` |
-| `moderation.require(moderation.admission)` | none |
+| `moderation.require(moderation.admission)` | `kv:%` |
 | `moderation.screening_case(text, uuid, boolean)` | none |
 | `moderation.screening_subject(text, uuid)` | `kv:invalid` |
 | `moderation.screening_sweep_tick()` | none |
