@@ -17,6 +17,7 @@ import type { Robot, RobotAdapter, Robots, SignedIn } from './handler.ts';
 
 /** The goal's own limit (monitoring plan): no answer in 30 seconds is a failure. */
 export const STORY_MS = 30_000;
+export const RECORD_MS = 5_000;
 
 const JOB_NAMES = ['writer', 'reader', 'keeper'] as const;
 const ADDRESS = /^robot-(writer|reader|keeper)-[0-9a-f-]{36}@robots\.invalid$/;
@@ -176,8 +177,12 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
     }
     // Nothing else would ever remove them. If they did get on the list and only the answer
     // was lost, this takes them off it, and the next run makes others.
-    for (const id of Object.values(made)) await admin.deleteUser(id);
-    log('error', 'robots_not_made', { code });
+    let left = 0;
+    for (const id of Object.values(made)) {
+      const gone = async () => !(await admin.deleteUser(id)).error;
+      if (!((await gone()) || (await gone()))) left += 1;
+    }
+    log('error', 'robots_not_made', { code, left });
     return err(code);
   };
 
@@ -208,6 +213,7 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
 
   return {
     storyMs: STORY_MS,
+    recordMs: RECORD_MS,
     clock: deps.clock,
     robots: () => callRpc<Robots>(deps.service, 'robots'),
     // supabase-js answers with an error rather than throwing, except for a few.

@@ -257,6 +257,18 @@ Deno.test('the robots are three new accounts, taken away again when refused', as
   });
   assertEquals(await half.adapter.makeRobots(), err('network'));
   assertEquals(half.calls, [['deleteUser', 'new-1']]);
+  assertEquals(half.logs, [['error', 'robots_not_made', { code: 'network', left: 0 }]]);
+  // One that can't be taken away is tried twice, then counted in the log.
+  let deletes = 0;
+  const stuck = setup({
+    answers: { enroll_robots: { data: null, error: { code: '57014' } } },
+    admin: {
+      deleteUser: () => Promise.resolve({ error: ++deletes <= 3 ? { status: 500 } : null }),
+    },
+  });
+  await stuck.adapter.makeRobots();
+  assertEquals(deletes, 5);
+  assertEquals(stuck.logs, [['error', 'robots_not_made', { code: 'timeout', left: 1 }]]);
 });
 
 Deno.test('a sign-out that fails is in the log, with no token', async () => {

@@ -17,15 +17,18 @@ A story that takes longer than 30 seconds has failed. Mails from the sign-in cod
 
 ## First checks
 
-1. The last runs: `select job, started_at, status, error, stats from kernel.job_runs where job like 'robot-%' order by id desc limit 12;`. `error` is the step and the code, such as `load:forbidden` or `block:timeout`.
-   - `setup:...`: the robots couldn't be made or read; `robots_missing` means that one or two of them were deleted. Nothing is known about members.
+1. The last runs: `select job, started_at, status, error, stats from kernel.job_runs where job like 'robot-%' order by id desc limit 12;`. `error` is the step and the code, such as `load:forbidden`. `timeout` alone means that the whole story took more than 30 seconds.
+   - `setup:...`: the robots couldn't be made or read; `robots_missing` means that one or two of them were deleted. With `network`, `timeout` or `unknown`, the server didn't answer, so members can't get in either. With another code, nothing is known about members.
    - `reader:...` and `writer:...`: that robot couldn't sign in. `rate_limited` is Supabase Auth's limit on token verifications, `gate:not_active` means that someone suspended or deleted a robot, and `forbidden` means that an account on the list isn't one of ours.
    - `load:empty`: Home answered with no posts, though a member has posted.
    - `before:not_seen`: the two didn't see each other before the block, so it was not tried. The post that stays in the robots' group may be hidden or held.
+   - `clean:...`, `post:...` and `block:...`: the reader couldn't clear an old block, the writer couldn't make the post that stays, or the block itself was refused.
+   - `check:...`: after the block, a look at the profiles or the post got no answer.
    - `check:leak`: see `robot-leak`, whose `error` lists what still showed: `writer` or `reader` (the profile), or `post`.
    - `undo:...`: the block couldn't be taken back. The next run tries again.
-2. No runs at all: [cron job failure](job-failure.md), step 3.
-3. Sign in on a phone and try the same thing.
+2. The function's log says `robots_not_made` with `left` above 0: that many new accounts could be neither listed nor deleted. No member sees them. Find them with `select id, created_at from auth.users where email like 'robot-%@robots.invalid' and id not in (select account_id from identity.robots);` and delete them in the dashboard.
+3. No runs at all: [cron job failure](job-failure.md), step 3.
+4. Sign in on a phone and try the same thing.
 
 ## Fix
 

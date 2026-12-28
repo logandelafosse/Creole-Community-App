@@ -1,7 +1,7 @@
 -- 0156: the switch, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(32);
+select plan(35);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -103,6 +103,14 @@ select tests.make_member() as id \gset m_
 select pg_temp.as_account(:'m_id', format('select post_id::text from api.create_post(
   acting_as => %L, content_language => ''en'', text => ''Hello'')', actors.actor_of(:'m_id'))) as id \gset mp_
 select is(pg_temp.told() ->> 'home_has_posts', 'true', 'a member''s post does');
+update content.posts set in_feed = false where post_id = :'mp_id';
+select is(pg_temp.told() ->> 'home_has_posts', 'false', 'unless Home doesn''t show it');
+update content.posts set in_feed = true where post_id = :'mp_id';
+update actors.actors set status = 'inactive' where account_id = :'m_id';
+select is(pg_temp.told() ->> 'home_has_posts', 'false', 'or its writer is gone');
+update actors.actors set status = 'active' where account_id = :'m_id';
+insert into moderation.hidden_subjects (subject_type, subject_id) values ('post', :'mp_id');
+select is(pg_temp.told() ->> 'home_has_posts', 'false', 'or a moderator hid it');
 
 -- New rules must not stop the robots, and are nobody else's to accept.
 insert into identity.rules_versions (version, body_en, published_at)

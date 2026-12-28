@@ -55,6 +55,8 @@ export type Job = 'robot-sign-in' | 'robot-home' | 'robot-block' | 'robot-leak';
 export interface RobotAdapter {
   /** How long one story may take: after this a person would have given up. */
   storyMs: number;
+  /** How long reading or writing a run's record may take. */
+  recordMs: number;
   /** Milliseconds, to time a step. */
   clock(): number;
   robots(): Promise<Result<Robots>>;
@@ -162,6 +164,8 @@ async function tryBlock(
   group: string | null,
   standing: string | null,
   late: () => boolean,
+  /** What the first look saw, for when there is no time for a second. */
+  firstSaw: string[],
 ): Promise<Result<Blocked>> {
   // A run that was cut short leaves its block behind.
   const clean = await step('clean', pair.reader.unblock(pair.writerActor));
@@ -187,6 +191,8 @@ async function tryBlock(
   if (!blocked.ok) return blocked;
 
   const first = await look(pair, post);
+  // Past the limit the block is being undone, so what shows then is no leak.
+  if (!late()) firstSaw.push(...first.seen);
   if (first.seen.length === 0) {
     return first.failed ? err(`check:${first.failed}`) : ok({ ms, leaks: [], retried: false });
   }
@@ -208,12 +214,24 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
   const count = (story: Story, outcome: Outcome, code: string) =>
     metrics.push({ name: 'story', value: 1, words: { story, outcome, code, source: 'robot' } });
 
+  const start = (job: Job) => within(adapter.recordMs, () => adapter.startRun(job));
+  const finish = async (
+    run: Result<number>,
+    code: string | null,
+    stats: Record<string, number>,
+  ) => {
+    if (!run.ok) return;
+    await within(adapter.recordMs, () =>
+      adapter.finishRun(run.value, code, stats).then(() => ok(null)),
+    );
+  };
+
   /** Tries one story, records it, and counts it. */
   const tell = async <T extends { ms: number }>(
     story: Story,
     work: () => Promise<Result<T>>,
   ): Promise<T | null> => {
-    const run = await adapter.startRun(JOBS[story]);
+    const run = await start(JOBS[story]);
     const done = await work();
     const code = done.ok ? null : done.code;
     stories[story] = code ?? 'ok';
@@ -228,22 +246,22 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
       stats.ms = Math.round(done.value.ms);
       metrics.push({ name: 'story.time', value: stats.ms, words: { story, source: 'robot' } });
     }
-    if (run.ok) await adapter.finishRun(run.value, code, stats);
+    await finish(run, code, stats);
     return done.ok ? done.value : null;
   };
 
   /** Not a story: what must be there before one. Still a failed run, so that it is heard. */
   const notReady = async (code: string): Promise<Result<RobotOutput>> => {
-    const run = await adapter.startRun(JOBS.sign_in);
-    if (run.ok) await adapter.finishRun(run.value, `setup:${code}`, {});
+    await finish(await start(JOBS.sign_in), `setup:${code}`, {});
     return err(code);
   };
 
-  let told = await adapter.robots();
+  const ask = () => within(adapter.storyMs, () => adapter.robots());
+  let told = await ask();
   if (told.ok && told.value.enabled && told.value.robots === null) {
-    const made = await adapter.makeRobots();
+    const made = await within(adapter.storyMs, () => adapter.makeRobots());
     if (!made.ok) return await notReady(made.code);
-    told = await adapter.robots();
+    told = await ask();
   }
   if (!told.ok) {
     // No answer to the simplest question: nobody can sign in either, so that is what it counts as.
@@ -303,25 +321,30 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     // null: the check didn't get to its end, so it says nothing about a leak.
     const check: { done: Blocked | null } = { done: null };
     await tell('block', async () => {
+      const firstSaw: string[] = [];
       const tried = await within(adapter.storyMs, (late) =>
-        tryBlock(adapter, pair, group_id, post_id, late),
+        tryBlock(adapter, pair, group_id, post_id, late, firstSaw),
       );
       // Whatever happened, the two must see each other again.
       const undone = await step(
         'undo',
         within(adapter.storyMs, () => pair.reader.unblock(pair.writerActor)),
       );
-      if (!tried.ok) return tried;
+      if (!tried.ok) {
+        if (firstSaw.length > 0) check.done = { ms: 0, leaks: firstSaw, retried: false };
+        return tried;
+      }
       check.done = tried.value;
       if (tried.value.leaks.length > 0) return err('check:leak');
       return undone.ok ? tried : undone;
     });
     if (check.done !== null) {
       const { leaks, retried } = check.done;
-      const run = await adapter.startRun('robot-leak');
       const code = leaks.length > 0 ? `still_seen:${leaks.join('+')}` : null;
-      const stats = { seen: leaks.length, retried: Number(retried) };
-      if (run.ok) await adapter.finishRun(run.value, code, stats);
+      await finish(await start('robot-leak'), code, {
+        seen: leaks.length,
+        retried: Number(retried),
+      });
     }
     return ok({ enabled: true, stories });
   } finally {

@@ -36,6 +36,7 @@ function setup(world: World = {}) {
   const calls: string[] = [];
   const runs: string[] = [];
   const metrics: Metric[] = [];
+  const leakStats: Record<string, number>[] = [];
   let blocked = false;
   let time = 0;
   const jobs: string[] = [];
@@ -68,6 +69,7 @@ function setup(world: World = {}) {
   });
   const adapter: RobotAdapter = {
     storyMs: 40,
+    recordMs: 40,
     clock: () => (time += 100),
     robots: () => Promise.resolve((told.length > 1 ? told.shift() : told[0]) ?? err('unknown')),
     makeRobots: () => {
@@ -77,7 +79,8 @@ function setup(world: World = {}) {
     signIn: ({ account_id }) =>
       Promise.resolve(ok(member(account_id === 'reader-account' ? 'reader' : 'writer'))),
     startRun: (job) => Promise.resolve(ok(jobs.push(job) - 1)),
-    finishRun: (run, code) => {
+    finishRun: (run, code, stats) => {
+      if (jobs[run] === 'robot-leak') leakStats.push(stats);
       runs.push(`${jobs[run]}: ${code ?? 'ok'}`);
       return Promise.resolve();
     },
@@ -91,7 +94,7 @@ function setup(world: World = {}) {
     metrics
       .filter((m) => m.name === 'story')
       .map(({ words }) => `${words?.story} ${words?.outcome} ${words?.code}`);
-  return { adapter, calls, runs, metrics, counted, isBlocked: () => blocked };
+  return { adapter, calls, runs, leakStats, metrics, counted, isBlocked: () => blocked };
 }
 
 Deno.test('it takes no input', () => {
@@ -189,6 +192,12 @@ Deno.test('a server that gives no answer counts as nobody signing in', async () 
     assertEquals(t.counted(), [`sign_in failed ${code}`]);
     assertEquals(t.runs, [`robot-sign-in: setup:${code}`]);
   }
+  // So does one that never answers, and a record that can't be written holds up nothing.
+  const t = setup({
+    adapter: { robots: () => never<Robots>(), startRun: () => never<number>() },
+  });
+  assertEquals(await handle(null, t.adapter), err('timeout'));
+  assertEquals(t.counted(), ['sign_in failed timeout']);
 });
 
 Deno.test('a broken sign-in is the only story that fails', async () => {
@@ -250,6 +259,7 @@ Deno.test('a block another run undid is put back, and is no leak', async () => {
   await handle(null, t.adapter);
   assertEquals(t.runs.slice(2), ['robot-block: ok', 'robot-leak: ok']);
   assertEquals(t.calls.filter((c) => c.includes(' blocks ')).length, 2);
+  assertEquals(t.leakStats, [{ seen: 0, retried: 1 }]);
 });
 
 Deno.test('what one view saw is a leak, even when another gives no answer', async () => {
@@ -260,17 +270,97 @@ Deno.test('what one view saw is a leak, even when another gives no answer', asyn
   });
   await handle(null, t.adapter);
   assertEquals(t.runs.slice(2), ['robot-block: check:leak', 'robot-leak: still_seen:post']);
-  // Nor does a second try that fails take back what the first one saw.
-  let blocks = 0;
+  // Nor does a second look that gets no answer take back what the first one saw.
+  let posts = 0;
   const again = setup({
-    leaks: ['post'],
-    reader: { block: () => Promise.resolve(blocks++ === 0 ? ok(null) : err('network')) },
+    reader: {
+      seesPost: () => Promise.resolve(++posts < 3 ? ok(true) : err('network')),
+    },
   });
   await handle(null, again.adapter);
-  assertEquals(again.runs.slice(2)[1]?.startsWith('robot-leak: still_seen:'), true);
+  assertEquals(again.runs.slice(2), ['robot-block: check:leak', 'robot-leak: still_seen:post']);
+  assertEquals(again.leakStats, [{ seen: 1, retried: 1 }]);
 });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+Deno.test('a leak seen before time ran out is still told, and its block undone', async () => {
+  let blocks = 0;
+  let blocked = false;
+  const t = setup({
+    leaks: ['post'],
+    reader: {
+      block: async () => {
+        if (++blocks === 2) await wait(60);
+        blocked = true;
+        return ok(null);
+      },
+      unblock: () => {
+        blocked = false;
+        return Promise.resolve(ok(null));
+      },
+    },
+  });
+  await handle(null, t.adapter);
+  assertEquals(t.runs[2], 'robot-block: timeout');
+  assertEquals(t.runs[3]?.startsWith('robot-leak: still_seen:'), true);
+  await wait(60);
+  assertEquals([blocks, blocked], [2, false]);
+  // Nor is a second block begun once time is up.
+  let posts = 0;
+  const slow = setup({
+    leaks: ['post'],
+    reader: {
+      seesPost: async () => {
+        if (++posts === 2) await wait(60);
+        return ok(true);
+      },
+    },
+  });
+  await handle(null, slow.adapter);
+  assertEquals(slow.runs.slice(2), ['robot-block: timeout']);
+  await wait(60);
+  assertEquals(slow.calls.filter((c) => c.includes(' blocks ')).length, 1);
+});
+
+Deno.test('what shows because the block was undone meanwhile is no leak', async () => {
+  let looks = 0;
+  let undone = false;
+  const t = setup({
+    reader: {
+      seesPost: async () => {
+        if (++looks === 1) return ok(true);
+        while (!undone) await wait(5);
+        return ok(true);
+      },
+    },
+  });
+  const { signIn } = t.adapter;
+  t.adapter.signIn = async (who) => {
+    const member = await signIn(who);
+    if (!member.ok) return member;
+    const { unblock } = member.value;
+    let times = 0;
+    member.value.unblock = async (actor) => {
+      const done = await unblock(actor);
+      if (++times === 2) {
+        undone = true;
+        await wait(20);
+      }
+      return done;
+    };
+    return member;
+  };
+  await handle(null, t.adapter);
+  assertEquals(t.runs.slice(2), ['robot-block: timeout']);
+});
+
+Deno.test('a robot whose way in hangs is signed out', async () => {
+  const t = setup({ reader: { gate: () => never<null>() } });
+  await handle(null, t.adapter);
+  assertEquals(t.runs, ['robot-sign-in: timeout']);
+  assertEquals(t.calls, ['reader leaves']);
+});
 
 Deno.test('a robot that gets in too late is signed out all the same', async () => {
   const t = setup();
