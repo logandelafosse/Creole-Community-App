@@ -157,7 +157,7 @@ export function monitors(healthUrl) {
       name: `Nouzòt ${ENVIRONMENT}: the server does not answer`,
       description: 'The public health address failed 3 checks in a row, one an hour.',
       type: 'uptime_domain_failure',
-      // With no free place on the plan Sentry makes it, switched off, and the next run says so.
+      // With no free place on the plan, Sentry makes it switched off, and the job says so.
       enabled: true,
       dataSources: [{ url: healthUrl, intervalSeconds: 3600, timeoutMs: 20_000, method: 'GET' }],
       config: {

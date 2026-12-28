@@ -68,6 +68,7 @@ describe('sync', () => {
     const store = { dashboards: [], detectors: [], workflows: [] };
     const calls = [];
     let refuse = () => null;
+    let full = false;
     let next = 100;
     const turned = (g) => g && { ...g, conditions: [...g.conditions].reverse() };
     const give = (kind, x) => kind !== 'detectors' ? { ...x, triggers: turned(x.triggers) } : {
@@ -92,6 +93,8 @@ describe('sync', () => {
       const body = init.body ? JSON.parse(init.body) : null;
       if (init.method === 'GET' && !id) {
         const q = searchParams.get('query') ?? '';
+        // Without it, only the projects that the token's owner is a member of.
+        if (kind !== 'dashboards' && searchParams.get('project') !== '-1') return answer(200, []);
         if (kind !== 'dashboards' && /\\w:(\\s|$)/.test(q)) return answer(400, { detail: 'Empty string' });
         return answer(200, store[kind].filter((x) => (x.title ?? x.name).includes(q))
           .map((x) => give(kind, kind === 'dashboards' ? { id: x.id, title: x.title } : x)));
@@ -99,6 +102,7 @@ describe('sync', () => {
       const old = store[kind].find((x) => x.id === id);
       if (init.method === 'GET') return answer(200, give(kind, old));
       const kept = { ...old, ...body, id: id ?? String(next++), createdBy: 'someone' };
+      if (full && body.type === 'uptime_domain_failure') kept.enabled = false;
       if (kept.widgets) {
         kept.widgets = kept.widgets.map((w) => ({ id: String(next++), ...w,
           layout: w.id || !w.layout ? w.layout
@@ -188,6 +192,15 @@ describe('sync', () => {
     expect(before).toHaveLength(2);
     expect(after).toEqual(before);
     expect(off.lines.filter((l) => /^waiting .*differs in enabled/.test(l))).toHaveLength(1);
+  });
+
+  test('a monitor that Sentry makes switched off fails the job', () => {
+    const { out } = run(`${FAKE} full = true; print({ out: await go(true) });`);
+    expect(out.fine).toBe(false);
+    expect(out.lines.filter((l) => /^FAILED .*does not answer.*switched off/.test(l))).toHaveLength(
+      1,
+    );
+    expect(out.lines.at(-1)).toMatch(/^made/);
   });
 
   test('a token is hidden before the text is cut short', () => {

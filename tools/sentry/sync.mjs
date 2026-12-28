@@ -144,6 +144,12 @@ export async function sync({ call, definition, healthUrl, write, log = console.l
       const path = got ? `${org}/${kind}/${got.id}/` : (create ?? `${org}/${kind}/`);
       const made = await call(got ? 'PUT' : 'POST', path, prepare(want, got));
       log(`${got ? 'changed' : 'made   '}  ${kind}: ${name} (${what})`);
+      if (want.enabled && made?.enabled === false) {
+        fine = false;
+        log(
+          `FAILED   ${kind}: ${name}. It is there, but switched off: the plan may have no place.`,
+        );
+      }
       return made?.id ?? got?.id;
     } catch (e) {
       fine = false;
