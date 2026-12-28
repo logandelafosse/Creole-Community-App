@@ -307,6 +307,7 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 | `moderation.rate_counters` | on |
 | `moderation.reason_codes` | on |
 | `moderation.reports` | on |
+| `moderation.robot_scopes` | on |
 | `moderation.sanctions` | on |
 | `moderation.scopes` | on |
 | `moderation.screening_types` | on |
@@ -341,6 +342,7 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `events.events` | `events_check_times` | `BEFORE INSERT OR UPDATE OF starts_at, ends_at ON events.events FOR EACH ROW EXECUTE FUNCTION events.check_times()` | on | `5fbcf47f` |
 | `feedback.issue_links` | `queue_erasure` | `BEFORE DELETE ON feedback.issue_links FOR EACH ROW EXECUTE FUNCTION feedback.queue_link_erasure()` | on | `a8f1b183` |
 | `feedback.submissions` | `queue_erasure` | `BEFORE DELETE ON feedback.submissions FOR EACH ROW EXECUTE FUNCTION feedback.queue_item_erasure()` | on | `aa6c8df5` |
+| `groups.robot_groups` | `mark_robot_scope` | `AFTER INSERT ON groups.robot_groups FOR EACH ROW EXECUTE FUNCTION groups.mark_robot_scope()` | on | `9ea12938` |
 | `identity.accounts` | `accounts_guard_access_state` | `BEFORE INSERT OR UPDATE ON identity.accounts FOR EACH ROW EXECUTE FUNCTION identity.guard_access_state()` | on | `71747864` |
 | `identity.accounts` | `accounts_member_actor` | `AFTER UPDATE OF access_state ON identity.accounts FOR EACH ROW WHEN ((old.access_state IS DISTINCT FROM new.access_state)) EXECUTE FUNCTION actors.on_account_state()` | on | `b0d566ec` |
 | `identity.apple_tokens` | `apple_token_gone` | `AFTER DELETE ON identity.apple_tokens FOR EACH ROW EXECUTE FUNCTION identity.apple_token_gone()` | on | `8f6a4960` |
@@ -348,6 +350,7 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `moderation.actions` | `actions_append_only` | `BEFORE DELETE OR UPDATE ON moderation.actions FOR EACH ROW EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
 | `moderation.actions` | `actions_no_truncate` | `BEFORE TRUNCATE ON moderation.actions FOR EACH STATEMENT EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
 | `moderation.actions` | `actions_subject_account` | `BEFORE INSERT ON moderation.actions FOR EACH ROW EXECUTE FUNCTION moderation.actions_subject_account()` | on | `7b3dbbde` |
+| `moderation.cases` | `mark_robot_case` | `BEFORE INSERT ON moderation.cases FOR EACH ROW EXECUTE FUNCTION moderation.mark_robot_case()` | on | `2318ec2c` |
 | `moderation.evidence` | `evidence_account` | `BEFORE INSERT ON moderation.evidence FOR EACH ROW EXECUTE FUNCTION moderation.evidence_account()` | on | `cff0d0c1` |
 | `notifications.notifications` | `queue_push` | `AFTER INSERT OR UPDATE OF created_at ON notifications.notifications FOR EACH ROW EXECUTE FUNCTION notifications.queue_push()` | on | `3d8ecb7a` |
 
@@ -582,7 +585,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `content.delete_post(uuid, uuid)` | `identity.require_for_safety`, `kv:invalid`, `kv:not_found` |
 | `content.edit_post(uuid, uuid, text, text)` | `actors.can_act_as`, `content.visible_to`, `groups.can_post`, `identity.require_participant`, `moderation.admit('post', '')`, `moderation.require`, `kv:forbidden`, `kv:invalid x3`, `kv:not_found` |
 | `content.get_post(uuid, uuid)` | `auth.uid`, `content.visible_to`, `identity.require_participant`, `kv:forbidden` |
-| `content.get_revisions(uuid, uuid)` | `auth.uid`, `identity.require_participant`, `moderation.global_authority`, `kv:forbidden x2`, `kv:not_found` |
+| `content.get_revisions(uuid, uuid)` | `auth.uid`, `identity.is_robot`, `identity.require_participant`, `moderation.global_authority`, `kv:forbidden x2`, `kv:not_found` |
 | `content.is_link(text)` | none |
 | `content.link_title(text)` | none |
 | `content.list_comments(uuid, uuid, timestamp with time zone, uuid, integer)` | `auth.uid`, `content.comment_visible_to`, `identity.require_participant`, `kv:forbidden`, `kv:invalid`, `kv:not_found` |
@@ -714,6 +717,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `groups.leave(uuid, uuid)` | `graph.me_for_safety`, `kv:owner_must_hand_over` |
 | `groups.list_join_requests(uuid, uuid)` | `groups.me`, `groups.require_organizer`, `moderation.is_hidden('profile')` |
 | `groups.lock_member(uuid, uuid)` | `kv:not_found`, `kv:owner_role_fixed` |
+| `groups.mark_robot_scope()` | none |
 | `groups.may_ask_about(uuid)` | `auth.uid x2` |
 | `groups.me(uuid)` | `actors.actor_of`, `identity.require_participant`, `kv:not_found` |
 | `groups.member_count(uuid)` | none |
@@ -823,7 +827,8 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `messaging.send(uuid, uuid, text)` | `actors.actor_of`, `graph.blocked_between`, `messaging.is_participant`, `messaging.may_send('message')`, `moderation.admit('message') x2`, `moderation.require('message')`, `kv:conversation_closed`, `kv:invalid x2`, `kv:messages_off` |
 | `messaging.set_message_policy(uuid, text)` | `graph.me`, `moderation.admit('profile')`, `moderation.require('profile')`, `kv:invalid` |
 | `messaging.visible_to(uuid, messaging.messages)` | `graph.blocked_between`, `moderation.is_hidden('message')`, `moderation.is_hidden('profile')` |
-| `moderation.act(uuid, jsonb, text, text, timestamp with time zone)` | `identity.has_role('admin') x3`, `identity.require_participant`, `moderation.admit('moderate')`, `moderation.global_authority`, `moderation.has_authority`, `moderation.is_own_subject`, `moderation.is_waiting`, `moderation.require('moderate')`, `kv:already_decided`, `kv:conflict`, `kv:forbidden x6`, `kv:invalid x6`, `kv:not_found x2` |
+| `moderation.about_robot(text, uuid, uuid)` | `identity.is_robot` |
+| `moderation.act(uuid, jsonb, text, text, timestamp with time zone)` | `identity.has_role('admin') x3`, `identity.is_robot`, `identity.require_participant`, `moderation.admit('moderate')`, `moderation.global_authority`, `moderation.has_authority`, `moderation.is_own_subject`, `moderation.is_waiting`, `moderation.require('moderate')`, `kv:already_decided`, `kv:conflict`, `kv:forbidden x6`, `kv:invalid x6`, `kv:not_found x3` |
 | `moderation.actions_append_only()` | `kv:append_only` |
 | `moderation.actions_subject_account()` | none |
 | `moderation.admit(text, text)` | `auth.uid`, `identity.participation_problem`, `kv:invalid` |
@@ -847,11 +852,12 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `moderation.is_own_subject(uuid, text, uuid)` | none |
 | `moderation.is_waiting(text, uuid)` | `moderation.is_hidden` |
 | `moderation.limit_for(text, text)` | none |
-| `moderation.list_actions(uuid, jsonb, text)` | `actors.actor_of x2`, `identity.has_role('admin')`, `identity.require_participant`, `kv:forbidden`, `kv:invalid x2` |
-| `moderation.list_queue(uuid, text, uuid, text)` | `identity.require_participant`, `moderation.has_authority`, `moderation.is_own_subject`, `kv:forbidden`, `kv:invalid x2` |
+| `moderation.list_actions(uuid, jsonb, text)` | `actors.actor_of x2`, `identity.has_role('admin')`, `identity.is_robot x2`, `identity.require_participant`, `kv:forbidden`, `kv:invalid x2` |
+| `moderation.list_queue(uuid, text, uuid, text)` | `identity.is_robot`, `identity.require_participant`, `moderation.has_authority`, `moderation.is_own_subject`, `kv:forbidden`, `kv:invalid x2` |
 | `moderation.list_word_filter(uuid)` | `identity.has_role('admin')`, `identity.require_participant`, `kv:forbidden` |
 | `moderation.log_action(uuid, text, uuid, text, text, uuid, text)` | none |
-| `moderation.may_open_case(uuid, moderation.cases)` | `moderation.has_authority`, `moderation.is_own_subject` |
+| `moderation.mark_robot_case()` | none |
+| `moderation.may_open_case(uuid, moderation.cases)` | `identity.is_robot`, `moderation.has_authority`, `moderation.is_own_subject` |
 | `moderation.may_see_case_photo(uuid)` | `auth.uid`, `moderation.may_open_case` |
 | `moderation.patch_terms(jsonb, text)` | `kv:invalid x3` |
 | `moderation.profile_hidden_from(uuid, uuid)` | `moderation.is_hidden('profile')` |
@@ -859,13 +865,13 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `moderation.publish_rules(uuid, text, text, text)` | `identity.has_role('admin')`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:forbidden` |
 | `moderation.purge_account(uuid)` | `actors.actor_of` |
 | `moderation.record_screening(text, uuid, text, jsonb)` | `kv:invalid` |
-| `moderation.report(uuid, text, uuid, text, text)` | `identity.require_participant`, `moderation.admit('report')`, `moderation.require('report')`, `kv:invalid x2`, `kv:not_found` |
+| `moderation.report(uuid, text, uuid, text, text)` | `identity.is_robot x2`, `identity.require_participant`, `moderation.admit('report')`, `moderation.require('report')`, `kv:invalid x2`, `kv:not_found x2` |
 | `moderation.require(moderation.admission)` | `kv:%` |
 | `moderation.screening_case(text, uuid, boolean)` | none |
 | `moderation.screening_subject(text, uuid)` | `kv:invalid` |
 | `moderation.screening_sweep_tick()` | none |
 | `moderation.screening_timeout_ms()` | none |
-| `moderation.set_role(uuid, uuid, text, boolean)` | `actors.actor_of`, `identity.change_role`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:not_found` |
+| `moderation.set_role(uuid, uuid, text, boolean)` | `actors.actor_of`, `identity.change_role`, `identity.has_role('admin')`, `identity.is_robot`, `moderation.admit('moderate')`, `moderation.require('moderate')`, `kv:not_found x2` |
 | `moderation.snapshot_photos(jsonb)` | none |
 | `moderation.subject_owner(text, uuid)` | none |
 | `moderation.text_hash(text)` | none |
@@ -906,7 +912,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `ops.sli_report(integer, date)` | none |
 | `ops.take_sli_days()` | none |
 | `ops.unwatched_cron_jobs()` | none |
-| `ops.weekly_report(date)` | none |
+| `ops.weekly_report(date)` | `identity.is_robot x4` |
 | `ops.worst(text, text)` | none |
 | `ops.worst_part(ops.part[])` | none |
 | `sources.due_sources()` | none |
