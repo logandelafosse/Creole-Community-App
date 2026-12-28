@@ -19,9 +19,26 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | The owner's approval, for the changes in [Changes that wait for the owner](agents/owner-review.md) | `npm run pr-gates` says whether a change waits | `owner-review` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
+| What failed and passed on the same code, once a day, not required | `node tools/ci/random-failures.mjs --since 2026-12-18` | `random-failures` (own workflow) |
 
 Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
 `build` fails if any one of the three platform exports fails; the log names the platform.
+
+## Tests that fail at random
+
+A test that fails now and then with nothing wrong stops somebody's pull request, and teaches people to run checks again until they pass.
+
+The `random-failures` workflow finds them once a day without running a test. The same code is often tested more than once: a pull request and then `main`, or a run that was started again. When a job of `ci` or `smoke` failed once and passed once on the same code, the workflow lists the tests, the device flow or the step that failed. Each one is a problem in Sentry (Issues, environment `ci`), with a count that goes up each time. The workflow's summary has the same list with a link to both runs. It can't see a test that failed on code that never ran again, or a job that was stopped before it ended.
+
+Sentry gets them through the repository secret `SENTRY_DSN`, the same address as the app's. It can only send. Without it the workflow still writes its summary, and fails when there was something to send. The next look then starts from the same day.
+
+When a test is on that list, or a check fails and then passes on the same commit:
+
+1. Run it alone, many times: `npx jest --selectProjects <project> --runTestsByPath <file>` in a loop, and once more with every core busy.
+2. Look for these causes. The test changes something before the screen has read it, as in the Directory test, where the server recovered before the first failure. The test draws a random value that can meet a fixed one, as in the feedback test. Or it counts on being fast.
+3. Fix the cause, then mark the problem as resolved in Sentry. It opens again if it comes back. Don't skip the test, run the check again until it's green, or add a retry.
+
+Jest stops a test after 30 seconds, not its usual 5 (`tools/jest/setup.js`). The limit is there for a test that hangs. On a busy machine six tests with nothing wrong took 5 to 10 seconds.
 
 ## Database tests
 
