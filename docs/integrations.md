@@ -25,6 +25,7 @@ The following table shows the state of each integration on December 24, 2026.
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
 | [Health alerts](#health-alerts) | Telling the operator that something stopped | Built, not turned on |
+| [Photo backup](#photo-backup) | Keeping a second copy of photos | Built, not turned on |
 | [Error reporting](#error-reporting) | Reporting crashes and errors of the phone app | Built, not turned on |
 | [Share links](#share-links) | Opening a shared post in the app | The app makes links, but the site that opens them isn't built |
 | [Web hosting](#web-hosting) | Serving the web app | No host chosen |
@@ -209,6 +210,17 @@ A member can add one event at a time to their own calendar. The app never reads 
 - **Expo Go:** the app opens a new event in Google Calendar on the web. This sends the event's details to Google.
 
 The code is in `packages/events/src/components/addToCalendar.ts` and `packages/events/src/calendar.ts`. It has no settings.
+
+## Photo backup
+
+Supabase's daily backup leaves files out, so once a day the `photo-backup` function copies new photos to another company.
+
+- **Service:** [Backblaze B2](https://www.backblaze.com/cloud-storage).
+- **Data it receives:** profile, page, group, and post photos, each named with its owner's account ID and a random ID. Claim proof and feedback screenshots aren't sent.
+- **How long:** a copy is deleted about 15 days after the app's own record of the photo is.
+- **Code:** `supabase/functions/photo-backup/` and `supabase/migrations/0156_photo_backup.sql`.
+- **Settings:** the function secrets `KV_BACKUP_B2_KEY_ID` and `KV_BACKUP_B2_KEY`. See [Photo backup](runbook/photo-backup.md#turn-it-on).
+- **Status:** built, not turned on. No Backblaze account exists yet.
 
 ## Error reporting
 

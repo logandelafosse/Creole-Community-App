@@ -59,6 +59,7 @@ Paths are under the repository root.
 | No analytics | No analytics package in the dependencies |
 | Crash and error reports to Sentry (US), phone app only, only in builds with `EXPO_PUBLIC_SENTRY_DSN` | `apps/mobile/src/reporting.ts`, `apps/mobile/src/sentry.ts` (`safeEvent`), `packages/kernel/src/report.ts`, `docs/integrations.md` |
 | Hosted at Supabase, us-east-1 | `docs/agents/session-facts.md` |
+| Backup copies of photos at Backblaze, deleted 14 days after the photo's record is seen to be gone, at the next daily run; claim proof and screenshots left out | `0156_photo_backup.sql`, `supabase/functions/photo-backup/`, `docs/runbook/photo-backup.md` |
 | Link-preview page fetched by our server; images load straight from the outside site in the app | `supabase/functions/unfurl-link/adapter.ts`, `0022_content_link_previews.sql`, `packages/content/src/components/LinkPreviewCard.tsx`, `packages/sources/src/components/ArticleParts.tsx`, `packages/library/src/components/ResourceParts.tsx` |
 | Auth sessions and audit log; Edge Function logs hold account ids | `0059_account_purge.sql` (step 110), `supabase/functions/delete-account/handler.ts` |
 | Google sign-in through Supabase OAuth; Apple asks for full name and email; Apple refresh token stored encrypted | `packages/identity/src/native.ts`, `0064_apple_tokens.sql` |
@@ -77,4 +78,4 @@ Paths are under the repository root.
 | A deleted post's photos are removed by the daily cleanup after the grace period, unless kept evidence (a report on the post or one of its comments) refers to the post; then they stay until the account purge | `0076_deleted_post_photos.sql` (`content.live_post_photos`, `media.referrers`), `0011_media.sql` (`media.orphan_grace_hours`), `0059_account_purge.sql` (`moderation.expire_evidence` removes only tombstoned evidence) |
 | Daily jobs: purge 09:00, pending-signup cleanup 09:15, media and rate-counter cleanup 09:30, evidence expiry 09:45 (UTC) | `0060_account_purge_daily.sql`, `0007_identity_invites.sql`, `0011_media.sql`, `0015_moderation_limits.sql`, `0059_account_purge.sql` |
 
-Not provable from this repository (marked `TODO(owner)` in the text): backup length, what Supabase Auth and the hosting provider keep in their own logs, whether Supabase stores Google profile data, the legal entity, the support email, the governing law and the screening provider's name.
+Not provable from this repository (marked `TODO(owner)` in the text): how long database backups last, what Supabase Auth and the hosting provider keep in their own logs, whether Supabase stores Google profile data, the legal entity, the support email, the governing law and the screening provider's name.

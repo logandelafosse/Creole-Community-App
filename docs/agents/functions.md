@@ -60,6 +60,12 @@ It then removes uploads that were never registered (`api.register_media`): objec
 
 - A module that stores media ids adds its column to `media.referrers` in its migration, or cleanup deletes photos it still shows.
 
+## Photo backup (`photo-backup`)
+
+Each day at 10:00 UTC pg_cron runs `media.backup_tick()`, which posts to `photo-backup` (callers: `cron`, `service`). The function deletes expired copies, copies registered photos of `media` and `posts` that have none, 20 at a time, then fails its run if a photo is overdue or missing (`api.photo_backup_state`). The database picks every file: a file is noted in `media.backups` before it is sent, so no copy is unknown, and a copy expires only once its `media.media` row is gone. It uses Backblaze's own API, which checks each upload's SHA-1 and deletes for good. It takes only a key that opens one private bucket. `media.backup_tick(true)` puts missing photos back. Setup, codes and restore: `docs/runbook/photo-backup.md`.
+
+- A new bucket of member photos joins the lists in `0156_photo_backup.sql` (the `bucket` check, `backup_claim`, `backup_state`), or it has no copy.
+
 ## Account purge (`delete-account`)
 
 Each day at 09:00 UTC pg_cron runs `identity.purge_tick()` (`0060_account_purge_daily.sql`), which posts to `delete-account` (callers: `cron`, `service`) with the cron secret (same Vault secrets as the dispatcher) and waits up to 120 seconds. The function reads `api.due_purges()` (deletions past `purge_at`, among them old sign-ups that hold an Apple token, and `age_ineligible` accounts past their retention, longest due first, at most `identity.purge_batch`) and, for each account in turn:

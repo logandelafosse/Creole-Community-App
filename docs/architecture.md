@@ -197,6 +197,7 @@ Edge Functions are in `supabase/functions/`. They exist only for work that needs
 | `health` | Tells an outside check whether the project works | On request |
 | `health-watch` | Reads the health checks, and sends an alert when one fails | Every 5 minutes |
 | `media-cleanup` | Deletes unused uploads | Daily |
+| `photo-backup` | Copies photos to a second company, and puts lost ones back | Daily |
 | `ping` | Answers with the time, to test a deployment | On request |
 | `screen-content` | Sends a post or comment to a screening provider | After an event, and every 15 minutes for anything missed |
 | `send-feedback` | Files feedback as an issue in the private repository | When a person sends feedback |
@@ -216,7 +217,7 @@ Each member's app listens on one private Realtime channel, `inbox:<account ID>`.
 
 ## Photos
 
-In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files. Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
+In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files, and `photo-backup` keeps a copy of profile, page, group, and post photos outside Supabase (see [Photo backup](runbook/photo-backup.md)). Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
 
 The app stores profile, page, group, and post photos in two sizes, 240 and 1080 pixels on the longer side, because no screen shows a larger one. It stores claim proof and feedback screenshots once, at up to 2048 pixels.
 
