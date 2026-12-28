@@ -21,6 +21,8 @@ How a change is reviewed, by a person or an agent.
 - **Minor**: clarity, naming, small duplication. Fix or leave a follow-up.
 - **Nit**: taste. Never blocks.
 
+These words are for the change under review. For a problem that is already on `main`, use P1 to P3 (`docs/agents/severity.md`). A change that would add a P1 or a P2 is Blocking. Tell only the session that started you about a security flaw in what is already merged, never the pull request.
+
 ## Always blocking
 
 - Content visible that `content.visible_to` would exclude.

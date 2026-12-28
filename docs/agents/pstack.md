@@ -9,7 +9,7 @@ It comes as an npm package, [`open-pstack`](https://github.com/michael-denyer/ps
 A playbook is a list of steps for one kind of work.
 
 1. Find the work in the table in `AGENTS.md` ("Playbooks") and open the playbook: `node_modules/open-pstack/plugin/skills/poteto-mode/playbooks/<name>.md`. If the file isn't there, run `npm ci`.
-2. Open this repo's add-on, if the table names one, in `.agents/playbooks/`. It says what to put before, after or in place of a step, which it quotes. Where the two differ, the add-on wins.
+2. Open this repo's add-on, if the table names one, in `.agents/playbooks/`. It says what to put before, after or in place of a step, which it quotes. Where the two differ, the add-on wins. A row with "none in pstack" has only this repo's own playbook, and you follow that.
 3. Put the steps on the task list. A step you leave out stays there with its reason.
 
 The playbooks name things this repo has its own version of:
@@ -34,6 +34,7 @@ Don't load the `poteto-mode` skill itself. It tells agents to act on outside too
 | --- | --- |
 | With an add-on | feature, bug-fix, multi-phase-plan, opening-a-pr |
 | As they are | investigation, refactoring, perf-issue, prototype |
+| This repo's own, in `.agents/playbooks/` | security-fix |
 | Not without the owner's yes | The rest. `autonomous-run` and the autopilots start work and merges without a person. `worktree-cleanup` deletes folders. `session-pickup` and `pause-safely` keep notes on one computer, where `docs/agents/handover/` keeps them for everyone |
 
 ## Changing the version

@@ -21,7 +21,7 @@ Most changes merge once the checks are green and a second agent has passed them.
 
 **Never press Approve or Reject, by any route, and never change the environment `owner-review`.** Agents use his GitHub account, so GitHub can't tell the two apart. That press is his alone, even when he said yes in a chat. If he declines, stop, and ask him what he wants instead.
 
-A fix from the daily audit has a branch that starts with `claude/audit-` or a line `Audit finding: <its number on the private list>`. The description says nothing about a security flaw that isn't fixed yet.
+A fix from the daily audit has a branch that starts with `claude/audit-` or a line `Audit finding: <its number on the private list>`. A security flaw uses the `Owner review:` line instead, worded so that nobody can tell (`.agents/playbooks/security-fix.md`).
 
 ## How it works
 

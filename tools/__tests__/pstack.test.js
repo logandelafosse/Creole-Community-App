@@ -72,11 +72,26 @@ test('the check fails when a playbook no longer has a quoted step', () => {
 
 test('AGENTS.md sends each kind of work to a playbook that exists, with its add-on', () => {
   const section = read('AGENTS.md').split('### Playbooks')[1].split('\n### ')[0];
-  const rows = [...section.matchAll(/^\| [^|]+ \| `([\w-]+\.md)` \| (?:`([\w-]+\.md)` )?\|$/gm)];
-  expect(rows.length).toBeGreaterThanOrEqual(7);
+  const rows = [
+    ...section.matchAll(
+      /^\| [^|]+ \| (?:`([\w-]+\.md)`|none in pstack) \| (?:`([\w-]+\.md)` )?\|$/gm,
+    ),
+  ];
+  // Every line but the header and the rule under it, so a row nobody can read isn't skipped.
+  expect(rows).toHaveLength(section.match(/^\s*\|/gm).length - 2);
   for (const [, playbook, addOn] of rows) {
+    if (!playbook) {
+      // This repo's own playbook: it replaces nothing in pstack, so it extends nothing.
+      expect(fs.existsSync(path.join(root, modeDir, 'playbooks', addOn))).toBe(false);
+      expect(read(`.agents/playbooks/${addOn}`)).not.toMatch(/^extends:/m);
+      continue;
+    }
     expect(fs.existsSync(path.join(root, modeDir, 'playbooks', playbook))).toBe(true);
-    if (addOn) expect(addOn).toBe(playbook);
+    if (addOn) {
+      expect(addOn).toBe(playbook);
+      const base = addOn.replace(/\.md$/, '');
+      expect(read(`.agents/playbooks/${addOn}`)).toMatch(new RegExp(`^extends: ${base}$`, 'm'));
+    }
   }
   expect(
     rows
