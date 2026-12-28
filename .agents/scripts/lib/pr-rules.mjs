@@ -196,7 +196,7 @@ export function checksNotRun(paths) {
     ],
     [
       /./,
-      'secrets: gitleaks git --config .gitleaks.toml --log-opts="--full-history --remerge-diff --text HEAD --" .',
+      'secrets: gitleaks git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .',
     ],
   ]
     .filter(([re]) => touches(re))

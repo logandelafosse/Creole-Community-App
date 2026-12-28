@@ -31,7 +31,8 @@ describe('CI workflow and docs/testing.md', () => {
   });
 
   test('the secret scan reads only main and the pull request, in CI and in the docs', () => {
-    const scan = '--log-opts="--full-history --remerge-diff --text HEAD --" .';
+    const scan =
+      '--ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .';
     expect(ci).toContain(scan);
     expect(doc).toContain(scan);
     expect(read('.agents/scripts/lib/pr-rules.mjs')).toContain(scan);

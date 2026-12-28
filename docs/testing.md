@@ -13,7 +13,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Export Android, iOS and web bundles, scan them, check bundle budget | `npm run build` | `build` |
 | Migrations from zero, seed applies, pgTAP files, changed-migration check, `api` type drift | `npm run db:test` | `db` |
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
-| Secret scan of the history of `main` and the pull request (gitleaks) | `gitleaks git --config .gitleaks.toml --log-opts="--full-history --remerge-diff --text HEAD --" .` | `secrets` |
+| Secret scan of the history of `main` and the pull request (gitleaks) | `gitleaks git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .` | `secrets` |
 | Local Supabase stack starts, signs up end to end, and posts photos in the web app with real Storage (when config, seed, migrations, `tools/local/` or the photo code change) | `npm run local:start`, then the commands at the top of `tools/local/e2e.mjs` and `tools/local/photos.mjs` | `local-stack` (own workflow), not required |
 | PR shape: template headings, UI evidence, design line, the owner's yes for protected files, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |

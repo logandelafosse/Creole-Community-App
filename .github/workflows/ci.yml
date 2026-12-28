@@ -157,4 +157,4 @@ jobs:
       # --remerge-diff also reads what a merge commit itself added, and --text what a
       # .gitattributes file calls binary.
       - name: Scan the history of main and this pull request
-        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --verbose --log-opts="--full-history --remerge-diff --text HEAD --" .'
+        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .'
