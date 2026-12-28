@@ -1,0 +1,186 @@
+// tools/sentry: the dashboard and alerts in Sentry, made from one file. Sentry here is a
+// stand-in on this machine, and no token is a real one.
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..', '..');
+const at = (file) => JSON.stringify(path.join(root, 'tools/sentry', file));
+
+// The tools are ESM, so each case runs in a child Node process and prints JSON.
+function run(code) {
+  const res = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import * as sync from ${at('sync.mjs')};
+       import * as definition from ${at('definition.mjs')};
+       const print = (x) => process.stdout.write(JSON.stringify(x));
+       ${code}`,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (res.status !== 0) throw new Error(res.stderr);
+  return JSON.parse(res.stdout);
+}
+
+const HEALTH = 'https://example.supabase.co/functions/v1/health';
+const definition = run(`print({ ...definition, monitors: definition.monitors('${HEALTH}') })`);
+
+describe('the definition', () => {
+  const text = JSON.stringify(definition);
+
+  test('uses only numbers that health-watch may send, as the kind it sends', () => {
+    const list = fs.readFileSync(path.join(root, 'supabase/functions/_shared/sentry.ts'), 'utf8');
+    const sent = Object.fromEntries(
+      [...list.matchAll(/'([a-z.]+)': \{ type: '(counter|gauge)'/g)].map((m) => [m[1], m[2]]),
+    );
+    const used = [...text.matchAll(/\(value,([^,]+),([^,]+),-\)/g)].map((m) => [m[1], m[2]]);
+    expect(used.length).toBeGreaterThan(0);
+    for (const [name, kind] of used) expect([name, sent[name]]).toEqual([name, kind]);
+  });
+
+  test('has no two widgets of one name, none that overlap, and none past the edge', () => {
+    const { widgets } = definition.dashboard;
+    expect(new Set(widgets.map((w) => w.title)).size).toBe(widgets.length);
+    const cells = widgets.flatMap(({ layout: { x, y, w, h } }) => {
+      expect(x + w).toBeLessThanOrEqual(6);
+      return Array.from({ length: w * h }, (_, i) => `${x + (i % w)}:${y + Math.floor(i / w)}`);
+    });
+    expect(new Set(cells).size).toBe(cells.length);
+  });
+
+  test("asks the project's own health address once an hour", () => {
+    const [uptime] = definition.monitors.filter((m) => m.type === 'uptime_domain_failure');
+    expect(uptime.dataSources[0]).toMatchObject({ url: HEALTH, intervalSeconds: 3600 });
+  });
+});
+
+describe('sync', () => {
+  /**
+   * A stand-in for Sentry that keeps what it is sent and gives it back the way Sentry does:
+   * with ids, extra keys, camel case, and a monitor's data source one level down.
+   */
+  const FAKE = `
+    const store = { dashboards: [], detectors: [], workflows: [] };
+    const calls = [];
+    let refuse = () => null;
+    let next = 100;
+    const give = (kind, x) => kind !== 'detectors' ? x : {
+      ...x,
+      dataSources: x.dataSources.map((s) => ({ id: '1', queryObj: s.url
+        ? { ...s, id: '2' } : { id: '2', snubaQuery: { ...s, extrapolationMode: 'unknown' } } })),
+    };
+    const fetch = async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      const parts = pathname.split('/').filter(Boolean);
+      const kind = parts.find((p) => store[p]);
+      const id = /^\\d+$/.test(parts.at(-1)) ? parts.at(-1) : null;
+      calls.push([init.method, pathname, init.headers.authorization]);
+      const answer = (status, body) => new Response(JSON.stringify(body), { status });
+      const no = refuse(init.method, kind);
+      if (no) return answer(...no);
+      const body = init.body ? JSON.parse(init.body) : null;
+      if (init.method === 'GET' && !id) {
+        const q = searchParams.get('query');
+        return answer(200, store[kind].filter((x) => (x.title ?? x.name).includes(q))
+          .map((x) => give(kind, kind === 'dashboards' ? { id: x.id, title: x.title } : x)));
+      }
+      const old = store[kind].find((x) => x.id === id);
+      if (init.method === 'GET') return answer(200, give(kind, old));
+      const kept = { ...old, ...body, id: id ?? String(next++), createdBy: 'someone' };
+      if (kept.widgets) {
+        kept.widgets = kept.widgets.map((w) => ({ id: String(next++), ...w,
+          queries: w.queries.map((q) => ({ id: String(next++), isHidden: false, ...q })) }));
+      }
+      store[kind] = [...store[kind].filter((x) => x !== old), kept];
+      return answer(old ? 200 : 201, give(kind, kept));
+    };
+    const go = async (write) => {
+      const lines = [];
+      const fine = await sync.sync({
+        call: sync.client({ token: 'sntryu_test', base: 'https://sentry.test', fetch }),
+        definition, healthUrl: '${HEALTH}', write, log: (l) => lines.push(l),
+      });
+      const writes = calls.splice(0).filter(([m]) => m !== 'GET');
+      return { fine, lines, writes };
+    };
+  `;
+
+  test('makes each piece once; a second run changes nothing', () => {
+    const { first, second, alert, detectors } = run(`${FAKE}
+      const first = await go(true);
+      const second = await go(true);
+      print({ first, second, alert: store.workflows[0], detectors: store.detectors.map((d) => d.id) });`);
+    expect(first.fine).toBe(true);
+    expect(first.writes.map(([method, where]) => [method, where])).toEqual([
+      ['POST', '/api/0/organizations/logan-delafosse/dashboards/'],
+      ['POST', '/api/0/projects/logan-delafosse/creole-community-app/detectors/'],
+      ['POST', '/api/0/projects/logan-delafosse/creole-community-app/detectors/'],
+      ['POST', '/api/0/organizations/logan-delafosse/workflows/'],
+    ]);
+    expect(alert.detectorIds.map(String).sort()).toEqual([...detectors].sort());
+    expect(second.fine).toBe(true);
+    expect(second.writes).toEqual([]);
+    expect(second.lines.every((l) => l.startsWith('same'))).toBe(true);
+  });
+
+  test('puts back what someone changed by hand, and keeps the ids of the widgets', () => {
+    const { before, after, back } = run(`${FAKE}
+      await go(true);
+      const ids = () => store.dashboards[0].widgets.map((w) => w.id);
+      const before = ids();
+      store.dashboards[0].widgets[0].thresholds.max_values.max2 = 50;
+      store.dashboards[0].widgets.push({ id: '9', title: 'Mine', queries: [] });
+      const back = await go(true);
+      print({ before, after: ids(), back });`);
+    expect(back.writes.map(([method]) => method)).toEqual(['PUT']);
+    expect(back.lines[0]).toMatch(/changed .*widgets\.0\.thresholds\.maxValues\.max2/);
+    expect(after).toEqual(before);
+  });
+
+  test('sentry-check writes nothing and says what is waiting', () => {
+    const { check } = run(`${FAKE} print({ check: await go(false) });`);
+    expect(check.fine).toBe(true);
+    expect(check.writes).toEqual([]);
+    expect(check.lines).toHaveLength(4);
+    expect(check.lines.every((l) => /^waiting .*is not there/.test(l))).toBe(true);
+  });
+
+  test("one refusal doesn't stop the rest, and the log has the reason and no token", () => {
+    const { out } = run(`${FAKE}
+      refuse = (method, kind) => method === 'POST' && kind === 'dashboards'
+        ? [403, { detail: 'Not on your plan. sntryu_test' }] : null;
+      print({ out: await go(true) });`);
+    expect(out.fine).toBe(false);
+    expect(out.lines[0]).toMatch(/^FAILED .*answered 403\. .*Not on your plan/);
+    expect(out.lines.slice(1).every((l) => l.startsWith('made'))).toBe(true);
+    expect(out.lines.join()).not.toMatch(/sntryu/);
+  });
+
+  test("a server error's own text stays out of the log, and a redirect is not followed", () => {
+    const { lines, redirect } = run(`${FAKE}
+      refuse = () => [500, { detail: 'inside' }];
+      const { lines } = await go(false);
+      let redirect;
+      await sync.client({ token: 't', fetch: async (_, init) => {
+        redirect = init.redirect;
+        return new Response('{}');
+      } })('GET', 'x');
+      print({ lines, redirect });`);
+    expect(lines.join()).not.toMatch(/inside/);
+    expect(lines[0]).toMatch(/answered 500\.$/);
+    expect(redirect).toBe('error');
+  });
+});
+
+test('the jobs run on dev only', () => {
+  const res = spawnSync(
+    process.execPath,
+    [path.join(root, 'tools/hosted/run.mjs'), 'sentry', 'live'],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, SENTRY_SETUP_TOKEN: 'sntryu_test' } },
+  );
+  expect(res.status).toBe(1);
+  expect(res.stderr.trim()).toBe('Run sentry on dev: one Sentry shows every project.');
+});
