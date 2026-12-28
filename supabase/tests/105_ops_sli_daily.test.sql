@@ -240,9 +240,12 @@ from (values
   (3, 'outbox_fresh', 4, 4),
   (4, 'outbox_fresh', 7, 7)
 ) v (ago, sli, good, total);
+-- Counted by hand while its day was not over, and that day is over now.
+insert into ops.sli_daily (day, sli, good, total, rolled_at)
+values ((now() at time zone 'America/Chicago')::date - 2, 'outbox_fresh', 1, 1, now() - interval '2 days');
 select is(pg_temp.take(),
   array['1:outbox_fresh:9/10', '1:reminders_on_time:0/0', '3:outbox_fresh:4/4'],
-  'the server takes the last three complete days, a day with no events included; today and older days stay');
+  'the server takes the last three days, a day with no events included; older days and days counted before they were over stay');
 select is(pg_temp.take(), '{}'::text[], 'a day is taken once');
 
 select ok(ops.roll_up_sli((now() at time zone 'America/Chicago')::date - 1) > 0,

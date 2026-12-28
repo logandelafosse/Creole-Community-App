@@ -24,7 +24,7 @@ Days follow `identity.day_time_zone` (America/Chicago). Each morning at 07:10 UT
 
 **In Sentry.** The first `health-watch` run after the roll-up sends each new row to Sentry as two counters, `goal.good` and `goal.total`, with the word `goal` for the SLI and the environment. They arrive the morning after the day they count. The success rate is the sum of `goal.good` divided by the sum of `goal.total`. The same function sends the gauge `health.failing`, how many checks fail, every 5 minutes. Sentry keeps them 30 days; this report stays the long record.
 
-Sentry can't replace a number, so each row is sent once, and `ops.sli_daily.sent_at` says when. If a later roll-up changes a count (a post edited two days later moves to its new day), this report is right and Sentry keeps the first number. When Sentry plainly refuses the numbers (a 4xx answer), the next run sends them again, for up to three days. After any other trouble (no answer, a 5xx) it doesn't, since Sentry may have counted them, so that day can be missing there. To see how many recent runs sent theirs:
+Sentry can't replace a number, so each row is sent once, and `ops.sli_daily.sent_at` says when. If a later roll-up changes a count (a post edited two days later moves to its new day), this report is right and Sentry keeps the first number. When Sentry plainly refuses the numbers (a 4xx answer), the next run sends them again, for up to three days. After any other trouble (no answer, a 5xx, more than 12 seconds in all, or a function that stopped halfway) it doesn't, since Sentry may have counted them, so that day can be missing there. To see how many recent runs sent theirs:
 
 ```sql
 select stats ->> 'metrics' as sent, count(*) from kernel.job_runs
