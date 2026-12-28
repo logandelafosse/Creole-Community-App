@@ -38,21 +38,23 @@ describe('CI workflow and docs/testing.md', () => {
     expect(read('.agents/scripts/lib/pr-rules.mjs')).toContain(scan);
   });
 
-  test("only pr-gates runs with main's rights for a pull request, and it runs nothing from it", () => {
+  test("only the two gates run with main's rights for a pull request, and run nothing from it", () => {
     const dir = path.join(root, '.github', 'workflows');
     const privileged = fs
       .readdirSync(dir)
       .filter((file) =>
         /^\s*(pull_request_target|workflow_run):/m.test(read(`.github/workflows/${file}`)),
       );
-    expect(privileged).toEqual(['pr-gates.yml']);
-    const gates = read('.github/workflows/pr-gates.yml');
-    expect(gates).toContain('ref: main');
-    expect(gates).toContain('persist-credentials: false');
-    expect(gates.match(/^permissions:\n(?: {2}.+\n)+/m)[0]).toBe(
-      'permissions:\n  contents: read\n',
-    );
-    expect(gates).not.toMatch(/npm|npx|git (checkout|switch|merge|pull)|cache:|secrets\./);
+    expect(privileged).toEqual(['owner-review.yml', 'pr-gates.yml']);
+    for (const file of privileged) {
+      const gate = read(`.github/workflows/${file}`);
+      expect(gate).toContain('ref: main');
+      expect(gate).toContain('persist-credentials: false');
+      expect(gate.match(/^permissions:\n((?: {2}.+\n)+)/m)[1]).toMatch(
+        /^ {2}contents: read\n( {2}(actions|pull-requests): read\n)*$/,
+      );
+      expect(gate).not.toMatch(/npm|npx|git (checkout|switch|merge|pull)|cache:|secrets\./);
+    }
   });
 
   test('every workflow sets permissions and pins actions by SHA', () => {

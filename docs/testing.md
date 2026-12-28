@@ -15,11 +15,12 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the history of `main` and the pull request (gitleaks) | `gitleaks git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .` | `secrets` |
 | Local Supabase stack starts, signs up end to end, and posts photos in the web app with real Storage (when config, seed, migrations, `tools/local/` or the photo code change) | `npm run local:start`, then the commands at the top of `tools/local/e2e.mjs` and `tools/local/photos.mjs` | `local-stack` (own workflow), not required |
-| PR shape, judged by `main`'s copy of the gates: template headings, UI evidence, design line, the owner's yes for protected files, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| PR shape, judged by `main`'s copy of the gates: template headings, UI evidence, design line, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| The owner's approval, for the changes in [Changes that wait for the owner](agents/owner-review.md) | `npm run pr-gates` says whether a change waits | `owner-review` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
 
-Merge a pull request only when all nine jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`) are green. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
+Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
 ## Database tests

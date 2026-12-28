@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PR gates: line limits, template headings, the owner's yes for protected files,
+// PR gates: line limits, template headings, whether the change waits for the owner,
 // UI evidence and design line for agent PRs. In CI this is main's copy, which reads the pull request
 // as data: its description from the event, its files from git. Locally:
 //   node .agents/scripts/pr-gates.mjs [--base <ref>] [--body-file pr.md]

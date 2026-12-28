@@ -1,0 +1,282 @@
+// Which pull requests wait for the owner's press of Approve on GitHub, and whether one is ready to
+// be shown to him (docs/agents/owner-review.md). The owner chose the four kinds on 2026-12-28.
+import { ownerReason } from './protected.mjs';
+
+const DEFINES = String.raw`\b(create(\s+or\s+replace)?|alter|drop)\s+(function|view|procedure)(\s+if\s+exists)?\s+`;
+const sql = (...sources) => sources.map((source) => new RegExp(source, 'i'));
+
+// Functions that answer "may this person see or do this?", in any module.
+const DECIDES = [
+  String.raw`(can|may|require|sees|hides|is|was)_\w+|require|hides|join|block|unblock|suspend|refusal|advance|rules_accepted|any_block_between|target_open_to|set_organizer|who_can\w*`,
+  String.raw`\w*(visible|hidden|blocked|admit|_role|_roles|authority|participation_problem|_join_|staff|admin)\w*`,
+].join('|');
+
+export const KINDS = {
+  access: {
+    label: 'who can see or do what',
+    sql: sql(
+      String.raw`\b(create|alter|drop)\s+policy\b`,
+      String.raw`\b(disable|no\s+force)\s+row\s+level\s+security\b`,
+      // Rights: anything for visitors, and for members all but "execute on function".
+      String.raw`\bgrant\b[^;]*\bto\b[^;]*\b(anon|public)\b`,
+      String.raw`\bgrant\s+(?!execute\s+on\s+function\b)[^;]*\bto\b[^;]*\bauthenticated\b`,
+      String.raw`\bgrant\s+(?!execute\b)(?:(?!\bon\b)[^;])*\bto\b[^;]*;`,
+      String.raw`\brevoke\s+(select|insert|update|delete)\b`,
+      String.raw`\b(alter|create|drop)\s+(role|user)\b|\bowner\s+to\b|\bbypassrls\b|\bset\s+role\b`,
+      String.raw`\bdrop\s+schema\b`,
+      // A view answers with the caller's own rights only when it says so.
+      String.raw`\bcreate\s+(or\s+replace\s+)?(materialized\s+)?view\b(?![^;]{0,200}?security_invoker\s*=\s*(true|on))`,
+      String.raw`\bsecurity_invoker\s*=\s*(false|off)\b|\breset\s*\(\s*security_invoker`,
+      // The tables and settings that say who may do what.
+      String.raw`\b(insert\s+into|update|delete\s+from)\s+(storage\.buckets|identity\.roles|kernel\.invariant_exemptions)\b`,
+      String.raw`\binvariant_exemptions\b`,
+      String.raw`'(identity\.signup_mode|messaging\.default_policy|groups\.create_min_active_days|feedback\.visitor_enabled)'`,
+      String.raw`${DEFINES}(?!api\.)\w+\.(${DECIDES})\s*(\(|as\b|with\b|;|$)`,
+    ),
+  },
+  signIn: {
+    label: 'sign-in and erasing accounts',
+    file: /^supabase\/(config\.toml$|templates\/)|^supabase\/functions\/(_shared\/(caller|cors|jwt|invoke|serve|service|apple)\.ts$|(apple-token|delete-account|feedback-erase)\/(?!.*test))/,
+    // Who may call a server function.
+    code: /\bcallers\b/,
+    sql: sql(
+      String.raw`\bon\s+(auth\.\w+|identity\.accounts)\b[^;]*\bexecute\b|\bdrop\s+trigger\b[^;]*\bon\s+(auth|identity)\.|\balter\s+table\s+(if\s+exists\s+|only\s+)*(auth\.|(identity\.(accounts|roles)|storage\.objects)\b[^;]*\b(disable\s+trigger|drop\s+constraint))`,
+      String.raw`'identity\.(sign_in_methods|deletion_grace_days)[\w.]*'|\bkernel\.purge_steps\b`,
+      String.raw`${DEFINES}identity\.(on_auth|guard_access|keep_password|end_sessions|apple|store_apple|admit_apple|bootstrap|cleanup_pending)\w*`,
+      String.raw`${DEFINES}\w+\.\w*(purge_(account|apple|tick|due)|deletion)\w*`,
+    ),
+  },
+  mergeRules: { label: 'the merge rules', test: ownerReason },
+  liveTools: {
+    label: 'tools that touch live',
+    file: /^tools\/hosted\/|^scripts\/db\/(migrate|bootstrap)\.mjs$|^tools\/db\/(migrate|bootstrap)-lib\.mjs$|^apps\/mobile\/(eas|backends)\.json$|^\.github\/workflows\/hosted\.yml$/,
+  },
+};
+
+/**
+ * SQL without its comments and without the quotes around names. Text in quotes stays, since a
+ * function may run it, and `--` or a slash and star in it start no comment.
+ */
+export function plainSql(text) {
+  let out = '';
+  for (let i = 0; i < text.length;) {
+    const rest = text.slice(i, i + 2);
+    if (rest === '--') {
+      const end = text.indexOf('\n', i);
+      i = end === -1 ? text.length : end;
+    } else if (rest === '/*') {
+      // Postgres nests these.
+      let depth = 1;
+      for (i += 2; i < text.length && depth;) {
+        const pair = text.slice(i, i + 2);
+        depth += pair === '/*' ? 1 : pair === '*/' ? -1 : 0;
+        i += pair === '/*' || pair === '*/' ? 2 : 1;
+      }
+      out += ' ';
+    } else if (text[i] === '$' && /^\$(\w*)\$/.test(text.slice(i, i + 80))) {
+      // A function's body: read by itself, so an odd quote in it changes nothing after it.
+      const [tag] = /^\$(\w*)\$/.exec(text.slice(i, i + 80));
+      const end = text.indexOf(tag, i + tag.length);
+      const body = text.slice(i + tag.length, end === -1 ? text.length : end);
+      out += ` ${plainSql(body)} `;
+      i = end === -1 ? text.length : end + tag.length;
+    } else if (text[i] === "'") {
+      const escapes = /(^|[^\w$])e$/i.test(text.slice(Math.max(0, i - 2), i));
+      const string = escapes ? /'(?:[^'\\]|\\[^]|'')*'?/y : /'(?:[^']|'')*'?/y;
+      string.lastIndex = i;
+      const [quoted] = string.exec(text);
+      out += quoted;
+      i += quoted.length;
+    } else {
+      if (text[i] !== '"') out += text[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+const stripComments = (text) => (text ?? '').replace(/<!--[^]*?-->/g, '');
+
+const NOT_AN_ANSWER = /^(tbd|todo|to do|pending|later|unknown|wip|n\/?a|\?+)\W*$/i;
+
+/** Whether somebody wrote something here: a word or a number, and not a stand-in for one. */
+function says(text) {
+  const plain = (text ?? '')
+    .replace(/&#?\w+;/g, ' ')
+    .replace(/[*_`#>|~-]/g, ' ')
+    .trim();
+  return /[\p{L}\p{N}]/u.test(plain) && !NOT_AN_ANSWER.test(plain);
+}
+
+/** The text after a `Label:` that starts a line, whatever marks stand around it. */
+function lineAfter(body, label) {
+  const line = new RegExp(`^[\\s>*_-]*${label}[*_]*:[*_]*[^\\S\\r\\n]*(.*)$`, 'im');
+  const text = line
+    .exec(stripComments(body))?.[1]
+    .replace(/[*_]+$/, '')
+    .trim();
+  return says(text) ? text : undefined;
+}
+
+/**
+ * What a line that starts with this label says, however it is marked up; undefined without one, or
+ * when it says no. An empty one still asks: the owner is asked once too often rather than never.
+ */
+function asksFor(body, label) {
+  const line = new RegExp(`^[^\\p{L}\\n]*(?:x\\]\\s*)?${label}\\b[^\\p{L}\\p{N}\\n]*(.*)$`, 'gimu');
+  return [...stripComments(body).matchAll(line)]
+    .map(([, reason]) => reason.replace(/[*_`\s]+$/, ''))
+    .find((reason) => !/^(no|none|not needed|n\/a)\W*$/i.test(reason));
+}
+
+/**
+ * Why a pull request waits for the owner: [{ kind, because }], empty when it doesn't.
+ * `files` is what changedLines (stack.mjs) returns.
+ */
+export function ownerKinds({ files, body = '', branch = '' }) {
+  const found = [];
+  for (const { label, file, code, sql: statements = [], test } of Object.values(KINDS)) {
+    const because = files
+      .filter(
+        (f) =>
+          [f.from, f.path].some((name) => name && file?.test(name)) ||
+          (f.text &&
+            f.path.endsWith('.sql') &&
+            statements.some((re) => re.test(plainSql(f.text)))) ||
+          (f.text && f.path.endsWith('.ts') && !/_?test\.ts$/.test(f.path) && code?.test(f.text)) ||
+          test?.(f),
+      )
+      .map((f) => f.path);
+    if (because.length) found.push({ kind: label, because });
+  }
+  // Every fix from the daily audit, whatever it touches.
+  if (/^(claude|agent)\/audit-/.test(branch) || asksFor(body, 'Audit finding') !== undefined) {
+    found.push({ kind: 'a fix from the daily audit', because: [] });
+  }
+  // What no rule above can see: the author or the reviewer asks.
+  const asked = asksFor(body, 'Owner review');
+  if (asked !== undefined) {
+    found.push({ kind: `asked for: ${asked || 'no reason given'}`, because: [] });
+  }
+  return found;
+}
+
+/** The kinds in one line. A file's name can hold a line break, which GitHub's log would obey. */
+export const describeKinds = (kinds) =>
+  kinds
+    .map(({ kind, because }) => (because.length ? `${kind} (${because.join(', ')})` : kind))
+    .join('; ')
+    .replace(/\s+/g, ' ');
+
+const OVERVIEW_LINES = [
+  'Who can see or do something new',
+  'Who loses something',
+  'Left out',
+  'Turned down, and why',
+];
+const VERDICT = "Reviewer's verdict";
+
+function sections(body) {
+  const found = new Map();
+  let current;
+  for (const line of stripComments(body).split(/\r?\n/)) {
+    const heading = /^##\s+(.+?)\s*$/.exec(line)?.[1].toLowerCase();
+    if (heading) {
+      current = [];
+      found.set(heading, current);
+    } else current?.push(line);
+  }
+  return new Map([...found].map(([name, lines]) => [name, lines.join('\n').trim()]));
+}
+
+/** The rows of the first table in a section, without its header, as lists of cells. */
+function rows(section) {
+  const lines = section.split('\n').filter((line) => line.trim().startsWith('|'));
+  return lines.slice(2).map((line) =>
+    line
+      .trim()
+      .replace(/^\||\|$/g, '')
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim()),
+  );
+}
+
+/** What a section says besides its labelled lines. */
+const besidesLabels = (section, labels) =>
+  labels.reduce(
+    (text, label) => text.replace(new RegExp(`^[^\\n]*${label}[*_]*:.*$`, 'im'), ''),
+    section,
+  );
+
+/** What is missing from a description the owner would read. Empty when it is ready for him. */
+export function ownerTemplateProblems(body) {
+  const found = sections(body);
+  const section = (heading) => found.get(heading.toLowerCase()) ?? '';
+  const problems = [];
+  const text = (heading, labels = []) => {
+    if (!says(besidesLabels(section(heading), labels))) {
+      problems.push(`"## ${heading}" is missing or empty.`);
+    }
+  };
+  const table = (heading, columns) => {
+    const filled = rows(section(heading)).filter((cells) => cells.some(says));
+    if (!filled.length) problems.push(`"## ${heading}" needs a row in its table.`);
+    else if (filled.some((cells) => cells.length < columns || !cells.every(says))) {
+      problems.push(`A row under "## ${heading}" has an empty cell.`);
+    }
+  };
+  const lines = (heading, labels) => {
+    for (const label of labels) {
+      if (!lineAfter(section(heading), label)) {
+        problems.push(`"${label}:" is missing or empty under "## ${heading}".`);
+      }
+    }
+  };
+  text('Problem statement');
+  table('End goal', 2);
+  text('Overview of the solution', OVERVIEW_LINES);
+  lines('Overview of the solution', OVERVIEW_LINES);
+  table('Sharp edges', 3);
+  lines('Sharp edges', ['To undo it']);
+  text('Verification', [VERDICT]);
+  const verdict = lineAfter(section('Verification'), VERDICT);
+  if (!/^pass(ed)?\b/i.test(verdict ?? '')) {
+    problems.push(`"${VERDICT}:" under "## Verification" must start with "pass".`);
+  }
+  return problems;
+}
+
+/**
+ * The change the owner approved before, if an earlier run of this workflow shows it. `runs` is
+ * [{ title, approvals, jobs }] from GitHub's API; a run's title and job names come from main's copy
+ * of the workflow, and only GitHub writes an approval.
+ */
+export function approvedBefore({ runs, number, change, owner }) {
+  return runs.some(({ title, approvals, jobs }) => {
+    if (!title?.startsWith(`#${number} `)) return false;
+    const answers = approvals.filter((a) => a.environments?.some((e) => e.name === 'owner-review'));
+    return (
+      answers.length > 0 &&
+      answers.every((a) => a.state === 'approved' && a.user?.login === owner) &&
+      jobs.some((job) => job.name === approvalJob(change) && job.conclusion === 'success')
+    );
+  });
+}
+
+export const approvalJob = (change) => `Approved change ${change}`;
+
+/**
+ * Whether a workflow in the pull request would report under a gate's name, beside the real one.
+ * GitHub can't tell two checks with one name apart. `file` is its path and `text` its content.
+ */
+export function impersonatesGate(file, text) {
+  const lines = text.split('\n').filter((line) => line.trim() && !/^\s*#/.test(line));
+  if (!lines.length) return false;
+  const yaml = `${lines.join('\n')}\n`;
+  if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
+    return !/^on:\n {2}pull_request_target:\n( {4}.*\n)+(?! )/m.test(yaml);
+  }
+  return /[{\s'"](owner-review|pr-gates)['"]?\s*:|^ {4}['"]?name['"]?:\s*([>|]\S*\s*)?['"]?(owner-review|pr-gates)['"]?\s*$/m.test(
+    yaml,
+  );
+}

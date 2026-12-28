@@ -88,7 +88,7 @@ Two versions aren't covered by Dependabot. Move them by hand, to a release that'
 - The Expo command line, `EAS_CLI` in `tools/app/app-lib.mjs`
 - The imports in `supabase/functions/deno.json`, together with `deno.lock`. See [Edge Functions](agents/functions.md#checks).
 
-The `open-pstack` package holds the steps that coding agents follow, so a new version changes how they work. Dependabot offers it alone, without its patch releases, and its pull request fails until the owner has agreed to the version. See [Changing the version](agents/pstack.md#changing-the-version).
+The `open-pstack` package holds the steps that coding agents follow, so a new version changes how they work. Dependabot offers it alone, without its patch releases, and its pull request waits until the owner has agreed to the version. See [Changing the version](agents/pstack.md#changing-the-version).
 
 ## Language rules
 
@@ -111,7 +111,7 @@ Keep pull requests small, with one topic in each. A check warns above 250 change
 
 ## Checks and review
 
-CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, and `pr-gates`. Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
+CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, and `owner-review`. Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
 
 Reviewers use [REVIEW.md](../REVIEW.md), which lists what blocks a merge. Read it before you open the pull request, because most comments come from it.
 
@@ -122,9 +122,9 @@ These changes need the owner's review:
 - Migrations that already exist
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration
-- Package updates from Dependabot
+- Package updates from Dependabot (he merges these himself)
 
-For a change to a file in `.agents/scripts/lib/protected.mjs`, to a migration that already exists, or to a command CI runs, the `pr-gates` job also looks for a line that starts with `Owner approved:` in the description. Write what the owner said, and when. The job runs `main`'s copy of the gates, so a change to a gate counts only once it is merged. It asks every pull request except Dependabot's, which it asks only about `.agents/pstack.json`.
+For all but the package updates, use the form in `.github/PULL_REQUEST_TEMPLATE/owner-review.md` and fill in every part. The check `owner-review` then waits until the owner approves on GitHub. For the full list and what happens, see [Changes that wait for the owner](agents/owner-review.md). Both that check and `pr-gates` run `main`'s copy of the rules, so a change to a gate counts only once it is merged.
 
 A pull request is merged when the review passes and every required job is green. It's squashed into one commit.
 
