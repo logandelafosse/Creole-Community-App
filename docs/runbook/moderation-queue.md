@@ -9,7 +9,7 @@ A report, a word-filter hold or a screening flag opens a case in `moderation.cas
 ## First checks
 
 1. In the app: Moderation, Queue (oldest first, with how long each has waited). Group cases are in each group's own queue.
-2. From the SQL editor: `select case_id, subject_type, scope_kind, opened_at from moderation.cases where state = 'open' order by opened_at limit 20;`
+2. From the SQL editor: `select case_id, subject_type, scope_kind, opened_at from moderation.cases where state = 'open' and not robot order by opened_at limit 20;`
 3. Is anyone on duty? `select account_id, role from identity.roles;`
 
 ## Fix

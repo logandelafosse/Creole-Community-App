@@ -7,7 +7,7 @@
 -- that only reads. A new one fails this file until it is in `checked`, or in `personal`
 -- with the reason it can't show anyone else.
 begin;
-select plan(51);
+select plan(56);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -331,19 +331,30 @@ select is(pg_temp.as_account(:'v_id', format('select api.mute(%L)::text', :'w_ac
 select is(pg_temp.as_account(:'v_id', format(
     'select api.report(''post'', %L, ''spam'')::text', :'w_open_post')),
   'error: kv:not_found', 'or report one');
+select is(pg_temp.as_account(:'v_id', format(
+    'select api.report(''profile'', %L, ''spam'')::text', :'w_actor')),
+  'error: kv:not_found', 'or report a robot''s profile');
 select is(pg_temp.as_account(:'ad_id', format(
     'select api.act(%L, ''hide'', ''x'')::text', jsonb_build_object('case_id', :'c_id'))),
   'error: kv:not_found', 'an admin can''t act on a robot''s case');
+select is(pg_temp.as_account(:'ad_id', format(
+    'select api.act(%L, ''hide'', ''x'')::text',
+    jsonb_build_object('subject_type', 'post', 'subject_id', :'w_open_post'))),
+  'error: kv:not_found', 'or on a robot''s post that nobody reported');
 select is(pg_temp.as_account(:'ad_id', format('select count(*)::text from api.get_revisions(%L)', :'w_post')),
   'error: kv:not_found', 'or read what a robot''s post said before');
 
 select is(pg_temp.as_account(:'ad_id', format('select api.set_role(%L, ''moderator'', true)::text', :'w_id')),
   'error: kv:not_found', 'or make a robot a moderator');
+select is(pg_temp.as_account(:'v_id', format('select api.set_role(%L, ''moderator'', true)::text', :'w_id')),
+  'error: kv:forbidden', 'and a member who tries hears what they always hear');
 
 -- A robot's case that waits is the robot check's own news, not the moderators'.
 update moderation.cases set opened_at = now() - interval '30 hours' where case_id = :'c_id';
 select is((select r.status from ops.expectations e, ops.run_check(e) r where e.key = 'moderation_cases'),
   'pass', 'a robot''s case that waits is not late work for the moderators');
+-- Back to this week, for the weekly report below.
+update moderation.cases set opened_at = now() where case_id = :'c_id';
 
 -- A robot's event tells no member.
 select count(*) as n from notifications.notifications where recipient_account_id in (:'v_id', :'ad_id') \gset before_
@@ -390,7 +401,22 @@ select moderation.screening_case('comment', :'w_comment', false) as _ \gset
 select is((select count(*) from moderation.cases c where c.robot and c.state = 'open'), 4::bigint,
   'fixture: four cases about robots are open');
 
--- When the accounts go, what they leave stays out of sight, or going back would show it.
+select case_id as id from moderation.cases where subject_id = :'w_actor' \gset p_
+-- A line that no account wrote, as the automatic checks do.
+insert into moderation.actions (scope_kind, action, subject_type, subject_id, note, case_id)
+values ('global', 'hide', 'profile', :'w_actor', 'Check', :'p_id');
+
+-- And something the keeper decided without a case.
+select matches(pg_temp.as_account(:'k_id', format(
+    'select api.act(%L, ''hide'', ''Check'')::text',
+    jsonb_build_object('subject_type', 'post', 'subject_id', :'w_post'))),
+  '^[0-9]+$', 'the keeper hides a post that nobody reported');
+
+-- When the accounts go, by either way out, what they leave stays out of sight, or going back
+-- would show it.
+select identity.request_deletion(:'k_id') as _ \gset
+update identity.accounts set purge_at = now() - interval '1 hour' where account_id = :'k_id';
+select kernel.purge_account(:'k_id') as _ \gset
 delete from auth.users where id in (:'w_id', :'r_id', :'k_id');
 select is((select count(*) from identity.robots), 0::bigint,
   'deleting the robots'' accounts takes them off the list');
@@ -398,6 +424,9 @@ select is(pg_temp.found_by(:'v_id'), '{}'::text[], 'a member still finds nothing
 select is(pg_temp.found_by(:'ad_id'), '{}'::text[], 'nor does an admin, in the log or elsewhere');
 select is(pg_temp.as_account(:'ad_id', 'select count(*)::text from api.list_queue(''global'', null)'),
   '0', 'the cases they leave are in no queue');
+select is(pg_temp.as_account(:'ad_id', format(
+    'select api.act(%L, ''hide'', ''x'')::text', jsonb_build_object('case_id', :'p_id'))),
+  'error: kv:not_found', 'and can''t be acted on');
 
 select ok(
   (select bool_and(has_function_privilege('service_role', f, 'execute')

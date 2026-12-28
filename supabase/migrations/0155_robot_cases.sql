@@ -7,6 +7,33 @@
 
 -- Moderation ------------------------------------------------------------------------------------
 
+-- The places where only robots are. Moderation doesn't know groups (ADR 0005), so the robots'
+-- group puts itself on this list, and stays on it when the robots are deleted.
+create table moderation.robot_scopes (
+  scope_kind text not null references moderation.scopes (kind),
+  scope_id uuid not null,
+  primary key (scope_kind, scope_id)
+);
+alter table moderation.robot_scopes enable row level security;
+revoke all on moderation.robot_scopes from public, anon, authenticated;
+grant select on moderation.robot_scopes to service_role;
+
+create function groups.mark_robot_scope()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  insert into moderation.robot_scopes (scope_kind, scope_id) values ('group', new.group_id);
+  return new;
+end
+$$;
+create trigger mark_robot_scope after insert on groups.robot_groups
+for each row execute function groups.mark_robot_scope();
+revoke execute on function groups.mark_robot_scope() from public, anon, authenticated;
+insert into moderation.robot_scopes (scope_kind, scope_id)
+select 'group', r.group_id from groups.robot_groups r;
+
 -- Something of a robot's, or in the robots' group.
 create function moderation.about_robot(subject_type text, subject_id uuid, scope_id uuid)
 returns boolean
@@ -14,7 +41,7 @@ language sql
 stable
 set search_path = ''
 as $$
-  select groups.is_robots(about_robot.scope_id)
+  select exists (select from moderation.robot_scopes r where r.scope_id = about_robot.scope_id)
     or identity.is_robot(
       moderation.subject_owner(about_robot.subject_type, about_robot.subject_id))
 $$;
@@ -155,7 +182,7 @@ begin
       and not identity.is_robot(a.actor_account_id)
       and not identity.is_robot(a.subject_account_id)
       and not exists (select from moderation.cases k where k.case_id = a.case_id and k.robot)
-      and not coalesce(a.scope_kind = 'group' and groups.is_robots(a.scope_id), false)
+      and not exists (select from moderation.robot_scopes r where r.scope_id = a.scope_id)
     order by a.action_id desc
     limit page_size + 1);
   more := cardinality(ids) > page_size;
@@ -711,7 +738,7 @@ declare
   logged bigint;
 begin
   perform moderation.require(moderation.admit('moderate'));
-  if identity.is_robot(set_role.target) then
+  if identity.is_robot(set_role.target) and identity.has_role(set_role.account, 'admin') then
     raise exception 'kv:not_found';
   end if;
   if not identity.change_role(set_role.account, set_role.target, set_role.role, set_role.granted) then
