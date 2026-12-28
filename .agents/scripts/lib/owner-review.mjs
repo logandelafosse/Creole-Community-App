@@ -43,7 +43,9 @@ export const KINDS = {
     code: /\bcallers\b/,
     sql: sql(
       String.raw`\bon\s+(auth\.\w+|identity\.accounts)\b[^;]*\bexecute\b|\bdrop\s+trigger\b[^;]*\bon\s+(auth|identity)\.|\balter\s+table\s+(if\s+exists\s+|only\s+)*(auth\.|(identity\.(accounts|roles)|storage\.objects)\b[^;]*\b(disable\s+trigger|drop\s+constraint))`,
-      String.raw`'identity\.(sign_in_methods|deletion_grace_days)[\w.]*'|\bkernel\.purge_steps\b`,
+      String.raw`'identity\.deletion_grace_days'|\bkernel\.purge_steps\b`,
+      // Which ways in the sign-in screen offers.
+      String.raw`\b(insert\s+into|update|delete\s+from|truncate|alter\s+table)\s+((table|only|if\s+exists)\s+)*identity\.sign_in_methods\b`,
       String.raw`${DEFINES}identity\.(on_auth|guard_access|keep_password|end_sessions|apple|store_apple|admit_apple|bootstrap|cleanup_pending)\w*`,
       String.raw`${DEFINES}\w+\.\w*(purge_(account|apple|tick|due)|deletion)\w*`,
     ),
@@ -51,7 +53,10 @@ export const KINDS = {
   mergeRules: { label: 'the merge rules', test: ownerReason },
   liveTools: {
     label: 'tools that touch live',
-    file: /^tools\/hosted\/|^scripts\/db\/(migrate|bootstrap)\.mjs$|^tools\/db\/(migrate|bootstrap)-lib\.mjs$|^apps\/mobile\/(eas|backends)\.json$|^\.github\/workflows\/hosted\.yml$/,
+    // Everything a hosted job runs (a test follows its imports), and what picks a build's database.
+    file: /^tools\/(hosted|sentry|app)\/|^scripts\/db\/((migrate|bootstrap|import-library)\.mjs|verify\.sql)$|^tools\/db\/(migrate|bootstrap|library|pg)-lib\.mjs$|^apps\/mobile\/(eas|backends)\.json$|^\.github\/workflows\/hosted\.yml$|(^|\/)(npm-shrinkwrap\.json$|node_modules\/)/,
+    // The packages those jobs load.
+    test: (f) => f.driver === true,
   },
 };
 

@@ -53,6 +53,8 @@ export function realGit() {
 const CI_COMMANDS = [
   ...['lint', 'lint:cycles', 'lint:db', 'format:check', 'typecheck', 'i18n:check'],
   ...['test', 'build', 'export', 'pr-gates', 'install', 'prepare'],
+  // Expo runs these around a build. The first one checks which database it uses.
+  ...['eas-build-pre-install', 'eas-build-post-install'],
 ];
 
 /** The commands CI runs, as a package.json has them at a commit. */
@@ -64,6 +66,34 @@ function ciCommands(ref, path) {
     const { scripts = {}, workspaces } = JSON.parse(run('show', `${ref}:${path}`));
     const names = CI_COMMANDS.flatMap((name) => [`pre${name}`, name, `post${name}`]);
     return JSON.stringify([workspaces, ...names.map((name) => scripts[name] ?? null)]);
+  } catch {
+    return `unreadable at ${ref}`;
+  }
+}
+
+/**
+ * The `pg` package and all it needs, as package-lock.json has them at a commit. The hosted jobs
+ * hand it the database's address.
+ */
+function databaseDriver(ref) {
+  try {
+    const { packages } = JSON.parse(run('show', `${ref}:package-lock.json`));
+    const found = new Map();
+    const add = (from, name) => {
+      // Where Node looks: beside the package that asks, then further and further up.
+      let at = from;
+      while (at && !packages[`${at}/node_modules/${name}`]) {
+        at = at.includes('/node_modules/') ? at.slice(0, at.lastIndexOf('/node_modules/')) : '';
+      }
+      const key = at ? `${at}/node_modules/${name}` : `node_modules/${name}`;
+      const one = packages[key];
+      if (!one || found.has(key)) return;
+      found.set(key, [one.version, one.resolved, one.integrity, one.link]);
+      const needs = { ...one.dependencies, ...one.optionalDependencies, ...one.peerDependencies };
+      for (const need of Object.keys(needs)) add(key, need);
+    };
+    add('', 'pg');
+    return JSON.stringify([...found].sort(([a], [b]) => (a < b ? -1 : 1)));
   } catch {
     return `unreadable at ${ref}`;
   }
@@ -141,10 +171,11 @@ function timesBefore(old, lines, header, position) {
 
 /**
  * What a branch changes since it left the base, for the PR gates:
- * [{ path, from, added, deleted, existed, ciCommands, text, lost }]. `from` is the old name of a file that
+ * [{ path, from, added, deleted, existed, ciCommands, text, lost, driver }]. `from` is the old name of a file that
  * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
  * runs; `text` holds the changed lines of a migration or a server function, and `lost` what the page of
- * access rules no longer protects. Names come
+ * access rules no longer protects. `driver` says that package-lock.json changes the package that
+ * talks to the database. Names come
  * NUL-separated, so no character in one can hide it from a rule.
  */
 export function changedLines(base, head = 'HEAD') {
@@ -179,6 +210,8 @@ export function changedLines(base, head = 'HEAD') {
         old === ACCESS_PAGE || path === ACCESS_PAGE
           ? lostRules(contentAt(start, ACCESS_PAGE), contentAt(head, ACCESS_PAGE))
           : undefined,
+      driver:
+        [old, path].includes('package-lock.json') && databaseDriver(start) !== databaseDriver(head),
       ciCommands:
         existed &&
         /(^|\/)package\.json$/.test(old) &&

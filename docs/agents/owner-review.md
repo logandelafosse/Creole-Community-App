@@ -7,7 +7,7 @@ Most changes merge once the checks are green and a second agent has passed them.
 | Who can see or do what | Access policies, table rights and roles, anything open to visitors, views that don't answer with the caller's own rights, the settings that say who may join or write, and the functions that answer "may this person see or do this?" |
 | Sign-in and erasing accounts | Sign-in settings, the code that checks who calls a server function, account deletion and what each module erases |
 | The merge rules | Workflows, gates and guards, CI's check scripts, the exemption list, existing migrations, the pstack version, the owner's form |
-| Tools that touch live | Hosted jobs, the migration runner, build profiles and which database a build uses |
+| Tools that touch live | Hosted jobs and every script and package they run, Sentry's setup, build profiles and which database a build uses |
 
 `KINDS` in `.agents/scripts/lib/owner-review.mjs` has the exact patterns. They read file names, SQL statements and [the page of who can see and do what](../security/access-rules.md), which is written from the database: a change waits when a function there loses a check or a refusal, when more people can call it, when a new one that members can call checks nothing, and when a view, a table, a row rule or a trigger changes.
 

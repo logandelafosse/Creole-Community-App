@@ -1,0 +1,159 @@
+// Whatever a hosted job runs waits for the owner: the scripts, what they import, and the package
+// that talks to the database (`liveTools` in .agents/scripts/lib/owner-review.mjs).
+const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..', '..');
+const lib = (name) => JSON.stringify(path.join(root, '.agents/scripts/lib', name));
+
+/** The kinds for these files; or, without any, for what the repo in `cwd` changed since `main`. */
+function kinds(files, cwd = root) {
+  const code = `import { ownerKinds } from ${lib('owner-review.mjs')};
+    import { changedLines } from ${lib('stack.mjs')};
+    const files = ${JSON.stringify(files ?? null)} ?? changedLines('main');
+    process.stdout.write(JSON.stringify(ownerKinds({ files }).map((k) => k.kind)));`;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    cwd,
+    encoding: 'utf8',
+  });
+  if (res.status !== 0) throw new Error(res.stderr);
+  return JSON.parse(res.stdout);
+}
+const LIVE = 'tools that touch live';
+
+/** Every script of ours that these reach: imported, or named in them; and the packages they load. */
+function reach(entries) {
+  const files = new Set();
+  const packages = new Set();
+  const visit = (file) => {
+    if (files.has(file)) return;
+    files.add(file);
+    if (!file.endsWith('.mjs')) return;
+    const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '');
+    for (const [, from] of text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*'([^']+)'/g)) {
+      if (from.startsWith('.')) visit(path.posix.join(path.posix.dirname(file), from));
+      else if (!from.startsWith('node:')) packages.add(from);
+    }
+    for (const [, named] of text.matchAll(/'((?:scripts|tools)\/[\w./-]+\.(?:mjs|js|sql|sh))'/g)) {
+      visit(named);
+    }
+  };
+  entries.forEach(visit);
+  return { files: [...files], packages: [...packages] };
+}
+
+test('every script that a hosted job reaches', () => {
+  const runner = 'tools/hosted/run.mjs';
+  // The runner names the database scripts without their folder.
+  const started = [...fs.readFileSync(path.join(root, runner), 'utf8').matchAll(/'([\w-]+\.mjs)'/g)]
+    .map(([, name]) => `scripts/db/${name}`)
+    .filter((file) => fs.existsSync(path.join(root, file)));
+  expect(started).toEqual(
+    expect.arrayContaining(['scripts/db/migrate.mjs', 'scripts/db/import-library.mjs']),
+  );
+  const { files, packages } = reach([runner, ...started]);
+  expect(files).toEqual(
+    expect.arrayContaining([
+      'tools/db/pg-lib.mjs',
+      'tools/db/library-lib.mjs',
+      'tools/sentry/sync.mjs',
+      'scripts/db/verify.sql',
+    ]),
+  );
+  expect(files.filter((file) => !kinds([{ path: file }]).includes(LIVE))).toEqual([]);
+  // One more package here needs its own line in `databaseDriver` (stack.mjs).
+  expect(packages).toEqual(['pg']);
+});
+
+test('other tools of the repo wait for nobody', () => {
+  for (const file of [
+    'tools/db/run-tap.mjs',
+    'tools/smoke/report.js',
+    'data/library/nouzot.json',
+  ]) {
+    expect(kinds([{ path: file }])).toEqual([]);
+  }
+});
+
+test('a folder of packages, or a second lock file, in the repo', () => {
+  expect(kinds([{ path: 'scripts/node_modules/pg/index.js' }])).toEqual([LIVE]);
+  expect(kinds([{ path: 'npm-shrinkwrap.json' }])).toEqual([LIVE]);
+});
+
+test('a way to sign in switched on or off', () => {
+  const migration = (text) => kinds([{ path: 'supabase/migrations/0200_x.sql', text }]);
+  for (const sql of [
+    "update identity.sign_in_methods set enabled = false where id = 'google';",
+    "insert into identity.sign_in_methods (id, sort) values ('x', 4);",
+    'delete from only identity.sign_in_methods;',
+    'alter table identity.sign_in_methods alter column enabled set default false;',
+  ]) {
+    expect(migration(sql)).toEqual(['sign-in and erasing accounts']);
+  }
+  expect(migration('select id from identity.sign_in_methods;')).toEqual([]);
+});
+
+describe('package-lock.json and package.json', () => {
+  let dir;
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+  const lock = (change = () => {}) => {
+    const packages = {
+      '': { dependencies: { react: '1' }, devDependencies: { pg: '8' } },
+      'node_modules/pg': { version: '8.0.0', integrity: 'a', dependencies: { 'pg-types': '2' } },
+      'node_modules/pg-types': { version: '2.0.0', integrity: 'b' },
+      'node_modules/react': { version: '1.0.0', integrity: 'c' },
+    };
+    change(packages);
+    return JSON.stringify({ lockfileVersion: 3, packages });
+  };
+  const commit = (files) => {
+    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'x');
+  };
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-tools-'));
+    git('init', '-q', '-b', 'main');
+    commit({ 'package-lock.json': lock(), 'package.json': '{"scripts":{}}' });
+    git('checkout', '-qb', 'work');
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  test.each([
+    ['another version', (p) => (p['node_modules/pg'].version = '8.0.1')],
+    ['another file for the same version', (p) => (p['node_modules/pg-types'].integrity = 'z')],
+    ['another source', (p) => (p['node_modules/pg'].resolved = 'https://example.test/pg.tgz')],
+    [
+      'one more package under it',
+      (p) => {
+        p['node_modules/pg-types'].dependencies = { x: '1' };
+        p['node_modules/x'] = { version: '1.0.0' };
+      },
+    ],
+    [
+      'a copy of its own of something it needs',
+      (p) => (p['node_modules/pg/node_modules/pg-types'] = { version: '2.0.1' }),
+    ],
+    ['a link in its place', (p) => (p['node_modules/pg'] = { resolved: 'tools/pg', link: true })],
+  ])('the database package: %s', (_, change) => {
+    commit({ 'package-lock.json': lock(change) });
+    expect(kinds(null, dir)).toEqual([LIVE]);
+  });
+
+  test('a lock file that nobody can read', () => {
+    commit({ 'package-lock.json': '{' });
+    expect(kinds(null, dir)).toEqual([LIVE]);
+  });
+
+  test('any other package waits for nobody', () => {
+    commit({ 'package-lock.json': lock((p) => (p['node_modules/react'].version = '1.0.1')) });
+    expect(kinds(null, dir)).toEqual([]);
+  });
+
+  test('what Expo runs before a build', () => {
+    commit({ 'package.json': '{"scripts":{"eas-build-pre-install":"true"}}' });
+    expect(kinds(null, dir)).toEqual(['the merge rules']);
+  });
+});
