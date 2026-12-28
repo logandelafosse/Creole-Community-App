@@ -7,7 +7,7 @@
 -- that only reads. A new one fails this file until it is in `checked`, or in `personal`
 -- with the reason it can't show anyone else.
 begin;
-select plan(36);
+select plan(37);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -337,6 +337,14 @@ select is((select count(*) from identity.robots), 0::bigint,
 select is(pg_temp.found_by(:'v_id'), '{}'::text[], 'a member still finds nothing of theirs');
 select is(pg_temp.found_by(:'ad_id'), '{}'::text[], 'nor does an admin');
 
+
+select ok(
+  (select bool_and(has_function_privilege('service_role', f, 'execute')
+     and not has_function_privilege('authenticated', f, 'execute')
+     and not has_function_privilege('anon', f, 'execute'))
+   from unnest(array['identity.is_robot(uuid)', 'actors.hidden_robot(uuid,uuid)',
+     'groups.is_robots(uuid)', 'groups.hidden_from(uuid,uuid)']) f),
+  'the server can ask who is a robot, and nobody else can');
 
 select set_eq(
   $$ select p.oid::regprocedure::text from pg_proc p

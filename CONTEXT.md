@@ -37,7 +37,6 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
 - **Member**: An actor of kind `member`: the public face of one account.
   - Not: An account.
 - **Robot**: One of three accounts of our own that try the app on a real server. Nobody who isn't a robot sees one.
-
 - **Profile**: The fields a member shows: name, photo, bio, place, languages, Kouri-Vini level.
   - Not: Account data.
 - **Page**: An actor of kind `page` that represents an organization, business, artist, or source.
