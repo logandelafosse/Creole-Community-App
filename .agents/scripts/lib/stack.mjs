@@ -76,6 +76,12 @@ const lineCount = (ref, path) =>
 export const contentAt = (ref, path) =>
   ok('cat-file', '-e', `${ref}:${path}`) ? `${run('show', `${ref}:${path}`)}\n` : '';
 
+/** The same to the byte, spaces at both ends included; undefined when it isn't there. */
+export const rawContentAt = (ref, path) =>
+  ok('cat-file', '-e', `${ref}:${path}`)
+    ? execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8', maxBuffer: MAX })
+    : undefined;
+
 const isCode = (path) => /\.([cm]?[jt]sx?|sql|sh)$/.test(path);
 
 /** The lines a branch adds, changes or takes out, for the files whose content a rule reads. */

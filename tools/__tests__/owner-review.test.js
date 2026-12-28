@@ -178,6 +178,7 @@ describe('the names of the checks that a workflow makes', () => {
   test('plain names are fine, and so is a workflow that is gone', () => {
     expect(problem(job('name: Build and test (Android)  # nightly'))).toBe('');
     expect(problem(job('needs: [a, b]'))).toBe('');
+    expect(problem(job('name: Build, test & ship'))).toBe('');
     expect(problem('')).toBe('');
   });
 
@@ -200,6 +201,22 @@ describe('the names of the checks that a workflow makes', () => {
     ['all on one line', workflow('jobs: {x: {name: owner-review, runs-on: x}}')],
     ['under quoted jobs', workflow('"jobs":\n  x:\n    name: owner-review')],
     ['under a second jobs', workflow('jobs:\n  x:\n    runs-on: x\njobs:\n  y:\n    runs-on: x')],
+    [
+      'after quotes that end the jobs early',
+      workflow(
+        "jobs:\n  x:\n    runs-on: x\n    env:\n      A: '\nz: '\n  owner-review:\n    runs-on: x",
+      ),
+    ],
+    [
+      'after brackets that end the jobs early',
+      workflow('jobs:\n  x:\n    env: {A: 1,\nz: 2}\n    name: owner-review'),
+    ],
+    [
+      'around a decoy',
+      " name: '\njobs:\n  x:\n    runs-on: x\npermissions:\n  contents: read\nz: '\n on: push\n jobs:\n  owner-review:\n   runs-on: x\n",
+    ],
+    ['after a byte order mark', `\uFEFF${workflow('jobs:\n  x:\n    runs-on: x')}`],
+    ['in a second document', workflow('jobs:\n  x:\n    runs-on: x\n---\nname: y')],
     ['after a tab', workflow('jobs:\n  x:\n    name:\towner-review')],
     [
       'after an odd line break',
@@ -232,6 +249,12 @@ describe('the names of the checks that a workflow makes', () => {
     expect(gate('  pull_request_target:\n    types: [opened]')).toBe('');
     expect(gate('  pull_request:\n    types: [opened]')).not.toBe('');
     expect(gate('  pull_request_target:\n    types: [opened]\n  pull_request:')).not.toBe('');
+    expect(gate("  pull_request_target:\n    types: ['opened\n  x']\n  pull_request:")).not.toBe(
+      '',
+    );
+    const decoy =
+      'name: \'\non:\n  pull_request_target:\n    types: [opened]\nz\'\n"on": pull_request\njobs:\n  pr-gates:\n';
+    expect(problem(decoy, 'pr-gates.yml')).not.toBe('');
   });
 });
 
@@ -502,6 +525,14 @@ describe('the check as GitHub runs it', () => {
         out: expect.stringContaining('Two checks could end up with one name'),
       });
     }
+    // The first line's place is read as it stands.
+    git('checkout', '-q', '-B', 'change', 'main');
+    write('.github/workflows/x.yml', ' name: x\njobs:\n');
+    commit();
+    expect(await look()).toMatchObject({
+      status: 1,
+      out: expect.stringContaining('left edge'),
+    });
     git('checkout', '-q', '-B', 'change', 'main');
     write('.github/workflows/owner-review.yml', own.replace('on:\n', 'on:\n  # Why.\n\n'));
     commit();

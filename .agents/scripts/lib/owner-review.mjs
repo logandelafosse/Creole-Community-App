@@ -287,20 +287,34 @@ export function workflowProblem(file, text) {
     .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
     .filter(Boolean);
   if (!lines.length) return '';
+
+  // Quotes and brackets can run over several lines and hold text that looks like a part of its
+  // own. So nothing may stand before the first part or after `jobs:`, and each part has one place.
+  const top = lines
+    .filter((line) => /^\S/.test(line))
+    .map((line) => ({ line, key: /^([\w-]+):( |$)/.exec(line)?.[1] }));
+  if (/^\s/.test(lines[0])) return 'has to start at the left edge';
+  const odd = top.find(({ key }) => !key);
+  if (odd) return `needs a plain \`key:\` where it has \`${odd.line.slice(0, 40)}\``;
+  const keys = top.map(({ key }) => key);
+  if (new Set(keys).size !== keys.length) return 'has a part that stands there twice';
+  if (!keys.includes('on')) return 'needs `on:`';
+  if (top.at(-1).line !== 'jobs:') return 'needs a plain `jobs:` as its last part';
+
   if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
-    return /^on:\n {2}pull_request_target:\n( {4}.*\n)+(?! )/m.test(`${lines.join('\n')}\n`)
+    const on = lines.slice(lines.indexOf('on:') + 1);
+    const event = on.slice(
+      0,
+      on.findIndex((line) => /^\S/.test(line)),
+    );
+    return lines.includes('on:') &&
+      event[0] === '  pull_request_target:' &&
+      event.length === 2 &&
+      /^ {4}types: \[[\w, ]+\]$/.test(event[1])
       ? ''
       : 'has to start on `pull_request_target` alone, as the gate that it is';
   }
-
-  const top = lines
-    .filter((line) => /^\S/.test(line))
-    .map((line) => /^([\w-]+):( |$)/.exec(line)?.[1]);
-  if (top.includes(undefined)) return 'has a line at the left edge that is no plain `key:`';
-  if (top.filter((key) => key === 'jobs').length !== 1 || !lines.includes('jobs:')) {
-    return 'needs one plain `jobs:`';
-  }
-  if (!top.includes('permissions')) return 'needs `permissions:`';
+  if (!keys.includes('permissions')) return 'needs `permissions:`';
 
   // Someone who may write checks can give one any name.
   for (const [i, line] of lines.entries()) {
@@ -317,9 +331,7 @@ export function workflowProblem(file, text) {
     }
   }
 
-  const start = lines.indexOf('jobs:') + 1;
-  const length = lines.slice(start).findIndex((line) => /^\S/.test(line));
-  const jobs = lines.slice(start, length === -1 ? undefined : start + length);
+  const jobs = lines.slice(lines.lastIndexOf('jobs:') + 1);
   const gate = (name) => /^(owner-review|pr-gates)$/i.test(name.trim());
   if (jobs[0]?.search(/\S/) !== 2) return 'has jobs that are not two spaces in';
   let before = '';
@@ -332,7 +344,7 @@ export function workflowProblem(file, text) {
     } else if (indent === 4) {
       const [, key, value] = /^ {4}([\w-]+):(?: (.*))?$/.exec(line) ?? [];
       if (!key) return 'has a line in a job that is no plain `key:`, four spaces in';
-      if (key === 'name' && (!/^[\w .()/-]+$/.test(value ?? '') || gate(value))) {
+      if (key === 'name' && (!/^[\w .,&+()/-]+$/.test(value ?? '') || gate(value))) {
         return 'has a job whose `name:` is a gate, or not plain words';
       }
     } else if (indent < 4 || /^ {2}\S/.test(before)) {

@@ -13,7 +13,7 @@ import {
   workflowProblem,
 } from './lib/owner-review.mjs';
 import { isDependabot } from './lib/pr-rules.mjs';
-import { changeHash, changedLines, contentAt as at } from './lib/stack.mjs';
+import { changeHash, changedLines, rawContentAt } from './lib/stack.mjs';
 
 const repository = process.env.GITHUB_REPOSITORY;
 const owner = process.env.GITHUB_REPOSITORY_OWNER;
@@ -73,8 +73,11 @@ if (pr?.head?.sha !== event.head.sha) {
   stop('This run is for older code. The newest run answers for the pull request.');
 }
 const files = changedLines(pr.base.sha, pr.head.sha);
-for (const { path } of files.filter((f) => /^\.github\/workflows\//.test(f.path))) {
-  const problem = workflowProblem(path, at(pr.head.sha, path));
+for (const { path } of files.filter((f) => /^\.github\/workflows\/.*\.ya?ml$/i.test(f.path))) {
+  // A file that is gone makes no check. A name that isn't plain text can't be looked up.
+  const problem = path.includes('\uFFFD')
+    ? 'has an odd name'
+    : workflowProblem(path, rawContentAt(pr.head.sha, path) ?? '');
   if (problem) stop(`${path} ${problem}. Two checks could end up with one name.`);
 }
 
