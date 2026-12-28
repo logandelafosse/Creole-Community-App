@@ -5,26 +5,14 @@
 -- a private bucket at another company (docs/runbook/photo-backup.md). It does nothing
 -- until its two secrets are set.
 --
---   media.backups                 one row per file: noted before it is sent, so that a run
---                                 that dies halfway leaves no copy nobody knows of.
---   media.backup_store_ok(store)  no: some copies are in another bucket than this one, so
---                                 the secrets changed and those copies would be lost sight of.
---   media.backup_claim(store, n)  notes new files, marks what the app no longer has, and
---                                 lists the files to copy.
---   media.backup_copied(files)    they are copied.
---   media.backup_expired(n)       copies to delete: media.backup_keep_days (14) after the
---                                 photo's record went, by clean-up or an account's erasure.
---                                 Longer than Supabase keeps a database backup (7 days),
---                                 so a restored database still finds its photos. The copy
---                                 of a photo the app has a record of never expires.
---   media.backup_forget(files)    those copies are deleted.
---   media.backup_state()          what the health check needs to know (see there).
---   media.backup_unchecked(n)     for a restore: photos in use that have a copy, and whose
---                                 file nobody has looked for yet. storage.objects can't
---                                 tell: it is part of the database, so it comes back with
---                                 a restored one, without the files.
---   media.backup_checked(files)   their files are there, or put back.
---   media.backup_tick(restore)    calls the function; cron daily, restore by hand.
+-- media.backups has one row per file, noted before it is sent, so that a run that dies
+-- halfway leaves no copy nobody knows of. A copy is deleted media.backup_keep_days (14)
+-- after the photo's record went, by clean-up or an account's erasure: longer than Supabase
+-- keeps a database backup (7 days), so a restored database still finds its photos. The
+-- copy of a photo the app has a record of never expires.
+--
+-- A restore looks for each file itself. storage.objects can't tell: it is part of the
+-- database, so it comes back with a restored one, without the files.
 --
 -- Only registered photos in `media` and `posts`. Claim proof and feedback screenshots are
 -- private papers with a short use, so they stay out.
@@ -57,6 +45,8 @@ alter table media.backups enable row level security;
 revoke all on media.backups from public, anon, authenticated;
 grant select, insert, update, delete on media.backups to service_role;
 
+-- No when some copies are in another bucket: the secrets changed, and nothing would delete
+-- those copies any more.
 create function media.backup_store_ok(store text)
 returns boolean
 language sql
@@ -64,6 +54,7 @@ stable
 set search_path = ''
 as $$ select not exists (select from media.backups b where b.store <> backup_store_ok.store) $$;
 
+-- Notes new files, marks what the app no longer has, and lists the files to copy.
 create function media.backup_claim(store text, n integer default 1000)
 returns table (bucket text, name text)
 language plpgsql
@@ -140,6 +131,7 @@ as $$
   select count(*)::integer from done
 $$;
 
+-- For a restore: copied photos in use whose file it has not looked for yet.
 create function media.backup_unchecked(n integer default 1000)
 returns table (bucket text, name text)
 language sql
