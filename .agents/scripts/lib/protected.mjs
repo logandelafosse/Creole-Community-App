@@ -28,6 +28,7 @@ export const OWNER_FILES = [
   {
     test: (rel) =>
       /^(scripts|tools\/db)\/check-[^/]+\.mjs$/.test(rel) ||
+      /^(tools\/db\/access-rules\.mjs|scripts\/db\/test-local\.sh)$/.test(rel) ||
       /^\.gitleaks(\.toml|ignore)$/.test(rel) ||
       /(^|\/)\.npmrc$/.test(rel),
     why: 'CI checks need a person to change them.',

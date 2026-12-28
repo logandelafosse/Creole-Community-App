@@ -14,6 +14,8 @@ const DECIDES = [
 export const KINDS = {
   access: {
     label: 'who can see or do what',
+    // The page written from the database (access-page.mjs) lost a check, a rule or a line.
+    test: (f) => f.lost?.length > 0,
     sql: sql(
       String.raw`\b(create|alter|drop)\s+policy\b`,
       String.raw`\b(disable|no\s+force)\s+row\s+level\s+security\b`,
@@ -146,7 +148,12 @@ export function ownerKinds({ files, body = '', branch = '' }) {
           (f.text && f.path.endsWith('.ts') && !/_?test\.ts$/.test(f.path) && code?.test(f.text)) ||
           test?.(f),
       )
-      .map((f) => f.path);
+      // What a page lost says more than its name.
+      .map((f) =>
+        f.lost?.length
+          ? `${f.path}: ${f.lost.slice(0, 5).join('; ')}${f.lost.length > 5 ? `; and ${f.lost.length - 5} more` : ''}`
+          : f.path,
+      );
     if (because.length) found.push({ kind: label, because });
   }
   // Every fix from the daily audit, whatever it touches.
