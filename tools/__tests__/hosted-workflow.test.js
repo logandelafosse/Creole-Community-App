@@ -93,6 +93,6 @@ test('no other workflow uses these environments or secrets', () => {
   for (const file of fs.readdirSync(dir).filter((f) => f !== 'hosted.yml')) {
     const other = fs.readFileSync(path.join(dir, file), 'utf8');
     expect(other).not.toMatch(/^\s+environment:/m);
-    expect(other).not.toMatch(/secrets\.SUPABASE_/);
+    expect(other).not.toMatch(/secrets\.(SUPABASE|SENTRY)_/);
   }
 });

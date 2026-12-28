@@ -20,7 +20,7 @@ on:
       job:
         description: What to do
         type: choice
-        options: [check, migrate, functions, library, cron-secret]
+        options: [check, migrate, functions, library, cron-secret, sentry-check, sentry]
         required: true
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
           package-manager-cache: false
       # The database scripts need `pg`. No package's install script runs (.npmrc),
       # and no secret is in reach of this step.
-      - if: inputs.job != 'functions'
+      - if: contains(fromJSON('["check", "migrate", "library", "cron-secret"]'), inputs.job)
         run: npm ci --ignore-scripts
       # The version local-stack.yml uses. A newer major version refuses config.toml.
       - if: inputs.job == 'functions'
@@ -81,7 +81,8 @@ jobs:
         env:
           JOB: ${{ inputs.job }}
           TARGET: ${{ inputs.target }}
-          SUPABASE_DB_URL: ${{ inputs.job != 'functions' && secrets.SUPABASE_DB_URL || '' }}
+          SUPABASE_DB_URL: ${{ contains(fromJSON('["check", "migrate", "library", "cron-secret"]'), inputs.job) && secrets.SUPABASE_DB_URL || '' }}
           SUPABASE_PUBLISHABLE_KEY: ${{ contains(fromJSON('["check", "migrate"]'), inputs.job) && secrets.SUPABASE_PUBLISHABLE_KEY || '' }}
           SUPABASE_ACCESS_TOKEN: ${{ contains(fromJSON('["functions", "cron-secret"]'), inputs.job) && secrets.SUPABASE_ACCESS_TOKEN || '' }}
+          SENTRY_SETUP_TOKEN: ${{ contains(fromJSON('["sentry-check", "sentry"]'), inputs.job) && secrets.SENTRY_SETUP_TOKEN || '' }}
         run: node tools/hosted/run.mjs "$JOB" "$TARGET"

@@ -9,6 +9,8 @@
 //   node tools/hosted/run.mjs library dev|live      load data/library/nouzot.json
 //   node tools/hosted/run.mjs functions dev|live    deploy every Edge Function
 //   node tools/hosted/run.mjs cron-secret dev|live  make (or replace) the scheduled jobs' secret
+//   node tools/hosted/run.mjs sentry-check dev      what differs in Sentry from tools/sentry/definition.mjs
+//   node tools/hosted/run.mjs sentry dev            make Sentry match that file
 //
 // The repo is public, so its logs are too: nothing here prints a secret, a
 // database row, or what the database says about one.
@@ -203,4 +205,14 @@ if (job === 'check') {
   });
 } else if (job === 'cron-secret') {
   await cronSecret(target, backend);
+} else if (job === 'sentry-check' || job === 'sentry') {
+  const { client, sync } = await import('../sentry/sync.mjs');
+  const definition = await import('../sentry/definition.mjs');
+  const fine = await sync({
+    call: client({ token: process.env.SENTRY_SETUP_TOKEN }),
+    definition,
+    healthUrl: `${backend.url.replace(/\/$/, '')}/functions/v1/health`,
+    write: job === 'sentry',
+  });
+  if (!fine) fail('Sentry refused some of it (above). The rest is as it says.');
 }

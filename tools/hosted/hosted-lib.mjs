@@ -13,12 +13,20 @@ export const JOBS = {
   library: ['SUPABASE_DB_URL'],
   functions: ['SUPABASE_ACCESS_TOKEN'],
   'cron-secret': ['SUPABASE_DB_URL', 'SUPABASE_ACCESS_TOKEN'],
+  'sentry-check': ['SENTRY_SETUP_TOKEN'],
+  sentry: ['SENTRY_SETUP_TOKEN'],
 };
+
+/** One Sentry holds both projects, so its jobs run once, with dev's environment. */
+const DEV_ONLY = ['sentry-check', 'sentry'];
 
 /** What is wrong with the request, before anything runs. Names secrets, never values. */
 export function jobProblems(job, target, env) {
   if (!Object.hasOwn(JOBS, job ?? '') || !Object.hasOwn(TARGETS, target ?? '')) {
     return [`Usage: run.mjs ${Object.keys(JOBS).join('|')} ${Object.keys(TARGETS).join('|')}`];
+  }
+  if (DEV_ONLY.includes(job) && target !== 'dev') {
+    return [`Run ${job} on dev: one Sentry shows every project.`];
   }
   return JOBS[job]
     .filter((name) => !env[name])
