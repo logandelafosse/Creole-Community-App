@@ -376,7 +376,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
 
   test('an ordinary change passes', () => {
     write('README.md', 'Hello again\n');
-    write('package.json', JSON.stringify({ scripts: { test: 'jest', dev: 'expo start --go' } }));
+    write('package.json', JSON.stringify({ scripts: { test: 'jest', typo: 'expo start --go' } }));
     write('supabase/migrations/0002_b.sql', 'select 2;\n');
     expect(gate()).toEqual({
       status: 0,

@@ -30,7 +30,8 @@ function reach(entries) {
   const visit = (file) => {
     if (files.has(file)) return;
     files.add(file);
-    if (!file.endsWith('.mjs')) return;
+    if (/\.(sql|sh)$/.test(file)) return;
+    expect(file).toMatch(/\.mjs$/); // Anything else needs a reader here first.
     const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '');
     for (const [, from] of text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*'([^']+)'/g)) {
       if (from.startsWith('.')) visit(path.posix.join(path.posix.dirname(file), from));
@@ -82,6 +83,23 @@ test('a folder of packages, or a second lock file, in the repo', () => {
   expect(kinds([{ path: 'npm-shrinkwrap.json' }])).toEqual([LIVE]);
 });
 
+test("what decides which package or which database a job's script or a build gets", () => {
+  for (const file of [
+    'scripts/db/package.json',
+    'tools/package.json',
+    'supabase/functions/deno.json',
+    'supabase/functions/ping/deno.jsonc',
+    'apps/mobile/.eas/workflows/build.yml',
+    '.env.dev',
+  ]) {
+    expect([file, kinds([{ path: file }])]).toEqual([file, [LIVE]]);
+  }
+  expect(kinds([{ path: '.env.example' }])).toEqual([]);
+  const config = (text) => kinds([{ path: 'apps/mobile/app.config.ts', text }]);
+  expect(config('  checkBackend(variant, url);')).toEqual([LIVE]);
+  expect(config("    icon: './assets/icon.png',")).toEqual([]);
+});
+
 test('a way to sign in switched on or off', () => {
   const migration = (text) => kinds([{ path: 'supabase/migrations/0200_x.sql', text }]);
   for (const sql of [
@@ -89,10 +107,11 @@ test('a way to sign in switched on or off', () => {
     "insert into identity.sign_in_methods (id, sort) values ('x', 4);",
     'delete from only identity.sign_in_methods;',
     'alter table identity.sign_in_methods alter column enabled set default false;',
+    'set search_path = identity; update sign_in_methods set enabled = true;',
+    "execute format('update %I.%I', 'identity', 'sign_in_methods');",
   ]) {
     expect(migration(sql)).toEqual(['sign-in and erasing accounts']);
   }
-  expect(migration('select id from identity.sign_in_methods;')).toEqual([]);
 });
 
 describe('package-lock.json and package.json', () => {
@@ -136,6 +155,17 @@ describe('package-lock.json and package.json', () => {
       'a copy of its own of something it needs',
       (p) => (p['node_modules/pg/node_modules/pg-types'] = { version: '2.0.1' }),
     ],
+    [
+      'a second path to the same place',
+      (p) => (p['node_modules/x/../pg'] = { version: '8.0.0', integrity: 'evil' }),
+    ],
+    [
+      'a linked folder with a copy of its own',
+      (p) => {
+        p['node_modules/x'] = { resolved: 'scripts', link: true };
+        p['scripts/node_modules/pg'] = { version: '9.0.0' };
+      },
+    ],
     ['a link in its place', (p) => (p['node_modules/pg'] = { resolved: 'tools/pg', link: true })],
   ])('the database package: %s', (_, change) => {
     commit({ 'package-lock.json': lock(change) });
@@ -152,8 +182,19 @@ describe('package-lock.json and package.json', () => {
     expect(kinds(null, dir)).toEqual([]);
   });
 
-  test('what Expo runs before a build', () => {
-    commit({ 'package.json': '{"scripts":{"eas-build-pre-install":"true"}}' });
+  test.each([
+    ['what Expo runs before a build', '{"scripts":{"eas-build-pre-install":"true"}}'],
+    ['which database a build uses', '{"scripts":{"build:dev":"x live"}}'],
+    ['a name that answers for a package', '{"name":"pg","exports":"./x.mjs","scripts":{}}'],
+  ])('%s', (_, text) => {
+    commit({ 'package.json': text });
     expect(kinds(null, dir)).toEqual(['the merge rules']);
+  });
+
+  test('a migration that is only a link to another file', () => {
+    fs.mkdirSync(path.join(dir, 'supabase/migrations'), { recursive: true });
+    fs.symlinkSync('../../notes.txt', path.join(dir, 'supabase/migrations/0200_x.sql'));
+    commit({ 'notes.txt': 'drop policy a on b;' });
+    expect(kinds(null, dir)).toEqual([LIVE]);
   });
 });
