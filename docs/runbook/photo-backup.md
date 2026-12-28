@@ -49,7 +49,7 @@ After a photo went missing, and after every restore of the database.
 3. Start from the beginning: `update media.backups set checked_at = null;`.
 4. `select media.backup_tick(true);`, and read its answer by its number, as above. It looks for the file of every photo that has a copy, and puts back only those that are gone, each checked against its checksum. `checked` counts the files that are there now, `restored` those it put back, and `left` those still to look at.
 5. Repeat step 4 until `left` is 0. If `left` stops going down, `failed` and the function's log say why (`copy_damaged`: the copy doesn't match its checksum, and is not used).
-6. After a restore of the database, also run `select media.backup_tick();` until `"overdue":0`, or only `photo_gone` is left. It puts back the photos whose copy is newer than the restored database.
+6. After a restore of the database, also run `select media.backup_tick();` until a run says `"copied":0`, with `"failed":0` or `photo_gone` alone in its `error`. It puts back the photos whose copy is newer than the restored database.
 
 If the whole Supabase project is lost: restore the database to a new project, and check that the buckets are there. Put the new project's address in `apps/mobile/backends.json` on `main`, and its values in the GitHub environment's secrets. Run the `functions` job, then the `cron-secret` job ([Run the steps from GitHub](../deployment.md#run-the-steps-from-github)): without the second, `backup_tick` answers nothing, or calls the lost project. Set the two secrets, with the same Backblaze bucket. Run `analyze media.media; analyze media.backups; analyze storage.objects;`, or the counts can take minutes. Then do the steps above.
 
