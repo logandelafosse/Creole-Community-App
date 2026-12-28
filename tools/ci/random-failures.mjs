@@ -173,7 +173,7 @@ export function summary(found, since) {
     '| --- | --- | --- | --- |',
     ...found.map(
       ({ name, failed, passed }) =>
-        `| ${cell(name)} | ${failed.name} | [${failed.completed_at.slice(0, 10)}](${failed.html_url}) | [run](${passed.html_url}) |`,
+        `| ${cell(name)} | ${cell(failed.name)} | [${failed.completed_at.slice(0, 10)}](${failed.html_url}) | [run](${passed.html_url}) |`,
     ),
     '',
   ].join('\n');

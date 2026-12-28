@@ -323,7 +323,7 @@ describe('to Sentry', () => {
       SINCE,
     );
     expect(text).toContain(
-      '| `x   <img src=y>  [a](b) ` | test | [2026-12-22](https://example.test/2) |',
+      '| `x   <img src=y>  [a](b) ` | `test` | [2026-12-22](https://example.test/2) |',
     );
     expect(none).toBe('Nothing failed at random since 2026-12-20 00:00 UTC.\n');
   });
