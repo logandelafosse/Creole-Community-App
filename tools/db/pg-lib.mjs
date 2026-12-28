@@ -80,9 +80,23 @@ function cellText(value) {
   return String(value);
 }
 
-/** One line for a Postgres error, as psql would show it: "ERROR:  message". */
-export function pgErrorText(err) {
+/**
+ * One line for a Postgres error, as psql would show it: "ERROR:  message". Any
+ * part of it can repeat a member's data, so a public log (KV_PUBLIC_LOG=1, set
+ * by tools/hosted/run.mjs) gets the code and the names of our own objects only.
+ */
+export function pgErrorText(err, publicLog = process.env.KV_PUBLIC_LOG === '1') {
   if (!err) return 'unknown error';
+  if (publicLog) {
+    const where = ['schema', 'table', 'column', 'constraint']
+      .filter((part) => err[part])
+      .map((part) => `, ${part} ${err[part]}`)
+      .join('');
+    return (
+      `${err.severity ?? 'ERROR'}:  code ${err.code ?? 'unknown'}${where}\n` +
+      "The log is public, so the rest is left out. It is in the project's Postgres logs."
+    );
+  }
   const parts = [`${err.severity ?? 'ERROR'}:  ${err.message ?? String(err)}`];
   if (err.detail) parts.push(`DETAIL:  ${err.detail}`);
   if (err.hint) parts.push(`HINT:  ${err.hint}`);

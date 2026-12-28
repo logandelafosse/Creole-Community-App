@@ -6,6 +6,8 @@ Owner: Logan. Rotate a secret when it may have leaked (shared in a message, comm
 
 The two must match: every cron tick sends the Vault value, and the functions accept only the function secret.
 
+Run the `cron-secret` job, which does steps 1 to 3 and shows the value to nobody ([Run the steps from GitHub](../deployment.md#run-the-steps-from-github)), and then do step 4. By hand:
+
 1. Make a new long random value on your own computer (for example `openssl rand -hex 32`).
 2. Set the function secret: `supabase secrets set KV_CRON_SECRET=<new value> --project-ref <ref>`.
 3. At once, update Vault in the SQL editor: `select vault.update_secret((select id from vault.secrets where name = 'kv_cron_secret'), '<new value>');`

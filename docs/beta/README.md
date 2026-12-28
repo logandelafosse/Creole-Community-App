@@ -1,6 +1,6 @@
 # Beta: from zero to testers posting (K105)
 
-The owner's checklist for the first beta: production builds on TestFlight and Google Play internal testing, a migrated and seeded prod Supabase project in invite-only mode, and invite codes sent to the founding group. Each step says who does it. "Logan" steps need his accounts, consoles or money; agents don't create accounts, credentials or hosted resources (`AGENTS.md`, "Things that need a person"). Steps that already have a page link to it instead of repeating it.
+The owner's checklist for the first beta: production builds on TestFlight and Google Play internal testing, a migrated and seeded prod Supabase project in invite-only mode, and invite codes sent to the founding group. Each step says who does it. "Logan" steps need his accounts, consoles or money; agents don't create accounts, credentials or hosted resources (`AGENTS.md`, "Things that need a person"). Where a step has a command for a database, a function or a build, an agent can run it from the cloud once Logan has said yes ([Hosted jobs](../agents/hosted-jobs.md)). Steps that already have a page link to it instead of repeating it.
 
 Facts about Expo, Apple and Google were read from their docs on 2026-12-19. A step marked [verify] could not be checked; check it in the console when you get there.
 

@@ -2,7 +2,7 @@
 
 Check `feedback_unsent`. Owner: Logan. Level: ticket. Warn when an item has waited 10 minutes, fail at 1 hour.
 
-This page also covers the feedback flow's other owner tasks: resending or clearing a stuck item, rotating the GitHub App key, turning the flow off, screenshot links and reply addresses, the prune job, erasing a deleted account's feedback (check `feedback_unerased`), and copying a bug to the public repo. Every step on this page is Logan's: it needs the Supabase dashboard, a database URL, function secrets or the private repo, which agents don't touch (`AGENTS.md`, "Things that need a person"). Setting the flow up the first time is in [Turning on feedback](../agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
+This page also covers the feedback flow's other owner tasks: resending or clearing a stuck item, rotating the GitHub App key, turning the flow off, screenshot links and reply addresses, the prune job, erasing a deleted account's feedback (check `feedback_unerased`), and copying a bug to the public repo. Every step on this page is Logan's: it needs the Supabase dashboard, a database URL, function secrets or the private repo, and an item can name a member. An agent may deploy the functions ([Hosted jobs](../agents/hosted-jobs.md)), and nothing else here. Setting the flow up the first time is in [Turning on feedback](../agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
 
 ## What it means
 

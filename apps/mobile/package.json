@@ -59,7 +59,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",
-    "export": "node ../../tools/export-all.js"
+    "export": "node ../../tools/export-all.js",
+    "eas-build-pre-install": "node ../../tools/hosted/check-build.mjs"
   },
   "private": true,
   "devDependencies": {

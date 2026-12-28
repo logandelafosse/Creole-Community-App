@@ -101,6 +101,33 @@ describe('PreToolUse path guard', () => {
     });
   });
 
+  const api = 'gh api repos/o/r';
+  test.each([
+    `${api}/actions/runs/1/pending_deployments -X POST -f state=approved`,
+    `gh api --method=POST repos/o/r/actions/runs/1/pending_deployments --input a.json`,
+    `cd docs && ${api}/actions/runs/1/pending_deployments -F 'environment_ids[]=1' -f state=approved`,
+    `${api}/environments/live -X PUT`,
+    `${api}/environments/live/deployment-branch-policies -f name=x`,
+    `curl -s -XDELETE https://api.github.com/repos/o/r/environments/dev`,
+    `curl --data '{}' https://api.github.com/repos/o/r/actions/runs/1/pending_deployments`,
+    'gh secret set SUPABASE_DB_URL --env live',
+  ])("refuses the owner's own press on GitHub: %s", (command) => {
+    const result = bash(command);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/only the owner/);
+  });
+
+  test.each([
+    `${api}/actions/runs/1/pending_deployments`,
+    `${api}/environments/live`,
+    `${api}/environments/live -X GET -f per_page=100`,
+    `${api}/actions/workflows/hosted.yml/dispatches -X POST -f ref=main`,
+    'git commit -m "docs: who may POST to /environments/live"',
+    'grep -rn pending_deployments docs',
+  ])('lets an agent look, and start a run: %s', (command) => {
+    expect(bash(command).status).toBe(0);
+  });
+
   test('allows an ordinary source file', () => {
     expect(edit('packages/kernel/src/index.ts').status).toBe(0);
   });

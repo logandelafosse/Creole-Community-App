@@ -20,7 +20,7 @@ An event that failed 8 times is parked: nothing tries it again, so what it was f
 
 ## Fix
 
-- Function missing or old: `supabase functions deploy dispatch-events --no-verify-jwt --project-ref <ref>`.
+- Function missing or old: run the `functions` job ([Hosted jobs](../agents/hosted-jobs.md)), or `supabase functions deploy dispatch-events --no-verify-jwt --project-ref <ref>`.
 - Vault secrets missing (the tick does nothing without them): store `kv_functions_url` and `kv_cron_secret` as in `docs/agents/session-facts.md`.
 - A route keeps failing for one event type: fix that route, then let the retries run. An event retries with backoff up to `kernel.dispatch_max_attempts` (8), then it is parked.
 - Parked events, once the cause is fixed (retry): put them back in the queue: `update kernel.domain_events set parked_at = null, attempts = 0, next_attempt_at = now() where parked_at is not null and id in (...);` Routes are idempotent, so a second delivery is safe. The check passes at once, and fails again if they are parked again.

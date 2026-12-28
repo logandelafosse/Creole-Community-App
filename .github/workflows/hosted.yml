@@ -1,0 +1,87 @@
+name: Hosted project
+
+# Jobs on the hosted dev and live projects, started by hand or by a coding agent
+# (docs/agents/hosted-jobs.md). The project's secrets are in the GitHub
+# environments `dev` and `live`, never in the repo's own secrets: only `main` may
+# use either, and each run on `live` waits for the owner's approval. Nothing here
+# runs for a pull request, so a fork never meets a secret. The log is public:
+# tools/hosted/run.mjs keeps secrets and what the database says out of it.
+
+run-name: ${{ inputs.job }} on ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: The project
+        type: choice
+        options: [dev, live]
+        required: true
+      job:
+        description: What to do
+        type: choice
+        options: [check, migrate, functions, library, cron-secret]
+        required: true
+
+permissions:
+  contents: read
+
+# One job at a time on each project, and none is stopped halfway.
+concurrency:
+  group: hosted-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  # GitHub makes a missing environment by itself, without any rule. This stops first.
+  guard:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check the environment's rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+        run: node tools/hosted/run.mjs guard "$TARGET"
+
+  run:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The database scripts need `pg`. No package's install script runs (.npmrc),
+      # and no secret is in reach of this step.
+      - if: inputs.job != 'functions'
+        run: npm ci --ignore-scripts
+      # The version local-stack.yml uses. A newer major version refuses config.toml.
+      - if: inputs.job == 'functions'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.122.1
+      # Each job gets only the secrets it needs (JOBS in tools/hosted/hosted-lib.mjs).
+      - name: Run the job
+        env:
+          JOB: ${{ inputs.job }}
+          TARGET: ${{ inputs.target }}
+          SUPABASE_DB_URL: ${{ inputs.job != 'functions' && secrets.SUPABASE_DB_URL || '' }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ contains(fromJSON('["check", "migrate"]'), inputs.job) && secrets.SUPABASE_PUBLISHABLE_KEY || '' }}
+          SUPABASE_ACCESS_TOKEN: ${{ contains(fromJSON('["functions", "cron-secret"]'), inputs.job) && secrets.SUPABASE_ACCESS_TOKEN || '' }}
+        run: node tools/hosted/run.mjs "$JOB" "$TARGET"

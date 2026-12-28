@@ -1,6 +1,6 @@
 # Deployment
 
-This document describes how the Nouzòt app gets from the repository to a hosted environment. The project owner does every step here, because each one needs an account that only the owner has. If you're contributing, read it to learn how your change reaches members.
+This document describes how the Nouzòt app gets from the repository to a hosted environment. The project owner does these steps, or a coding agent does them for the owner, because they need accounts that only the owner has. If you're contributing, read it to learn how your change reaches members.
 
 Nothing deploys on its own. CI checks each pull request, and merging to `main` doesn't change a hosted project or publish an app.
 
@@ -61,6 +61,38 @@ Deploy to development first, test there, and then repeat on production. In each 
 3. [Build the app](#build-the-mobile-apps), and [the web app](#build-the-web-app) if it's hosted.
 
 The database goes first because functions and apps call it. Members don't all update at once, so a migration must keep working with the app versions that are already installed.
+
+You can do the first two steps [from GitHub](#run-the-steps-from-github), or on your own computer as the sections after it describe.
+
+## Run the steps from GitHub
+
+The **Hosted project** workflow runs these jobs, so that no computer needs the project's passwords. To start one, open **Actions**, **Hosted project**, and **Run workflow**, or see [Hosted jobs](agents/hosted-jobs.md) for the API call.
+
+| Job | What it does |
+| --- | --- |
+| `check` | Lists the migrations that aren't applied. If there are none, runs `verify` |
+| `migrate` | Applies the migrations, and then runs `verify` |
+| `functions` | Deploys every Edge Function |
+| `library` | Loads the library from `data/library/nouzot.json` |
+| `cron-secret` | Makes a new secret for scheduled jobs, and stores it in the function secret and in Vault |
+
+The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and the workflow stops if one is missing:
+
+- **Deployment branches and tags:** selected branches, with `main` as the only one. A pull request or another branch can't use the secrets.
+- **Allow administrators to bypass configured protection rules:** off.
+- **Required reviewers**, on `live` only: the project owner, who then approves each run. Leave **Prevent self-review** off if the same account starts the runs.
+
+Each environment has these secrets, with the values of its own Supabase project:
+
+| Secret | Value |
+| --- | --- |
+| `SUPABASE_DB_URL` | The **Session pooler** address, with the database password. GitHub can't reach the direct address, which needs IPv6 |
+| `SUPABASE_PUBLISHABLE_KEY` | The publishable key, for the check that only the `api` schema is exposed |
+| `SUPABASE_ACCESS_TOKEN` | A Supabase access token for this project only, with **Read and write** on **Edge Functions** and **Edge function secrets**, and nothing else |
+
+The logs are public. They show file names, error codes, and how many problems `verify` found, and never a secret, a member's data, or which table has a problem. For the full text of a database error, see the project's Postgres logs.
+
+These rules keep the secrets away from everyone who can't change `main`. They don't stop someone who uses the owner's own GitHub account, as this project's coding agents do: for them, waiting for the owner's approval is a rule in [Hosted jobs](agents/hosted-jobs.md), and a hook that refuses the plain commands. To make GitHub enforce it, give agents an account of their own, without the administrator role.
 
 ## Before you begin
 
@@ -146,7 +178,7 @@ To start a `preview` build for Android, run the following command. For a store b
 npm run build:dev
 ```
 
-The Supabase address and publishable key come from an EAS environment, which `npm run setup:keys` sets. The `testflight` profile uses the `preview` environment, and each of the others uses the one with its own name. You can also run `eas build` yourself in `apps/mobile`: it refuses settings that belong to the other project, but it doesn't notice missing ones.
+The Supabase address and publishable key come from an EAS environment, which `npm run setup:keys` sets. The `testflight` profile uses the `preview` environment, and each of the others uses the one with its own name. You can also run `eas build` yourself in `apps/mobile`, or start the build from Expo's site. Before it installs anything, each build in this Expo project checks both values, and stops if one is missing or belongs to the other project.
 
 To build for TestFlight and upload the result to App Store Connect, run the following command. Before the first build, do the Apple steps in [Share the dev app on iPhones](beta/README.md#g-share-the-dev-app-on-iphones).
 

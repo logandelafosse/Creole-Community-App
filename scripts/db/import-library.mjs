@@ -10,8 +10,8 @@
 // secrets. Running it again updates rows by external id and adds no duplicates.
 // All or nothing: one refused row, or announcing turned on, and nothing changes.
 //
-// Same environment and checks as bootstrap.mjs. Agents never run it against a
-// hosted project.
+// Same environment and checks as bootstrap.mjs. In the cloud, agents run
+// it through GitHub (docs/agents/hosted-jobs.md).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
