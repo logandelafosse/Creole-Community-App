@@ -105,6 +105,14 @@ A read takes one of two paths:
 
 Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
 
+### Robots
+
+A robot is one of three accounts of our own that try the app on a real server, so that we hear when posting, blocking, or loading Home stops working. They're listed in `identity.robots`, and only the server can add one, from an account that hasn't started to sign up. No robot exists until the function that runs them does.
+
+Nobody who isn't a robot meets one: not in a list, a count, a notice, the review queue, the action log, or the weekly report. Moderators and admins are no exception. The rule is `actors.hidden_robot`, which the functions that check blocks ask too, so a read that respects blocks also leaves robots out. The robots' group has its own check, `groups.hidden_from`. Between a robot and a member, the rule works like a block in both directions, except that a robot sees members' posts, as anyone does on Home.
+
+`supabase/tests/182_robots_out_of_sight.test.sql` calls every read that a member can make. When you add one, add it there too.
+
 ### How a write works
 
 Every database write from the app is a call to a function in `api`. In the client library, that call is named `rpc`. The following diagram shows a member creating a post:
