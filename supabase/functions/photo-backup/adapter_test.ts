@@ -214,28 +214,34 @@ Deno.test('a refused upload gets a new address and one more try', async () => {
   ]);
 });
 
-Deno.test('an outage or a full bucket stops the batch, and an unreadable photo does not', async () => {
-  const photos = Array.from({ length: 20 }, (_, n) => photo(n));
-  const down = setup();
-  photos.forEach((p) => down.stored.set(copyName(p), 'x'));
-  await down.adapter.open();
-  down.b2.refuse.b2_upload_file = Array.from({ length: 99 }, () => [503, 'service_unavailable']);
-  assertEquals(await down.adapter.copy(photos), { done: [], code: 'provider_unavailable' });
-  assertEquals(down.b2.calls.filter((c) => c === 'b2_upload_file').length, 2 * LANES);
+Deno.test(
+  'an outage or a full bucket stops the batch, and an unreadable photo does not',
+  async () => {
+    const photos = Array.from({ length: 20 }, (_, n) => photo(n));
+    const down = setup();
+    photos.forEach((p) => down.stored.set(copyName(p), 'x'));
+    await down.adapter.open();
+    down.b2.refuse.b2_upload_file = Array.from({ length: 99 }, () => [503, 'service_unavailable']);
+    assertEquals(await down.adapter.copy(photos), { done: [], code: 'provider_unavailable' });
+    assertEquals(down.b2.calls.filter((c) => c === 'b2_upload_file').length, 2 * LANES);
 
-  const full = setup();
-  photos.forEach((p) => full.stored.set(copyName(p), 'x'));
-  await full.adapter.open();
-  full.b2.refuse.b2_get_upload_url = Array.from({ length: 99 }, () => [403, 'storage_cap_exceeded']);
-  assertEquals(await full.adapter.copy(photos), { done: [], code: 'cap_exceeded' });
-  assertEquals(full.b2.calls.filter((c) => c === 'b2_get_upload_url').length, LANES);
+    const full = setup();
+    photos.forEach((p) => full.stored.set(copyName(p), 'x'));
+    await full.adapter.open();
+    full.b2.refuse.b2_get_upload_url = Array.from({ length: 99 }, () => [
+      403,
+      'storage_cap_exceeded',
+    ]);
+    assertEquals(await full.adapter.copy(photos), { done: [], code: 'cap_exceeded' });
+    assertEquals(full.b2.calls.filter((c) => c === 'b2_get_upload_url').length, LANES);
 
-  const one = setup();
-  photos.slice(1).forEach((p) => one.stored.set(copyName(p), 'x'));
-  await one.adapter.open();
-  const batch = await one.adapter.copy(photos);
-  assertEquals([batch.done.length, batch.code], [19, 'storage']);
-});
+    const one = setup();
+    photos.slice(1).forEach((p) => one.stored.set(copyName(p), 'x'));
+    await one.adapter.open();
+    const batch = await one.adapter.copy(photos);
+    assertEquals([batch.done.length, batch.code], [19, 'storage']);
+  },
+);
 
 Deno.test('a delete takes every version of that copy and no other', async () => {
   const { adapter, b2: state, stored } = setup();
