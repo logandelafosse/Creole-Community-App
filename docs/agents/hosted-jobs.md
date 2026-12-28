@@ -27,7 +27,7 @@ Everything that used to need a command on Logan's computer, and how an agent in 
 | An app build | Expo connector: `build_run` | His yes |
 | Upload a build to TestFlight or Google Play | Expo connector: `build_submit` | His yes |
 | Change a key in Expo's settings | Logan, on expo.dev: the project, **Environment variables** | Logan |
-| The community's rules, after the first text (migration `0151`) | Logan, on the admin screen | Logan |
+| The community's rules, after the first text (migrations `0151` and `0152`) | Logan, on the admin screen | Logan |
 | A feedback item's reply address or screenshots | Logan, in Supabase's SQL editor (`select feedback.contact_for('<reference>');`) or Storage | Logan |
 
 The scripts in `scripts/db` and `tools/app` still work on a computer.
