@@ -213,8 +213,13 @@ export function runGates({ body, files, branch, author, checkBody = true }) {
     ['Line limit', checkLineLimit(files)],
     ['Test line limit', checkTestLimit(files)],
   ];
-  // Dependabot writes its own description; the template is for people and agents.
+  // Dependabot writes its own description; the template is for people and agents. A person reads
+  // each of its pull requests, and pstack's version also needs the owner's yes in words.
   if (isDependabot(author)) {
+    const pstack = files.filter((f) => namedPaths(f.path).includes('.agents/pstack.json'));
+    if (pstack.length) {
+      results.push(['Protected files', checkProtectedFiles(checkBody ? body : null, pstack)]);
+    }
     results.push(['Template', { level: 'ok', message: 'Skipped for Dependabot.' }]);
     return results;
   }

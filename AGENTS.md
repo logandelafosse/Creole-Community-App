@@ -50,6 +50,20 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
 8. Merge only when the reviewer passes the PR and every check is green. Right before merging, run `npm run pre-merge` on the PR's branch: it fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
 
+### Playbooks
+
+Before you start, open the playbook for the kind of work, then this repo's add-on. The playbooks are in `node_modules/open-pstack/plugin/skills/poteto-mode/playbooks/` (after `npm ci`), the add-ons in `.agents/playbooks/`. [How to use them](docs/agents/pstack.md#using-a-playbook) says what to skip. The rules on this page win.
+
+| The work | Playbook | Add-on |
+| --- | --- | --- |
+| Add or change something a member, a moderator or a module can do | `feature.md` | `feature.md` |
+| Fix something merged that doesn't do what it should | `bug-fix.md` | `bug-fix.md` |
+| Plan more than one pull request | `multi-phase-plan.md` | `multi-phase-plan.md` |
+| Answer a question about the code, with no change | `investigation.md` | |
+| Change the structure and keep the behavior | `refactoring.md` | |
+| Make something measurably faster | `perf-issue.md` | |
+| Try two or three versions of a screen before building one | `prototype.md` | |
+
 ### Agents
 
 - Start agents only by their names in `.agents/agents/` (`coding-specialist`, `fixer`, `reviewer`, `explore`, `general`), never as a general-purpose agent. Each named agent loads only the tools it lists, which keeps its starting context small.
@@ -113,7 +127,7 @@ The interface ships in English only until a qualified speaker supplies checked s
 
 ## Things that need a person
 
-Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), app store consoles, and paid services. Agents never create a hosted project or an account, and never add, read, print or ask for a secret.
+Auth configuration, RLS policies, `.github/workflows/`, existing migrations, `kernel.invariant_exemptions`, the pstack version (`.agents/pstack.json`), Dependabot's pull requests (`docs/contributing.md`, "Dependencies"), app store consoles, and paid services. Agents never create a hosted project or an account, and never add, read, print or ask for a secret.
 
 ### Hosted projects and builds
 
