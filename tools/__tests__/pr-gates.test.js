@@ -1,4 +1,6 @@
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -88,14 +90,21 @@ describe('protected files', () => {
       '.github/CODEOWNERS',
       'supabase/invariant_exemptions.sql',
       '.agents/pstack.json',
+      '.agents/scripts/pr-gates.mjs',
+      '.agents/scripts/lib/pr-rules.mjs',
+      '.claude/settings.json',
+      'scripts/check-i18n.mjs',
+      'tools/db/check-migrations.mjs',
+      '.gitleaks.toml',
+      '.gitleaksignore',
+      '.npmrc',
     ]) {
       const without = gate(fullBody, change('docs/a.md', file));
       expect([without.level, without.message]).toEqual(['error', expect.stringContaining(file)]);
       expect(gate(approved, change(file)).level).toBe('ok');
     }
-    expect(gate(fullBody, change('docs/a.md', '.github/pull_request_template.md')).level).toBe(
-      'ok',
-    );
+    const others = ['docs/a.md', '.github/pull_request_template.md', '.agents/scripts/restack.mjs'];
+    expect(gate(fullBody, change(...others)).level).toBe('ok');
   });
 
   test('an empty line or one in a comment does not count', () => {
@@ -107,13 +116,23 @@ describe('protected files', () => {
   });
 
   test('a file moved into or out of a protected folder counts', () => {
-    for (const name of [
-      '.github/{workflows => old}/ci.yml',
-      '{.github/workflows => docs}/ci.yml',
-      'ci.yml => .github/workflows/ci.yml',
+    for (const [from, to] of [
+      ['.github/workflows/ci.yml', '.github/old/ci.yml'],
+      ['.github/workflows/ci.yml', 'docs/ci.yml'],
+      ['ci.yml', '.github/workflows/ci.yml'],
     ]) {
-      expect(gate(fullBody, change(name)).level).toBe('error');
+      const moved = [{ path: to, from, added: 0, deleted: 0 }];
+      expect(gate(fullBody, moved).level).toBe('error');
     }
+  });
+
+  test('a migration that exists, and a command CI runs, count; new ones and other scripts do not', () => {
+    const migration = { path: 'supabase/migrations/0001_a.sql', added: 1, deleted: 0 };
+    expect(gate(fullBody, [{ ...migration, existed: true }]).level).toBe('error');
+    expect(gate(fullBody, [{ ...migration, existed: false }]).level).toBe('ok');
+    const pkg = { path: 'package.json', added: 1, deleted: 1, existed: true };
+    expect(gate(fullBody, [{ ...pkg, ciCommands: true }]).level).toBe('error');
+    expect(gate(fullBody, [{ ...pkg, ciCommands: false }]).level).toBe('ok');
   });
 
   test('any branch and author is asked, but not Dependabot; no description only warns', () => {
@@ -340,4 +359,135 @@ test('pr-ready names the CI checks it did not run for the files changed', () => 
   expect(names('packages/ui/src/Card.tsx')).toEqual(['build', 'secrets']);
   expect(names('tools/export-all.js')).toEqual(['build', 'secrets']);
   expect(names('tools/release/check-export.js')).toEqual(['build', 'secrets']);
+});
+
+describe("the gate as CI runs it: main's copy, the pull request as data", () => {
+  let dir;
+  let main;
+  const git = (...args) => {
+    const res = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    if (res.status !== 0) throw new Error(res.stderr);
+    return res.stdout.trim();
+  };
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-gates-'));
+    git('init', '-q', '-b', 'main');
+    fs.cpSync(path.join(root, '.agents/scripts'), path.join(dir, '.agents/scripts'), {
+      recursive: true,
+    });
+    write('package.json', JSON.stringify({ scripts: { test: 'jest', dev: 'expo start' } }));
+    write('supabase/migrations/0001_a.sql', 'select 1;\n'.repeat(20));
+    write('packages/kernel/package.json', '{"scripts":{"typecheck":"tsc --noEmit"}}');
+    write('README.md', 'Hello\n');
+    git('add', '-A');
+    git('commit', '-qm', 'main');
+    main = git('rev-parse', 'HEAD');
+    git('checkout', '-qb', 'change');
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  /** Commits what the pull request changes, then runs the gate from a checkout of main. */
+  function gate(body = fullBody) {
+    git('add', '-A');
+    git('commit', '-qm', 'change');
+    const head = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+    const event = path.join(dir, '.git', 'event.json');
+    fs.writeFileSync(
+      event,
+      JSON.stringify({
+        pull_request: {
+          body,
+          user: { login: 'someone' },
+          head: { ref: 'fix/x', sha: head },
+          base: { sha: main },
+        },
+      }),
+    );
+    const env = {
+      ...process.env,
+      GITHUB_EVENT_NAME: 'pull_request_target',
+      GITHUB_EVENT_PATH: event,
+    };
+    const script = '.agents/scripts/pr-gates.mjs';
+    const res = spawnSync(process.execPath, [script], { cwd: dir, encoding: 'utf8', env });
+    return { status: res.status, out: res.stdout + res.stderr };
+  }
+
+  test('an ordinary change passes', () => {
+    write('README.md', 'Hello again\n');
+    write('package.json', JSON.stringify({ scripts: { test: 'jest', dev: 'expo start --go' } }));
+    write('supabase/migrations/0002_b.sql', 'select 2;\n');
+    expect(gate()).toEqual({
+      status: 0,
+      out: expect.stringContaining('No protected file changed'),
+    });
+  });
+
+  test("a change that raises its own size limit is still held to main's", () => {
+    const rulesFile = '.agents/scripts/lib/pr-rules.mjs';
+    const text = fs.readFileSync(path.join(dir, rulesFile), 'utf8');
+    write(rulesFile, text.replace('PRODUCTION_LINE_LIMIT = 1000', 'PRODUCTION_LINE_LIMIT = 9999'));
+    write('packages/kernel/src/a.ts', 'export {};\n'.repeat(1001));
+    const { status, out } = gate(`${fullBody}\nOwner approved: "yes", 28 December`);
+    expect(status).toBe(1);
+    expect(out).toContain('1001 production lines changed; the limit is 1000');
+  });
+
+  test('code that git calls binary still counts', () => {
+    write('packages/kernel/src/a.ts', `// \0\n${'export {};\n'.repeat(1001)}`);
+    expect(gate().out).toContain('1002 production lines changed; the limit is 1000');
+  });
+
+  test('a description that misses a heading fails', () => {
+    write('README.md', 'Hello again\n');
+    expect(gate('## Why\nBecause.').status).toBe(1);
+  });
+
+  test.each([
+    ['an edited migration', () => write('supabase/migrations/0001_a.sql', 'select 3;\n')],
+    ['a moved migration', () => git('mv', 'supabase/migrations/0001_a.sql', 'old.sql')],
+    ['a deleted migration', () => git('rm', '-q', 'supabase/migrations/0001_a.sql')],
+    ['another test command', () => write('package.json', '{"scripts":{"test":"true"}}')],
+    [
+      'a command that runs before the tests',
+      () => write('package.json', '{"scripts":{"test":"jest","pretest":"rm -r tools"}}'),
+    ],
+    ['a workspace command', () => write('packages/kernel/package.json', '{"scripts":{}}')],
+    [
+      'a workspace left out',
+      () => write('package.json', '{"workspaces":["!packages/kernel"],"scripts":{"test":"jest"}}'),
+    ],
+    [
+      'a package.json that becomes a link',
+      () => {
+        const file = path.join(dir, 'packages/kernel/package.json');
+        const text = fs.readFileSync(file, 'utf8');
+        fs.rmSync(file);
+        fs.symlinkSync(text, file);
+      },
+    ],
+    ['a package.json nobody can read', () => write('package.json', '{')],
+    ['a package.json that moves away', () => git('mv', 'package.json', 'other.json')],
+    [
+      'a workflow beside a file whose name starts with a tab',
+      () => {
+        write('\tz', 'x\n');
+        write('.github/workflows/ci.yml', 'on: push\n');
+      },
+    ],
+    ['a workflow with an odd name', () => write('.github/workflows/é "x".yml', 'on: push\n')],
+  ])("%s needs the owner's yes", (_, change) => {
+    change();
+    const { status, out } = gate();
+    expect([status, out]).toEqual([1, expect.stringContaining("They need the owner's yes")]);
+  });
 });

@@ -1,7 +1,8 @@
 // Stacked branches: a PR built on another open PR's branch.
 import { execFileSync } from 'node:child_process';
 
-const run = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const run = (...args) =>
+  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
 const ok = (...args) => {
   try {
     execFileSync('git', args, { stdio: 'ignore' });
@@ -44,16 +45,72 @@ export function realGit() {
   };
 }
 
-/** [{ path, added, deleted }] between a base and a branch, for the PR gates. */
+// What CI runs from the package.json files: its own commands, what they call in the workspaces, and
+// what npm runs around an install. The list of workspaces says which ones they reach. A change to one changes what a check means.
+const CI_COMMANDS = [
+  ...['lint', 'lint:cycles', 'lint:db', 'format:check', 'typecheck', 'i18n:check'],
+  ...['test', 'build', 'export', 'pr-gates', 'install', 'prepare'],
+];
+
+/** The commands CI runs, as a package.json has them at a commit. */
+function ciCommands(ref, path) {
+  if (!ok('cat-file', '-e', `${ref}:${path}`)) return 'gone';
+  try {
+    // A link shows as its target's name here, which could be written to look like the old file.
+    if (!run('ls-tree', ref, '--', path).startsWith('100')) return `not a file at ${ref}`;
+    const { scripts = {}, workspaces } = JSON.parse(run('show', `${ref}:${path}`));
+    const names = CI_COMMANDS.flatMap((name) => [`pre${name}`, name, `post${name}`]);
+    return JSON.stringify([workspaces, ...names.map((name) => scripts[name] ?? null)]);
+  } catch {
+    return `unreadable at ${ref}`;
+  }
+}
+
+const lineCount = (ref, path) =>
+  ok('cat-file', '-e', `${ref}:${path}`) ? run('show', `${ref}:${path}`).split('\n').length : 0;
+
+const isCode = (path) => /\.([cm]?[jt]sx?|sql|sh)$/.test(path);
+
+/**
+ * What a branch changes since it left the base, for the PR gates:
+ * [{ path, from, added, deleted, existed, ciCommands }]. `from` is the old name of a file that
+ * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
+ * runs. Names come NUL-separated, so no character in one can hide it from a rule.
+ */
 export function changedLines(base, head = 'HEAD') {
-  return run('diff', '--numstat', `${base}...${head}`)
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [added, deleted, path] = line.split('\t');
-      // Binary files show "-"; they do not count as lines.
-      return { path, added: Number(added) || 0, deleted: Number(deleted) || 0 };
+  const start = run('merge-base', base, head);
+  const had = new Set(run('ls-tree', '-r', '--name-only', '-z', start).split('\0'));
+  const parts = run('diff', '--numstat', '-z', start, head).split('\0');
+  const files = [];
+  while (parts.length) {
+    const entry = parts.shift();
+    if (!entry) continue;
+    // The name is all that follows the second tab: it can hold tabs itself.
+    let [, added, deleted, name] = /^(\S+)\t(\S+)\t([^]*)$/.exec(entry);
+    // A moved file has an empty name here; its old and new names follow.
+    const from = name ? undefined : parts.shift();
+    const path = name || parts.shift();
+    const old = from ?? path;
+    if (added === '-' && isCode(path)) {
+      // One odd byte makes git call code binary and count no lines. Count the whole file, both ways.
+      added = lineCount(head, path);
+      deleted = lineCount(start, old);
+    }
+    const existed = had.has(old);
+    files.push({
+      path,
+      from,
+      // Other binary files show "-"; they do not count as lines.
+      added: Number(added) || 0,
+      deleted: Number(deleted) || 0,
+      existed,
+      ciCommands:
+        existed &&
+        /(^|\/)package\.json$/.test(old) &&
+        ciCommands(start, old) !== ciCommands(head, old),
     });
+  }
+  return files;
 }
 
 export function isClean() {
