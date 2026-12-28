@@ -52,12 +52,13 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 
 ### Playbooks
 
-Before you start, open the playbook for the kind of work, then this repo's add-on. The playbooks are in `node_modules/open-pstack/plugin/skills/poteto-mode/playbooks/` (after `npm ci`), the add-ons in `.agents/playbooks/`. [How to use them](docs/agents/pstack.md#using-a-playbook) says what to skip. The rules on this page win.
+Before you start, open the playbook for the kind of work, then this repo's add-on. The playbooks are in `node_modules/open-pstack/plugin/skills/poteto-mode/playbooks/` (after `npm ci`), the add-ons in `.agents/playbooks/`. [How to use them](docs/agents/pstack.md#using-a-playbook) says what to skip. The rules on this page win, except that `security-fix.md` wins for a security flaw whose fix isn't out yet.
 
 | The work | Playbook | Add-on |
 | --- | --- | --- |
 | Add or change something a member, a moderator or a module can do | `feature.md` | `feature.md` |
 | Fix something merged that doesn't do what it should | `bug-fix.md` | `bug-fix.md` |
+| Fix a security flaw in something merged | none in pstack | `security-fix.md` |
 | Plan more than one pull request | `multi-phase-plan.md` | `multi-phase-plan.md` |
 | Answer a question about the code, with no change | `investigation.md` | |
 | Change the structure and keep the behavior | `refactoring.md` | |
@@ -141,4 +142,4 @@ Agents run the migrations, functions, library load, join codes and app builds fr
 
 ## Planning
 
-Work is planned in Linear (team Bioready, project "Louisiana Creole community app"). Bugs go to GitHub Issues. See `docs/agents/issue-tracker.md`.
+Work is planned in Linear (team Bioready, project "Louisiana Creole community app"). Bugs go to GitHub Issues, with a grade from P1 to P3 that says what is worth fixing (`docs/agents/severity.md`). A security flaw goes to neither until its fix is out. See `docs/agents/issue-tracker.md`.

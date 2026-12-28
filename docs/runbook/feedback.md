@@ -156,7 +156,7 @@ An erased issue's row is kept 30 days (`feedback.erasure_keep_days`) after it fi
 
 ## Copying a bug to the public repo
 
-The private repo holds members' own words. When an item there is a real bug in the app, it gets a public issue so it can be fixed in the open. Whoever copies it (you, or an agent in a session you start) follows the rule in `docs/agents/issue-tracker.md`:
+The private repo holds members' own words. When an item there is a real bug in the app, it gets a public issue so it can be fixed in the open. A security flaw doesn't, until its fix is out (`.agents/playbooks/security-fix.md`). Whoever copies it (you, or an agent in a session you start) follows the rule in `docs/agents/issue-tracker.md`:
 
 1. Open a new issue in the public code repo, labelled `bug`.
 2. Write the description fresh: what goes wrong, the steps to see it, the app version and platform. Leave out the member's text (not even a quote), the member code, the reference, any screenshot or anything read from one, the private issue's number or link, any email address, and anything about another member.
