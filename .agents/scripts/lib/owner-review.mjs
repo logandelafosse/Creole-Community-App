@@ -14,6 +14,8 @@ const DECIDES = [
 export const KINDS = {
   access: {
     label: 'who can see or do what',
+    // The page written from the database (access-page.mjs) lost a check, a rule or a line.
+    test: (f) => f.lost?.length > 0,
     sql: sql(
       String.raw`\b(create|alter|drop)\s+policy\b`,
       String.raw`\b(disable|no\s+force)\s+row\s+level\s+security\b`,

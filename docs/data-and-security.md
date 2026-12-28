@@ -186,6 +186,10 @@ These tests run on every pull request:
 | `tools/release/check-export.js` | A server key inside the app |
 | Gitleaks | A secret in the Git history |
 
+## Who can see and do what
+
+[Who can see and do what](security/access-rules.md) lists every function, view, table and row rule that a visitor or a member can reach, and the checks inside each function. A script writes it from the database, and CI fails when it's out of date.
+
 ## Report a security problem
 
 This repository doesn't have a private channel for security reports yet. If you find a problem, don't publish the details. Open a GitHub issue that says only that you have a security report, and wait for the owner to contact you.

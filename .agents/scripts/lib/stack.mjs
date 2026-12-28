@@ -2,6 +2,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
+import { ACCESS_PAGE, lostRules } from './access-page.mjs';
+
 const MAX = 64 * 1024 * 1024;
 const run = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: MAX }).trim();
 const ok = (...args) => {
@@ -139,9 +141,10 @@ function timesBefore(old, lines, header, position) {
 
 /**
  * What a branch changes since it left the base, for the PR gates:
- * [{ path, from, added, deleted, existed, ciCommands, text }]. `from` is the old name of a file that
+ * [{ path, from, added, deleted, existed, ciCommands, text, lost }]. `from` is the old name of a file that
  * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
- * runs; `text` holds the changed lines of a migration or a server function. Names come
+ * runs; `text` holds the changed lines of a migration or a server function, and `lost` what the page of
+ * access rules no longer protects. Names come
  * NUL-separated, so no character in one can hide it from a rule.
  */
 export function changedLines(base, head = 'HEAD') {
@@ -172,6 +175,10 @@ export function changedLines(base, head = 'HEAD') {
       deleted: Number(deleted) || 0,
       existed,
       text: changedText(start, head, path),
+      lost:
+        old === ACCESS_PAGE || path === ACCESS_PAGE
+          ? lostRules(contentAt(start, ACCESS_PAGE), contentAt(head, ACCESS_PAGE))
+          : undefined,
       ciCommands:
         existed &&
         /(^|\/)package\.json$/.test(old) &&
