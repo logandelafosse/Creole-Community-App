@@ -41,10 +41,18 @@ export function differences(want, got, at = '') {
   return same ? [] : [at];
 }
 
+/** Sentry gives conditions in no set order; ours are written in this one. */
+const inOrder = (group) =>
+  group && {
+    ...group,
+    conditions: [...(group.conditions ?? [])].sort((a, b) => (a.type < b.type ? -1 : 1)),
+  };
+
 /** A monitor as Sentry returns it, in the shape it takes. */
 export function asSent(monitor) {
   return {
     ...monitor,
+    conditionGroup: inOrder(monitor.conditionGroup),
     dataSources: (monitor.dataSources ?? []).map(({ queryObj }) => ({
       ...queryObj,
       ...queryObj?.snubaQuery,
@@ -88,7 +96,8 @@ export function client({ token, base = API, fetch: send = fetch }) {
     }
     const text = await res.text();
     if (!res.ok) {
-      const said = reason(res.status, text).replaceAll(token, '***');
+      // Before it is cut short, so that no part of the token can be left.
+      const said = reason(res.status, text.replaceAll(token, '***'));
       throw new Error(`${method}: Sentry answered ${res.status}.${said}`);
     }
     return text ? JSON.parse(text) : null;
@@ -104,17 +113,24 @@ export async function sync({ call, definition, healthUrl, write, log = console.l
   const org = `organizations/${ORGANIZATION}`;
   let fine = true;
   const named = (list, name) => list.find((x) => (x.title ?? x.name) === name);
+  // Sentry reads a monitor's or an alert's name as a search ("dev:" is a filter to it), so
+  // those lists are read whole. Dashboards search plain text, and Sentry adds many of its own.
+  const lists = {
+    dashboards: (name) => `?per_page=100&query=${encodeURIComponent(name)}`,
+    detectors: () => '?per_page=100&project=-1',
+    workflows: () => '?per_page=100&project=-1',
+  };
   const find = async (kind, name) =>
-    named(
-      await call('GET', `${org}/${kind}/?per_page=100&query=${encodeURIComponent(name)}`),
-      name,
-    );
+    named(await call('GET', `${org}/${kind}/${lists[kind](name)}`), name);
 
-  /** One piece: look, compare, and make or change it. Returns its id, if it has one. */
-  const piece = async (want, { kind, look, create, prepare = (w) => w }) => {
-    const name = want.title ?? want.name;
+  /**
+   * One piece: look, compare, and make or change it. Returns its id, if it has one.
+   * `wanted` may depend on what is there.
+   */
+  const piece = async (name, wanted, { kind, look, create, prepare = (w) => w }) => {
     try {
       const got = await look(name);
+      const want = typeof wanted === 'function' ? wanted(got) : wanted;
       const wrong = got ? differences(camelKeys(want), camelKeys(got)) : [];
       if (got && wrong.length === 0) {
         log(`same     ${kind}: ${name}`);
@@ -136,7 +152,7 @@ export async function sync({ call, definition, healthUrl, write, log = console.l
     }
   };
 
-  await piece(dashboard, {
+  await piece(dashboard.title, dashboard, {
     kind: 'dashboards',
     look: async (name) => {
       const found = await find('dashboards', name);
@@ -152,30 +168,36 @@ export async function sync({ call, definition, healthUrl, write, log = console.l
 
   const ids = [];
   for (const monitor of monitors(healthUrl)) {
-    const id = await piece(monitor, {
+    const id = await piece(monitor.name, monitor, {
       kind: 'detectors',
       look: async (name) => {
         const got = await find('detectors', name);
         return got && asSent(got);
       },
-      create: `projects/${ORGANIZATION}/${PROJECT}/detectors/`,
+      create: `${org}/projects/${PROJECT}/detectors/`,
     });
     if (id) ids.push(String(id));
   }
 
   // With no monitor to hear from, the mail alert waits for the next run.
   if (ids.length > 0 || !write) {
-    await piece(
-      { ...mailAlert, detectorIds: ids.sort() },
-      {
-        kind: 'workflows',
-        look: async (name) => {
-          const got = await find('workflows', name);
-          return got && { ...got, detectorIds: (got.detectorIds ?? []).map(String).sort() };
-        },
-        prepare: (want) => ({ ...want, detectorIds: want.detectorIds.map(Number) }),
+    // After a failure above, a monitor may be missing from `ids`: keep the ones it hears now.
+    const some = !fine;
+    const all = (got) => [...new Set([...ids, ...(some ? (got?.detectorIds ?? []) : [])])].sort();
+    await piece(mailAlert.name, (got) => ({ ...mailAlert, detectorIds: all(got) }), {
+      kind: 'workflows',
+      look: async (name) => {
+        const got = await find('workflows', name);
+        return (
+          got && {
+            ...got,
+            triggers: inOrder(got.triggers),
+            detectorIds: (got.detectorIds ?? []).map(String).sort(),
+          }
+        );
       },
-    );
+      prepare: (want) => ({ ...want, detectorIds: want.detectorIds.map(Number) }),
+    });
   }
   return fine;
 }

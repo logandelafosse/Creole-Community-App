@@ -60,15 +60,19 @@ describe('the definition', () => {
 describe('sync', () => {
   /**
    * A stand-in for Sentry that keeps what it is sent and gives it back the way Sentry does:
-   * with ids, extra keys, camel case, and a monitor's data source one level down.
+   * with ids, extra keys, conditions in another order, and a monitor's data source one level
+   * down. Like Sentry it reads a monitor's name in a query as a search, makes monitors under
+   * organizations/ only, and picks a new widget's least height itself.
    */
   const FAKE = `
     const store = { dashboards: [], detectors: [], workflows: [] };
     const calls = [];
     let refuse = () => null;
     let next = 100;
-    const give = (kind, x) => kind !== 'detectors' ? x : {
+    const turned = (g) => g && { ...g, conditions: [...g.conditions].reverse() };
+    const give = (kind, x) => kind !== 'detectors' ? { ...x, triggers: turned(x.triggers) } : {
       ...x,
+      conditionGroup: turned(x.conditionGroup),
       dataSources: x.dataSources.map((s) => ({ id: '1', queryObj: s.url
         ? { ...s, id: '2' } : { id: '2', snubaQuery: { ...s, extrapolationMode: 'unknown' } } })),
     };
@@ -81,9 +85,14 @@ describe('sync', () => {
       const answer = (status, body) => new Response(JSON.stringify(body), { status });
       const no = refuse(init.method, kind);
       if (no) return answer(...no);
+      const makes = kind === 'detectors'
+        ? 'organizations/logan-delafosse/projects/creole-community-app/detectors'
+        : 'organizations/logan-delafosse/' + kind;
+      if (init.method === 'POST' && pathname !== '/api/0/' + makes + '/') return answer(404, {});
       const body = init.body ? JSON.parse(init.body) : null;
       if (init.method === 'GET' && !id) {
-        const q = searchParams.get('query');
+        const q = searchParams.get('query') ?? '';
+        if (kind !== 'dashboards' && /\\w:(\\s|$)/.test(q)) return answer(400, { detail: 'Empty string' });
         return answer(200, store[kind].filter((x) => (x.title ?? x.name).includes(q))
           .map((x) => give(kind, kind === 'dashboards' ? { id: x.id, title: x.title } : x)));
       }
@@ -92,6 +101,8 @@ describe('sync', () => {
       const kept = { ...old, ...body, id: id ?? String(next++), createdBy: 'someone' };
       if (kept.widgets) {
         kept.widgets = kept.widgets.map((w) => ({ id: String(next++), ...w,
+          layout: w.id || !w.layout ? w.layout
+            : { ...w.layout, minH: w.displayType === 'big_number' ? 1 : 2 },
           queries: w.queries.map((q) => ({ id: String(next++), isHidden: false, ...q })) }));
       }
       store[kind] = [...store[kind].filter((x) => x !== old), kept];
@@ -116,8 +127,8 @@ describe('sync', () => {
     expect(first.fine).toBe(true);
     expect(first.writes.map(([method, where]) => [method, where])).toEqual([
       ['POST', '/api/0/organizations/logan-delafosse/dashboards/'],
-      ['POST', '/api/0/projects/logan-delafosse/creole-community-app/detectors/'],
-      ['POST', '/api/0/projects/logan-delafosse/creole-community-app/detectors/'],
+      ['POST', '/api/0/organizations/logan-delafosse/projects/creole-community-app/detectors/'],
+      ['POST', '/api/0/organizations/logan-delafosse/projects/creole-community-app/detectors/'],
       ['POST', '/api/0/organizations/logan-delafosse/workflows/'],
     ]);
     expect(alert.detectorIds.map(String).sort()).toEqual([...detectors].sort());
@@ -157,6 +168,35 @@ describe('sync', () => {
     expect(out.lines[0]).toMatch(/^FAILED .*answered 403\. .*Not on your plan/);
     expect(out.lines.slice(1).every((l) => l.startsWith('made'))).toBe(true);
     expect(out.lines.join()).not.toMatch(/sntryu/);
+  });
+
+  test('a monitor Sentry did not answer for keeps its place in the mail alert', () => {
+    const { before, after, off } = run(`${FAKE}
+      await go(true);
+      const before = store.workflows[0].detectorIds.map(String).sort();
+      let first = true;
+      refuse = (method, kind) => {
+        if (kind !== 'detectors' || !first) return null;
+        first = false;
+        return [503, {}];
+      };
+      await go(true);
+      const after = store.workflows[0].detectorIds.map(String).sort();
+      refuse = () => null;
+      store.detectors[0].enabled = false;
+      print({ before, after, off: await go(false) });`);
+    expect(before).toHaveLength(2);
+    expect(after).toEqual(before);
+    expect(off.lines.filter((l) => /^waiting .*differs in enabled/.test(l))).toHaveLength(1);
+  });
+
+  test('a token is hidden before the text is cut short', () => {
+    const { said } = run(`
+      const call = sync.client({ token: 'sntryu_test', fetch: async () =>
+        new Response('x'.repeat(395) + 'sntryu_test', { status: 400 }) });
+      print({ said: await call('GET', 'x').catch((e) => e.message) });`);
+    expect(said).toMatch(/answered 400/);
+    expect(said).not.toMatch(/sntr/);
   });
 
   test("a server error's own text stays out of the log, and a redirect is not followed", () => {

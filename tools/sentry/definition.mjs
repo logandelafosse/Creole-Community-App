@@ -32,7 +32,8 @@ function widget(title, description, layout, displayType, widgetType, query, more
     displayType,
     widgetType,
     interval: '1d',
-    layout: { ...layout, minH: 2 },
+    // The least height Sentry gives each kind when it makes one.
+    layout: { ...layout, minH: displayType === 'big_number' ? 1 : 2 },
     queries: [
       {
         name: '',
@@ -131,6 +132,7 @@ export function monitors(healthUrl) {
       name: `Nouzòt ${ENVIRONMENT}: background work is late`,
       description: 'More than 2 notices, reminders or screenings were late or missed in a day.',
       type: 'metric_issue',
+      enabled: true,
       dataSources: [
         {
           queryType: 1,
@@ -155,6 +157,8 @@ export function monitors(healthUrl) {
       name: `Nouzòt ${ENVIRONMENT}: the server does not answer`,
       description: 'The public health address failed 3 checks in a row, one an hour.',
       type: 'uptime_domain_failure',
+      // With no free place on the plan Sentry makes it, switched off, and the next run says so.
+      enabled: true,
       dataSources: [{ url: healthUrl, intervalSeconds: 3600, timeoutMs: 20_000, method: 'GET' }],
       config: {
         mode: 1,
@@ -170,7 +174,8 @@ export function monitors(healthUrl) {
 export const mailAlert = {
   name: 'Nouzòt: mail when a monitor fails',
   enabled: true,
-  config: { frequency: 1440 },
+  // At most one mail per problem in 5 minutes, so a second failure the same day is heard.
+  config: { frequency: 5 },
   triggers: {
     logicType: 'any-short',
     conditions: ['first_seen_event', 'reappeared_event', 'regression_event'].map((type) => ({
