@@ -39,7 +39,12 @@ begin
   end if;
   update kernel.config c set value = to_jsonb(switch_robot.enabled)
   where c.key = 'ops.robot_enabled';
-  -- A job that has never run fails once fail_after has passed since created_at.
+  -- Switched on, the checks start afresh: a failure from before the break would alert again
+  -- at once, and a run from before it would look late.
+  if switch_robot.enabled then
+    delete from kernel.job_runs r using ops.expectations e
+    where e.key like 'job\_robot\_%' and not e.watched and r.job = e.subject;
+  end if;
   update ops.expectations e set watched = switch_robot.enabled, created_at = now()
   where e.key like 'job\_robot\_%' and e.watched <> switch_robot.enabled;
   return switch_robot.enabled;

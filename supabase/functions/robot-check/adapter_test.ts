@@ -69,7 +69,12 @@ function setup(
         });
       },
       from: (view) => ({
-        select: () => ({ eq: () => Promise.resolve(answer(view)) }),
+        select: (columns) => ({
+          eq: (column, value) => {
+            calls.push([view, columns, column, value]);
+            return Promise.resolve(answer(view));
+          },
+        }),
       }),
     };
   };
@@ -186,10 +191,19 @@ Deno.test('what a robot reads comes back as a count or a yes or no', async () =>
   if (!done.ok) throw new Error('not signed in');
   const me = done.value;
   assertEquals(await me.gate(), ok(null));
+  // What it asks for is what keeps members' words and names out: ids only.
   assertEquals(await me.home(), ok(2));
-  assertEquals(calls.at(-1), ['columns', 'post_id']);
+  assertEquals(calls.slice(-2), [
+    ['get_timeline', { kind: 'everyone' }],
+    ['columns', 'post_id'],
+  ]);
   assertEquals(await me.seesPost('p'), ok(false));
+  assertEquals(calls.slice(-2), [
+    ['get_post', { post: 'p' }],
+    ['columns', 'post_id'],
+  ]);
   assertEquals(await me.seesProfile('a'), ok(true));
+  assertEquals(calls.at(-1), ['actor_view', 'actor_id', 'actor_id', 'a']);
   assertEquals(await me.post('w', 'g', 'T'), ok('p'));
   assertEquals(await me.block('a'), err('not_found'));
   assertEquals(await me.unblock('a'), ok(null));
@@ -216,21 +230,42 @@ Deno.test('the robots are three new accounts, taken away again when refused', as
     ['createUser', 'robot-keeper-<uuid>@robots.invalid', true],
     ['enroll_robots', { writer: 'new-1', reader: 'new-2', keeper: 'new-3' }],
   ]);
-  const refused = setup({
-    answers: { enroll_robots: { data: null, error: { message: 'kv:robots_exist' } } },
+  // Nothing else would ever remove them, whatever went wrong.
+  for (const [error, code] of [
+    [{ message: 'kv:robots_exist' }, 'robots_exist'],
+    [{ code: '57014' }, 'timeout'],
+    [{ message: 'TypeError: fetch failed' }, 'network'],
+  ] as const) {
+    const refused = setup({ answers: { enroll_robots: { data: null, error } } });
+    assertEquals(await refused.adapter.makeRobots(), err(code));
+    assertEquals(refused.calls.slice(4), [
+      ['deleteUser', 'new-1'],
+      ['deleteUser', 'new-2'],
+      ['deleteUser', 'new-3'],
+    ]);
+  }
+  let made = 0;
+  const half = setup({
+    admin: {
+      createUser: () =>
+        Promise.resolve(
+          ++made === 2
+            ? { data: { user: null }, error: { name: 'AuthRetryableFetchError' } }
+            : { data: { user: { id: `new-${made}` } }, error: null },
+        ),
+    },
   });
-  assertEquals(await refused.adapter.makeRobots(), err('robots_exist'));
-  assertEquals(refused.calls.slice(4), [
-    ['deleteUser', 'new-1'],
-    ['deleteUser', 'new-2'],
-    ['deleteUser', 'new-3'],
-  ]);
-  // After no answer they may well be on the list.
-  const lost = setup({
-    answers: { enroll_robots: { data: null, error: { message: 'TypeError: fetch failed' } } },
+  assertEquals(await half.adapter.makeRobots(), err('network'));
+  assertEquals(half.calls, [['deleteUser', 'new-1']]);
+});
+
+Deno.test('a sign-out that fails is in the log, with no token', async () => {
+  const { adapter, logs } = setup({
+    admin: { signOut: () => Promise.resolve({ error: { status: 500 } }) },
   });
-  assertEquals(await lost.adapter.makeRobots(), err('network'));
-  assertEquals(lost.calls.length, 4);
+  const done = await adapter.signIn(robot);
+  if (done.ok) await done.value.signOut();
+  assertEquals(logs, [['warn', 'robot_not_signed_out', { code: 'unknown' }]]);
 });
 
 Deno.test('numbers go to Sentry with the unit, and are off without a DSN', async () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs the robot check (supabase/functions/robot-check) against a running local stack, with
-// the same code and the same outside calls as on the server. Then breaks Home, and then
+// the function's own code and outside calls, in Node. Then breaks Home, and then
 // blocking, on purpose, and expects the check to name what broke.
 // CI job `local-stack` runs it; it also works on your machine after `npm run local:start`,
 // with LOCAL_STATUS set to the output of `supabase status -o json`. Needs psql.

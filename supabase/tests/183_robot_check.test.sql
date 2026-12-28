@@ -1,7 +1,7 @@
 -- 0156: the switch, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(29);
+select plan(32);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -134,6 +134,18 @@ select is(pg_temp.sees(:'r', :'w_actor', :'post_id'), '1:seen', 'and unblocked, 
 
 select ops.switch_robot(false) as _ \gset
 select is(pg_temp.result('job_robot_leak'), 'skip:page:not_recorded', 'switched off, no alert is left');
+
+select pg_temp.runs('robot-leak', 'failed');
+select pg_temp.runs('robot-sign-in', 'ok');
+update kernel.job_runs set started_at = now() - interval '1 day' where job like 'robot-%';
+select ops.switch_robot(true) as _ \gset
+select is(pg_temp.result('job_robot_leak'), 'pass:page:no_runs',
+  'switched on again, a leak from before the break is not told again');
+select is(pg_temp.result('job_robot_sign_in'), 'warn:ticket:never_ran', 'nor is the first run late');
+select pg_temp.runs('robot-leak', 'failed');
+select ops.switch_robot(true) as _ \gset
+select is(pg_temp.result('job_robot_leak'), 'fail:page:failed_runs',
+  'switching on what is on hides nothing');
 
 select * from finish();
 rollback;

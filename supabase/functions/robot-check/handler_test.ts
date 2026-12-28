@@ -160,10 +160,14 @@ Deno.test('the first run makes the robots, then the post that stays', async () =
 Deno.test('robots that can’t be made or read are a failed run, and no story', async () => {
   const none = ok({ ...ROBOTS, robots: null } as Robots);
   for (const [world, code] of [
-    [{ told: [err('network')] }, 'network'],
+    [{ told: [err('forbidden')] }, 'forbidden'],
     [{ told: [none] }, 'robots_missing'],
     [
       { told: [ok({ ...ROBOTS, robots: { writer: robot('writer'), keeper: robot('keeper') } })] },
+      'robots_missing',
+    ],
+    [
+      { told: [ok({ ...ROBOTS, robots: { writer: robot('writer'), reader: robot('reader') } })] },
       'robots_missing',
     ],
     [
@@ -175,6 +179,15 @@ Deno.test('robots that can’t be made or read are a failed run, and no story', 
     assertEquals(await handle(null, t.adapter), err(code));
     assertEquals(t.runs, [`robot-sign-in: setup:${code}`]);
     assertEquals(t.metrics, []);
+  }
+});
+
+Deno.test('a server that gives no answer counts as nobody signing in', async () => {
+  for (const code of ['network', 'timeout', 'unknown']) {
+    const t = setup({ told: [err(code)] });
+    assertEquals(await handle(null, t.adapter), err(code));
+    assertEquals(t.counted(), [`sign_in failed ${code}`]);
+    assertEquals(t.runs, [`robot-sign-in: setup:${code}`]);
   }
 });
 
@@ -237,6 +250,83 @@ Deno.test('a block another run undid is put back, and is no leak', async () => {
   await handle(null, t.adapter);
   assertEquals(t.runs.slice(2), ['robot-block: ok', 'robot-leak: ok']);
   assertEquals(t.calls.filter((c) => c.includes(' blocks ')).length, 2);
+});
+
+Deno.test('what one view saw is a leak, even when another gives no answer', async () => {
+  let looks = 0;
+  const t = setup({
+    leaks: ['post'],
+    writer: { seesProfile: () => Promise.resolve(looks++ === 0 ? ok(true) : err('network')) },
+  });
+  await handle(null, t.adapter);
+  assertEquals(t.runs.slice(2), ['robot-block: check:leak', 'robot-leak: still_seen:post']);
+  // Nor does a second try that fails take back what the first one saw.
+  let blocks = 0;
+  const again = setup({
+    leaks: ['post'],
+    reader: { block: () => Promise.resolve(blocks++ === 0 ? ok(null) : err('network')) },
+  });
+  await handle(null, again.adapter);
+  assertEquals(again.runs.slice(2)[1]?.startsWith('robot-leak: still_seen:'), true);
+});
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+Deno.test('a robot that gets in too late is signed out all the same', async () => {
+  const t = setup();
+  const { signIn } = t.adapter;
+  t.adapter.signIn = async (who) => {
+    await wait(60);
+    return signIn(who);
+  };
+  await handle(null, t.adapter);
+  assertEquals(t.runs, ['robot-sign-in: timeout']);
+  await wait(60);
+  assertEquals(t.calls, ['reader leaves']);
+});
+
+Deno.test('a block that lands too late is taken back, and one not made yet is left', async () => {
+  let blocked = false;
+  const slow = setup({
+    reader: {
+      block: async () => {
+        await wait(60);
+        blocked = true;
+        return ok(null);
+      },
+      unblock: () => {
+        blocked = false;
+        return Promise.resolve(ok(null));
+      },
+    },
+  });
+  await handle(null, slow.adapter);
+  assertEquals(slow.runs.slice(2), ['robot-block: timeout']);
+  await wait(60);
+  assertEquals(blocked, false);
+  const slower = setup({
+    writer: {
+      seesProfile: async () => {
+        await wait(60);
+        return ok(true);
+      },
+    },
+  });
+  await handle(null, slower.adapter);
+  await wait(60);
+  assertEquals(
+    slower.calls.some((c) => c.includes(' blocks ')),
+    false,
+  );
+});
+
+Deno.test('an undo that never answers doesn’t hold up the run', async () => {
+  let times = 0;
+  const t = setup({
+    reader: { unblock: () => (times++ === 0 ? Promise.resolve(ok(null)) : never<null>()) },
+  });
+  await handle(null, t.adapter);
+  assertEquals(t.runs[2], 'robot-block: undo:timeout');
 });
 
 Deno.test('a check that can’t finish fails the story and says nothing of a leak', async () => {

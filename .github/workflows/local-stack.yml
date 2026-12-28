@@ -3,7 +3,7 @@ name: local-stack
 # Starts the local Supabase stack from supabase/config.toml and seed.sql and
 # signs up an account end to end (tools/local/e2e.mjs), then posts photos in the
 # web app against the stack's real Storage (tools/local/photos.mjs), and runs the
-# robot check, whole and with Home broken (tools/local/robots.mjs). Runs when
+# robot check, whole and broken on purpose (tools/local/robots.mjs). Runs when
 # those files, the robot check or the photo code change, so `npm run local:start`
 # keeps working for people trying the app.
 on:

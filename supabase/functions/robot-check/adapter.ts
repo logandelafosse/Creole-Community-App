@@ -174,11 +174,9 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
       if (listed.ok) return ok(null);
       code = listed.code;
     }
-    // After no answer they may be on the list, so they stay. If they are not, the daily
-    // clean-up of unfinished sign-ups takes them.
-    if (code !== 'network' && code !== 'timeout') {
-      for (const id of Object.values(made)) await admin.deleteUser(id);
-    }
+    // Nothing else would ever remove them. If they did get on the list and only the answer
+    // was lost, this takes them off it, and the next run makes others.
+    for (const id of Object.values(made)) await admin.deleteUser(id);
     log('error', 'robots_not_made', { code });
     return err(code);
   };

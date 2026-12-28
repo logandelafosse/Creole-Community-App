@@ -31,7 +31,7 @@ A story that takes longer than 30 seconds has failed. Mails from the sign-in cod
 
 - A leak: blocking doesn't protect members now. Look at what changed last in `graph.blocked_between`, `content.visible_to` or `api.actor_view`, and take it back.
 - Home or blocking fails with `forbidden` or `unknown`: the last migration is the first suspect, then the project's Postgres logs.
-- To stop the robots while you work, or for good: `select ops.switch_robot(false);`. That also ends their alerts. `select ops.switch_robot(true);` starts them again. After a break of more than 30 minutes, `job_robot_sign_in` can fail once before the first new run.
+- To stop the robots while you work, or for good: `select ops.switch_robot(false);`. That also ends their alerts, so look at the runs you need first. `select ops.switch_robot(true);` starts them again. It also clears the robots' old runs, so that nothing from before the break sends an alert.
 - To replace the robots, delete the three accounts of `identity.robots` in the Supabase dashboard, under Authentication. The next run makes new ones.
 
 ## Turning the robots on

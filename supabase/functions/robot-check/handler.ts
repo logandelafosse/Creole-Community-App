@@ -13,7 +13,7 @@
 // A robot sees members' posts on Home. The adapter counts them and passes on the count only.
 
 import { err, ok, type Result } from '../_shared/result.ts';
-import { storyCode, type Metric, type Story } from '../_shared/sentry.ts';
+import { storyCode, type Metric, type Outcome, type Story } from '../_shared/sentry.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 
 export interface Robot {
@@ -84,14 +84,24 @@ export function parse(body: unknown): Result<null> {
   return empty && !Array.isArray(body) ? ok(null) : err('invalid');
 }
 
-/** The work's result, or `timeout` when it takes too long; a throw is `unknown`. */
-async function within<T>(ms: number, work: Promise<Result<T>>): Promise<Result<T>> {
+/**
+ * The work's result, or `timeout` when it takes too long; a throw is `unknown`. Work can't be
+ * stopped from outside, so it is given `late`, to ask before it leaves something behind.
+ */
+async function within<T>(
+  ms: number,
+  work: (late: () => boolean) => Promise<Result<T>>,
+): Promise<Result<T>> {
+  let over = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<Result<T>>((resolve) => {
-    timer = setTimeout(() => resolve(err('timeout')), ms);
+  const tooLong = new Promise<Result<T>>((resolve) => {
+    timer = setTimeout(() => {
+      over = true;
+      resolve(err('timeout'));
+    }, ms);
   });
   try {
-    return await Promise.race([work.catch(() => err('unknown')), late]);
+    return await Promise.race([work(() => over).catch(() => err('unknown')), tooLong]);
   } finally {
     clearTimeout(timer);
   }
@@ -103,6 +113,9 @@ async function step<T>(name: string, work: Promise<Result<T>>): Promise<Result<T
   return done.ok ? done : err(`${name}:${done.code}`);
 }
 
+/** Codes of a server that doesn't answer, or not with sense. */
+const DOWN: readonly string[] = ['network', 'timeout', 'unknown'];
+
 /** The code without its step. */
 const bare = (code: string) => code.slice(code.lastIndexOf(':') + 1);
 
@@ -113,27 +126,34 @@ interface Pair {
   writerActor: string;
 }
 
+interface Look {
+  seen: string[];
+  /** Set when a view gave no answer; `seen` still holds what the others showed. */
+  failed?: string;
+}
+
 /** What shows between the two: each of these must before a block, and none may during it. */
-async function look(pair: Pair, post: string): Promise<Result<string[]>> {
+async function look(pair: Pair, post: string): Promise<Look> {
   const views = {
     writer: pair.reader.seesProfile(pair.writerActor),
     post: pair.reader.seesPost(post),
     reader: pair.writer.seesProfile(pair.readerActor),
   };
-  const seen: string[] = [];
-  let failed: string | undefined;
+  const found: Look = { seen: [] };
   for (const [name, view] of Object.entries(views)) {
     const sees = await view;
-    if (!sees.ok) failed ??= sees.code;
-    else if (sees.value) seen.push(name);
+    if (!sees.ok) found.failed ??= sees.code;
+    else if (sees.value) found.seen.push(name);
   }
-  return failed === undefined ? ok(seen) : err(failed);
+  return found;
 }
 
 interface Blocked {
   ms: number;
   /** What still showed although blocked. */
   leaks: string[];
+  /** Whether it took a second block to hide them. */
+  retried: boolean;
 }
 
 async function tryBlock(
@@ -141,6 +161,7 @@ async function tryBlock(
   pair: Pair,
   group: string | null,
   standing: string | null,
+  late: () => boolean,
 ): Promise<Result<Blocked>> {
   // A run that was cut short leaves its block behind.
   const clean = await step('clean', pair.reader.unblock(pair.writerActor));
@@ -153,29 +174,39 @@ async function tryBlock(
     post = made.value;
   }
   // Without this, a block that hides nothing new would pass.
-  const before = await step('before', look(pair, post));
-  if (!before.ok) return before;
-  if (before.value.length < 3) return err('before:not_seen');
+  const before = await look(pair, post);
+  if (before.failed) return err(`before:${before.failed}`);
+  if (before.seen.length < 3) return err('before:not_seen');
+  if (late()) return err('timeout');
 
   const from = adapter.clock();
   const blocked = await step('block', pair.reader.block(pair.writerActor));
-  if (!blocked.ok) return blocked;
   const ms = adapter.clock() - from;
+  // The run has undone the block already, before this one landed.
+  if (late()) await pair.reader.unblock(pair.writerActor);
+  if (!blocked.ok) return blocked;
 
-  let during = await step('check', look(pair, post));
-  if (during.ok && during.value.length > 0) {
-    // Another run at the same moment may have undone the block, so look twice.
-    const again = await step('block', pair.reader.block(pair.writerActor));
-    if (!again.ok) return again;
-    during = await step('check', look(pair, post));
+  const first = await look(pair, post);
+  if (first.seen.length === 0) {
+    return first.failed ? err(`check:${first.failed}`) : ok({ ms, leaks: [], retried: false });
   }
-  return during.ok ? ok({ ms, leaks: during.value }) : during;
+  if (late()) return err('timeout');
+  // Another run at the same moment may have undone the block, so block and look once more.
+  // Only a look that finds nothing takes back what the first one saw.
+  const again = await pair.reader.block(pair.writerActor);
+  if (late()) await pair.reader.unblock(pair.writerActor);
+  const second = again.ok ? await look(pair, post) : { ...first, failed: again.code };
+  const leaks = second.seen.length > 0 || !second.failed ? second.seen : first.seen;
+  return ok({ ms, leaks, retried: true });
 }
 
 export async function handle(_input: null, adapter: RobotAdapter): Promise<Result<RobotOutput>> {
   const stories: Record<string, string> = {};
   const metrics: Metric[] = [];
   const signedIn: SignedIn[] = [];
+
+  const count = (story: Story, outcome: Outcome, code: string) =>
+    metrics.push({ name: 'story', value: 1, words: { story, outcome, code, source: 'robot' } });
 
   /** Tries one story, records it, and counts it. */
   const tell = async <T extends { ms: number }>(
@@ -187,12 +218,11 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     const code = done.ok ? null : done.code;
     stories[story] = code ?? 'ok';
     const reason = code === null ? 'none' : storyCode(bare(code));
-    const outcome = code === null ? 'worked' : reason === 'rate_limited' ? 'refused' : 'failed';
-    metrics.push({
-      name: 'story',
-      value: 1,
-      words: { story, outcome, code: reason, source: 'robot' },
-    });
+    count(
+      story,
+      code === null ? 'worked' : reason === 'rate_limited' ? 'refused' : 'failed',
+      reason,
+    );
     const stats: Record<string, number> = {};
     if (done.ok) {
       stats.ms = Math.round(done.value.ms);
@@ -215,16 +245,27 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     if (!made.ok) return await notReady(made.code);
     told = await adapter.robots();
   }
-  if (!told.ok) return await notReady(told.code);
+  if (!told.ok) {
+    // No answer to the simplest question: nobody can sign in either, so that is what it counts as.
+    if (DOWN.includes(told.code)) {
+      count('sign_in', 'failed', told.code);
+      await adapter.sendMetrics(metrics);
+    }
+    return await notReady(told.code);
+  }
   if (!told.value.enabled) return ok({ enabled: false });
   const { robots, group_id, post_id, home_has_posts } = told.value;
   const { reader: readerRobot, writer: writerRobot, keeper } = robots ?? {};
   // Someone deleted one: all three go before new ones are made.
   if (!readerRobot || !writerRobot || !keeper) return await notReady('robots_missing');
 
-  const enter = async (robot: Robot): Promise<Result<SignedIn>> => {
+  const enter = async (robot: Robot, late: () => boolean): Promise<Result<SignedIn>> => {
     const member = await adapter.signIn(robot);
     if (!member.ok) return member;
+    if (late()) {
+      await member.value.signOut();
+      return err('timeout');
+    }
     signedIn.push(member.value);
     const gate = await step('gate', member.value.gate());
     return gate.ok ? member : gate;
@@ -232,17 +273,14 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
 
   try {
     const both = await tell('sign_in', () =>
-      within(
-        adapter.storyMs,
-        (async () => {
-          const from = adapter.clock();
-          const reader = await step('reader', enter(readerRobot));
-          if (!reader.ok) return reader;
-          const ms = adapter.clock() - from;
-          const writer = await step('writer', enter(writerRobot));
-          return writer.ok ? ok({ ms, reader: reader.value, writer: writer.value }) : writer;
-        })(),
-      ),
+      within(adapter.storyMs, async (late) => {
+        const from = adapter.clock();
+        const reader = await step('reader', enter(readerRobot, late));
+        if (!reader.ok) return reader;
+        const ms = adapter.clock() - from;
+        const writer = await step('writer', enter(writerRobot, late));
+        return writer.ok ? ok({ ms, reader: reader.value, writer: writer.value }) : writer;
+      }),
     );
     if (both === null) return ok({ enabled: true, stories });
     const pair: Pair = {
@@ -253,46 +291,44 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     };
 
     await tell('home', () =>
-      within(
-        adapter.storyMs,
-        (async () => {
-          const from = adapter.clock();
-          const home = await step('load', pair.reader.home());
-          if (!home.ok) return home;
-          if (home.value === 0 && home_has_posts) return err('load:empty');
-          return ok({ ms: adapter.clock() - from });
-        })(),
-      ),
+      within(adapter.storyMs, async () => {
+        const from = adapter.clock();
+        const home = await step('load', pair.reader.home());
+        if (!home.ok) return home;
+        if (home.value === 0 && home_has_posts) return err('load:empty');
+        return ok({ ms: adapter.clock() - from });
+      }),
     );
 
     // null: the check didn't get to its end, so it says nothing about a leak.
-    const check: { leaks: string[] | null } = { leaks: null };
+    const check: { done: Blocked | null } = { done: null };
     await tell('block', async () => {
-      const tried = await within(adapter.storyMs, tryBlock(adapter, pair, group_id, post_id));
+      const tried = await within(adapter.storyMs, (late) =>
+        tryBlock(adapter, pair, group_id, post_id, late),
+      );
       // Whatever happened, the two must see each other again.
       const undone = await step(
         'undo',
-        within(adapter.storyMs, pair.reader.unblock(pair.writerActor)),
+        within(adapter.storyMs, () => pair.reader.unblock(pair.writerActor)),
       );
       if (!tried.ok) return tried;
-      check.leaks = tried.value.leaks;
+      check.done = tried.value;
       if (tried.value.leaks.length > 0) return err('check:leak');
       return undone.ok ? tried : undone;
     });
-    if (check.leaks !== null) {
+    if (check.done !== null) {
+      const { leaks, retried } = check.done;
       const run = await adapter.startRun('robot-leak');
-      const code = check.leaks.length > 0 ? `still_seen:${check.leaks.join('+')}` : null;
-      if (run.ok) await adapter.finishRun(run.value, code, { seen: check.leaks.length });
+      const code = leaks.length > 0 ? `still_seen:${leaks.join('+')}` : null;
+      const stats = { seen: leaks.length, retried: Number(retried) };
+      if (run.ok) await adapter.finishRun(run.value, code, stats);
     }
     return ok({ enabled: true, stories });
   } finally {
     await Promise.all([
       adapter.sendMetrics(metrics),
       ...signedIn.map((member) =>
-        within(
-          adapter.storyMs,
-          member.signOut().then(() => ok(null)),
-        ),
+        within(adapter.storyMs, () => member.signOut().then(() => ok(null))),
       ),
     ]);
   }
