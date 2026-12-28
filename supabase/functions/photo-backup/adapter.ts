@@ -314,7 +314,8 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     const rows = await callRpc<PhotoFile[] | null>(deps.service, fn, { n });
     return rows.ok ? ok(rows.value ?? []) : rows;
   };
-  const note = (fn: string, files: PhotoFile[]) => callRpc<number>(deps.service, fn, { files });
+  const copied = (files: PhotoFile[], checked: boolean) =>
+    callRpc<number>(deps.service, 'photo_backup_copied', { files, checked });
 
   return {
     on: Boolean(keyId || key),
@@ -330,10 +331,10 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
       return rows.ok ? ok(rows.value ?? []) : rows;
     },
     copy: (files) => inLanes(files, () => ({ to: null as UploadUrl | null }), copyOne),
-    markCopied: (files) => note('photo_backup_copied', files),
+    markCopied: (files) => copied(files, false),
     expired: () => list('photo_backup_expired', 1000),
     remove: (files) => inLanes(files, () => null, removeOne),
-    forget: (files) => note('photo_backup_forget', files),
+    forget: (files) => callRpc<number>(deps.service, 'photo_backup_forget', { files }),
     state: async () => {
       const rows = await callRpc<State[] | null>(deps.service, 'photo_backup_state');
       if (!rows.ok) return rows;
@@ -346,7 +347,7 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
       const batch = await inLanes(files, () => count, restoreOne);
       return { ...batch, restored: count.restored };
     },
-    markChecked: (files) => note('photo_backup_checked', files),
+    markChecked: (files) => copied(files, true),
     finishRun: async (runId, status, stats, error) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {
         run_id: runId,

@@ -79,8 +79,8 @@ select is(pg_temp.names('media.backup_unchecked()'),
   array[:'avatar_at' || 'feed.jpg', :'avatar_at' || 'thumb.jpg',
         :'post_at' || 'feed.jpg', :'post_at' || 'thumb.jpg'],
   'a restore looks at every photo with a copy, not only those the list has lost');
-select is(media.backup_checked(jsonb_build_array(jsonb_build_object('bucket', 'media', 'name',
-  :'a_id' || '/' || :'avatar_id' || '/feed.jpg'))), 1, 'one is there again');
+select is(media.backup_copied(jsonb_build_array(jsonb_build_object('bucket', 'media', 'name',
+  :'a_id' || '/' || :'avatar_id' || '/feed.jpg')), true), 1, 'one is there again');
 select is((select unchecked from media.backup_state()), 3, 'three are left to look at');
 select media.backup_claim('b1');
 update media.backups set noted_at = now() - interval '99 days', copied_at = now() - interval '99 days';
@@ -153,7 +153,7 @@ select tests.set_service();
 select lives_ok($$
   select * from api.photo_backup_claim('b1'); select api.photo_backup_copied('[]');
   select * from api.photo_backup_expired(); select api.photo_backup_forget('[]');
-  select * from api.photo_backup_unchecked(); select api.photo_backup_checked('[]');
+  select * from api.photo_backup_unchecked(); select api.photo_backup_copied('[]', true);
   select * from api.photo_backup_state(); select api.photo_backup_store_ok('b1') $$,
   'the server runs all of it');
 select tests.reset_role();

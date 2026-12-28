@@ -91,13 +91,16 @@ begin
 end
 $$;
 
-create function media.backup_copied(files jsonb)
+-- The files have a copy. With checked, a restore also found or put back the files themselves.
+create function media.backup_copied(files jsonb, checked boolean default false)
 returns integer
 language sql
 set search_path = ''
 as $$
   with done as (
-    update media.backups b set copied_at = now()
+    update media.backups b
+    set copied_at = coalesce(b.copied_at, now()),
+        checked_at = case when backup_copied.checked then now() end
     from jsonb_to_recordset(backup_copied.files) f (bucket text, name text)
     where b.bucket = f.bucket and b.name = f.name
     returning 1)
@@ -143,19 +146,6 @@ as $$
     and exists (select from media.media m where m.bucket = b.bucket and m.path = b.path)
   order by b.bucket, b.name
   limit greatest(1, least(coalesce(backup_unchecked.n, 1000), 1000))
-$$;
-
-create function media.backup_checked(files jsonb)
-returns integer
-language sql
-set search_path = ''
-as $$
-  with done as (
-    update media.backups b set checked_at = now()
-    from jsonb_to_recordset(backup_checked.files) f (bucket text, name text)
-    where b.bucket = f.bucket and b.name = f.name
-    returning 1)
-  select count(*)::integer from done
 $$;
 
 -- copies     files noted: while there are any, the backup must not be off.
@@ -268,9 +258,9 @@ values
 -- Privileges and api wrappers (service role only) ---------------------------------------------
 
 revoke execute on function
-  media.backup_store_ok(text), media.backup_claim(text, integer), media.backup_copied(jsonb),
+  media.backup_store_ok(text), media.backup_claim(text, integer), media.backup_copied(jsonb, boolean),
   media.backup_expired(integer), media.backup_forget(jsonb), media.backup_unchecked(integer),
-  media.backup_checked(jsonb), media.backup_state(), media.backup_tick(boolean)
+  media.backup_state(), media.backup_tick(boolean)
 from public, anon, authenticated, service_role;
 
 create function api.photo_backup_store_ok(store text)
@@ -288,12 +278,12 @@ security definer
 set search_path = ''
 as $$ select * from media.backup_claim(photo_backup_claim.store, photo_backup_claim.n) $$;
 
-create function api.photo_backup_copied(files jsonb)
+create function api.photo_backup_copied(files jsonb, checked boolean default false)
 returns integer
 language sql
 security definer
 set search_path = ''
-as $$ select media.backup_copied(photo_backup_copied.files) $$;
+as $$ select media.backup_copied(photo_backup_copied.files, photo_backup_copied.checked) $$;
 
 create function api.photo_backup_expired(n integer default 200)
 returns table (bucket text, name text)
@@ -318,13 +308,6 @@ security definer
 set search_path = ''
 as $$ select * from media.backup_unchecked(photo_backup_unchecked.n) $$;
 
-create function api.photo_backup_checked(files jsonb)
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$ select media.backup_checked(photo_backup_checked.files) $$;
-
 create function api.photo_backup_state()
 returns table (copies integer, overdue integer, stale integer, missing integer, lost integer,
                unchecked integer)
@@ -336,13 +319,13 @@ as $$ select * from media.backup_state() $$;
 
 revoke execute on function
   api.photo_backup_store_ok(text), api.photo_backup_claim(text, integer),
-  api.photo_backup_copied(jsonb), api.photo_backup_expired(integer),
+  api.photo_backup_copied(jsonb, boolean), api.photo_backup_expired(integer),
   api.photo_backup_forget(jsonb), api.photo_backup_unchecked(integer),
-  api.photo_backup_checked(jsonb), api.photo_backup_state()
+  api.photo_backup_state()
 from public, anon, authenticated;
 grant execute on function
   api.photo_backup_store_ok(text), api.photo_backup_claim(text, integer),
-  api.photo_backup_copied(jsonb), api.photo_backup_expired(integer),
+  api.photo_backup_copied(jsonb, boolean), api.photo_backup_expired(integer),
   api.photo_backup_forget(jsonb), api.photo_backup_unchecked(integer),
-  api.photo_backup_checked(jsonb), api.photo_backup_state()
+  api.photo_backup_state()
 to service_role;

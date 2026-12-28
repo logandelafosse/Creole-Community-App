@@ -371,7 +371,6 @@ Deno.test('the adapter calls the backup and job RPCs', async () => {
     photo_backup_claim: [photo(1)],
     photo_backup_state: [state],
     photo_backup_store_ok: true,
-    photo_backup_checked: 1,
     photo_backup_copied: 1,
     photo_backup_forget: 1,
   };
@@ -399,12 +398,12 @@ Deno.test('the adapter calls the backup and job RPCs', async () => {
     ['photo_backup_store_ok', { store: 'b1' }],
     ['job_start', { job: 'photo-backup' }],
     ['photo_backup_claim', { store: 'b1', n: 1000 }],
-    ['photo_backup_copied', { files: [photo(1)] }],
+    ['photo_backup_copied', { files: [photo(1)], checked: false }],
     ['photo_backup_expired', { n: 1000 }],
     ['photo_backup_forget', { files: [photo(1)] }],
     ['photo_backup_state', {}],
     ['photo_backup_unchecked', { n: 1000 }],
-    ['photo_backup_checked', { files: [photo(1)] }],
+    ['photo_backup_copied', { files: [photo(1)], checked: true }],
     ['job_finish', { run_id: 3, status: 'ok', stats, error: null }],
   ]);
 });

@@ -496,16 +496,13 @@ export type Database = {
               "lag_seconds": number,"oldest_pending_at": string,"parked": number,"pending": number
             }[]
                            },
-"photo_backup_checked":
-{ Args: { "files": Json }; Returns: number
-                           },
 "photo_backup_claim":
 { Args: { "n"?: number,"store": string }; Returns: {
               "bucket": string,"name": string
             }[]
                            },
 "photo_backup_copied":
-{ Args: { "files": Json }; Returns: number
+{ Args: { "checked"?: boolean,"files": Json }; Returns: number
                            },
 "photo_backup_expired":
 { Args: { "n"?: number }; Returns: {
