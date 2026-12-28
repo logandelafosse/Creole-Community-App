@@ -59,6 +59,7 @@ $$;
 
 revoke execute on function identity.is_robot(uuid), actors.hidden_robot(uuid, uuid)
 from public, anon, authenticated;
+grant execute on function identity.is_robot(uuid), actors.hidden_robot(uuid, uuid) to service_role;
 
 -- Members ---------------------------------------------------------------------------------------
 
@@ -334,6 +335,7 @@ as $$
 $$;
 revoke execute on function groups.is_robots(uuid), groups.hidden_from(uuid, uuid)
 from public, anon, authenticated;
+grant execute on function groups.is_robots(uuid), groups.hidden_from(uuid, uuid) to service_role;
 
 create or replace function groups.search_groups(account uuid, search text default null, cursor_name text default null, cursor_id uuid default null, page_size integer default 30)
 returns table(group_id uuid, name text, description text, photo_media_id uuid, visibility text, join_policy text, member_count integer, my_role text)
@@ -569,6 +571,76 @@ begin
       'event_id', e.event_id, 'actor_id', me, 'going', set_going.going));
   end if;
   return (select r.going_count from events.event_rows(set_going.account, array[e.event_id]) r);
+end
+$$;
+
+-- Everyone sees what an admin suggests to new members.
+create or replace function feed.set_suggestions(account uuid, refs jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  item jsonb;
+  target uuid;
+  saved integer;
+begin
+  perform moderation.require(moderation.admit('suggestions'));
+  if not identity.has_role(set_suggestions.account, 'admin') then
+    raise exception 'kv:forbidden';
+  end if;
+
+  if set_suggestions.refs is null or jsonb_typeof(set_suggestions.refs) <> 'array'
+     or jsonb_array_length(set_suggestions.refs)
+        > kernel.config_int('feed.suggestions_max', 20) then
+    raise exception 'kv:invalid';
+  end if;
+
+  -- One writer at a time, taken before the targets are checked so none changes
+  -- between the check and the insert: the list is replaced whole.
+  lock table feed.feed_suggestions in exclusive mode;
+
+  for item in select e from jsonb_array_elements(set_suggestions.refs) e loop
+    if jsonb_typeof(item) <> 'object'
+       or (select array_agg(k order by k) from jsonb_object_keys(item) k)
+          is distinct from array['id', 'kind']
+       or coalesce(item ->> 'kind', '') not in ('actor', 'group')
+       or coalesce(item ->> 'id', '')
+          !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'kv:invalid';
+    end if;
+    target := (item ->> 'id')::uuid;
+    if item ->> 'kind' = 'actor' then
+      if exists (select from actors.actors a where a.actor_id = target and a.kind = 'member') then
+        raise exception 'kv:invalid';
+      end if;
+      if not exists (
+        select from actors.actors a
+        where a.actor_id = target and a.kind = 'page' and a.status = 'active') then
+        raise exception 'kv:not_found';
+      end if;
+    elsif not exists (
+      select from groups.groups g where g.group_id = target and g.state = 'active'
+        and not groups.is_robots(g.group_id)) then
+      raise exception 'kv:not_found';
+    end if;
+  end loop;
+
+  if (select count(distinct (e ->> 'kind', (e ->> 'id')::uuid))
+      from jsonb_array_elements(set_suggestions.refs) e)
+     <> jsonb_array_length(set_suggestions.refs) then
+    raise exception 'kv:invalid';
+  end if;
+
+  delete from feed.feed_suggestions;
+  insert into feed.feed_suggestions (kind, ref_id, sort)
+  select e ->> 'kind', (e ->> 'id')::uuid, n::integer
+  from jsonb_array_elements(set_suggestions.refs) with ordinality as t(e, n);
+  get diagnostics saved = row_count;
+
+  perform kernel.emit('suggestions.set', jsonb_build_object(
+    'changed_by', set_suggestions.account, 'count', saved));
+  return saved;
 end
 $$;
 

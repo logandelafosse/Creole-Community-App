@@ -7,7 +7,7 @@
 -- that only reads. A new one fails this file until it is in `checked`, or in `personal`
 -- with the reason it can't show anyone else.
 begin;
-select plan(35);
+select plan(36);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -304,6 +304,9 @@ select is(pg_temp.as_account(:'w_id', $$ select api.create_group('Mine', null, n
   'error: kv:forbidden', 'or make a group of its own');
 
 -- Someone who got hold of an id.
+select is(pg_temp.as_account(:'ad_id', format('select api.set_suggestions(%L)::text',
+    jsonb_build_array(jsonb_build_object('kind', 'group', 'id', :'g_id')))),
+  'error: kv:not_found', 'an admin can''t suggest the robots'' group to new members');
 select is(pg_temp.as_account(:'v_id', format('select api.block(%L)::text', :'w_actor')),
   'error: kv:not_found', 'a member can''t block a robot, which would name it in their list');
 select is(pg_temp.as_account(:'v_id', format('select api.mute(%L)::text', :'w_actor')),
