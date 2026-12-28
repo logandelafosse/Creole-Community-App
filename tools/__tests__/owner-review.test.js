@@ -238,6 +238,16 @@ describe('the names of the checks that a workflow makes', () => {
     ['in quotes', 'permissions:\n  "checks": "write"'],
     ['nothing under it', 'permissions:'],
     ['only inside quotes', 'x: "\npermissions: read-all\nz: "'],
+    [
+      'inside quotes that seem to close',
+      "env: {A: it's, B: \"a'}\npermissions: read-all\nz: {'a\", C: it's}",
+    ],
+    [
+      'inside quotes of one kind that seem to close',
+      'env: {A: it"s, B: "a}\npermissions: read-all\nz: {a", C: it"s}',
+    ],
+    ['inside quotes behind an odd key', 'env:\n  it\'s: "a\'\npermissions: read-all\nz: \\""'],
+    ['behind brackets over two lines', 'env: {A: b),\n  B: (c}\npermissions:\n  contents: read'],
     ["only inside a line's quotes", "env:\n  A: '\npermissions: read-all\nz: '"],
   ])('rights that could write any check: %s', (_, permissions) => {
     expect(problem(workflow('jobs:\n  x:\n    runs-on: x', permissions))).not.toBe('');

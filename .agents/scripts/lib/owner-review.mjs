@@ -272,6 +272,9 @@ export function approvedBefore({ runs, number, change, owner }) {
 
 export const approvalJob = (change) => `Approved change ${change}`;
 
+/** A line that holds one whole quoted value, or a plain one with a quote somewhere in it. */
+const QUOTED = /^ *(- )?([\w-]+: )?('[^']*'|"[^"\\]*"|[\w$](?!.*: ).*)$/;
+
 /**
  * Whether a workflow in the pull request could report under a gate's name, beside the real one:
  * '' when it can't, or what to change. GitHub can't tell two checks with one name apart. `file` is
@@ -303,8 +306,8 @@ export function workflowProblem(file, text) {
   for (const line of lines.slice(0, lines.lastIndexOf('jobs:'))) {
     const rest = line.replace(/'[^']*'|"[^"\\]*"/g, '');
     const count = (signs) => [...rest].filter((sign) => signs.includes(sign)).length;
-    if (/['"]/.test(rest) || count('[{(') !== count(']})')) {
-      return `opens quotes or brackets that don't end on the same line: \`${line.trim().slice(0, 40)}\``;
+    if ((/['"]/.test(line) && !QUOTED.test(line)) || count('[{') !== count(']}')) {
+      return `needs its quotes and brackets around one whole value, on one line: \`${line.trim().slice(0, 40)}\``;
     }
   }
 
