@@ -279,6 +279,9 @@ export type Database = {
               "author_actor_id": string,"author_avatar_media_id": string,"author_hidden": boolean,"author_kind": string,"author_name": string,"comment_count": number,"content_language": string,"created_at": string,"edited_at": string,"group_id": string,"link_title": string,"link_url": string,"mine": boolean,"my_reaction": string,"next_cursor": string,"photo_media_ids": (string)[],"post_id": string,"reaction_counts": Json,"state": string,"subject_id": string,"subject_preview": Json,"subject_type": string,"text": string
             }[]
                            },
+"give_back_sli_days":
+{ Args: { "days": Json }; Returns: number
+                           },
 "group_chat_max":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -640,6 +643,11 @@ export type Database = {
 "sync_source":
 { Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
               "ingested": number,"skipped": number,"unchanged": number,"updated": number
+            }[]
+                           },
+"take_sli_days":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "day": string,"good": number,"sli": string,"total": number
             }[]
                            },
 "touch_active_day":
