@@ -21,13 +21,15 @@ Everything that used to need a command on Logan's computer, and how an agent in 
 | Deploy every Edge Function | GitHub, `functions` | Approval |
 | Load the library from `data/library/nouzot.json` | GitHub, `library` | Approval |
 | Make the scheduled jobs' secret, or replace it | GitHub, `cron-secret` | Approval |
+| See what differs in Sentry from `tools/sentry/definition.mjs` | GitHub, `sentry-check`, on `dev` only | |
+| Make Sentry's dashboard and alerts match that file | GitHub, `sentry`, on `dev` only | |
 | Join codes | Connector: `select identity.bootstrap_invite_codes(<count>, <uses each>);` or Logan, on the admin screen | His yes |
 | First admin | Connector: the two calls below | His yes |
 | Any other function secret | Connector: `create_edge_function_secret` opens the page where Logan types the value | Logan |
 | An app build | Expo connector: `build_run` | His yes |
 | Upload a build to TestFlight or Google Play | Expo connector: `build_submit` | His yes |
 | Change a key in Expo's settings | Logan, on expo.dev: the project, **Environment variables** | Logan |
-| The community's rules, after the first text (migration `0151`) | Logan, on the admin screen | Logan |
+| The community's rules, after the first text (migrations `0151` and `0152`) | Logan, on the admin screen | Logan |
 | A feedback item's reply address or screenshots | Logan, in Supabase's SQL editor (`select feedback.contact_for('<reference>');`) or Storage | Logan |
 
 The scripts in `scripts/db` and `tools/app` still work on a computer.

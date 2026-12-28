@@ -17,9 +17,20 @@ A `warn` sends nothing. It clears or becomes a `fail`; until then `select * from
 
 If this check fails, alerts may not be arriving. `health-watch` can't report that it has stopped, so two others do: Sentry's cron monitor `health-watch` (no check-in for about 10 minutes), and any outside check of the public `health` function, which answers 503 with `watch_late` when no run has ended well for 30 minutes.
 
+## The dashboard and Sentry's own alerts
+
+The dashboard "Nouzòt: does it work?" in Sentry shows the background goals against their targets, failing health checks, errors, crashes and open problems. It, and these monitors, come from `tools/sentry/definition.mjs`. Change that file in a pull request, then run the `sentry` job ([Hosted jobs](../agents/hosted-jobs.md)). A change made by hand in Sentry is put back by the next run.
+
+| Monitor | It opens a problem, and sends mail, when | What to do |
+| --- | --- | --- |
+| Background work is late | More than 2 notices, reminders or screenings were late or missed in a day | [SLO report](slo-report.md) says which, then [outbox lag](outbox-lag.md) or [cron job failure](job-failure.md) |
+| The server does not answer | The public `health` address failed 3 times in a row, once an hour | [First checks](#first-checks), step 4 |
+
+The free plan has 20 monitors for numbers, and one for an address. That one checks dev until launch.
+
 ## First checks
 
-1. The last runs: `select started_at, status, stats, error from kernel.job_runs where job = 'health-watch' order by id desc limit 5;`. `stats` counts the failing checks, what the phone and mail took in that run, and how many channels are on.
+1. The last runs: `select started_at, status, stats, error from kernel.job_runs where job = 'health-watch' order by id desc limit 5;`. `stats` counts the failing checks, what the phone and mail took in that run, how many channels are on, and whether Sentry took the run's numbers (`metrics`, 1 or 0; [SLO report](slo-report.md)). Numbers that aren't taken don't fail a run.
 2. `error` names the channel and the code: `no_channel` (neither secret is set), `phone:http_429` (ntfy's limit), `phone:http_403` (the topic is reserved by someone, or the token is wrong), `mail:bad_dsn` (the DSN is not a DSN), `mail:http_403` or `check_in:http_403` (Sentry refused the key), `mark:...` (the database; until it works, the same alert can come every 5 minutes).
 3. No runs at all: the Vault secrets or the function are missing. See [cron job failure](job-failure.md), step 3.
 4. The public address: `https://<project ref>.supabase.co/functions/v1/health` answers `{"ok":true,"value":{"watch":"ok",...}}`. `off` means `health-watch` has not run on that project, ever or in the last 90 days.
