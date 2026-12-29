@@ -95,6 +95,7 @@ Start with these documents:
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Ways to run the app, a first change, and common problems |
 | [Architecture](docs/architecture.md) | The app, its packages and layers, the database, and how data moves between them |
+| [Map of the app](docs/architecture/map.md) | Every package, Edge Function, timed job, and outside service on one page, drawn from the code |
 | [Integrations](docs/integrations.md) | Each outside service: what it does, what data it receives, where its code is, and whether it's on |
 | [Data and security](docs/data-and-security.md) | What's stored, who can see it, how long it's kept, and how accounts are erased |
 | [Deployment](docs/deployment.md) | Environments, migrations, functions, and app builds |
