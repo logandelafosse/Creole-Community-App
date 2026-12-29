@@ -105,8 +105,10 @@ A fix's new test has to fail on the old code. One that passes there too would no
 `npm run fix-proof` checks out the branch twice in a temporary folder, once with every file that isn't a test put back as it was on `main`. It runs the tests the branch changed in both, and lists the ones that fail before and pass after. It needs one. In CI the check `fix-proof` does the same on a pull request whose title starts with `fix`, and other pull requests skip it.
 
 - It runs Jest, pgTAP and Deno tests. Locally, pgTAP tests need Postgres with pgTAP, as `npm run db:up` does, and Deno tests need Deno.
-- Test helpers, sample data and the database stand-ins stay as they are on the branch in both.
+- Test helpers, sample data, the database stand-ins and the installed packages stay as they are on the branch in both.
+- It reads commits, so commit first. On a stacked branch, add `-- --base <parent-branch>`.
 - A test file that can't start on the old code, because it imports something new, doesn't count. Test through what was already there.
+- A security flaw goes by `.agents/playbooks/security-fix.md`: its title doesn't start with `fix`, and the output stays private.
 - When no such test is possible, or it would cost more than the problem, add a line `No failing test: <why>` to the description. The check then passes, and the reviewer says whether the reason holds. An example is a limit that only breaks with parallel connections, which `scripts/db/test-parallel.mjs` shows.
 
 ## PR gates

@@ -55,17 +55,25 @@ describe('the results of a run', () => {
       '1..4',
       'ok 1 - a member can post',
       "not ok 2 - a visitor can't",
+      '# Failed test 2: "a visitor can\'t"',
+      '#         have: 1',
+      '#         want: 2',
       'ok 3 # SKIP no Vault here',
       'psql:a.test.sql:9: ERROR:  function api.x() does not exist',
     ].join('\n');
     expect(call('readTap', output, 'a.test.sql')).toEqual([
       { file: 'a.test.sql', name: 'a member can post', state: 'passed' },
-      { file: 'a.test.sql', name: "a visitor can't", state: 'failed' },
+      { file: 'a.test.sql', name: "a visitor can't", state: 'failed', why: 'have: 1, want: 2' },
       {
         file: 'a.test.sql',
         state: 'stopped',
         why: 'a.test.sql:9: ERROR:  function api.x() does not exist',
       },
+    ]);
+    const deno =
+      'not ok 1 - reads\n  ---\n  {"message":"Error: \\u001b[31mboom\\nat x","severity":"fail"}\n  ...\n\u001b[31merror\u001b[0m: Test failed\n';
+    expect(call('readTap', deno, 'b_test.ts')).toEqual([
+      { file: 'b_test.ts', name: 'reads', state: 'failed', why: 'Error: boom' },
     ]);
     expect(call('readTap', '', 'b_test.ts')).toEqual([
       { file: 'b_test.ts', state: 'stopped', why: 'no result' },
@@ -83,6 +91,13 @@ describe('the results of a run', () => {
     expect(lines).toEqual([expect.stringContaining('(1):'), '- a: x (Expected 1)']);
   });
 
+  test('so is a file that never ends on the old code', () => {
+    const hung = { file: 'a', state: 'hung', why: 'still running' };
+    expect(proof([hung], [passed]).ok).toBe(true);
+    expect(proof([hung], [passed, { ...failed, name: 'y' }]).ok).toBe(false);
+    expect(proof([hung], [hung]).ok).toBe(false);
+  });
+
   test('nothing else is', () => {
     const said = (old, now) => {
       const { ok, lines } = proof(old, now);
@@ -92,6 +107,11 @@ describe('the results of a run', () => {
     expect(said([passed], [passed])).toContain('passes on the old code too');
     expect(said([stopped], [passed])).toMatch(/never ran there:\n- a: Cannot find module/);
     expect(said([failed], [failed])).toContain("don't pass on the new code");
+    // One of two tests with this name always fails; a test still to be written doesn't matter.
+    expect(said([failed], [passed, failed])).toContain("don't pass on the new code");
+    expect(said([passed], [passed, { ...passed, name: 'later', state: 'todo' }])).toContain(
+      'old code too',
+    );
     // The same name in another file is another test.
     expect(said([failed], [{ ...passed, file: 'b' }])).toContain('passes on the old code too');
   });
@@ -183,6 +203,37 @@ describe('on a small project of its own', () => {
         "const { triple } = require('../b');\ntest('t', () => expect(triple(1)).toBe(3));\n",
     });
     expect(out).toMatch(/never ran there:\n- src\/__tests__\/b\.test\.js: Cannot find module/);
+    expect(status).toBe(1);
+  });
+
+  test('the old code is whole: a folder is a file again, and git knows no new file', () => {
+    const known = `const { execFileSync } = require('node:child_process');
+      const fs = require('node:fs');
+      test('no file is missing', () => {
+        const files = execFileSync('git', ['ls-files', 'src'], { encoding: 'utf8' }).trim().split('\\n');
+        expect(files.filter((f) => !fs.existsSync(f))).toEqual([]);
+      });`;
+    fs.rmSync(path.join(dir, 'src/a.js'));
+    const { status, out } = check({
+      'src/a.js/index.js': fixed['src/a.js'],
+      'src/__tests__/files.test.js': known,
+    });
+    expect(out).toContain('passes on the old code too');
+    expect(status).toBe(1);
+    fs.rmSync(path.join(dir, 'src/a.js'), { recursive: true });
+    git('checkout', '-q', '--force', '--detach', 'origin/main');
+  });
+
+  test('a test upset by the run before it shows nothing', () => {
+    const mark = path.join(dir, '.git/mark');
+    const once = `const fs = require('node:fs');
+      test('runs once', () => {
+        const again = fs.existsSync(${JSON.stringify(mark)});
+        fs.writeFileSync(${JSON.stringify(mark)}, '');
+        expect(again).toBe(false);
+      });`;
+    const { status, out } = check({ ...fixed, 'src/__tests__/once.test.js': once });
+    expect(out).toContain("don't pass on the new code");
     expect(status).toBe(1);
   });
 

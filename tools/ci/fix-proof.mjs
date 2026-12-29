@@ -59,26 +59,29 @@ if (!tests.length) {
   end(1);
 }
 
-// A server that outlives the temporary folders: without Docker, up.sh keeps its files beside itself.
-let server;
-function databaseServer() {
-  const up = run('bash', ['scripts/db/up.sh'], root, { KV_DB_NAME: 'kv_fix_server' });
-  return /export DATABASE_URL='([^']+)'/.exec(up.stdout)?.[1];
-}
-
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fix-proof-'));
+
 /** The branch in a folder of its own. `old`: with every file that isn't a test as it was before. */
 function checkout(name, old) {
   const dir = path.join(temp, name);
   git('worktree', 'add', '--quiet', '--detach', dir, head);
   if (old) {
-    for (const [status, file] of files) {
-      if (testKind(file)) continue;
+    const code = files.filter(([, file]) => !testKind(file));
+    // First what is new, since a folder can stand where a file was.
+    for (const [status, file] of code) {
       if (status === 'A') fs.rmSync(path.join(dir, file), { force: true });
-      else {
-        execFileSync('git', ['checkout', '--quiet', base, '--', `:(literal)${file}`], { cwd: dir });
-      }
     }
+    const inside = (...args) => execFileSync('git', args, { cwd: dir });
+    for (const [status, file] of code) {
+      if (status === 'A') continue;
+      const at = path.join(dir, file);
+      if (fs.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+        fs.rmSync(at, { recursive: true });
+      }
+      inside('checkout', '--quiet', base, '--', `:(literal)${file}`);
+    }
+    // Some tests ask git which files there are.
+    inside('add', '--all');
   }
   // The installed packages, but the workspace's own from this folder.
   const from = path.join(root, 'node_modules');
@@ -96,8 +99,12 @@ function checkout(name, old) {
   return dir;
 }
 
-const run = (command, args, cwd, env = {}) =>
-  spawnSync(command, args, {
+// Node hears of a Ctrl-C only between two commands. Listening keeps it alive to clean up.
+let stopping = false;
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (stopping = true));
+
+function run(command, args, cwd, env = {}) {
+  const res = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
@@ -105,12 +112,49 @@ const run = (command, args, cwd, env = {}) =>
     timeout: 5 * 60_000,
     env: { ...process.env, ...env },
   });
+  const late = res.error?.code === 'ETIMEDOUT';
+  if (stopping || (!late && ['SIGINT', 'SIGTERM'].includes(res.signal)))
+    throw new Error('Stopped.');
+  if (res.error && !late) {
+    throw new Error(`${command} did not start (${res.error.code}). Is it installed?`);
+  }
+  return { ...res, late };
+}
 
-const tookTooLong = (file) => ({ file, state: 'stopped', why: 'still running after 5 minutes' });
+const tookTooLong = (file) => ({ file, state: 'hung', why: 'still running after 5 minutes' });
+
+// Databases of this run alone: another branch may be checked on the same server at the same time.
+const databases = [];
+let server = process.env.DATABASE_URL;
+function database(dir) {
+  const known = databases.find((d) => d.dir === dir);
+  if (known) return known.url;
+  if (!server) {
+    // Started from the caller's folder: without Docker, up.sh keeps the server's files beside itself.
+    const name = `kv_fix_${process.pid}_server`;
+    const started = run('bash', ['scripts/db/up.sh'], root, { KV_DB_NAME: name });
+    server = /export DATABASE_URL='([^']+)'/.exec(started.stdout)?.[1];
+    databases.push({ name });
+  }
+  const name = `kv_fix_${process.pid}_${path.basename(dir)}`;
+  databases.push({ name });
+  const up = run('bash', ['scripts/db/up.sh'], dir, {
+    KV_DB_NAME: name,
+    ...(server ? { DATABASE_URL: server } : {}),
+  });
+  const url = /export KV_DEV_URL='([^']+)'/.exec(up.stdout)?.[1];
+  // An up.sh from before KV_DB_NAME makes `kv_dev` whatever it is asked.
+  if (up.status !== 0 || !url?.includes(name)) {
+    throw new Error(`The database did not come up:\n${`${up.stdout}\n${up.stderr}`.slice(-2000)}`);
+  }
+  Object.assign(databases.at(-1), { dir, url });
+  return url;
+}
 
 const RUNNERS = {
   jest(dir, list) {
-    const out = path.join(temp, `jest-${path.basename(dir)}.json`);
+    const out = path.join(temp, 'jest.json');
+    fs.rmSync(out, { force: true });
     const reporter = path.join(root, 'tools/ci/fix-proof-reporter.js');
     const res = run(
       path.join(dir, 'node_modules/.bin/jest'),
@@ -118,29 +162,19 @@ const RUNNERS = {
       dir,
       { FIX_PROOF_OUT: out },
     );
-    if (res.error?.code === 'ETIMEDOUT') return list.map(tookTooLong);
-    if (!fs.existsSync(out)) throw new Error(`Jest gave no result:\n${res.stderr?.slice(-2000)}`);
+    if (res.late) return list.map(tookTooLong);
+    if (/No tests found/.test(`${res.stdout}${res.stderr}`)) {
+      return list.map((file) => ({ file, state: 'stopped', why: 'Jest is not set up to run it' }));
+    }
+    if (!fs.existsSync(out)) throw new Error(`Jest gave no result:\n${res.stderr.slice(-2000)}`);
     return readJest(JSON.parse(fs.readFileSync(out, 'utf8')), dir);
   },
   database(dir, list) {
-    const database = `kv_fix_${path.basename(dir)}`;
-    server ??= process.env.DATABASE_URL ?? databaseServer();
-    const up = run('bash', ['scripts/db/up.sh'], dir, {
-      KV_DB_NAME: database,
-      ...(server ? { DATABASE_URL: server } : {}),
-    });
-    const url = /export KV_DEV_URL='([^']+)'/.exec(up.stdout)?.[1];
-    if (up.status !== 0 || !url) {
-      throw new Error(
-        `The database did not come up:\n${`${up.stdout}\n${up.stderr}`.slice(-2000)}`,
-      );
-    }
+    const url = database(dir);
     return list.flatMap((file) => {
       const args = [url, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-f', file];
       const res = run('psql', args, dir);
-      if (res.error?.code === 'ETIMEDOUT') return tookTooLong(file);
-      if (res.error) throw res.error;
-      return readTap(`${res.stdout}\n${res.stderr}`, file);
+      return res.late ? tookTooLong(file) : readTap(`${res.stdout}\n${res.stderr}`, file);
     });
   },
   functions(dir, list) {
@@ -148,28 +182,45 @@ const RUNNERS = {
     return list.flatMap((file) => {
       const args = ['test', '--no-check', '--allow-read=.', '--reporter=tap'];
       const res = run('deno', [...args, path.relative('supabase/functions', file)], cwd);
-      if (res.error?.code === 'ETIMEDOUT') return tookTooLong(file);
-      if (res.error) throw new Error(`Deno did not start (${res.error.code}). Install it first.`);
-      return readTap(`${res.stdout}\n${res.stderr}`, file);
+      return res.late ? tookTooLong(file) : readTap(`${res.stdout}\n${res.stderr}`, file);
     });
   },
 };
 
+/** The results of these test files in one of the two folders. */
+const resultsOf = (dir, list) =>
+  Object.entries(RUNNERS).flatMap(([kind, runner]) => {
+    const mine = list.filter((file) => testKind(file).run === kind);
+    return mine.length ? runner(dir, mine) : [];
+  });
+
 let proof;
+let problem;
 try {
-  const dirs = { old: checkout('old', true), now: checkout('now', false) };
-  const results = { old: [], now: [] };
-  for (const kind of Object.keys(RUNNERS)) {
-    const list = tests.map(([, file]) => file).filter((file) => testKind(file).run === kind);
-    if (!list.length) continue;
-    for (const side of ['now', 'old']) results[side].push(...RUNNERS[kind](dirs[side], list));
-  }
+  const [old, now] = [checkout('old', true), checkout('now', false)];
+  const list = tests.map(([, file]) => file);
+  const results = { now: resultsOf(now, list), old: resultsOf(old, list) };
   proof = proofFrom(results);
+  if (proof.ok) {
+    // Once more on the new code: a test that now fails was upset by the run before it.
+    results.now = resultsOf(now, [...new Set(proof.shown.map((r) => r.file))]);
+    proof = proofFrom(results);
+  }
+} catch (error) {
+  problem = error;
 } finally {
+  for (const { name } of databases) {
+    const sql = `drop database if exists ${name} with (force)`;
+    if (server) spawnSync('psql', [server, '-X', '-q', '-c', sql]);
+  }
   for (const name of ['old', 'now']) {
     spawnSync('git', ['worktree', 'remove', '--force', path.join(temp, name)]);
   }
   fs.rmSync(temp, { recursive: true, force: true });
+}
+if (problem) {
+  console.error(problem.message);
+  end(2);
 }
 proof.lines.forEach((line) => say(line));
 end(proof.ok ? 0 : 1);

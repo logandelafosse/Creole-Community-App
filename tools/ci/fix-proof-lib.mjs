@@ -22,14 +22,17 @@ export function withoutTest(body) {
   return reason.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length >= 3 ? reason : undefined;
 }
 
+const plain = (text) => (text ?? '').replace(/\u001b\[[\d;]*m/g, '');
 const firstLine = (text) =>
-  (text ?? '')
-    .replace(/\u001b\[[\d;]*m/g, '')
+  plain(text)
     .split('\n')
     .map((line) => line.trim())
     .find(Boolean) ?? '';
 
-/** Each result: { file, name, state, why }. A file that never got to its tests has no name. */
+/**
+ * Each result: { file, name, state, why }. A file that never got to its tests has no name, and is
+ * `stopped`, or `hung` when it was still running at the time limit.
+ */
 export function readJest(suites, dir) {
   return suites.flatMap(({ file: full, message, tests }) => {
     const file = full.replace(`${dir}/`, '');
@@ -46,18 +49,38 @@ export function readJest(suites, dir) {
 /** pgTAP's output, or Deno's with --reporter=tap. */
 export function readTap(output, file) {
   const results = [];
-  const lines = output.split('\n').map((line) => line.trim());
-  for (const line of lines) {
+  const lines = plain(output)
+    .split('\n')
+    .map((line) => line.trim());
+  lines.forEach((line, i) => {
     const [, not, number, name] = /^(not )?ok (\d+)\s*-?\s*(.*)$/.exec(line) ?? [];
-    if (!number || /#\s*(skip|todo)\b/i.test(name)) continue;
-    results.push({ file, name: name || `test ${number}`, state: not ? 'failed' : 'passed' });
-  }
+    if (!number || /#\s*(skip|todo)\b/i.test(name)) return;
+    results.push({
+      file,
+      name: name || `test ${number}`,
+      state: not ? 'failed' : 'passed',
+      ...(not ? { why: tapReason(lines.slice(i + 1, i + 6)) } : {}),
+    });
+  });
   // SQL that the old database refuses ends the file: the tests after it never ran.
-  const error = lines.find((line) => /\bERROR:|^error:/i.test(line));
+  const error = lines.find((line) => /\bERROR:|^error: (?!Test failed)/.test(line));
   if (error || !results.length) {
     results.push({ file, state: 'stopped', why: error?.replace(/^psql:/, '') ?? 'no result' });
   }
   return results;
+}
+
+/** What stands under a "not ok": pgTAP's "# have: 1", "# want: 2", or Deno's message. */
+function tapReason([first = '', second = '', ...more]) {
+  const message = /"message":"((?:[^"\\]|\\.)*)"/.exec(second)?.[1];
+  if (message) return firstLine(JSON.parse(`"${message}"`));
+  if (!first.startsWith('#')) return '';
+  const rest = [second, ...more];
+  const end = rest.findIndex((line) => !line.startsWith('#') || /^#\s*Failed test/.test(line));
+  return rest
+    .slice(0, end === -1 ? undefined : end)
+    .map((line) => line.replace(/^#\s*/, ''))
+    .join(', ');
 }
 
 export const HOW =
@@ -65,29 +88,39 @@ export const HOW =
   '"No failing test: <why>" to the description.';
 
 const LISTED = 20;
+const listed = ({ file, name, why }) =>
+  `- ${file}: ${name ? `${name}${why ? ` (${why})` : ''}` : why}`;
 
 /** Which tests fail on the old code and pass on the new, and what to tell the author. */
 export function proofFrom({ old, now }) {
   const key = ({ file, name }) => `${file}\0${name}`;
   const passes = new Set(now.filter((r) => r.state === 'passed').map(key));
-  const shown = old.filter((r) => r.name && r.state === 'failed' && passes.has(key(r)));
+  const broken = now.filter((r) => ['failed', 'stopped', 'hung'].includes(r.state));
+  // Two tests can have one name.
+  for (const r of broken) passes.delete(key(r));
+  const whole = (file) => now.some((r) => r.file === file) && !broken.some((r) => r.file === file);
+  const shown = old.filter(
+    (r) =>
+      (r.name && r.state === 'failed' && passes.has(key(r))) ||
+      (r.state === 'hung' && whole(r.file)),
+  );
   if (shown.length) {
     return {
       ok: true,
+      shown,
       lines: [
         `These changed tests fail on the old code and pass on the new (${shown.length}):`,
-        ...shown.slice(0, LISTED).map((r) => `- ${r.file}: ${r.name}${r.why ? ` (${r.why})` : ''}`),
+        ...shown.slice(0, LISTED).map(listed),
         ...(shown.length > LISTED ? [`- and ${shown.length - LISTED} more`] : []),
       ],
     };
   }
-  const broken = now.filter((r) => r.state !== 'passed' && r.state !== 'pending');
   if (broken.length) {
     return {
       ok: false,
       lines: [
         "The changed tests don't pass on the new code here, so they show nothing yet:",
-        ...broken.slice(0, LISTED).map((r) => `- ${r.file}: ${r.name ?? r.why}`),
+        ...broken.slice(0, LISTED).map(listed),
       ],
     };
   }
@@ -99,7 +132,7 @@ export function proofFrom({ old, now }) {
       stopped.length
         ? 'No changed test fails on the old code. These never ran there:'
         : 'Every changed test passes on the old code too, so none of them shows the problem.',
-      ...stopped.slice(0, LISTED).map((r) => `- ${r.file}: ${r.why}`),
+      ...stopped.slice(0, LISTED).map(listed),
       HOW,
     ],
   };
