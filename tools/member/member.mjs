@@ -130,7 +130,7 @@ async function functions(app, api) {
   writeFileSync(path.join(folder, 'ca.crt'), readFileSync(ca));
   writeFileSync(
     path.join(folder, 'Dockerfile'),
-    `FROM ${image}\nCOPY ca.crt /ca.crt\nENV DENO_CERT=/ca.crt\n`,
+    `FROM ${image}\nCOPY ca.crt /ca.crt\nENV DENO_TLS_CA_STORE=system SSL_CERT_FILE=/ca.crt\n`,
   );
   run('docker', ['build', '-q', '-t', image, folder]);
   console.log(`  Put the certificate of NODE_EXTRA_CA_CERTS into ${image} on this machine.`);
@@ -304,7 +304,11 @@ async function stop(all = true) {
   if (!all) return;
   if (running && !running.theirs) supabase(running.app, ['stop']);
   rmSync(STATE, { recursive: true, force: true });
-  console.log('Stopped. The database keeps its data until start --fresh.');
+  console.log(
+    running?.theirs
+      ? 'Stopped. The stack that was there before goes on.'
+      : 'Stopped. The database keeps its data until start --fresh.',
+  );
 }
 
 /** Makes one more person, so that two testers can work side by side. */
