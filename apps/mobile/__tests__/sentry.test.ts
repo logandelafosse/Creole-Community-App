@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 import { startReporting } from '../src/reporting';
 import { safeEvent, sentryOptions, startSentry } from '../src/sentry';
+import { countStoriesWith, storyAnswered } from '../src/stories';
 
 jest.mock('@sentry/react-native', () => {
   const real = jest.requireActual<typeof Sentry>('@sentry/react-native');
@@ -49,6 +50,7 @@ afterEach(async () => {
   timers.mockRestore();
   await Sentry.getClient()?.close();
   init.mockReset();
+  countStoriesWith(null);
   delete process.env.EXPO_PUBLIC_SENTRY_DSN;
 });
 
@@ -181,6 +183,53 @@ describe('Sentry', () => {
   test('scrubs a message sent without an error', () => {
     const event = safeEvent({ type: undefined, message: 'Mail to ann@example.com' });
     expect(event.message).toBe('Mail to [email]');
+  });
+
+  test('counts a story with its own words, and nothing about the phone or who has it', async () => {
+    const sent = startCollecting();
+    process.env.EXPO_PUBLIC_SENTRY_DSN = DSN;
+    startReporting(false);
+    Sentry.setUser({ id: 'install-1', email: 'member-mail', username: 'member-name' });
+    Sentry.metrics.count('other', 1);
+    const answer = { call: 'create_post', ms: 420, args: { body: 'post-text' } };
+    storyAnswered({ ...answer, code: null, value: 'post-id' });
+    storyAnswered({ ...answer, code: 'timeout' });
+    await flush();
+
+    expect(sent).toHaveLength(1);
+    const { items } = JSON.parse(sent[0]!)[1][0][1];
+    const words = (item: { attributes: Record<string, { value: string }> }) =>
+      Object.fromEntries(Object.entries(item.attributes).map(([key, { value }]) => [key, value]));
+    const every = {
+      story: 'post',
+      source: 'member',
+      system: Platform.OS,
+      version: '0.1.0',
+      'sentry.environment': 'prod',
+      'sentry.timestamp.sequence': expect.any(Number),
+    };
+    const seen = items.map((item: never) => {
+      const { name, type, unit, value } = item as Record<string, unknown>;
+      return { name, type, unit, value, words: words(item) };
+    });
+    expect(seen).toEqual([
+      {
+        name: 'story',
+        type: 'counter',
+        value: 1,
+        words: { ...every, outcome: 'worked', code: 'none' },
+      },
+      { name: 'story.time', type: 'distribution', unit: 'millisecond', value: 420, words: every },
+      {
+        name: 'story',
+        type: 'counter',
+        value: 1,
+        words: { ...every, outcome: 'failed', code: 'timeout' },
+      },
+    ]);
+    // Two tries can't be told to come from one phone.
+    expect(items[2].trace_id).not.toBe(items[0].trace_id);
+    expect(sent[0]).not.toMatch(/install-1|member-|post-text|post-id/);
   });
 
   test("drops the device's own name, and keeps its model", () => {

@@ -4,6 +4,7 @@
 // against it (and lint rejects table writes anywhere).
 import { createClient as createSupabase } from '@supabase/supabase-js';
 
+import { watchSignIn, type OnAnswer } from './answered';
 import type { Database } from './database.types';
 import { err, errorCode, ok, thrownCode, type DbError, type Result } from './result';
 import { fetchWithLimit } from './timeLimit';
@@ -59,6 +60,8 @@ export type ClientOptions = {
   detectSessionInUrl?: boolean;
   /** Told the code of each RPC, view read and Edge Function call that failed, before its caller is. */
   onFailure?: (code: string) => void;
+  /** Told how each RPC, file upload and sign-in call ended, and how long it took. */
+  onAnswer?: OnAnswer;
 };
 
 export type Client<DB extends ApiShape = Database> = {
@@ -167,7 +170,10 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
       flowType: 'pkce',
     },
     global: {
-      fetch: fetchWithLimit(opts.fetch ?? ((input, init) => globalThis.fetch(input, init))),
+      fetch: watchSignIn(
+        fetchWithLimit(opts.fetch ?? ((input, init) => globalThis.fetch(input, init))),
+        (answered) => opts.onAnswer?.(answered),
+      ),
     },
   });
 
@@ -204,8 +210,26 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
     return res;
   }
 
+  async function answered<T>(
+    call: string,
+    run: () => Promise<Result<T>>,
+    args?: unknown,
+  ): Promise<Result<T>> {
+    const from = Date.now();
+    const res = await run();
+    const ms = Date.now() - from;
+    opts.onAnswer?.({
+      call,
+      code: res.ok ? null : res.code,
+      ms,
+      args,
+      value: res.ok ? res.value : undefined,
+    });
+    return res;
+  }
+
   return {
-    rpc: (name, args) => told(settle(() => call(name, args))),
+    rpc: (name, args) => told(answered(name, () => settle(() => call(name, args)), args)),
     view: (name, query) =>
       told(
         settle(() => {
@@ -243,16 +267,21 @@ export function createClient<DB extends ApiShape = Database>(opts: ClientOptions
       },
     },
     storage: {
-      upload: async (bucket, path, body, contentType) => {
-        try {
-          const { error } = await supabase.storage
-            .from(bucket)
-            .upload(path, body, { contentType, upsert: false });
-          return error ? err(storageErrorCode(error as StorageError)) : ok(null);
-        } catch (thrown) {
-          return err(thrownCode(thrown));
-        }
-      },
+      upload: (bucket, path, body, contentType) =>
+        answered(
+          'upload',
+          async () => {
+            try {
+              const { error } = await supabase.storage
+                .from(bucket)
+                .upload(path, body, { contentType, upsert: false });
+              return error ? err(storageErrorCode(error as StorageError)) : ok(null);
+            } catch (thrown) {
+              return err(thrownCode(thrown));
+            }
+          },
+          { path },
+        ),
       publicUrl: (bucket, path) => supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl,
       signedUrl: async (bucket, path, seconds) => {
         try {

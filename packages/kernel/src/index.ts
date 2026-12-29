@@ -29,6 +29,7 @@ export { isLostAnswer, SendKey } from './sendKey';
 export type { UnansweredSend } from './sendKey';
 export type { DbError, Result } from './result';
 export type { Page, SubjectRef } from './types';
+export type { Answered, OnAnswer } from './answered';
 export { createClient, storageErrorCode } from './supabase';
 export type {
   ChannelStatus,

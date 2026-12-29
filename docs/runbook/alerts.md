@@ -19,11 +19,12 @@ If this check fails, alerts may not be arriving. `health-watch` can't report tha
 
 ## The dashboard and Sentry's own alerts
 
-The dashboard "Nouzòt: does it work?" in Sentry shows the background goals against their targets, failing health checks, errors, crashes and open problems. It, and these monitors, come from `tools/sentry/definition.mjs`. Change that file in a pull request, then run the `sentry` job ([Hosted jobs](../agents/hosted-jobs.md)). A change made by hand in Sentry is put back by the next run.
+The dashboard "Nouzòt: does it work?" in Sentry shows what robots and members tried, the background goals against their targets, failing health checks, errors, crashes and open problems. It, and these monitors, come from `tools/sentry/definition.mjs`. Change that file in a pull request, then run the `sentry` job ([Hosted jobs](../agents/hosted-jobs.md)). A change made by hand in Sentry is put back by the next run.
 
 | Monitor | It opens a problem, and sends mail, when | What to do |
 | --- | --- | --- |
 | Background work is late | More than 2 notices, reminders or screenings were late or missed in a day | [SLO report](slo-report.md) says which, then [outbox lag](outbox-lag.md) or [cron job failure](job-failure.md) |
+| Members have trouble (one monitor for each of the twelve stories) | One story failed 3 times or more in a day on members' phones | The dashboard's "Members: tries that failed" has the code. If the robots fail at the same thing, start with [their page](robot-check.md). If only members do, look for one app version or phone system: a new build, or a slow network when the code is `timeout`. One person who tries three times is enough to open it, so a single day can be one bad connection |
 | The server does not answer | The public `health` address failed 3 times in a row, once an hour | [First checks](#first-checks), step 4 |
 
 The free plan has 20 monitors for numbers, and one for an address. That one checks dev until launch.
