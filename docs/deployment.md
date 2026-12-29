@@ -231,9 +231,10 @@ After each deployment, do the following:
 
 | Part | How to undo a bad change |
 | --- | --- |
+| A merge | `npm run undo -- <pull request number>` makes a branch that takes it back, except its migrations. It then merges like any pull request. For agents, see `.agents/playbooks/undo-a-merge.md` |
 | Migration | Write and apply a new migration that reverses it |
 | Data | Restore a backup, which loses everything written since. See [Database backup](runbook/database-backup.md#restore) |
-| Edge Function | Revert the change on `main`, and then run the `functions` job, which deploys only what's on `main`. From your own computer, you can instead check out the earlier commit and [deploy the function](#deploy-edge-functions) |
+| Edge Function | Undo the merge, and then run the `functions` job, which deploys only what's on `main`. From your own computer, you can instead check out the earlier commit and [deploy the function](#deploy-edge-functions) |
 | Web app | Upload the earlier build |
 | Mobile app | Build and submit a new version. The project doesn't use over-the-air updates |
 | Setting in `kernel.config` | Set the earlier value in the SQL editor |

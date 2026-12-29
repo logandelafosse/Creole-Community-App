@@ -33,6 +33,7 @@
     "fix-proof": "node tools/ci/fix-proof.mjs",
     "restack": "node .agents/scripts/restack.mjs",
     "pre-merge": "node .agents/scripts/pre-merge.mjs",
+    "undo": "node .agents/scripts/undo.mjs",
     "db:test": "bash scripts/db/test-local.sh",
     "db:up": "bash scripts/db/up.sh",
     "types:gen": "node tools/db/types-gen.mjs",
