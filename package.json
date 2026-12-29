@@ -29,6 +29,7 @@
     "build": "npm run export -w @kv/mobile && node tools/release/check-export.js",
     "pr-ready": "node .agents/scripts/pr-ready.mjs",
     "pr-gates": "node .agents/scripts/pr-gates.mjs",
+    "reviewed": "node .agents/scripts/reviewed.mjs",
     "fix-proof": "node tools/ci/fix-proof.mjs",
     "restack": "node .agents/scripts/restack.mjs",
     "pre-merge": "node .agents/scripts/pre-merge.mjs",

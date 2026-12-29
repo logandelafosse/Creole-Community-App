@@ -20,7 +20,7 @@ export const OWNER_FILES = [
   },
   {
     test: (rel) =>
-      /^\.agents\/scripts\/(lib\/|(pr-gates|owner-review|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
+      /^\.agents\/scripts\/(lib\/|(pr-gates|owner-review|reviewed|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
         rel,
       ) || rel === '.claude/settings.json',
     why: 'The gates and the guards decide what may merge. The owner decides about them.',

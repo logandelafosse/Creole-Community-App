@@ -24,9 +24,9 @@ When you see one, as its author or its reviewer, add a line `Owner review: <why>
 
 1. Run `npm run pr-gates`. It says whether the change waits, and why.
 2. If it does, write the description from `.github/PULL_REQUEST_TEMPLATE/owner-review.md`. He reads that and not the diff, so leave out file and function names, and never leave "What's left" blank.
-3. Get the reviewer's pass on the branch before the pull request opens, and put it after `**Reviewer's verdict:**`. While a part is empty, the check fails and he isn't asked.
+3. Get the reviewer's pass on the branch before the pull request opens, and put it after `**Reviewer's verdict:**`, with the line `Reviewed change:` from the reviewer's report under it. While a part is empty, or the pass is for other code, the check fails and he isn't asked.
 4. The check `owner-review` then waits for him. Go on with other work.
-5. New code asks him again. Merging `main` in, or a change to the description, doesn't, as long as the change itself is the same.
+5. New code needs a second review first, and then asks him again. Merging `main` in, or a change to the description, doesn't, as long as the change itself is the same.
 6. After a push or an edit while a page waited for him, look at the runs of your pull request, newest first:
 
    ```sh
@@ -60,6 +60,6 @@ Before a merge, wait for any `owner-review` run that is still going: after a cha
 
 1. **Settings**, **Environments**, **New environment**, named `owner-review`. Add yourself as the only required reviewer. Leave **Prevent self-review** off, turn off the option that lets administrators bypass the rules, and allow only the branch `main`.
 2. **Settings**, **Actions**, **Policies**, a new active policy for the workflows `.github/workflows/pr-gates.yml` and `.github/workflows/owner-review.yml` that allows the event `pull_request_target`. GitHub blocks that event in public repositories unless a policy allows it. These two need it to run `main`'s copy, and they never run anything from the pull request.
-3. **Settings**, **Rules**, the rule for `main`: add `owner-review` to the required checks.
+3. **Settings**, **Rules**, the rule for `main`: add `owner-review`, `reviewed` and `fix-proof` to the required checks.
 
 With one account this is a rule and a record, not proof: an agent that ignored its rules could press the button as him.

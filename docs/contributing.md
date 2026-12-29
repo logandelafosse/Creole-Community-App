@@ -126,6 +126,8 @@ These changes need the owner's review:
 
 For all but the package updates, use the form in `.github/PULL_REQUEST_TEMPLATE/owner-review.md` and fill in every part. The check `owner-review` then waits until the owner approves on GitHub. For the full list and what happens, see [Changes that wait for the owner](agents/owner-review.md). Both that check and `pr-gates` run `main`'s copy of the rules, so a change to a gate counts only once it is merged.
 
+The check `reviewed` stays red until a reviewer has passed exactly the code that is there, and turns red again after a push. If you're not a maintainer, leave it: a maintainer has the review done and adds its two lines to your description.
+
 A pull request is merged when the review passes and every required job is green. It's squashed into one commit.
 
 ## Coding agents

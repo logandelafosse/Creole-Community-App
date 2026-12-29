@@ -153,29 +153,37 @@ function changedText(start, head, path) {
 }
 
 /** What git prints, byte for byte: latin1 keeps each byte as one character. */
-const bytes = (...args) => execFileSync('git', args, { encoding: 'latin1', maxBuffer: MAX });
+const bytes = (...args) =>
+  execFileSync('git', args, { encoding: 'latin1', maxBuffer: MAX, env: PLAIN });
+const PLAIN = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_(DIFF_OPTS|\w+_PATHSPECS)$/.test(name)),
+);
 
 /**
  * One hash for what a branch changes, whatever main did meanwhile elsewhere: each file's diff with
  * ten lines around every change. Line numbers stay out, so bringing a branch up to date keeps the
  * hash. Where the same lines stand in the file more than once, it counts which ones changed.
+ * A reviewer's computer and GitHub's have to get the same one, so nothing depends on git's settings.
  */
 export function changeHash(base, head) {
   const start = run('merge-base', base, head);
-  const options = ['--no-ext-diff', '--no-textconv', '--no-renames', '--binary', '--full-index'];
+  const diff = [
+    ...['-c', 'diff.suppressBlankEmpty=false', '-c', 'core.quotePath=true', 'diff'],
+    ...['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-relative', '--text'],
+    ...['--src-prefix=a/', '--dst-prefix=b/', '--diff-algorithm=myers', '--indent-heuristic'],
+    ...['--inter-hunk-context=0', '--submodule=short', '--ignore-submodules=none', '-O/dev/null'],
+  ];
   const hash = createHash('sha256');
-  const names = bytes('diff', '--name-only', '--no-renames', '-z', start, head).split('\0');
+  const names = bytes(...diff, '--name-only', '--no-renames', '-z', start, head).split('\0');
   for (const name of names.filter(Boolean)) {
     const path = Buffer.from(name, 'latin1').toString();
-    const lines = bytes('diff', ...options, '-U10', start, head, '--', `:(literal)${path}`).split(
-      '\n',
-    );
+    if (path.includes('\uFFFD')) throw new Error(`A file's name isn't plain text: ${path}`);
+    const lines = bytes(...diff, '-U10', start, head, '--', `:(literal)${path}`).split('\n');
     const old = ok('cat-file', '-e', `${start}:${path}`)
       ? bytes('cat-file', '-p', `${start}:${path}`).split('\n')
       : [];
     lines.forEach((line, i) => {
-      // A binary file's index line stays: it names the content.
-      if (line.startsWith('index ') && !lines[i + 1]?.startsWith('GIT binary patch')) return;
+      if (line.startsWith('index ')) return;
       const at = /^@@ -(\d+)\S* \+\S+ @@/.exec(line);
       hash.update(
         at ? `@@ ${timesBefore(old, lines, i, Number(at[1]) - 1)}\n` : `${line}\n`,
