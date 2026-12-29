@@ -3,7 +3,7 @@
 // Signing in: the server asks Auth for a one-time link for a robot, sends no mail, and
 // uses the link's code itself, as the app does with a code from a mail. This can open any
 // account, so signIn() takes only an account that api.robots() listed, and refuses one whose
-// address isn't a robot's. makeRobots() makes new accounts and never looks for one by address.
+// address isn't a robot's.
 //
 // Nothing a robot reads leaves this file: Home becomes a count, a profile and a post a yes
 // or no. Tokens, codes and addresses are in no log and no error.

@@ -1,10 +1,8 @@
 -- 0157 ops: the robots try the app every 15 minutes (monitoring plan, part 4 of 8).
 --
--- Cron calls the robot-check function. The reading robot signs in and loads Home, then
--- blocks the writing robot, checks that neither sees the other, and takes the block back.
--- Each story records its own run (robot-sign-in, robot-home, robot-block), so its check
--- fails after two failed runs in a row and health-watch says which story broke. A block
--- that hides nothing also fails robot-leak, at once.
+-- Cron calls the robot-check function: a robot signs in, loads Home and blocks another. Each
+-- story records its own run, so its check fails after two failed runs in a row and
+-- health-watch says which story broke. A block that hides nothing fails robot-leak at once.
 --
 -- * Off until ops.robots_every(15), on each project by itself. That also starts watching the
 --   four checks. A larger number slows the robots down, and 0 turns them off.
@@ -131,10 +129,9 @@ begin
   ) then
     return null;
   end if;
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1 limit 1'
-    into base_url using 'kv_functions_url';
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1 limit 1'
-    into secret using 'kv_cron_secret';
+  execute $q$ select max(decrypted_secret) filter (where name = 'kv_functions_url'),
+    max(decrypted_secret) filter (where name = 'kv_cron_secret')
+    from vault.decrypted_secrets $q$ into base_url, secret;
   if base_url is null or secret is null then
     return null;
   end if;

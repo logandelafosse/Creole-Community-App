@@ -7,8 +7,8 @@
 // - sign_in: the reader and the writer sign in and the app lets them in.
 // - home: the reader loads Home, and it isn't empty when it shouldn't be.
 // - block: the reader blocks the writer, neither sees the other, and the block is undone.
-// When signing in fails the other two aren't tried, so the alert names the story that broke.
-// A block that hides nothing is a leak: robot-leak fails too, and that alert is urgent.
+// When signing in fails the other two aren't tried. A block that hides nothing is a leak:
+// robot-leak fails too, and that alert is urgent.
 //
 // A robot sees members' posts on Home. The adapter counts them and passes on the count only.
 
