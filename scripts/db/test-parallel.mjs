@@ -1,7 +1,7 @@
-// Checks the limits that count writes, that a source's old path and its feeds exclude each
-// other, and that two feeds bringing one new story at once make one, with real parallel
-// connections, which one pgTAP session can't show. It commits, so it only runs on a throwaway
-// local database; scripts/db/test-local.sh runs it after pgTAP.
+// Checks the limits that count writes, the claims of feed runs, that a source's old path and its
+// feeds exclude each other, and that two feeds bringing one new story at once make one, with real
+// parallel connections, which one pgTAP session can't show. It commits, so it only runs on a
+// throwaway local database; scripts/db/test-local.sh runs it after pgTAP.
 //   node scripts/db/test-parallel.mjs <local database url>
 import pg from 'pg';
 import { isLocalUrl } from '../../tools/db/migrate-lib.mjs';
@@ -99,6 +99,30 @@ try {
     'one account sends a good code twelve times',
     await together(await joining(), redeem, ['BBBBB-BBBBB']),
     { pending_rules: 1, 'kv:invalid_transition': PARALLEL - 1 },
+  );
+
+  // Before the sources below, which leave a feed of their own on.
+  await own.query("select sources.switch_feed(feed_id, 'active') from sources.feeds");
+  const claim = `select coalesce(string_agg(request ->> 'feed_url', ' '), 'none') as answer
+    from sources.claim_feeds(100)`;
+  const { feeds } = await one(
+    "select string_agg(feed_url, ' ' order by position) as feeds from sources.feeds",
+  );
+  const claims = await Promise.all(
+    clients.map(async (client) => {
+      await client.query('begin');
+      const { rows } = await client.query(claim);
+      await wait(HOLD_MS);
+      await client.query('commit');
+      return rows[0].answer.split(' ').filter((url) => url !== 'none');
+    }),
+  );
+  expect(
+    'feeds claimed by ticks that overlap',
+    Object.fromEntries(
+      claims.flat().map((url, i, all) => [url, all.filter((u) => u === url).length]),
+    ),
+    Object.fromEntries(feeds.split(' ').map((url) => [url, 1])),
   );
 
   // A source's articles come from the old path or from its feeds, whichever is first.
