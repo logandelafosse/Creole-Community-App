@@ -32,7 +32,7 @@ Don't load the `poteto-mode` skill itself. It tells agents to act on outside too
 
 | Use | Playbooks |
 | --- | --- |
-| With an add-on | feature, bug-fix, multi-phase-plan, opening-a-pr |
+| With an add-on | feature, bug-fix, multi-phase-plan, opening-a-pr, babysit, shipping |
 | As they are | investigation, refactoring, perf-issue, prototype |
 | This repo's own, in `.agents/playbooks/` | security-fix |
 | Not without the owner's yes | The rest. `autonomous-run` and the autopilots start work and merges without a person. `worktree-cleanup` deletes folders. `session-pickup` and `pause-safely` keep notes on one computer, where `docs/agents/handover/` keeps them for everyone |

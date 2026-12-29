@@ -197,7 +197,8 @@ const OVERVIEW_LINES = [
   'Left out',
   'Turned down, and why',
 ];
-const VERDICT = "Reviewer's verdict";
+export const VERDICT = "Reviewer's verdict";
+export const REVIEWED = 'Reviewed change';
 
 function sections(body) {
   const found = new Map();
@@ -225,7 +226,7 @@ function rows(section) {
 }
 
 /** What a section says besides its labelled lines. */
-const besidesLabels = (section, labels) =>
+export const besidesLabels = (section, labels) =>
   labels.reduce(
     (text, label) => text.replace(new RegExp(`^[^\\n]*${label}[*_]*:.*$`, 'im'), ''),
     section,
@@ -261,12 +262,33 @@ export function ownerTemplateProblems(body) {
   lines('Overview of the solution', OVERVIEW_LINES);
   table('Sharp edges', 3);
   lines('Sharp edges', ['To undo it']);
-  text('Verification', [VERDICT]);
+  text('Verification', [VERDICT, REVIEWED]);
   const verdict = lineAfter(section('Verification'), VERDICT);
   if (!/^pass(ed)?\b/i.test(verdict ?? '')) {
     problems.push(`"${VERDICT}:" under "## Verification" must start with "pass".`);
   }
   return problems;
+}
+
+/** The short name of a change (changeHash in stack.mjs), as a reviewer's pass gives it. */
+export const changeId = (hash) => hash.slice(0, 12);
+
+/**
+ * Why no reviewer's pass covers this change, or ''. The pass and the change it is for stand in the
+ * description. The answer never says which name would do: only the reviewer looks that up.
+ */
+export function reviewProblem(body, hash) {
+  const section = sections(body).get('verification') ?? '';
+  if (!/^pass(ed)?\b/i.test(lineAfter(section, VERDICT) ?? '')) {
+    return `No reviewer has passed this yet: "${VERDICT}:" under "## Verification" has to start with "pass".`;
+  }
+  const id = /^[`*_\s]*([0-9a-f]{12})[`*_.\s]*$/i.exec(lineAfter(section, REVIEWED) ?? '')?.[1];
+  if (!id) {
+    return `The pass doesn't say for which change: add the line "${REVIEWED}:" that the reviewer reported.`;
+  }
+  return id.toLowerCase() === changeId(hash)
+    ? ''
+    : "The reviewer's pass is for other code than this. Have the change since then reviewed, and put in the line from that review.";
 }
 
 /**
@@ -361,7 +383,7 @@ export function workflowProblem(file, text) {
   }
 
   const jobs = lines.slice(lines.lastIndexOf('jobs:') + 1);
-  const gate = (name) => /^(owner-review|pr-gates)$/i.test(name.trim());
+  const gate = (name) => /^(owner-review|pr-gates|reviewed)$/i.test(name.trim());
   if (jobs[0]?.search(/\S/) !== 2) return 'has jobs that are not two spaces in';
   let before = '';
   for (const line of jobs) {

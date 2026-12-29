@@ -10,6 +10,7 @@ import {
   describeKinds,
   ownerKinds,
   ownerTemplateProblems,
+  reviewProblem,
   workflowProblem,
 } from './lib/owner-review.mjs';
 import { isDependabot } from './lib/pr-rules.mjs';
@@ -106,7 +107,9 @@ if (
 }
 
 // Dependabot writes its own description.
-const problems = isDependabot(pr.user?.login) ? [] : ownerTemplateProblems(pr.body ?? '');
+const problems = isDependabot(pr.user?.login)
+  ? []
+  : [...ownerTemplateProblems(pr.body ?? ''), reviewProblem(pr.body ?? '', change)].filter(Boolean);
 if (problems.length) {
   stop(
     why,

@@ -32,3 +32,22 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node .agents/scripts/pr-gates.mjs
+
+  # Red until a reviewer has passed exactly this change, and again after any push that alters it.
+  reviewed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the pull request's commits, without checking them out
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$NUMBER/head"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node .agents/scripts/reviewed.mjs

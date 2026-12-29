@@ -15,3 +15,5 @@ You review one PR. You did not write it. When the brief says this is a second re
 6. `npm run pr-gates` finds a stacked PR's base itself; pass `--base` only to override it.
 
 Return each finding with a severity from `REVIEW.md`, and a verdict: pass, or fix first.
+
+Run `npm run reviewed` before you read, and again when you pass the change. It names the change by its content. When the two lines are the same, put the line at the end of your report; the check `reviewed` compares it with the pull request. When they differ, someone changed the branch while you read: review what changed first. Never give the line with a verdict of "fix first", and never for code you didn't read.
