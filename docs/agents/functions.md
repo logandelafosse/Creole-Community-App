@@ -28,6 +28,7 @@ Folders starting with `_` are not functions (Supabase skips them when deploying)
 - `serve()` reads at most 64 KB of body (`_shared/body.ts`); a longer one is refused with 413 `body_too_large`, by its `content-length` or as soon as that much has been read, and logged as `body_refused`. Set `spec.maxBodyBytes` where a function's own bounds allow more: `send-feedback` takes 128 KB. The rest get ids, a link, one code or a source's settings.
 - Return a `Result`; never throw for an expected failure. `serve()` maps codes to HTTP statuses (`statusFor`), with domain codes from an RPC's `kv:<code>` as 422. A throw becomes 500 `unknown` and an `error` log line.
 - Log with `makeLogger(spec.name)`: one JSON line per event, IDs and codes only, never content. Fields named like secrets are redacted.
+- A `warn` or `error` line also goes to Sentry's logs, about a second later and in the background (`_shared/log-report.ts`). Only the fields in its `FIELDS` go along, and only with a value of the right shape. When you log a new field that should reach Sentry, add it there, but only if our code, or a service's list of error codes, writes its value. Never add one that holds an ID or text from a person. Refused callers, and members' requests that a rule turned down, are not sent.
 - Text a function sends (push, email) comes from the string catalog through `_shared/catalog.ts`, never from the function.
 - Secret names are in `docs/agents/session-facts.md`; values never appear in the repo or logs.
 

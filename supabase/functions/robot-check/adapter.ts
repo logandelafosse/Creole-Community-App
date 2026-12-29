@@ -229,6 +229,7 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
       });
       if (!done.ok) log('error', 'run_not_recorded', { code: done.code });
     },
+    storyFailed: (story, code) => log('warn', 'story_failed', { story, code }),
     sendMetrics: async (metrics) => {
       if (!dsnText || metrics.length === 0) return true;
       return (await sendMetrics(sender, metrics, deps.now())).ok;
