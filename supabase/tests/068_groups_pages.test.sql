@@ -5,24 +5,10 @@
 begin;
 select plan(37);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- What group_view says I am and may do, or 'none' when there is no row.
 create function pg_temp.view(account uuid, g uuid) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select row(name, member_count, my_role, requested, may_read, may_post, may_join,
                 may_leave, may_see_members)::text
      from api.group_view(%L)', g)), 'none')
@@ -33,7 +19,7 @@ create function pg_temp.members(account uuid, g uuid, at timestamptz default nul
                                 id uuid default null, size integer default 30)
 returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select string_agg(row(name, role, avatar_media_id is not null, hidden)::text, '';''
                        order by ord)
      from api.group_members(%L, %L, %L, %L) with ordinality m(actor_id, kind, name,
@@ -43,7 +29,7 @@ $$;
 -- The names of an actor's groups as the caller sees them, or the error.
 create function pg_temp.groups_of(account uuid, actor uuid) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select string_agg(name || '':'' || coalesce(my_role, ''-''), '','' order by ord)
      from api.actor_groups(%L) with ordinality g(group_id, name, description,
        photo_media_id, visibility, join_policy, member_count, my_role, ord)', actor)), '')
@@ -101,7 +87,7 @@ select is(pg_temp.view(:'x_id', :'pub_id'), '("Porch Talk",4,,f,t,f,t,f,f)',
   'an outsider reads a public group and may join, but sees no member list');
 select is(pg_temp.view(:'x_id', :'priv_id'), '("Quiet Room",2,,f,f,f,t,f,f)',
   'an outsider of a private group gets its card only: no posts, no members');
-select is(pg_temp.as_account(:'x_id', format('select api.join(%L)', :'priv_id')), 'requested',
+select is(tests.as_account(:'x_id', format('select api.join(%L)', :'priv_id')), 'requested',
   'asking to join a private approval group');
 select is(pg_temp.view(:'x_id', :'priv_id'), '("Quiet Room",2,,t,f,f,f,f,f)',
   'a pending request shows as requested, with nothing more to do but wait');
@@ -171,15 +157,15 @@ select is(pg_temp.groups_of(:'h_id', :'ha_id'), 'Porch Talk:member',
 select actors.upsert_organization('test', 'p68', 'Hidden Hall') as id \gset page_
 insert into actors.page_roles (page_actor_id, account_id) values (:'page_id', :'o_id');
 insert into groups.memberships (group_id, actor_id) values (:'pub_id', :'page_id');
-select is(pg_temp.as_account(:'m_id', format(
+select is(tests.as_account(:'m_id', format(
     'select name from api.group_members(%L) where actor_id = %L', :'pub_id', :'page_id')),
   'Hidden Hall', 'a page in the member list shows its page name');
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'page_id');
 select is(pg_temp.groups_of(:'o_id', :'page_id') || '|' || pg_temp.groups_of(:'x_id', :'page_id'),
   'Porch Talk:owner|', 'a hidden page''s manager sees its groups; anyone else sees none');
-select is(pg_temp.as_account(:'o_id', format(
+select is(tests.as_account(:'o_id', format(
     'select hidden::text from api.group_members(%L) where actor_id = %L', :'pub_id', :'page_id'))
-  || '|' || pg_temp.as_account(:'m_id', format(
+  || '|' || tests.as_account(:'m_id', format(
     'select hidden::text from api.group_members(%L) where actor_id = %L', :'pub_id', :'page_id')),
   'false|true', 'a hidden page is unmasked in the member list for its manager only');
 select tests.set_anon();
@@ -190,11 +176,11 @@ select tests.reset_role();
 -- Joining brings the group's posts into Following -----------------------------------
 insert into content.posts (author_actor_id, account_id, text, group_id, content_language)
 values (:'oa_id', :'o_id', 'porch post', :'pub_id', 'en');
-select is(pg_temp.as_account(:'x_id',
+select is(tests.as_account(:'x_id',
   'select coalesce(string_agg(text, '',''), '''') from api.get_timeline(''following'')'), '',
   'before joining, the group''s post is not in my Following feed');
-select is(pg_temp.as_account(:'x_id', format('select api.join(%L)', :'pub_id')) ||
-  pg_temp.as_account(:'x_id',
+select is(tests.as_account(:'x_id', format('select api.join(%L)', :'pub_id')) ||
+  tests.as_account(:'x_id',
     'select string_agg(text, '','') from api.get_timeline(''following'')'),
   'joinedporch post', 'after joining, it is');
 

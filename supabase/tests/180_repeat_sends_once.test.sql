@@ -5,20 +5,6 @@
 begin;
 select plan(44);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 select tests.make_member() as id \gset a_
 select tests.make_member() as id \gset b_
 select actors.actor_of(:'a_id') as actor \gset a_
@@ -29,24 +15,24 @@ select gen_random_uuid() as one, gen_random_uuid() as two, gen_random_uuid() as 
 
 create function pg_temp.post(account uuid, body text, key uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(c.*)::text from api.create_post(acting_as => %L, content_language => ''en'',
       text => %L, key => %L) c', actors.actor_of(account), body, key))
 $$;
 create function pg_temp.comment(account uuid, post uuid, body text, key uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(c.*)::text from api.add_comment(post => %L, text => %L, acting_as => %L, key => %L) c',
     post, body, actors.actor_of(account), key))
 $$;
 create function pg_temp.send(account uuid, conversation uuid, body text, key uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.send(conversation => %L, text => %L, key => %L)::text', conversation, body, key))
 $$;
 create function pg_temp.event(account uuid, title text, key uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(c.*)::text from api.create_event(input => %L, key => %L) c',
     jsonb_build_object('title', title, 'starts_at', now() + interval '5 days',
       'time_zone', 'America/Chicago', 'mode', 'online', 'online_url', 'https://example.com/m',
@@ -54,7 +40,7 @@ language sql as $$
 $$;
 create function pg_temp.grp(account uuid, name text, key uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.create_group(name => %L, key => %L)::text', name, key))
 $$;
 -- Everything a first call leaves behind: events of the outbox, and counts against limits.
@@ -117,8 +103,8 @@ select (select post_id from content.posts where account_id = :'b_id') as id \gse
 
 -- Without a key, as an app from before this change calls.
 select is(
-  pg_temp.as_account(:'a_id', format('select state from api.create_post(%L, ''en'', ''Old'')', :'a_actor'))
-  || pg_temp.as_account(:'a_id', format('select state from api.create_post(%L, ''en'', ''Old'')', :'a_actor')),
+  tests.as_account(:'a_id', format('select state from api.create_post(%L, ''en'', ''Old'')', :'a_actor'))
+  || tests.as_account(:'a_id', format('select state from api.create_post(%L, ''en'', ''Old'')', :'a_actor')),
   'publishedpublished', 'a call without a key is taken each time');
 select is((select count(*)::integer from content.posts where text = 'Old'), 2,
   'and stored each time');
@@ -138,7 +124,7 @@ select is(pg_temp.comment(:'a_id', :'post_id', 'Hello there', :'key_one'), 'kv:r
   'another comment needs another key');
 
 -- A message -------------------------------------------------------------------------------
-select pg_temp.as_account(:'b_id', format('select api.open_direct(%L)::text', :'a_actor')) as id \gset chat_
+select tests.as_account(:'b_id', format('select api.open_direct(%L)::text', :'a_actor')) as id \gset chat_
 select pg_temp.send(:'b_id', :'chat_id', 'Hi', :'key_one') as said \gset message_
 select pg_temp.traces(:'b_id') as left \gset message_
 select matches(:'message_said'::text, '^[0-9a-f-]{36}$', 'a message is sent');

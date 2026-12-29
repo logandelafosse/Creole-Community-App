@@ -2,20 +2,6 @@
 begin;
 select plan(13);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- Uploads (when this database has Storage) and registers `n` photos: their ids, or the
 -- first refusal.
 create function pg_temp.photos(account uuid, purpose text, n integer) returns text
@@ -37,7 +23,7 @@ begin
                 account || '/' || id || '/' || f;
       end loop;
     end if;
-    answer := pg_temp.as_account(account, format(
+    answer := tests.as_account(account, format(
       'select api.register_media(%L, %L, 1080, 810, 5000)::text', id, purpose));
     if answer is distinct from id::text then
       return answer;
@@ -49,14 +35,14 @@ end $$;
 
 create function pg_temp.post(account uuid, actor uuid, photos text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(%L, ''en'', ''Hi'', %L::uuid[], null, null)',
     actor, photos))
 $$;
 
 create function pg_temp.claim(account uuid, page uuid, photos text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.submit_claim(%L, ''I run it'', %L::uuid[])::text', page, photos))
 $$;
 

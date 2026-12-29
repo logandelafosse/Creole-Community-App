@@ -4,15 +4,9 @@
 begin;
 select plan(31);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.act(account uuid, target jsonb, action text, note text,
                             until timestamptz default null) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.act(%L, %L, %L, %L)::text', target, action, note, until)) $$;
 create function pg_temp.c(id uuid) returns jsonb language sql as $$
   select jsonb_build_object('case_id', id) $$;
@@ -21,14 +15,14 @@ create function pg_temp.s(t text, id uuid) returns jsonb language sql as $$
 -- Whether a case is in a queue (the error, if the queue is refused).
 create function pg_temp.in_queue(account uuid, kind text, scope uuid, id uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select (count(*) filter (where case_id = %L) > 0)::text from api.list_queue(%L, %L)',
     id, kind, scope)) $$;
 create function pg_temp.case_of(id uuid) returns uuid language sql as $$
   select case_id from moderation.cases where subject_id = id
   order by state = 'open' desc, opened_at desc limit 1 $$;
 create function pg_temp.report(account uuid, t text, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''reported'' from (select api.report(%L, %L, ''spam'', null)) x', t, id)) $$;
 
 -- Author a, organizer o of group g, moderator m, reporters r and r2, viewer v,
@@ -50,19 +44,19 @@ insert into groups.memberships (group_id, actor_id, role) values
   (:'g_id', actors.actor_of(:'a_id'), 'member'),
   (:'h_id', actors.actor_of(:'a_id'), 'member');
 
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''porch post'', "group" => %L)', actors.actor_of(:'a_id'), :'g_id')) as id \gset gp_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''yard post'', "group" => %L)', actors.actor_of(:'a_id'), :'h_id')) as id \gset hp_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''everyone post'')', actors.actor_of(:'a_id'))) as id \gset ep_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select comment_id::text from api.add_comment(post => %L, text => ''porch comment'', acting_as => %L)',
   :'gp_id', actors.actor_of(:'a_id'))) as id \gset gc_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select comment_id::text from api.add_comment(post => %L, text => ''yard comment'', acting_as => %L)',
   :'hp_id', actors.actor_of(:'a_id'))) as id \gset hc_
 
@@ -153,7 +147,7 @@ select is(
         pg_temp.in_queue(:'m_id', 'global', null, :'gpc_id')],
   array['true', 'true'], 'and back in both queues');
 select isnt(
-  pg_temp.as_account(:'v_id', format(
+  tests.as_account(:'v_id', format(
     'select coalesce(unavailable, ''post'') from api.get_post(%L)', :'gp_id')),
   'post', 'reopening changes nothing on the post: it stays hidden');
 select is(
@@ -172,7 +166,7 @@ select is(
 
 -- The organizer sees the whole history, with who acted and where.
 select is(
-  pg_temp.as_account(:'o_id', format(
+  tests.as_account(:'o_id', format(
     'select string_agg((a ->> ''action'') || '':'' || (a ->> ''scope_kind'') || '':''
                        || (a ->> ''by_actor_id''), '' '' order by ord)
      from jsonb_array_elements(api.get_case(%L) -> ''actions'') with ordinality x (a, ord)',
@@ -180,7 +174,7 @@ select is(
   format('hide:group:%s reopen:global:%s', actors.actor_of(:'o_id'), actors.actor_of(:'m_id')),
   'get_case lists each action with its scope and who took it');
 select is(
-  pg_temp.as_account(:'ad_id', format(
+  tests.as_account(:'ad_id', format(
     'select string_agg(action || '':'' || scope_kind || '':'' || by_account_id, '' ''
                        order by action_id)
      from api.list_actions(jsonb_build_object(''scope_id'', %L::uuid))', :'g_id')),

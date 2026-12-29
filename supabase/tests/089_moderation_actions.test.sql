@@ -2,12 +2,6 @@
 begin;
 select plan(68);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 -- As a caller with no account (claims without a sub).
 create function pg_temp.as_nobody(sql text) returns text language plpgsql as $$
 declare result text;
@@ -22,7 +16,7 @@ end $$;
 -- the action id, or the error.
 create function pg_temp.act(account uuid, target jsonb, action text, note text,
                             until timestamptz default null) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.act(%L, %L, %L, %L)::text', target, action, note, until)) $$;
 create function pg_temp.c(id uuid) returns jsonb language sql as $$
   select jsonb_build_object('case_id', id) $$;
@@ -30,22 +24,22 @@ create function pg_temp.s(t text, id uuid) returns jsonb language sql as $$
   select jsonb_build_object('subject_type', t, 'subject_id', id) $$;
 -- The case ids in a queue, oldest first, or the error.
 create function pg_temp.queue(account uuid, kind text, scope uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(case_id::text, '' '' order by opened_at, case_id), '''')
      from api.list_queue(%L, %L)', kind, scope)) $$;
 create function pg_temp.get_case(account uuid, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format('select api.get_case(%L)::text', id)) $$;
+  select tests.as_account(account, format('select api.get_case(%L)::text', id)) $$;
 -- What a viewer gets: the post through get_post, a comment through
 -- list_comments, a profile through actor_view.
 create function pg_temp.sees_post(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(unavailable, ''post'') from api.get_post(%L)', post)) $$;
 create function pg_temp.sees_comment(account uuid, post uuid, cmt uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from api.list_comments(%L) where comment_id = %L', post, cmt)) $$;
 create function pg_temp.sees_actor(account uuid, actor uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from api.actor_view where actor_id = %L', actor)) $$;
 create function pg_temp.events(kind text) returns integer language sql as $$
   select count(*)::integer from kernel.domain_events where event_type = kind $$;
@@ -76,35 +70,35 @@ insert into groups.memberships (group_id, actor_id, role) values
   (:'g_id', actors.actor_of(:'b_id'), 'member'),
   (:'h_id', actors.actor_of(:'a_id'), 'member');
 
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''global post'')', actors.actor_of(:'a_id'))) as id \gset gp_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''porch post'', "group" => %L)', actors.actor_of(:'a_id'), :'g_id')) as id \gset grp_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''yard post'', "group" => %L)', actors.actor_of(:'a_id'), :'h_id')) as id \gset hp_
-select pg_temp.as_account(:'m_id', format(
+select tests.as_account(:'m_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''moderator post'')', actors.actor_of(:'m_id'))) as id \gset mp_
-select pg_temp.as_account(:'o_id', format(
+select tests.as_account(:'o_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''organizer post'', "group" => %L)', actors.actor_of(:'o_id'), :'g_id')) as id \gset op_
-select pg_temp.as_account(:'b_id', format(
+select tests.as_account(:'b_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''second porch post'', "group" => %L)', actors.actor_of(:'b_id'), :'g_id')) as id \gset bp_
-select pg_temp.as_account(:'b_id', format(
+select tests.as_account(:'b_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''third porch post'', "group" => %L)', actors.actor_of(:'b_id'), :'g_id')) as id \gset bq_
-select pg_temp.as_account(:'ad_id', format(
+select tests.as_account(:'ad_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''admin post'')', actors.actor_of(:'ad_id'))) as id \gset adp_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select comment_id::text from api.add_comment(post => %L, text => ''a comment'', acting_as => %L)',
   :'gp_id', actors.actor_of(:'a_id'))) as id \gset cm_
 
-select string_agg(pg_temp.as_account(:'r_id', format(
+select string_agg(tests.as_account(:'r_id', format(
   'select ''reported'' from (select api.report(%L, %L, ''spam'', ''looks like spam'')) x', t, id)),
   ' ') as reports
 from (values ('post', :'gp_id'::uuid), ('post', :'grp_id'::uuid), ('post', :'hp_id'::uuid),
@@ -127,7 +121,7 @@ select is(pg_temp.queue(:'m_id', 'global', null),
    where state = 'open' and case_id <> :'mpc_id'),
   'a moderator lists the global queue, oldest first (group cases too, K89), without their own post''s case');
 select cmp_ok(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select wait_seconds::text from api.list_queue(''global'', null) where case_id = %L', :'gpc_id'))
     ::integer, '>=', 3600, 'with how long each case has waited');
 select ok(strpos(pg_temp.queue(:'o_id', 'group', :'g_id'), :'grpc_id') > 0,
@@ -303,7 +297,7 @@ select ok(pg_temp.act(:'m_id', pg_temp.c(:'cmc_id'), 'suspend', 'spam', now() + 
   ~ '^\d+$', 'a moderator suspends the author');
 select is(
   array[(select access_state from identity.accounts where account_id = :'a_id'),
-        pg_temp.as_account(:'a_id', 'select (moderation.admit(''follow'')).reason_code')],
+        tests.as_account(:'a_id', 'select (moderation.admit(''follow'')).reason_code')],
   array['suspended', 'suspended'], 'the account is suspended and admit says so');
 select is(pg_temp.events('sanction.created'), 2, 'each sanction emits sanction.created');
 
@@ -369,7 +363,7 @@ values ('Field', 'public', 'open') returning group_id as id \gset f_
 insert into moderation.cases (subject_type, subject_id, scope_kind, scope_id, opened_at)
 select 'post', gen_random_uuid(), 'group', :'f_id', now() - make_interval(mins => n)
 from generate_series(1, 31) n;
-select pg_temp.as_account(:'m_id', format(
+select tests.as_account(:'m_id', format(
   'select string_agg(coalesce(next_cursor, ''-''), '' '' order by opened_at) || ''|'' || count(*)
    from api.list_queue(''group'', %L)', :'f_id')) as page1 \gset
 select split_part(split_part(:'page1', '|', 1), ' ', 30) as cur \gset
@@ -379,7 +373,7 @@ select is(
          where x <> '-')],
   array['30', '1'], 'the first page has 30 cases, the last with a cursor');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select count(*)::text || '':'' || count(next_cursor) || '':'' || min(case_id::text)
      from api.list_queue(''group'', %L, %L)', :'f_id', :'cur')),
   '1:0:' || (select case_id::text from moderation.cases where scope_id = :'f_id'

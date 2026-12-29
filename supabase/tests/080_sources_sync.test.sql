@@ -20,20 +20,6 @@ exception when others then
   return sqlerrm;
 end $$;
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.item(id text, headline text, extra jsonb default '{}') returns jsonb
 language sql as $$
   select jsonb_build_object('external_id', id, 'headline', headline,
@@ -72,7 +58,7 @@ select ok(
   and has_function_privilege('service_role', 'api.sync_source(text,jsonb,text)', 'execute'),
   'only the service role can sync');
 select matches(
-  pg_temp.as_account(:'m_id', $$select (api.sync_source('jou_jordi', '[]', null)).ingested::text$$),
+  tests.as_account(:'m_id', $$select (api.sync_source('jou_jordi', '[]', null)).ingested::text$$),
   'permission denied', 'a member calling sync_source is refused');
 select ok(
   not has_function_privilege('authenticated', 'sources.sync_tick()', 'execute')
@@ -96,7 +82,7 @@ select is((select section from sources.articles where external_id = 's1'), 'news
 select is((select headline from sources.articles where external_id = 's2'),
   'Fish & chips <b>stay</b> as written', 'a headline is stored exactly as written');
 select ok(
-  pg_temp.as_account(:'m_id', $$select string_agg(headline, ',') from api.list_articles(null, null)$$)
+  tests.as_account(:'m_id', $$select string_agg(headline, ',') from api.list_articles(null, null)$$)
   ~ 'Sample headline 1', 'the new article is in the app after one sync');
 select is(pg_temp.sync('jou_jordi', jsonb_build_array(
     pg_temp.item('s3', 'Sample headline 3'),

@@ -2,20 +2,6 @@
 begin;
 select plan(84);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.as_service(sql text) returns text
 language plpgsql as $$
 declare
@@ -32,21 +18,21 @@ end $$;
 
 create function pg_temp.post(account uuid, body text, link text default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L, link => %L)', actors.actor_of(account), body, link))
 $$;
 
 create function pg_temp.edit(account uuid, post uuid, body text, lang text default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select state from api.edit_post(post => %L, text => %L, content_language => %L)',
     post, body, lang))
 $$;
 
 create function pg_temp.comment(account uuid, post uuid, body text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(post => %L, text => %L, acting_as => %L)',
     post, body, actors.actor_of(account)))
 $$;
@@ -90,11 +76,11 @@ $$;
 
 -- Whether a member sees a post or comment through the visible views.
 create function pg_temp.sees(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select exists (select from content.posts_visible where post_id = %L)::text', post))
 $$;
 create function pg_temp.sees_comment(account uuid, c uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select exists (select from content.comments_visible where comment_id = %L)::text', c))
 $$;
 
@@ -122,7 +108,7 @@ select ok(
     'moderation.record_screening(text,uuid,text,jsonb)', 'execute'),
   'nor call the moderation function directly');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.record_screening(''post'', %L, %L, ''{"outcome": "pass"}'')',
     gen_random_uuid(), pg_temp.hash('x'))),
   'permission denied for function record_screening', 'a member''s call is refused');
@@ -208,7 +194,7 @@ select is(
 
 -- A flag joins a case a report already opened.
 select pg_temp.post(:'a_id', 'Reported first') as id \gset p3_
-select pg_temp.as_account(:'r_id', format(
+select tests.as_account(:'r_id', format(
   'select api.report(''post'', %L, ''spam'')::text', :'p3_id')) as out \gset ignored_
 select is(pg_temp.screen('post', :'p3_id', pg_temp.hash('Reported first'), 'flag'), 'flagged',
   'a reported post is flagged');
@@ -358,8 +344,8 @@ select is(
 select pg_temp.comment(:'l_id', :'p1_id', 'Then the author blocked me') as id \gset bc_
 select pg_temp.post(:'a_id', 'Soon deleted') as id \gset dp_
 select pg_temp.comment(:'l_id', :'dp_id', 'On a post that goes away') as id \gset dc_
-select pg_temp.as_account(:'a_id', format('select api.block(%L)::text', actors.actor_of(:'l_id'))) as out \gset ignored_
-select pg_temp.as_account(:'a_id', format('select api.delete_post(%L)::text', :'dp_id')) as out \gset ignored_
+select tests.as_account(:'a_id', format('select api.block(%L)::text', actors.actor_of(:'l_id'))) as out \gset ignored_
+select tests.as_account(:'a_id', format('select api.delete_post(%L)::text', :'dp_id')) as out \gset ignored_
 select pg_temp.screen('comment', :'bc_id', pg_temp.hash('Then the author blocked me'), 'pass') as out \gset ignored_
 select pg_temp.screen('comment', :'dc_id', pg_temp.hash('On a post that goes away'), 'pass') as out \gset ignored_
 select is(
@@ -387,7 +373,7 @@ select is(pg_temp.screen('post', :'p1_id', pg_temp.hash('Good morning everyone')
   'kv:invalid', 'an unknown outcome is refused');
 select content.publish_subject_post(actors.upsert_organization('test', 'p1', 'Page One'),
   'article', gen_random_uuid(), '{}'::jsonb, 'en') as id \gset sub_
-select pg_temp.as_account(:'a_id', format('select api.delete_post(%L)::text', :'p4_id')) as out \gset ignored_
+select tests.as_account(:'a_id', format('select api.delete_post(%L)::text', :'p4_id')) as out \gset ignored_
 select is(
   array[pg_temp.subject('post', :'sub_id'), pg_temp.subject('post', :'p4_id'),
         pg_temp.subject('post', gen_random_uuid())],

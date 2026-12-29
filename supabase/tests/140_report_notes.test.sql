@@ -2,23 +2,9 @@
 begin;
 select plan(8);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.report(account uuid, subject uuid, note text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.report(''profile'', %L, ''harassment'', %L)) x', subject, note))
 $$;
 
@@ -30,7 +16,7 @@ select actors.actor_of(:'t_id') as id \gset ta_
 insert into moderation.word_filter (term, list) values ('zzblocked', 'block'), ('zzheld', 'hold');
 
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select state from api.create_post(%L, ''en'', ''you zzblocked'')', :'aa_id')),
   'kv:blocked_term', 'a post with a blocked word is still refused');
 select is(pg_temp.report(:'a_id', :'ta_id', 'they called me a zzblocked'), 'ok',
