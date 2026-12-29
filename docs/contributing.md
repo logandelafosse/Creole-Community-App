@@ -111,14 +111,14 @@ Keep pull requests small, with one topic in each. A check warns above 250 change
 
 ## Checks and review
 
-CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, and `owner-review`. Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
+CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, and `owner-review`. If the title starts with `fix`, `fix-proof` checks that a test you changed fails without your fix ([Fixes](testing.md#fixes)). Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
 
 Reviewers use [REVIEW.md](../REVIEW.md), which lists what blocks a merge. Read it before you open the pull request, because most comments come from it.
 
 These changes need the owner's review:
 
 - Row-level security policies
-- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
+- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `tools/ci/fix-proof*`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
 - Migrations that already exist
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration
