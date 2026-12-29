@@ -52,16 +52,15 @@ export function crashFields(e: unknown): Record<string, unknown> {
 }
 
 /**
- * Jobs that run so often that one that always throws would use up a month's errors (5,000)
- * in days, and how many minutes lie between two runs. Of these one an hour is sent. The
- * line in the log goes every time.
+ * Functions called so often that one that always throws would use up a month's errors (5,000)
+ * in days. They send only in the first minutes of an hour: for a job, as many as lie between
+ * two runs, so one run an hour. Anyone may call `health`, and Sentry's own check of it tells
+ * when it doesn't answer. The line in the log goes every time.
  */
 const OFTEN: Readonly<Record<string, number>> = {
   'dispatch-events': 1,
   'send-push': 1,
   'health-watch': 5,
-  'robot-check': 5,
-  // Anyone may call it, as often as they like.
   health: 1,
 };
 const HOUR = 3_600_000;

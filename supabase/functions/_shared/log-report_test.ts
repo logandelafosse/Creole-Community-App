@@ -5,7 +5,11 @@ import { type LogLevel, makeLogger } from './log.ts';
 
 const DSN = 'https://abc123@o42.ingest.us.sentry.io/99';
 
-function setup(env: Record<string, string> = {}, answer: () => Promise<Response> = okay) {
+function setup(
+  env: Record<string, string> = {},
+  answer: () => Promise<Response> = okay,
+  fn = 'send-push',
+) {
   const values: Record<string, string> = { KV_SENTRY_DSN: DSN, KV_ENVIRONMENT: 'dev', ...env };
   const sent: { url: string; body: string }[] = [];
   const local: string[] = [];
@@ -21,11 +25,7 @@ function setup(env: Record<string, string> = {}, answer: () => Promise<Response>
     later: (w) => work.push(w),
     gather: () => new Promise((resolve) => (gathered = resolve)),
   };
-  const report = makeLogReport(
-    'send-push',
-    (level, event) => local.push(`${level} ${event}`),
-    deps,
-  );
+  const report = makeLogReport(fn, (level, event) => local.push(`${level} ${event}`), deps);
   return {
     report,
     sent,
@@ -307,7 +307,7 @@ Deno.test('a function that threw is an error with our file and line, and no mess
 });
 
 Deno.test('what can’t be told from the message leaves no place, and no word of it', async () => {
-  const t = setup();
+  const t = setup({}, okay, 'ping');
   const odd = Object.assign(new Error('before'), { name: 'Marie Laveau', message: 'after' });
   t.report('error', 'handler_threw', crashFields(odd));
   t.report('error', 'handler_threw', crashFields('Marie wrote this'));
@@ -336,7 +336,7 @@ Deno.test(
     const crash = boom('again', (m) => new RangeError(m));
     const sent = [];
     for (let i = 0; i < 3; i++) {
-      const t = setup();
+      const t = setup({}, okay, 'unfurl-link');
       t.report('error', 'handler_threw', crash);
       await t.flush();
       assertEquals(t.lines().length, 1, 'the line in the log goes each time');
@@ -355,18 +355,14 @@ Deno.test('after an hour it is told again, and a job of every minute tells few',
     [true, false, true, true],
   );
   // A new worker each time: only the minute holds these back.
-  const told = (fn: string, every: number, first = 0) =>
+  const told = (fn: string, every: number) =>
     Array.from({ length: 60 / every }, (_, i) =>
-      mayTell(fn, 'a', new Date(Date.UTC(2026, 11, 29, 10, first + i * every)), new Map()),
+      mayTell(fn, 'a', new Date(Date.UTC(2026, 11, 29, 10, i * every)), new Map()),
     ).filter(Boolean).length;
   assertEquals(
-    [
-      told('send-push', 1),
-      told('dispatch-events', 1),
-      told('health-watch', 5),
-      told('robot-check', 5, 3),
-      told('health', 1),
-    ],
-    [1, 1, 1, 1, 1],
+    [told('send-push', 1), told('dispatch-events', 1), told('health-watch', 5), told('health', 1)],
+    [1, 1, 1, 1],
   );
+  // The robots run every 15 minutes at a minute that nobody chose, so each crash goes.
+  assertEquals(told('robot-check', 15), 4);
 });
