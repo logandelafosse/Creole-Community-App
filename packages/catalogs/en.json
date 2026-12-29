@@ -9,7 +9,9 @@
     "loading": "Loading",
     "dev": {
       "label": "Dev version",
-      "signedIn": "You're on the dev version. What you do here isn't permanent and could disappear."
+      "signedIn": "You're on the dev version. What you do here isn't permanent and could disappear.",
+      "testError": "Send a test error",
+      "testErrorSent": "Test error made. If this build sends crash reports, it shows in Sentry in about a minute."
     }
   },
   "tabs": {

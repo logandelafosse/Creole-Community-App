@@ -1,5 +1,9 @@
 import { scrubError, scrubText, type ReportProvider, type SafeContext } from '@kv/kernel';
 import * as Sentry from '@sentry/react-native';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
+import type { Try } from './stories';
 
 // Sentry, the error-reporting provider. Loaded only by reporting.ts, and only in
 // a phone build that has a DSN.
@@ -67,12 +71,44 @@ function safeOrNothing(...args: Parameters<typeof safeEvent>): Sentry.ErrorEvent
   }
 }
 
+/** The only numbers the app sends, and the only words that go with one. The server's list is METRICS. */
+const NUMBERS = ['story', 'story.time'];
+const WORDS = ['story', 'outcome', 'code', 'source', 'system', 'version', 'sentry.environment'];
+
+/** Sentry adds this install's random id and more to each number: only our own words stay. */
+export function safeMetric(metric: Sentry.Metric): Sentry.Metric | null {
+  if (!NUMBERS.includes(metric.name)) return null;
+  const { name, type, unit, value, attributes = {} } = metric;
+  return {
+    name,
+    type,
+    unit,
+    value,
+    attributes: Object.fromEntries(
+      WORDS.flatMap((key) => (attributes[key] === undefined ? [] : [[key, attributes[key]]])),
+    ),
+  };
+}
+
+/** One try of a story: a count, and how long it took when it worked. */
+export function countStory({ story, outcome, code, ms }: Try): void {
+  // Sentry knows the version of a crash from the phone's own system, but not of a number.
+  const version = Constants.expoConfig?.version ?? 'unknown';
+  const words = { story, source: 'member', system: Platform.OS, version };
+  // A scope of its own, or every number from one use of the app would carry the same trace id.
+  const scope = new Sentry.Scope();
+  Sentry.metrics.count('story', 1, { attributes: { ...words, outcome, code }, scope });
+  if (outcome !== 'worked') return;
+  Sentry.metrics.distribution('story.time', ms, { attributes: words, unit: 'millisecond', scope });
+}
+
 export function sentryOptions(dsn: string, environment: string): Sentry.ReactNativeOptions {
   return {
     dsn,
     environment,
     sendDefaultPii: false,
     beforeSend: safeOrNothing,
+    beforeSendMetric: safeMetric,
     // Breadcrumbs hold request addresses and console text. The number also turns
     // them off in the native SDKs, whose crash reports don't pass beforeSend.
     maxBreadcrumbs: 0,

@@ -56,7 +56,7 @@ Paths are under the repository root.
 | Evidence about an erased member kept 365 days (config); the former member's actor id stays and points to no one; the copy is not anonymous (profile and post text) | `0059_account_purge.sql` (header "tombstone", `moderation.evidence_retention_days`, `moderation.expire_evidence` at 09:45 UTC, `moderation.purge_account`), `0016_moderation_reports.sql` (`actors.profile_snapshot`), `0019_content_posts.sql` (`content.post_snapshot`) |
 | Moderation log kept with account columns cleared, no expiry | `0059_account_purge.sql` (`moderation.purge_account`); no job deletes `moderation.actions` |
 | Job run records 90 days, daily health figures 13 months | `0070_ops_retention.sql` |
-| No analytics | No analytics package in the dependencies |
+| The app counts whether twelve things work, with no name, account or phone; nothing else is counted | `apps/mobile/src/stories.ts`, `apps/mobile/src/sentry.ts` (`safeMetric`); no analytics package in the dependencies |
 | Crash and error reports to Sentry (US), phone app only, only in builds with `EXPO_PUBLIC_SENTRY_DSN` | `apps/mobile/src/reporting.ts`, `apps/mobile/src/sentry.ts` (`safeEvent`), `packages/kernel/src/report.ts`, `docs/integrations.md` |
 | Hosted at Supabase, us-east-1 | `docs/agents/session-facts.md` |
 | Backup copies of photos at Backblaze, deleted 14 days after the photo's record is seen to be gone, at the next daily run; claim proof and screenshots left out | `0156_photo_backup.sql`, `supabase/functions/photo-backup/`, `docs/runbook/photo-backup.md` |

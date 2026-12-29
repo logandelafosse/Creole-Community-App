@@ -11,6 +11,7 @@ import { Platform } from 'react-native';
 
 import { callFailed } from './gate/refusals';
 import { deviceStorage } from './storage';
+import { storyAnswered } from './stories';
 
 let made = false;
 let client: Client | null = null;
@@ -54,6 +55,7 @@ function make() {
     storage: deviceStorage(),
     detectSessionInUrl: Platform.OS === 'web',
     onFailure: callFailed,
+    onAnswer: storyAnswered,
   });
   adapter = createProviderAdapter(client, redirectUrl());
 }

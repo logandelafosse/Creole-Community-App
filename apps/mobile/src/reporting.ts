@@ -2,7 +2,9 @@ import { configureReporting, type ReportProvider } from '@kv/kernel';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Which provider errors are reported to: Sentry (sentry.ts), in phone builds that
+import { countStoriesWith } from './stories';
+
+// Where errors are reported, and stories counted (stories.ts): Sentry (sentry.ts), in phone builds that
 // have EXPO_PUBLIC_SENTRY_DSN, an EAS environment value. A build without it sends
 // nothing, and the bundler leaves Sentry out of it. So it is with the web app: Sentry
 // would add more than half to what a browser loads. Expo Go never loads it either,
@@ -16,7 +18,9 @@ function makeProvider(environment: string): ReportProvider | null {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const sentry = require('./sentry') as typeof import('./sentry');
-      return sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
+      const provider = sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
+      countStoriesWith(sentry.countStory);
+      return provider;
     } catch {
       // Reporting must never stop the app from opening.
     }

@@ -50,9 +50,54 @@ describe('the definition', () => {
     expect(new Set(cells).size).toBe(cells.length);
   });
 
+  test('has no chart longer than the 10 lines Sentry takes', () => {
+    for (const { displayType, limit = 0 } of definition.dashboard.widgets) {
+      if (displayType !== 'table') expect(limit).toBeLessThanOrEqual(10);
+    }
+    // One that leaves some out shows the largest.
+    const some = definition.dashboard.widgets.filter((w) => w.title.includes('Members: t'));
+    expect(some.filter((w) => w.limit === 10)).toHaveLength(3);
+    for (const { queries } of some) expect(queries[0].orderby).toBe(`-${queries[0].aggregates[0]}`);
+  });
+
   test("asks the project's own health address once an hour", () => {
     const [uptime] = definition.monitors.filter((m) => m.type === 'uptime_domain_failure');
     expect(uptime.dataSources[0]).toMatchObject({ url: HEALTH, intervalSeconds: 3600 });
+  });
+});
+
+describe('the stories', () => {
+  /** The names in a list called STORIES. */
+  const names = (file) => {
+    const code = fs.readFileSync(path.join(root, file), 'utf8');
+    const list = /export const STORIES = \[([^\]]+)\] as const/.exec(code)[1];
+    return [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  };
+  const app = names('apps/mobile/src/stories.ts');
+  const robots = names('supabase/functions/_shared/sentry.ts');
+
+  test('have one name each, for the robots and in the app', () => {
+    expect(app).toHaveLength(12);
+    expect(app).toEqual(expect.arrayContaining(robots));
+  });
+
+  test('each have a monitor for members, within the 20 the free plan allows', () => {
+    const numbers = definition.monitors.filter((m) => m.type === 'metric_issue');
+    expect(numbers.length).toBeLessThanOrEqual(20);
+    const watched = numbers.flatMap(({ dataSources: [{ query }] }) => {
+      const story = /^story:([a-z_]+) outcome:failed source:member$/.exec(query)?.[1];
+      return story ? [story] : [];
+    });
+    expect(watched.sort()).toEqual([...app].sort());
+  });
+
+  test("never mix the robots' tries with members' own", () => {
+    const { widgets } = definition.dashboard;
+    const counted = widgets.filter((w) => /,story(\.time)?,/.test(JSON.stringify(w.queries)));
+    expect(counted.length).toBeGreaterThan(0);
+    for (const { queries } of counted) {
+      expect(queries[0].conditions).toMatch(/source:(robot|member)$/);
+    }
   });
 });
 
@@ -130,8 +175,10 @@ describe('sync', () => {
     expect(first.fine).toBe(true);
     expect(first.writes.map(([method, where]) => [method, where])).toEqual([
       ['POST', '/api/0/organizations/logan-delafosse/dashboards/'],
-      ['POST', '/api/0/organizations/logan-delafosse/projects/creole-community-app/detectors/'],
-      ['POST', '/api/0/organizations/logan-delafosse/projects/creole-community-app/detectors/'],
+      ...definition.monitors.map(() => [
+        'POST',
+        '/api/0/organizations/logan-delafosse/projects/creole-community-app/detectors/',
+      ]),
       ['POST', '/api/0/organizations/logan-delafosse/workflows/'],
     ]);
     expect(alert.detectorIds.map(String).sort()).toEqual([...detectors].sort());
@@ -158,7 +205,8 @@ describe('sync', () => {
     const { check } = run(`${FAKE} print({ check: await go(false) });`);
     expect(check.fine).toBe(true);
     expect(check.writes).toEqual([]);
-    expect(check.lines).toHaveLength(4);
+    // The dashboard, the monitors and the mail alert.
+    expect(check.lines).toHaveLength(definition.monitors.length + 2);
     expect(check.lines.every((l) => /^waiting .*is not there/.test(l))).toBe(true);
   });
 
@@ -188,7 +236,7 @@ describe('sync', () => {
       refuse = () => null;
       store.detectors[0].enabled = false;
       print({ before, after, off: await go(false) });`);
-    expect(before).toHaveLength(2);
+    expect(before).toHaveLength(definition.monitors.length);
     expect(after).toEqual(before);
     expect(off.lines.filter((l) => /^waiting .*differs in enabled/.test(l))).toHaveLength(1);
   });

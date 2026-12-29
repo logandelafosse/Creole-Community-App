@@ -67,9 +67,10 @@ If the stored session has run out and the app can't renew it because the phone i
 
 ### App code outside routes
 
-Code that combines several packages, such as the home feed and the post composer, is in `apps/mobile/src/`. Two files there matter to every feature:
+Code that combines several packages, such as the home feed and the post composer, is in `apps/mobile/src/`. Three files there matter to every feature:
 
 - `session.ts` creates the one database client from the build's settings.
+- `stories.ts` hears each answer from that client and counts, for Sentry, whether what members come to do works.
 - `storage.ts` stores the session: in the secure store on phones, and in `localStorage` on the web.
 
 ## Packages and layers

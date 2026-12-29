@@ -234,7 +234,9 @@ When the phone app crashes or hits an error, it sends a report, so the operator 
 - **Settings:** `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`, both in the EAS environments. The first turns reports on. The second lets the build upload the files that turn a stack trace back into the app's code. Without it, the build works and the traces stay hard to read. See [Error reporting](agents/session-facts.md#error-reporting).
 - **Status:** on in the Android test builds. A build without `EXPO_PUBLIC_SENTRY_DSN` sends nothing.
 
-The web app sends no reports: Sentry would add more than half to what a browser loads. The app has no analytics.
+The app also counts whether twelve things members come to do work, such as posting (`apps/mobile/src/stories.ts`). For each try Sentry gets the story, how it ended, a code for the reason, how long it took, the app's version, iOS or Android, and dev or prod. It gets no member, install ID, or text, and two tries can't be told to come from one phone (`safeMetric`). [SLO report](runbook/slo-report.md) says how they are read.
+
+The web app sends none of this: Sentry would add more than half to what a browser loads. The app has no other analytics.
 
 ## Health alerts
 

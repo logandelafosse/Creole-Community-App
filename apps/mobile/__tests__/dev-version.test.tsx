@@ -1,17 +1,19 @@
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Constants from 'expo-constants';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import type { StorageAdapter } from '@kv/kernel';
+import { report, type StorageAdapter } from '@kv/kernel';
 import { t } from '@kv/localization';
 import { DevVersion } from '@/dev/DevVersion';
 import { TOLD_KEY, watchSignIns } from '@/dev/signIns';
+import { TestError } from '@/dev/TestError';
 import { isDevVersion } from '@/dev/version';
 
 import { makeConfig } from '../app.config';
 import { fakeAccountClient } from '../test-utils/gateFakes';
 
 let mockClient: ReturnType<typeof fakeAccountClient>['client'] | null = null;
+jest.mock('@kv/kernel', () => ({ ...jest.requireActual('@kv/kernel'), report: jest.fn() }));
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
 
 const mockKept = new Map<string, string>();
@@ -90,6 +92,22 @@ describe('DevVersion', () => {
     await settle();
     expect(screen.toJSON()).toBeNull();
     expect(mockKept.size).toBe(0);
+  });
+});
+
+describe('TestError', () => {
+  test('sends one error on purpose, and only the dev version has the button', async () => {
+    runAs('development');
+    await render(<TestError />);
+    await fireEvent.press(screen.getByTestId('dev-test-error'));
+    expect(screen.getByText(t('app.dev.testErrorSent'))).toBeTruthy();
+    expect(jest.mocked(report).mock.calls).toEqual([
+      [expect.any(Error), { module: 'app', code: 'test_error' }],
+    ]);
+    await screen.unmount();
+    runAs('production');
+    await render(<TestError />);
+    expect(screen.toJSON()).toBeNull();
   });
 });
 
