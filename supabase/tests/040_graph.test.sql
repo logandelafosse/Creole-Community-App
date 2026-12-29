@@ -1,6 +1,6 @@
 -- K37: follows, blocks and mutes, and the predicate that hides actors.
 begin;
-select plan(38);
+select plan(40);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -68,6 +68,12 @@ select is(pg_temp.names(:'c_id', format('select * from api.following(%L)', :'aa_
   'anyone can see whom a member follows');
 select is(pg_temp.rel(:'b_id', :'aa_id'), '(f,t,f,f)', 'the followed member sees "follows you"');
 
+-- A member who has not accepted the current rules.
+select tests.make_member() as id \gset d_
+delete from identity.rules_acceptances where account_id = :'d_id';
+select is(pg_temp.rel(:'d_id', :'aa_id'), 'kv:rules_not_accepted',
+  'a member who has not accepted the current rules is refused');
+
 -- Paging.
 select is(
   pg_temp.as_account(:'b_id', format(
@@ -119,6 +125,8 @@ select ok(not graph.hidden_between(:'aa_id', :'ba_id'), 'no longer hidden');
 select is(pg_temp.call(:'a_id', 'mute', :'ca_id'), 'ok', 'Ada mutes Cal');
 select ok(graph.hidden_between(:'aa_id', :'ca_id') and not graph.hidden_between(:'ca_id', :'aa_id'),
   'a mute hides for the muter only');
+select is(pg_temp.rel(:'b_id', :'ca_id'), '(f,f,f,f)',
+  'muting is false when only somebody else mutes them');
 select ok(
   not exists (select from kernel.domain_events where payload::text like '%' || :'ca_id' || '%'
               and event_type not in ('follow.created')),
