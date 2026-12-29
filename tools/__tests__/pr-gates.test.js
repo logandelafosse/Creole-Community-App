@@ -18,6 +18,8 @@ function call(fn, ...args) {
   return JSON.parse(res.stdout);
 }
 
+const tree = ['packages/a/src/a.test.ts', 'supabase/tests/105_sli.test.sql', 'docs/a.md'];
+
 const { ownerBody } = require('../jest/owner-body');
 
 const fullBody = [
@@ -25,6 +27,10 @@ const fullBody = [
   'Because.',
   '## What changed',
   'Things.',
+  '## Acceptance',
+  '| Done when | Proof |',
+  '| --- | --- |',
+  '| The list is empty after a block | `packages/a/src/a.test.ts` |',
   '## Scope',
   'This.',
   '## Tradeoffs',
@@ -70,22 +76,74 @@ describe('production line limit', () => {
 
 describe('template headings', () => {
   test('a full body passes', () => {
-    expect(call('checkTemplate', fullBody).level).toBe('ok');
+    expect(call('checkTemplate', fullBody, tree).level).toBe('ok');
   });
 
   test('a missing or empty heading fails', () => {
-    expect(call('checkTemplate', fullBody.replace('## Tradeoffs\nNone.\n', '')).level).toBe(
-      'error',
-    );
-    expect(call('checkTemplate', fullBody.replace('Small.', '<!-- todo -->')).level).toBe('error');
+    const level = (body) => call('checkTemplate', body, tree).level;
+    expect(level(fullBody.replace('## Tradeoffs\nNone.\n', ''))).toBe('error');
+    expect(level(fullBody.replace('Small.', '<!-- todo -->'))).toBe('error');
+  });
+});
+
+describe('a proof for each criterion', () => {
+  const row = '| The list is empty after a block | `packages/a/src/a.test.ts` |';
+  const withRows = (...rows) => call('checkTemplate', fullBody.replace(row, rows.join('\n')), tree);
+  const proof = (text) => withRows(`| It works | ${text} |`);
+
+  test.each([
+    ['a file on the branch', '`docs/a.md`'],
+    ['a test by its name', '`105_sli.test.sql`: 12 new tests'],
+    ['a line of a file', '`packages/a/src/a.test.ts:14`'],
+    ['a command and what it printed', '`npm test -- a.test`: 4 passed'],
+    ['a command with a pipe', '`npm run x \\| wc -l` prints 0'],
+    ['a command that printed code', '`npm ls x`: `(empty)`'],
+    ['a command that names a file it made', '`node a.mjs` refuses a new `0068_late.sql`'],
+    ['a link', '[after](https://example.com/a.png)'],
+    ['something done by hand', 'By hand: ran the migration twice, and nothing changed'],
+  ])('%s counts', (_, text) => expect(proof(text)).toMatchObject({ level: 'ok' }));
+
+  test.each([
+    ['nothing', '', 'is empty'],
+    ['a stand-in', 'TBD', 'is empty'],
+    ['a dash', '-', 'is empty'],
+    ['a bare claim', 'Tests pass', 'points at nothing'],
+    ['CI', 'CI is green', 'points at nothing'],
+    ['what every pull request runs', '`npm run pr-ready` passed', 'points at nothing'],
+    [
+      'a command without its answer',
+      '`npm test -- a.test`',
+      "doesn't say what the command printed",
+    ],
+    ['a file that is not there', '`packages/a/src/b.test.ts`', "isn't on this branch"],
+    ['the end of another name', '`5_sli.test.sql`', "isn't on this branch"],
+    ['by hand, without what was seen', 'By hand: checked', 'points at nothing'],
+  ])('%s does not', (_, text, why) => {
+    expect(proof(text)).toMatchObject({ level: 'error', message: expect.stringContaining(why) });
+  });
+
+  test('one row without a proof is enough, and the message names it', () => {
+    const { level, message } = withRows(row, '| Nobody else sees it | |');
+    expect(level).toBe('error');
+    expect(message).toContain('"Nobody else sees it" is empty');
+    expect(message).not.toContain('The list is empty');
+  });
+
+  test('the template as it comes, a proof alone and no table at all fail', () => {
+    expect(withRows('| | |').level).toBe('error');
+    expect(withRows('| | `docs/a.md` |').message).toContain('no criterion');
+    expect(withRows('| Counted | `ls | wc -l`: 3 |').message).toContain('more than two cells');
+    const noTable = fullBody.replace('| Done when | Proof |\n| --- | --- |\n' + row, 'All of it.');
+    expect(call('checkTemplate', noTable, tree).message).toContain('needs a row');
   });
 });
 
 describe('the description', () => {
   const change = (...paths) => paths.map((p) => ({ path: p, added: 1, deleted: 1 }));
   const template = (over) =>
-    Object.fromEntries(call('runGates', { body: fullBody, files: change('docs/a.md'), ...over }))
-      .Template;
+    Object.fromEntries(
+      call('runGates', { body: fullBody, files: change('docs/a.md'), tree, ...over }),
+    ).Template;
 
   test('a change that waits for the owner takes his form, and the others either one', () => {
     const workflow = change('.github/workflows/ci.yml');
@@ -338,6 +396,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
     write('package.json', JSON.stringify({ scripts: { test: 'jest', typo: 'expo start' } }));
     write('supabase/migrations/0001_a.sql', 'select 1;\n'.repeat(20));
     write('packages/kernel/package.json', '{"scripts":{"typecheck":"tsc --noEmit"}}');
+    write('packages/a/src/a.test.ts', 'test\n');
     write('README.md', 'Hello\n');
     git('add', '-A');
     git('commit', '-qm', 'main');
@@ -382,6 +441,14 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
       status: 0,
       out: expect.stringContaining('Owner review: Not needed'),
     });
+  });
+
+  test('a proof is looked for in the pull request, not on main', () => {
+    write('packages/a/src/new.test.ts', 'test\n');
+    expect(gate(fullBody.replace('a.test.ts', 'new.test.ts')).status).toBe(0);
+    git('checkout', '-q', 'change');
+    fs.rmSync(path.join(dir, 'packages/a/src/a.test.ts'));
+    expect(gate()).toEqual({ status: 1, out: expect.stringContaining("isn't on this branch") });
   });
 
   test("a change that raises its own size limit is still held to main's", () => {

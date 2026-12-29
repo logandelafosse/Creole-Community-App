@@ -193,6 +193,10 @@ function timesBefore(old, lines, header, position) {
   return count;
 }
 
+/** Every file's path in a commit. */
+export const filesAt = (commit) =>
+  run('ls-tree', '-r', '--name-only', '-z', commit).split('\0').filter(Boolean);
+
 /**
  * What a branch changes since it left the base, for the PR gates:
  * [{ path, from, added, deleted, existed, ciCommands, text, lost, driver, link }]. `from` is the old name of a file that
@@ -204,7 +208,7 @@ function timesBefore(old, lines, header, position) {
  */
 export function changedLines(base, head = 'HEAD') {
   const start = run('merge-base', base, head);
-  const had = new Set(run('ls-tree', '-r', '--name-only', '-z', start).split('\0'));
+  const had = new Set(filesAt(start));
   const parts = run('diff', '--numstat', '-z', start, head).split('\0');
   const files = [];
   while (parts.length) {

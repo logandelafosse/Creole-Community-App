@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// PR gates: line limits, template headings, whether the change waits for the owner,
-// UI evidence and design line for agent PRs. In CI this is main's copy, which reads the pull request
+// PR gates: line limits, template headings, a proof for each criterion, whether the change waits
+// for the owner, UI evidence and design line for agent PRs. In CI this is main's copy, which reads the pull request
 // as data: its description from the event, its files from git. Locally:
 //   node .agents/scripts/pr-gates.mjs [--base <ref>] [--body-file pr.md]
 // Locally the base defaults to the branch this one is stacked on (the closest
@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGates } from './lib/pr-rules.mjs';
-import { changedLines, stackBase } from './lib/stack.mjs';
+import { changedLines, filesAt, stackBase } from './lib/stack.mjs';
 
 function arg(name) {
   const i = process.argv.indexOf(name);
@@ -43,7 +43,7 @@ if (process.env.GITHUB_EVENT_PATH && process.env.GITHUB_EVENT_NAME === 'pull_req
 }
 
 const files = changedLines(base, head);
-const results = runGates({ body, files, branch, author, checkBody });
+const results = runGates({ body, files, tree: filesAt(head), branch, author, checkBody });
 let failed = false;
 for (const [name, r] of results) {
   const mark = r.level === 'error' ? 'FAIL' : r.level === 'warn' ? 'WARN' : 'ok';

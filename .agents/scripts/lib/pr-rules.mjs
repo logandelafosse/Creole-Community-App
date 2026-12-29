@@ -1,5 +1,5 @@
 // PR shape rules. Change limits here only.
-import { describeKinds, ownerKinds, ownerTemplateProblems } from './owner-review.mjs';
+import { describeKinds, ownerKinds, ownerTemplateProblems, rows, says } from './owner-review.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -16,6 +16,7 @@ export const TEST_LINE_LIMIT = 2000;
 export const REQUIRED_HEADINGS = [
   'Why',
   'What changed',
+  'Acceptance',
   'Scope',
   'Tradeoffs',
   'Blast Radius',
@@ -85,17 +86,65 @@ function sections(body) {
 
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').trim();
 
-export function checkTemplate(body) {
+const FILE =
+  /^[\w@.()[\]/-]+\.(tsx?|jsx?|mjs|cjs|sql|sh|md|json|ya?ml|toml|css|html|svg|png)(:\d+(-\d+)?)?$/;
+const COMMAND =
+  /^([A-Z_]+=\S+ )*(npm|npx|node|deno|psql|git|gh|bash|sh|curl|supabase|docker|eas|jest|tsc|eslint|grep|rg|diff|python3)\s+\S/;
+// Every pull request runs it, so it says nothing about one criterion.
+const RUNS_ANYWAY = /^npm run (-s )?pr-ready\b/;
+
+/**
+ * Why a proof shows nothing, or undefined. It points at something a reviewer can open or run again;
+ * whether that shows the criterion is the reviewer's to say. `tree` is every file on the branch.
+ */
+export function proofProblem(proof, tree) {
+  const quoted = [...proof.matchAll(/`([^`]+)`/g)].map(([, text]) => text.trim());
+  const files = quoted
+    .filter((text) => FILE.test(text))
+    .map((text) => text.replace(/:[\d-]+$/, ''));
+  const there = (file) => tree.some((path) => path === file || path.endsWith(`/${file}`));
+  if (files.some(there) || /https:\/\/[^\s)]+/.test(proof)) return undefined;
+  const command = quoted.find((text) => COMMAND.test(text) && !RUNS_ANYWAY.test(text));
+  if (command && says(proof.replace(command, ''))) return undefined;
+  const seen = /^\W*by hand\W+(.*)$/is.exec(proof)?.[1] ?? '';
+  if (seen.split(/\s+/).filter(says).length >= 4) return undefined;
+  if (command) return "doesn't say what the command printed";
+  if (files.length) return `names \`${files[0]}\`, which isn't on this branch`;
+  return 'points at nothing a reviewer can check';
+}
+
+/** The table that says what is true once this merges, and what shows it. */
+function acceptanceProblems(section, tree) {
+  const filled = rows(section).filter((cells) => cells.some(says));
+  if (!filled.length)
+    return ['"## Acceptance" needs a row in its table: what is true, and its proof.'];
+  return filled.flatMap(([criterion = '', proof = '', ...more]) => {
+    if (more.length)
+      return [`The row "${criterion}" has more than two cells. Write a | in a cell as \\|.`];
+    if (!says(criterion)) return [`A row under "## Acceptance" has a proof and no criterion.`];
+    const problem = says(proof) ? proofProblem(proof, tree) : 'is empty';
+    return problem
+      ? [
+          `The proof for "${criterion}" ${problem}. Name a test file, a command and what it ` +
+            'printed, or a link, or start with "By hand:" and say what you did and saw.',
+        ]
+      : [];
+  });
+}
+
+export function checkTemplate(body, tree) {
   const found = sections(body);
   const problems = [];
   for (const heading of REQUIRED_HEADINGS) {
     const lines = found.get(heading.toLowerCase());
     if (!lines) problems.push(`Missing heading "## ${heading}".`);
-    else if (!stripComments(lines.join('\n'))) problems.push(`"## ${heading}" is empty.`);
+    else if (heading === 'Acceptance') {
+      problems.push(...acceptanceProblems(stripComments(lines.join('\n')), tree));
+    } else if (!stripComments(lines.join('\n'))) problems.push(`"## ${heading}" is empty.`);
   }
   return problems.length
     ? { level: 'error', message: problems.join(' ') }
-    : { level: 'ok', message: 'Template headings present.' };
+    : { level: 'ok', message: 'Every part filled in, and each criterion has a proof.' };
 }
 
 // Screenshots in a PR description: markdown images, <img> tags and linked
@@ -164,10 +213,10 @@ export function checkUiEvidence(body, files, { isAgent }) {
  * A change that waits for the owner is written for him: his own template, filled in. The others may
  * use either form.
  */
-export function checkDescription(body, kinds) {
+export function checkDescription(body, kinds, tree) {
   const problems = ownerTemplateProblems(body);
   if (!kinds.length) {
-    const shorter = checkTemplate(body);
+    const shorter = checkTemplate(body, tree);
     return shorter.level === 'ok' || problems.length ? shorter : OWNER_FORM;
   }
   if (!problems.length) return OWNER_FORM;
@@ -210,7 +259,8 @@ export function isDependabot(author = '') {
   return /^dependabot(\[bot\])?$/i.test(author);
 }
 
-export function runGates({ body, files, branch, author, checkBody = true }) {
+/** `tree` is every file on the branch (filesAt in stack.mjs); only a check of the body reads it. */
+export function runGates({ body, files, tree, branch, author, checkBody = true }) {
   const kinds = ownerKinds({ files, body, branch });
   const results = [
     ['Line limit', checkLineLimit(files)],
@@ -231,7 +281,7 @@ export function runGates({ body, files, branch, author, checkBody = true }) {
     return results;
   }
   if (checkBody) {
-    results.push(['Template', checkDescription(body, kinds)]);
+    results.push(['Template', checkDescription(body, kinds, tree)]);
     results.push([
       'UI evidence',
       checkUiEvidence(body, files, { isAgent: isAgentPr({ branch, author }) }),

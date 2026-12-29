@@ -255,7 +255,9 @@ describe('PostToolUse lint hook', () => {
 
 describe('PreToolUse pull request description', () => {
   const headings = ['Why', 'What changed', 'Scope', 'Tradeoffs', 'Blast Radius', 'Verification'];
-  const good = headings.map((h) => `## ${h}\n\nText.`).join('\n\n');
+  const proof =
+    '## Acceptance\n\n| Done when | Proof |\n| --- | --- |\n| It opens | https://example.com/run |';
+  const good = [proof, ...headings.map((h) => `## ${h}\n\nText.`)].join('\n\n');
   let dir;
 
   const git = (...args) => {
@@ -307,6 +309,14 @@ describe('PreToolUse pull request description', () => {
       expect(result.status).toBe(2);
       expect(result.stderr).toMatch(/UI evidence: UI files changed/);
     }
+  });
+
+  test('refuses a criterion whose proof is not on the branch', () => {
+    const named = (file) => complete.replace('https://example.com/run', `\`${file}\``);
+    write('pr.md', named('apps/mobile/app/gone.tsx'));
+    expect(bash('gh pr create --body-file pr.md').stderr).toMatch(/isn't on this branch/);
+    write('pr.md', named('apps/mobile/app/home.tsx'));
+    expect(bash('gh pr create --body-file pr.md').status).toBe(0);
   });
 
   test('refuses a missing heading', () => {

@@ -8,9 +8,17 @@
 
 <!-- What a reader would see now. -->
 
+## Acceptance
+
+<!-- The issue's acceptance criteria, one row each, in its own words; with no issue, what you set out to make true. A proof is a test file, a command and what it printed, a link, or "By hand: what you did and what you saw". What can only be checked after merging goes under Scope. -->
+
+| Done when | Proof |
+| --------- | ----- |
+|           |       |
+
 ## Scope
 
-<!-- What this PR covers, and what it leaves for later issues. -->
+<!-- What this PR covers, what it leaves for later issues, and what can only be checked after merging. -->
 
 ## Tradeoffs
 
