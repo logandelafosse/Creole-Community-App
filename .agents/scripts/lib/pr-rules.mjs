@@ -1,5 +1,5 @@
 // PR shape rules. Change limits here only.
-import { describeKinds, ownerKinds, ownerTemplateProblems, rows, says } from './owner-review.mjs';
+import { describeKinds, ownerKinds, ownerTemplateProblems, says } from './owner-review.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -86,12 +86,36 @@ function sections(body) {
 
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').trim();
 
-const FILE =
-  /^[\w@.()[\]/-]+\.(tsx?|jsx?|mjs|cjs|sql|sh|md|json|ya?ml|toml|css|html|svg|png)(:\d+(-\d+)?)?$/;
-const COMMAND =
-  /^([A-Z_]+=\S+ )*(npm|npx|node|deno|psql|git|gh|bash|sh|curl|supabase|docker|eas|jest|tsc|eslint|grep|rg|diff|python3)\s+\S/;
-// Every pull request runs it, so it says nothing about one criterion.
-const RUNS_ANYWAY = /^npm run (-s )?pr-ready\b/;
+/** The tables in a section that have a column "Proof", as [[criterion, proof, cells too many]]. */
+function provenRows(section) {
+  const lines = section.split(/\r?\n/);
+  const cells = (line) =>
+    line
+      .trim()
+      .replace(/^\||(?<!\\)\|$/g, '')
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim());
+  const found = [];
+  let tables = 0;
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].includes('|') || !cells(lines[i]).every((cell) => /^:?-+:?$/.test(cell)))
+      continue;
+    const header = cells(lines[i - 1]);
+    const proof = header.findIndex((cell) => /^\W*proof\W*$/i.test(cell));
+    if (proof < 1) continue;
+    tables++;
+    // Any line up to an empty one is a row, as on GitHub.
+    while (lines[i + 1]?.trim()) {
+      const row = cells(lines[++i]);
+      if (row.some(says)) {
+        found.push([row[proof - 1] ?? '', row[proof] ?? '', row.length > header.length]);
+      }
+    }
+  }
+  return { tables, found };
+}
+
+const CHECKS_ANYWAY = /\bnpm run (-s |--silent )?pr-ready\b/;
 
 /**
  * Why a proof shows nothing, or undefined. It points at something a reviewer can open or run again;
@@ -99,37 +123,44 @@ const RUNS_ANYWAY = /^npm run (-s )?pr-ready\b/;
  */
 export function proofProblem(proof, tree) {
   const quoted = [...proof.matchAll(/`([^`]+)`/g)].map(([, text]) => text.trim());
-  const files = quoted
-    .filter((text) => FILE.test(text))
-    .map((text) => text.replace(/:[\d-]+$/, ''));
-  const there = (file) => tree.some((path) => path === file || path.endsWith(`/${file}`));
-  if (files.some(there) || /https:\/\/[^\s)]+/.test(proof)) return undefined;
-  const command = quoted.find((text) => COMMAND.test(text) && !RUNS_ANYWAY.test(text));
+  const isThere = (text) => {
+    // `./a.test.ts:14`, `a.test.ts#L20` and `a.test.ts › opens` all name a.test.ts.
+    const file = text
+      .replace(/^\.\//, '')
+      .replace(/\s+[›>].*$/s, '')
+      .replace(/(:\d[\d:-]*|#L\d[\dL-]*)$/, '');
+    return file !== '' && tree.some((path) => path === file || path.endsWith(`/${file}`));
+  };
+  const paths = proof.split(/[\s`(),;]+/).filter((word) => /[/.]\w/.test(word));
+  if (/https:\/\/[^\s)]+/.test(proof) || [...quoted, ...paths].some(isThere)) return undefined;
+  const command = quoted.find((text) => /\S\s+\S/.test(text) && !CHECKS_ANYWAY.test(text));
   if (command && says(proof.replace(command, ''))) return undefined;
   const seen = /^\W*by hand\W+(.*)$/is.exec(proof)?.[1] ?? '';
   if (seen.split(/\s+/).filter(says).length >= 4) return undefined;
   if (command) return "doesn't say what the command printed";
-  if (files.length) return `names \`${files[0]}\`, which isn't on this branch`;
+  if (CHECKS_ANYWAY.test(proof)) return 'is a command that every pull request runs';
+  const missing = quoted.find((text) => /^\S+\.\w{1,5}([:#]\S*)?$/.test(text));
+  if (missing) return `names \`${missing}\`, which isn't on this branch`;
   return 'points at nothing a reviewer can check';
 }
 
-/** The table that says what is true once this merges, and what shows it. */
 function acceptanceProblems(section, tree) {
-  const filled = rows(section).filter((cells) => cells.some(says));
-  if (!filled.length)
-    return ['"## Acceptance" needs a row in its table: what is true, and its proof.'];
-  return filled.flatMap(([criterion = '', proof = '', ...more]) => {
-    if (more.length)
-      return [`The row "${criterion}" has more than two cells. Write a | in a cell as \\|.`];
-    if (!says(criterion)) return [`A row under "## Acceptance" has a proof and no criterion.`];
+  const { tables, found } = provenRows(section);
+  if (!tables) return ['"## Acceptance" needs a table with the columns "Done when" and "Proof".'];
+  if (!found.length) return ['The table under "## Acceptance" has no row filled in.'];
+  const problems = found.flatMap(([criterion, proof, tooMany]) => {
+    if (tooMany) return [`The row "${criterion}" has a cell too many. Write a | in a cell as \\|.`];
+    if (!says(criterion)) return ['A row under "## Acceptance" has a proof and no criterion.'];
     const problem = says(proof) ? proofProblem(proof, tree) : 'is empty';
-    return problem
-      ? [
-          `The proof for "${criterion}" ${problem}. Name a test file, a command and what it ` +
-            'printed, or a link, or start with "By hand:" and say what you did and saw.',
-        ]
-      : [];
+    return problem ? [`The proof for "${criterion}" ${problem}.`] : [];
   });
+  return problems.length
+    ? [
+        ...problems,
+        'A proof is a file on this branch in backticks, a command in backticks and what it ' +
+          'printed, a link, or "By hand:" with what you did and saw.',
+      ]
+    : [];
 }
 
 export function checkTemplate(body, tree) {

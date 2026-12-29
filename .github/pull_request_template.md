@@ -10,7 +10,7 @@
 
 ## Acceptance
 
-<!-- The issue's acceptance criteria, one row each, in its own words; with no issue, what you set out to make true. A proof is a test file, a command and what it printed, a link, or "By hand: what you did and what you saw". What can only be checked after merging goes under Scope. -->
+<!-- The issue's acceptance criteria, one row each, in its own words; with no issue, what you set out to make true. A proof is a file on this branch (`a.test.ts`), a command and what it printed (`npm test -- a.test`: 4 passed), a link, or "By hand: what you did and what you saw". Keep the backticks. `npm run pr-ready` doesn't count: every pull request runs it. What can only be checked after merging goes under Scope. -->
 
 | Done when | Proof |
 | --------- | ----- |

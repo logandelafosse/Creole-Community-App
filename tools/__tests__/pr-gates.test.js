@@ -18,7 +18,13 @@ function call(fn, ...args) {
   return JSON.parse(res.stdout);
 }
 
-const tree = ['packages/a/src/a.test.ts', 'supabase/tests/105_sli.test.sql', 'docs/a.md'];
+const tree = [
+  'packages/a/src/a.test.ts',
+  'apps/mobile/app/+not-found.tsx',
+  'supabase/tests/105_sli.test.sql',
+  'docs/a.md',
+  '.github/CODEOWNERS',
+];
 
 const { ownerBody } = require('../jest/owner-body');
 
@@ -99,6 +105,15 @@ describe('a proof for each criterion', () => {
     ['a command with a pipe', '`npm run x \\| wc -l` prints 0'],
     ['a command that printed code', '`npm ls x`: `(empty)`'],
     ['a command that names a file it made', '`node a.mjs` refuses a new `0068_late.sql`'],
+    ['a file from the root', '`./docs/a.md`'],
+    ['a line on GitHub', '`packages/a/src/a.test.ts#L20`'],
+    ['one test in a file', '`a.test.ts › opens`'],
+    ['a file without backticks', 'packages/a/src/a.test.ts, 3 new tests'],
+    ['a file without an ending', '`CODEOWNERS`'],
+    ['a route', '`apps/mobile/app/+not-found.tsx`'],
+    ['a command after cd', '`cd supabase/functions && deno test --allow-read=.`: 212 passed'],
+    ['a command as typed', '`$ E2E=1 npm test -- x`: 4 passed'],
+    ['a query', '`select count(*) from a` returns 0'],
     ['a link', '[after](https://example.com/a.png)'],
     ['something done by hand', 'By hand: ran the migration twice, and nothing changed'],
   ])('%s counts', (_, text) => expect(proof(text)).toMatchObject({ level: 'ok' }));
@@ -109,7 +124,7 @@ describe('a proof for each criterion', () => {
     ['a dash', '-', 'is empty'],
     ['a bare claim', 'Tests pass', 'points at nothing'],
     ['CI', 'CI is green', 'points at nothing'],
-    ['what every pull request runs', '`npm run pr-ready` passed', 'points at nothing'],
+    ['what every pull request runs', '`npm run pr-ready` passed', 'every pull request runs'],
     [
       'a command without its answer',
       '`npm test -- a.test`',
@@ -132,9 +147,32 @@ describe('a proof for each criterion', () => {
   test('the template as it comes, a proof alone and no table at all fail', () => {
     expect(withRows('| | |').level).toBe('error');
     expect(withRows('| | `docs/a.md` |').message).toContain('no criterion');
-    expect(withRows('| Counted | `ls | wc -l`: 3 |').message).toContain('more than two cells');
+    expect(withRows('| Counted | `ls | wc -l`: 3 |').message).toContain('a cell too many');
     const noTable = fullBody.replace('| Done when | Proof |\n| --- | --- |\n' + row, 'All of it.');
-    expect(call('checkTemplate', noTable, tree).message).toContain('needs a row');
+    expect(call('checkTemplate', noTable, tree).message).toContain('needs a table');
+  });
+
+  test('reads a table as GitHub does', () => {
+    const table = (...lines) =>
+      call(
+        'checkTemplate',
+        fullBody.replace(/\| Done when[^]*?a\.test\.ts` \|/, lines.join('\n')),
+        tree,
+      );
+    const head = ['| Done when | Proof |', '| --- | --- |'];
+    // Without outer pipes, with a number column, with Windows line ends, and in two tables.
+    expect(table('Done when | Proof', '--- | ---', 'It works | `docs/a.md`').level).toBe('ok');
+    expect(
+      table('| # | Done when | Proof |', '|---|:-:|---|', '| 1 | It works | `docs/a.md` |').level,
+    ).toBe('ok');
+    expect(call('checkTemplate', fullBody.replace(/\n/g, '\r\n'), tree).level).toBe('ok');
+    const two = table(...head, '| It works | `docs/a.md` |', '', ...head, '| So does this | TBD |');
+    expect(two.message).toContain('"So does this" is empty');
+    expect(two.message).not.toContain('"Done when" is');
+    expect(table(...head, '| It works | `docs/a.md` |', 'So does this | none yet').level).toBe(
+      'error',
+    );
+    expect(table(head[0], '| It works | TBD |', '| It opens | `docs/a.md` |').level).toBe('error');
   });
 });
 
@@ -441,6 +479,15 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
       status: 0,
       out: expect.stringContaining('Owner review: Not needed'),
     });
+  });
+
+  test('a description never gives GitHub a command', () => {
+    write('README.md', 'Hello again\n');
+    const { out } = gate(
+      fullBody.replace('The list is empty after a block | `', 'x\r::error::y ##[error]z | `no-'),
+    );
+    expect(out).toContain('x ::error::y ## [error]z');
+    expect(out).not.toMatch(/\r|##\[/);
   });
 
   test('a proof is looked for in the pull request, not on main', () => {

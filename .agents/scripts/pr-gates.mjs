@@ -47,7 +47,9 @@ const results = runGates({ body, files, tree: filesAt(head), branch, author, che
 let failed = false;
 for (const [name, r] of results) {
   const mark = r.level === 'error' ? 'FAIL' : r.level === 'warn' ? 'WARN' : 'ok';
-  console.log(`${mark.padEnd(4)} ${name}: ${r.message}`);
+  // The message can repeat the description, and GitHub's log obeys what looks like a command.
+  const message = r.message.replace(/\s+/g, ' ').replaceAll('##[', '## [');
+  console.log(`${mark.padEnd(4)} ${name}: ${message}`);
   if (r.level === 'error') failed = true;
 }
 if (!checkBody) console.log('note Template and UI evidence skipped (pass --body-file to check).');

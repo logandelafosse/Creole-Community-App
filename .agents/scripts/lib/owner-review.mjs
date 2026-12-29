@@ -213,7 +213,7 @@ function sections(body) {
 }
 
 /** The rows of the first table in a section, without its header, as lists of cells. */
-export function rows(section) {
+function rows(section) {
   const lines = section.split('\n').filter((line) => line.trim().startsWith('|'));
   return lines.slice(2).map((line) =>
     line
