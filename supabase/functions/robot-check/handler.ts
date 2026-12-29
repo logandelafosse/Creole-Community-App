@@ -250,7 +250,7 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     return done.ok ? done.value : null;
   };
 
-  /** Not a story: what must be there before one. Still a failed run, so that it is heard. */
+  /** What must be there before a story. Still a failed run, so that it is heard. */
   const notReady = async (code: string): Promise<Result<RobotOutput>> => {
     await finish(await start(JOBS.sign_in), `setup:${code}`, {});
     return err(code);

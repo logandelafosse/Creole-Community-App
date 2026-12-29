@@ -5,8 +5,8 @@
 // account, so signIn() takes only an account that api.robots() listed, and refuses one whose
 // address isn't a robot's.
 //
-// Nothing a robot reads leaves this file: Home becomes a count, a profile and a post a yes
-// or no. Tokens, codes and addresses are in no log and no error.
+// Nothing a robot reads leaves this file, only a count or a yes or no. Tokens, codes and
+// addresses are in no log and no error.
 
 import { callRpc, rpcErrorCode, type RpcCall, type RpcError } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';

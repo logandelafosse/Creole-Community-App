@@ -39,9 +39,9 @@ A story that takes longer than 30 seconds has failed. Mails from the sign-in cod
 
 ## Changing the pace
 
-`select ops.robots_every(60);` makes it once an hour. Any number of minutes from 5 to 1440 works, and 0 turns the robots off. Nothing else is needed: the time after which missing runs alert moves with it.
+`select ops.robots_every(60);` makes it once an hour. Any number of minutes from 5 to 1440 works, in steps of 5, and 0 turns the robots off. The time after which missing runs alert moves with it, to 3 paces and 5 minutes. When you make the robots faster, that check can fail once until the next run.
 
-The more members use the app, the more their own use tells us, and the slower the robots can go. A slower pace means that you hear of a break later, at most one pace and about 7 minutes. After a story's first failure the next try comes 5 minutes later at any pace.
+The more members use the app, the more their own use tells us, and the slower the robots can go. A slower pace means that you hear of a break later, at most one pace and about 7 minutes. After a story's first failure, or a run that was cut off, the next try comes 5 minutes later at any pace. While signing in fails, a story that failed once before can keep the tries at every 5 minutes. To try again right after a fix, turn the robots off and on.
 
 ## Turning the robots on
 

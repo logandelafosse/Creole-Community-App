@@ -36,8 +36,7 @@ begin
     raise exception 'kv:invalid';
   end if;
   update kernel.config c set value = to_jsonb(minutes) where c.key = 'ops.robot_minutes';
-  -- Switched on, the checks start afresh: a failure from before the break would alert again
-  -- at once, and a run from before it would look late.
+  -- Switched on, the checks start afresh: what is from before the break would alert at once.
   if minutes > 0 then
     delete from kernel.job_runs r using ops.expectations e
     where e.key like 'job\_robot\_%' and not e.watched and r.job = e.subject;
@@ -51,8 +50,8 @@ begin
 end
 $$;
 
--- Cron asks every 5 minutes. A try is due when the last is old enough, and right after a
--- story's first failure: a slow pace must not make the second one, which alerts, wait.
+-- Cron asks every 5 minutes. A try is due when the last is old enough, and right after one
+-- that was cut off or a story's first failure, so that a slow pace delays no alert.
 create function ops.robot_due()
 returns boolean
 language sql
@@ -65,7 +64,10 @@ as $$
       where r.job = 'robot-sign-in' and r.started_at > now() - make_interval(mins => v.every - 2))
     or exists (
       select from ops.expectations e, ops.run_check(e) c
-      where e.key like 'job\_robot\_%' and c.status = 'warn' and c.detail = 'failed_runs'))
+      where e.key like 'job\_robot\_%' and c.status = 'warn' and c.detail = 'failed_runs')
+    or exists (
+      select from kernel.job_runs r where r.job like 'robot-%' and r.status = 'running'
+        and r.started_at between now() - interval '9 minutes' and now() - interval '4 minutes'))
   from kernel.config_int('ops.robot_minutes', 0) v (every)
 $$;
 

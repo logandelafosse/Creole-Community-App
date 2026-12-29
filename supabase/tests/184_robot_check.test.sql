@@ -1,7 +1,7 @@
 -- 0157: the pace, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(44);
+select plan(50);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -41,10 +41,11 @@ $$;
 -- Off ---------------------------------------------------------------------------------------------
 
 select is(pg_temp.told(), '{"enabled": false}'::jsonb, 'a new project has the robots off');
-select is(ops.robot_check_tick(), null, 'and nothing calls the function');
+select ok(not ops.robot_due(), 'and no run is due');
 select is(pg_temp.result('job_robot_sign_in'), 'skip:ticket:not_recorded', 'or watches for its runs');
 select throws_ok('select ops.robots_every(null)', 'P0001', 'kv:invalid', 'the pace is a number');
 select throws_ok('select ops.robots_every(4)', 'P0001', 'kv:invalid', 'cron asks every 5 minutes');
+select throws_ok('select ops.robots_every(1441)', 'P0001', 'kv:invalid', 'and a day is the slowest');
 select matches(pg_temp.as_account(tests.make_member(), 'select api.robots()::text'),
   'permission denied', 'a member can''t ask about the robots');
 select matches(pg_temp.as_account(tests.make_member(), 'select ops.robots_every(15)::text'),
@@ -92,6 +93,50 @@ select pg_temp.runs('robot-home', 'ok', 'failed');
 select ok(ops.robot_due(), 'a story''s first failure is tried again at once');
 select pg_temp.runs('robot-home', 'ok', 'failed', 'failed');
 select ok(not ops.robot_due(), 'and not a second time, once it has alerted');
+select pg_temp.runs('robot-home', 'ok');
+select pg_temp.runs('robot-block', 'running');
+select pg_temp.last_run('robot-block', '4 minutes 50 seconds');
+select ok(ops.robot_due(), 'nor does one that was cut off wait');
+select pg_temp.last_run('robot-block', '9 minutes 50 seconds');
+select ok(not ops.robot_due(), 'and it too gets one early try');
+delete from kernel.job_runs where job = 'robot-block';
+select pg_temp.runs('dispatch-events', 'ok', 'failed');
+select ok(not ops.robot_due(), 'another job''s failure is nothing to the robots');
+
+-- What calls the function, with a stand-in for the two extensions that this database lacks.
+create temp table called (address text);
+do $$
+begin
+  if to_regclass('vault.decrypted_secrets') is null then
+    create schema if not exists vault;
+    create schema if not exists net;
+    create table vault.decrypted_secrets (name text, decrypted_secret text);
+    create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+    returns bigint language sql as
+      'insert into called values ($1 || '' '' || ($3 ->> ''x-kv-cron-secret'')); select 1::bigint';
+  end if;
+end $$;
+select ops.robot_check_tick() as _ \gset
+delete from kernel.job_runs where job = 'robot-sign-in';
+select ops.robot_check_tick() as _ \gset
+select is((select count(*) from called), 0::bigint, 'without the secrets nothing is called');
+select set_config('test.stand_in', (to_regclass('vault.secrets') is null)::text, true) as _ \gset
+do $$
+begin
+  if current_setting('test.stand_in')::boolean then
+    insert into vault.decrypted_secrets
+    values ('kv_functions_url', 'https://x/'), ('kv_cron_secret', 's'), ('other', 'z');
+  end if;
+end $$;
+select ops.robot_check_tick() as _ \gset
+select pg_temp.runs('robot-sign-in', 'ok');
+select ops.robot_check_tick() as _ \gset
+select case when current_setting('test.stand_in')::boolean
+  then is((select string_agg(address, ',') from called), 'https://x/robot-check s',
+    'with them, once: when a run is due and not again right after')
+  else skip('the real vault is here', 1) end;
+
+select pg_temp.runs('robot-home', 'ok', 'failed', 'failed');
 select ops.robots_every(240) as _ \gset
 select is(
   (select row(warn_after, fail_after, watched)::text from ops.expectations
