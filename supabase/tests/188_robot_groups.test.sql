@@ -1,7 +1,7 @@
 -- 0163: what the robots do together (join, going, report) works by the app's own rules, and
 -- what a try leaves behind is put right.
 begin;
-select plan(18);
+select plan(19);
 
 select ops.robots_every(15) as _ \gset
 select tests.make_account() as w, tests.make_account() as r, tests.make_account() as k \gset
@@ -79,10 +79,14 @@ select 'post', e.post_id, 'global', null from events.events e where e.event_id =
 select ops.robots_tidy() as n \gset young_
 select is(:'young_n'::integer, 0, 'nothing of today''s is cleared');
 update events.events set created_at = now() - interval '21 hours';
-update content.posts set created_at = created_at - interval '21 hours';
+update content.posts p set created_at = now() - interval '21 hours'
+  -- An event's post that is older than the post that stays is still not the one that stays.
+  - case when p.subject_type is null then interval '0' else interval '1 minute' end;
 update moderation.cases set opened_at = now() - interval '21 hours';
 select ops.robots_tidy() as n \gset old_
 select is(:'old_n'::integer, 4, 'then the event, its post, the open report and the reported post go');
+select is((select count(*) from moderation.hidden_subjects h where h.subject_id = :'p_id'), 0::bigint,
+  'with the note that one of them was hidden');
 select is((select count(*) from events.events e where e.event_id = :'mine_id'), 1::bigint,
   'a member''s event stays');
 select is(

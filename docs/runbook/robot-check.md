@@ -4,7 +4,7 @@ Checks `job_robot_leak` (level page), and `job_robot_sign_in`, `job_robot_home`,
 
 ## What it means
 
-The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes, or at the pace you set ([Changing the pace](#changing-the-pace)). Two of our [robots](../architecture.md#robots) try what members do, the way the app does it. Signing in, Home and the block are quick and go with every run. The seven that write go once a day, and [right after an update](#after-an-update). The check that fails names what broke, so take it as "members can't do this either" until you know better.
+The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes, or at the pace you set ([Changing the pace](#changing-the-pace)). Our [robots](../architecture.md#robots) try what members do, the way the app does it. Signing in, Home and the block are quick and go with every run. The seven that write go once a day, and [right after an update](#after-an-update). The check that fails names what broke, so take it as "members can't do this either" until you know better.
 
 | Check | What the robots try | `job_runs` name |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ A story that takes longer than 30 seconds has failed. A try over a daily limit i
    - `check:...`: after the block, a look at the profiles or the post got no answer.
    - `check:leak`: see `robot-leak`, whose `error` lists what still showed: `writer` or `reader` (the profile), or `post`. `retried` 0 in `stats` means that there was no time for a second look, so if someone had started a run by hand at the same moment, it may be a false alarm.
    - `undo:...`: the block couldn't be taken back. The next run tries again.
-   - For the seven that write: `upload:...` is the photo's way to Storage, `make:...`, `open:...` and `send:...` the writing itself, and `delete:...` the deleting. `see:not_seen` and `open:not_seen` mean that it was saved but the other robot can't see it, and `delete:still_seen` that it can after the deleting. A run started by hand at the same moment as another can cause a `not_seen`: try once more.
+   - For the seven that write: `upload:...` is the photo's way to Storage, `make:...`, `open:...` and `send:...` the writing itself, and `delete:...` the deleting. `see:not_seen` and `open:not_seen` mean that it was saved but the other robot can't see it, and `delete:still_seen` that it can after the deleting. A run started by hand at the same moment as another can cause a `not_seen`, or `leave:still_seen` for joining: try once more.
    - `keeper:...`: the robot that runs the group couldn't sign in. `go:...` is saying that one goes, `cancel:...` the cancelling, `report:...` the report itself, and `hide:...` the deciding. `leave:...`, `ask:...` and `let_in:...` are the steps of joining, and `in:not_seen` means that the robot was let in and still isn't a member. A robot that is left outside is put back by the next run.
 2. `unknown` can mean that our own code broke. Then Sentry has an error of `robot-check` with the file and line, and the function's log has `handler_threw`.
 3. The function's log says `robots_not_made` with `left` above 0: that many new accounts could be neither listed nor deleted. After `setup:timeout` there may be some too, with no line in the log. No member sees them. Find them with `select id, created_at from auth.users where email like 'robot-%@robots.invalid' and id not in (select account_id from identity.robots);` and delete them in the dashboard.

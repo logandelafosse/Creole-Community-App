@@ -116,8 +116,10 @@ function setup(world: World = {}) {
       calls.push(`${name} reports ${post}`);
       return Promise.resolve(ok(null));
     },
-    findCase: (_group, post) =>
-      Promise.resolve(ok(calls.includes(`reader reports ${post}`) ? 'case' : null)),
+    findCase: (group, post) =>
+      Promise.resolve(
+        ok(group === 'group' && calls.includes(`reader reports ${post}`) ? 'case' : null),
+      ),
     hide: (caseId) => {
       calls.push(`${name} hides what ${caseId} is about`);
       there.delete('new-post');
@@ -757,6 +759,7 @@ Deno.test('where an event, a report or a request to join stops is named', async 
     ['going', { reader: { sayGoing: down } }, 'go:network'],
     ['going', { writer: { countGoing: none } }, 'see:not_seen'],
     ['going', { writer: { countGoing: () => Promise.resolve(ok(0)) } }, 'see:not_seen'],
+    ['going', { writer: { countGoing: () => Promise.resolve(ok(2)) } }, 'see:not_seen'],
     ['going', { writer: { cancelEvent: down } }, 'cancel:network'],
     ['report', { keeper: { gate: down } }, 'keeper:gate:network'],
     ['report', { reader: { report: down } }, 'report:network'],
@@ -779,6 +782,20 @@ Deno.test('where an event, a report or a request to join stops is named', async 
     const gone = t.calls.filter((c) => / cancels | deletes /.test(c)).length;
     assertEquals(gone, code === 'cancel:network' ? 0 : made, code);
   }
+});
+
+Deno.test('a keeper that gets in too late is signed out, and nobody leaves the group', async () => {
+  const t = setup();
+  const { signIn } = t.adapter;
+  t.adapter.signIn = async (robot) => {
+    if (robot.account_id === 'keeper-account') await wait(60);
+    return signIn(robot);
+  };
+  await handle(['join'], t.adapter);
+  assertEquals(t.runs.slice(1), ['robot-join: timeout']);
+  await wait(60);
+  assertEquals(t.calls.at(-1), 'keeper leaves');
+  assertEquals(t.calls.includes('reader leaves group'), false);
 });
 
 Deno.test('the keeper signs in once, and not for what doesn’t need it', async () => {

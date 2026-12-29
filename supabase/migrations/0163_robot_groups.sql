@@ -38,6 +38,7 @@ begin
   insert into groups.memberships (group_id, actor_id, role)
   select the_group, actors.actor_of(r.account_id), 'member' from identity.robots r
   where the_group is not null and r.job <> 'keeper'
+    and actors.actor_of(r.account_id) is not null
   on conflict do nothing;
   return jsonb_build_object(
     'enabled', true,
@@ -82,7 +83,7 @@ as $$
     order by e.key) end
 $$;
 
--- As 0161 left it, with events and reports.
+-- As 0161 left it, with events and reports, and what moderation kept about what is gone.
 create or replace function ops.robots_tidy()
 returns integer
 language plpgsql
@@ -92,6 +93,7 @@ declare
   old constant timestamptz := now() - interval '20 hours';
   stays constant uuid := (ops.robots() ->> 'post_id')::uuid;
   removed integer;
+  gone uuid[];
   total integer := 0;
 begin
   delete from messaging.messages m
@@ -103,11 +105,14 @@ begin
   get diagnostics removed = row_count;
   total := total + removed;
 
-  delete from content.comments c using content.posts p
-  where p.post_id = c.post_id and groups.is_robots(p.group_id) and c.created_at < old
-    and identity.is_robot(c.account_id);
-  get diagnostics removed = row_count;
-  total := total + removed;
+  with d as (
+    delete from content.comments c using content.posts p
+    where p.post_id = c.post_id and groups.is_robots(p.group_id) and c.created_at < old
+      and identity.is_robot(c.account_id)
+    returning c.comment_id)
+  select coalesce(array_agg(d.comment_id), '{}') into gone from d;
+  perform moderation.forget_subjects('comment', gone);
+  total := total + cardinality(gone);
 
   delete from events.events e
   where groups.is_robots(e.group_id) and e.created_at < old and identity.is_robot(e.account_id);
@@ -121,10 +126,13 @@ begin
   get diagnostics removed = row_count;
   total := total + removed;
 
-  delete from content.posts p
-  where groups.is_robots(p.group_id) and p.created_at < old and identity.is_robot(p.account_id)
-    and p.post_id is distinct from stays;
-  get diagnostics removed = row_count;
-  return total + removed;
+  with d as (
+    delete from content.posts p
+    where groups.is_robots(p.group_id) and p.created_at < old and identity.is_robot(p.account_id)
+      and p.post_id is distinct from stays
+    returning p.post_id)
+  select coalesce(array_agg(d.post_id), '{}') into gone from d;
+  perform moderation.forget_subjects('post', gone);
+  return total + cardinality(gone);
 end
 $$;

@@ -938,7 +938,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `ops.robot_check_tick(text[])` | none |
 | `ops.robot_due()` | none |
 | `ops.robot_stories_due()` | none |
-| `ops.robots()` | `actors.actor_of x3`, `actors.hidden_robot`, `groups.is_robots`, `moderation.is_hidden('post')` |
+| `ops.robots()` | `actors.actor_of x4`, `actors.hidden_robot`, `groups.is_robots`, `moderation.is_hidden('post')` |
 | `ops.robots_every(integer)` | `kv:invalid` |
 | `ops.robots_tidy()` | `actors.actor_of`, `groups.is_robots x3`, `identity.is_robot x4` |
 | `ops.robots_try(text[])` | `kv:invalid` |
