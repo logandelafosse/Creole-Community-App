@@ -79,6 +79,10 @@ select actors.actor_of(:'w_id') as actor \gset w_
 select actors.actor_of(:'r_id') as actor \gset r_
 select actors.actor_of(:'k_id') as actor \gset k_
 
+-- As if they were on Find people's list, so that something has to keep them off it.
+update actors.member_profiles set professions = array['cook']
+where actor_id in (:'w_actor', :'r_actor', :'k_actor');
+
 -- What the robots do -----------------------------------------------------------------------------
 
 select pg_temp.as_account(:'v_id', format(
@@ -154,6 +158,7 @@ insert into checked values
   ('api.list_messages(uuid,timestamp with time zone,uuid)', array[format('%L', :'w_conv')]),
   ('api.list_notifications(timestamp with time zone,uuid)', array['']),
   ('api.list_organizations(text,text,text)', array['', 'search => ''Robot''']),
+  ('api.list_people(text,text,boolean,text)', array['', 'search => ''Robot''']),
   ('api.list_pending_accounts()', array['']),
   ('api.list_queue(text,uuid,text)', array['''global'', null', format('''group'', %L', :'g_id')]),
   ('api.list_staff(text)', array['', '''Robot''']),
@@ -251,6 +256,7 @@ select is(pg_temp.found_by(:'r_id'), array[
   'api.list_conversations(timestamp with time zone,uuid)',
   'api.list_events(text,uuid,text)',
   'api.list_messages(uuid,timestamp with time zone,uuid)',
+  'api.list_people(text,text,boolean,text)',
   'api.media_view',
   'api.my_actors',
   'api.my_profile',

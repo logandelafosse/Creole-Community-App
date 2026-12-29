@@ -6,6 +6,8 @@ import { Term } from '@kv/localization/native';
 import { Avatar, Button, Chip, Input, Text } from '@kv/ui/native';
 import { View } from 'react-native';
 
+import { ProfessionField } from './ProfessionField';
+
 import { KV_LEVELS, type KvLevel } from '../levels';
 import {
   PROFILE_LIMITS,
@@ -145,6 +147,12 @@ export function ProfileForm({
         value={draft.place}
         onChangeText={(v) => set('place', v)}
         error={fieldError(errors, 'place')}
+      />
+
+      <ProfessionField
+        value={draft.professions}
+        onChange={(next) => set('professions', next)}
+        disabled={busy}
       />
 
       <View className="gap-2">

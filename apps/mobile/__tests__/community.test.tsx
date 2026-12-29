@@ -50,6 +50,21 @@ describe('GroupsBrowser', () => {
     expect(onStartGroup).toHaveBeenCalled();
   });
 
+  test('Find people opens the list of members by profession', async () => {
+    const onPeople = jest.fn();
+    await render(
+      <GroupsBrowser
+        client={fakeClient(() => ok([])).client}
+        onOpenGroup={jest.fn()}
+        onEvents={jest.fn()}
+        onStartGroup={jest.fn()}
+        onPeople={onPeople}
+      />,
+    );
+    await fireEvent.press(screen.getByTestId('community-people'));
+    expect(onPeople).toHaveBeenCalled();
+  });
+
   test('lists every group to start with and opens one', async () => {
     const { client, rpc } = fakeClient(() =>
       ok([

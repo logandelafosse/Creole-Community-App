@@ -5,7 +5,7 @@
 -- scripts/db/perf-baseline.sql runs the same seed at launch size and prints
 -- time and buffers per call.
 begin;
-select plan(10);
+select plan(12);
 
 \set n_members 200
 \set n_posts 4000
@@ -106,6 +106,36 @@ select is(pg_temp.mute_reads(:'v_id', 'select * from api.my_muted()'),
 select is(pg_temp.mute_reads(:'v_id', format('select * from api.my_muted(%L, %L, 10)',
     '2026-12-01 00:40Z', gen_random_uuid())),
   '{"rows": 10, "seq": 0, "recent": 1}', 'and the next one from its cursor');
+
+-- Find people (0167): 5,000 members on the list, read a page at a time in the index's order.
+insert into actors.actors (actor_id, kind)
+select ('00000000-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, 'page'
+from generate_series(1, 5000) i;
+insert into actors.member_profiles (actor_id, display_name, professions)
+select ('00000000-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, 'Person ' || i, array['cook']
+from generate_series(1, 5000) i;
+analyze actors.actors, actors.member_profiles;
+
+create function pg_temp.people_reads(account uuid, sql text) returns jsonb
+language plpgsql as $$
+declare
+  n integer;
+  seq bigint := pg_stat_get_xact_numscans('actors.member_profiles'::regclass);
+  idx bigint := pg_stat_get_xact_numscans('actors.member_profiles_people'::regclass);
+begin
+  perform tests.set_member(account);
+  execute format('select count(*) from (%s) q', sql) into n;
+  perform tests.reset_role();
+  return jsonb_build_object('rows', n,
+    'seq', pg_stat_get_xact_numscans('actors.member_profiles'::regclass) - seq,
+    'people', pg_stat_get_xact_numscans('actors.member_profiles_people'::regclass) - idx);
+end $$;
+
+select is(pg_temp.people_reads(:'v_id', 'select * from api.list_people(''cook'')'),
+  '{"rows": 30, "seq": 0, "people": 1}', 'Find people reads a page through member_profiles_people');
+select tests.as_account(:'v_id', 'select max(next_cursor) from api.list_people(''cook'')') as cursor \gset
+select is(pg_temp.people_reads(:'v_id', format('select * from api.list_people(''cook'', cursor => %L)', :'cursor')),
+  '{"rows": 30, "seq": 0, "people": 1}', 'and the next one from its cursor');
 
 select * from finish();
 rollback;

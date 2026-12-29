@@ -137,9 +137,10 @@ const SAMPLE_ACTORS = [
   ...a,
   avatar_media_id: null,
   bio: null,
-  place: null,
-  languages: null,
-  kv_level: null,
+  place: a.kind === 'member' ? 'St. Landry' : null,
+  languages: a.kind === 'member' ? ['lou', 'en'] : null,
+  kv_level: a.kind === 'member' ? 'fluent' : null,
+  professions: a.kind === 'member' ? ['plumber', 'musician'] : [],
   description: null,
   organization_type: null,
   contact: null,
@@ -632,6 +633,23 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       if (state !== 'active') return err('not_active');
       profile = { ...profile, ...(args.patch as Args), setup_done: true };
       return ok(null);
+    },
+    // Sample Member, and the tester once they choose a profession.
+    list_people: (args) => {
+      const mine = { ...SAMPLE_ACTORS[0], place: null, languages: [], kv_level: null, ...profile };
+      return ok(
+        [SAMPLE_ACTORS[0], { ...mine, actor_id: me, name: profile.display_name }].filter(
+          (p) =>
+            p?.name &&
+            !blockedWith(String(p.actor_id)) &&
+            ((profile.professions as string[] | undefined)?.length || p.actor_id !== me) &&
+            (!args.profession || p.professions?.includes(String(args.profession))) &&
+            (!args.speaks_kv || (p.languages as string[] | null)?.includes('lou')) &&
+            `${String(p.name)} ${p.place ?? ''}`
+              .toLowerCase()
+              .includes(String(args.search ?? '').toLowerCase()),
+        ),
+      );
     },
     submit_age_check: (args) => {
       if (state !== 'pending_age') return err('invalid_transition');

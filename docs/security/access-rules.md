@@ -85,6 +85,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.list_notifications(timestamp with time zone, uuid)` | the owner's rights |
 | `api.list_organizations(text, text, text)` | the owner's rights |
 | `api.list_pending_accounts()` | the owner's rights |
+| `api.list_people(text, text, boolean, text)` | the owner's rights |
 | `api.list_queue(text, uuid, text)` | the owner's rights |
 | `api.list_sign_in_methods()` | the caller's rights |
 | `api.list_staff(text)` | the owner's rights |
@@ -421,6 +422,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `actors.hidden_robot(uuid, uuid)` | none |
 | `actors.list_claims(uuid, text)` | `identity.require_participant`, `moderation.global_authority`, `kv:forbidden`, `kv:invalid` |
 | `actors.list_organizations(uuid, text, text, text)` | `actors.actor_of`, `graph.follows`, `graph.hidden_between`, `identity.require_participant`, `moderation.is_hidden('profile')`, `kv:invalid` |
+| `actors.list_people(uuid, text, text, boolean, text)` | `actors.actor_of`, `graph.hidden_between`, `identity.require_participant`, `moderation.is_hidden('profile')` |
 | `actors.on_account_state()` | none |
 | `actors.profile_owner(uuid)` | none |
 | `actors.profile_scope(uuid)` | none |
@@ -513,6 +515,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.list_notifications(timestamp with time zone, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_organizations(text, text, text)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_pending_accounts()` | `identity.require_admin` |
+| `api.list_people(text, text, boolean, text)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.list_queue(text, uuid, text)` | `auth.uid x2`, `moderation.list_queue`, `kv:unauthenticated` |
 | `api.list_sign_in_methods()` | none |
 | `api.list_staff(text)` | `identity.is_robot`, `identity.require_admin`, `identity.require_participant`, `kv:invalid` |

@@ -13,6 +13,7 @@ const member: Actor = {
   place: 'Lafayette',
   languages: ['lou', 'en', 'xx'],
   kvLevel: 'learning',
+  professions: ['plumber', 'musician'],
   description: null,
   organizationType: null,
   contact: {},
@@ -30,6 +31,7 @@ describe('ActorHeader', () => {
     );
     expect(screen.getByRole('header', { name: 'Rosa' })).toBeTruthy();
     expect(screen.getByText('Lafayette')).toBeTruthy();
+    expect(screen.getByText('Plumber, Musician')).toBeTruthy();
     expect(screen.getByText('I teach at the library.')).toBeTruthy();
     expect(screen.getByText('English')).toBeTruthy();
     expect(screen.getByText('Learning')).toBeTruthy();
@@ -47,6 +49,7 @@ describe('ActorHeader', () => {
           bio: 'not shown',
           place: null,
           languages: [],
+          professions: [],
           kvLevel: null,
           description: 'A dance hall in Eunice.',
         }}
@@ -56,5 +59,6 @@ describe('ActorHeader', () => {
     expect(screen.getByText('A dance hall in Eunice.')).toBeTruthy();
     expect(screen.queryByText('not shown')).toBeNull();
     expect(screen.queryByText('Lafayette')).toBeNull();
+    expect(screen.queryByTestId('actor-professions')).toBeNull();
   });
 });

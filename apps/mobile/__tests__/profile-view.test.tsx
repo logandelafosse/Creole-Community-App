@@ -64,6 +64,7 @@ const me = {
   place: null,
   languages: [],
   kvLevel: null,
+  professions: [],
   setupDone: true,
 };
 

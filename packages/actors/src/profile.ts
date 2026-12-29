@@ -4,12 +4,19 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 
 import { KV_LEVELS, type KvLevel } from './levels';
+import { isProfession, type Profession } from './professions';
 
 /** Languages a member can say they use, as ISO 639 codes (lou is Kouri-Vini). */
 export const SPOKEN_LANGUAGES = ['lou', 'fr', 'en', 'es'] as const;
 export type SpokenLanguage = (typeof SPOKEN_LANGUAGES)[number];
 
-export const PROFILE_LIMITS = { name: 60, bio: 500, place: 80, languages: 10 } as const;
+export const PROFILE_LIMITS = {
+  name: 60,
+  bio: 500,
+  place: 80,
+  languages: 10,
+  professions: 3,
+} as const;
 
 export type MyProfile = {
   actorId: string;
@@ -19,6 +26,7 @@ export type MyProfile = {
   place: string | null;
   languages: string[];
   kvLevel: KvLevel | null;
+  professions: Profession[];
   /** The sign-up step was finished or skipped. */
   setupDone: boolean;
 };
@@ -30,6 +38,7 @@ export type ProfileDraft = {
   place: string;
   languages: string[];
   kvLevel: KvLevel | null;
+  professions: Profession[];
   avatarMediaId: string | null;
 };
 
@@ -46,6 +55,7 @@ export function draftOf(profile: MyProfile | null): ProfileDraft {
     place: profile?.place ?? '',
     languages: profile?.languages ?? [],
     kvLevel: profile?.kvLevel ?? null,
+    professions: profile?.professions ?? [],
     avatarMediaId: profile?.avatarMediaId ?? null,
   };
 }
@@ -69,6 +79,7 @@ type Patch = {
   place?: string | null;
   languages?: string[];
   kv_level?: KvLevel | null;
+  professions?: Profession[];
   avatar_media_id?: string | null;
 };
 
@@ -87,6 +98,7 @@ export function profilePatch(before: MyProfile | null, draft: ProfileDraft): Pat
   if (text(draft.place) !== text(was.place)) patch.place = text(draft.place);
   if (!sameSet(draft.languages, was.languages)) patch.languages = [...new Set(draft.languages)];
   if (draft.kvLevel !== was.kvLevel) patch.kv_level = draft.kvLevel;
+  if (!sameSet(draft.professions, was.professions)) patch.professions = draft.professions;
   if (draft.avatarMediaId !== was.avatarMediaId) patch.avatar_media_id = draft.avatarMediaId;
   return patch;
 }
@@ -105,6 +117,7 @@ export async function getMyProfile(client: Client): Promise<Result<MyProfile>> {
     place: row.place,
     languages: row.languages ?? [],
     kvLevel: isLevel(row.kv_level) ? row.kv_level : null,
+    professions: (row.professions ?? []).filter(isProfession),
     setupDone: row.setup_done ?? false,
   });
 }

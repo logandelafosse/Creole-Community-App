@@ -4,9 +4,12 @@
 import { err, ok, type Client, type Database, type Result } from '@kv/kernel';
 
 import { KV_LEVELS, type KvLevel } from './levels';
+import { isProfession, type Profession } from './professions';
 import { pagePatch, validatePage, type PageDraft } from './pages';
 
 export { KV_LEVELS, type KvLevel } from './levels';
+export { PROFESSIONS, type Profession } from './professions';
+export { listPeople, type People, type PeopleFilter, type PersonCard } from './people';
 
 export type ActorKind = 'member' | 'page';
 
@@ -20,6 +23,8 @@ export type Actor = {
   place: string | null;
   languages: string[];
   kvLevel: KvLevel | null;
+  /** What a member does for work; empty for a page. */
+  professions: Profession[];
   description: string | null;
   organizationType: string | null;
   contact: Record<string, string>;
@@ -55,6 +60,7 @@ export function toActor(row: ActorRow): Actor | null {
     place: row.place,
     languages: row.languages ?? [],
     kvLevel: isLevel(row.kv_level) ? row.kv_level : null,
+    professions: (row.professions ?? []).filter(isProfession),
     description: row.description,
     organizationType: row.organization_type,
     contact: textMap(row.contact),

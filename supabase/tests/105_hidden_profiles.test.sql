@@ -36,7 +36,7 @@ select actors.actor_of(:'v_id') as v_actor, actors.actor_of(:'h_id') as h_actor 
 -- group chat, a group, an event they organize.
 select pg_temp.as_account(:'h_id', format(
   'select api.update_my_profile(%L) is not null',
-  jsonb_build_object('display_name', :'marker'))) as _ \gset
+  jsonb_build_object('display_name', :'marker', 'professions', array['nurse']))) as _ \gset
 select gen_random_uuid() as avatar \gset
 insert into media.media (media_id, owner_account_id, purpose, bucket, path, width, height, bytes)
 values (:'avatar', :'h_id', 'avatar', 'media', :'h_id' || '/' || :'avatar', 64, 64, 100);
@@ -100,6 +100,7 @@ insert into checked values
      format('select to_jsonb(r) from api.list_join_requests(%L) r', :'grp')),
   ('api.list_organizations(text,text,text)',
      'select to_jsonb(r) from api.list_organizations() r'),
+  ('api.list_people(text,text,boolean,text)', 'select to_jsonb(r) from api.list_people() r'),
   ('api.actor_groups(uuid)', format('select to_jsonb(r) from api.actor_groups(%L) r', :'h_actor')),
   ('api.postable_groups()', 'select to_jsonb(r) from api.postable_groups() r'),
   ('api.get_group(uuid)', format('select to_jsonb(r) from api.get_group(%L) r', :'grp')),
