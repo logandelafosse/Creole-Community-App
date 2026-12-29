@@ -132,8 +132,8 @@ describe('outside services', () => {
   });
 
   test('a sign adds and removes who uses a service', () => {
-    const uses = { [PING]: "import { send } from '../_shared/sentry.ts';" };
-    expect(drawn(uses)).toContain('f_ping --> s_Health_alerts');
+    const uses = { [PING]: "import { send } from '../_shared/apple.ts';" };
+    expect(drawn(uses)).toContain('f_ping --> s_Apple_sign_in');
     expect(drawn({ [LIBRARY]: "import * as N from 'expo-notifications';" })).toMatch(
       /^\| \[Expo\].*`packages\/library`/m,
     );

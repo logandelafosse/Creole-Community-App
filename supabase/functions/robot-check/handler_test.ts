@@ -40,6 +40,7 @@ function setup(world: World = {}) {
   let blocked = false;
   let time = 0;
   const jobs: string[] = [];
+  const broke: string[] = [];
   const told = world.told ?? [ok(ROBOTS)];
 
   const member = (name: 'reader' | 'writer'): SignedIn => ({
@@ -84,6 +85,7 @@ function setup(world: World = {}) {
       runs.push(`${jobs[run]}: ${code ?? 'ok'}`);
       return Promise.resolve();
     },
+    storyFailed: (story, code) => broke.push(`${story} ${code}`),
     sendMetrics: (sent) => {
       metrics.push(...sent);
       return Promise.resolve(true);
@@ -94,7 +96,7 @@ function setup(world: World = {}) {
     metrics
       .filter((m) => m.name === 'story')
       .map(({ words }) => `${words?.story} ${words?.outcome} ${words?.code}`);
-  return { adapter, calls, runs, leakStats, metrics, counted, isBlocked: () => blocked };
+  return { adapter, calls, runs, broke, leakStats, metrics, counted, isBlocked: () => blocked };
 }
 
 Deno.test('it takes no input', () => {
@@ -208,6 +210,8 @@ Deno.test('a broken sign-in is the only story that fails', async () => {
   );
   assertEquals(t.runs, ['robot-sign-in: writer:gate:rules_not_accepted']);
   assertEquals(t.counted(), ['sign_in failed rules_not_accepted']);
+  // The logs get the step too.
+  assertEquals(t.broke, ['sign_in writer:gate:rules_not_accepted']);
   assertEquals(t.calls, ['reader leaves', 'writer leaves']);
 });
 

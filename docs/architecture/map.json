@@ -66,7 +66,8 @@
       "signs": ["calendar.google.com", "expo-calendar"]
     },
     "Health alerts": {
-      "signs": ["ntfy.sh", "_shared/sentry.ts"]
+      "signs": ["ntfy.sh"],
+      "usedBy": ["robot-check"]
     },
     "Photo backup": {
       "signs": ["api.backblazeb2.com"]

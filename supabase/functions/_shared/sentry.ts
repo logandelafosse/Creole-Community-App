@@ -107,6 +107,10 @@ const METRICS = {
 /** What KV_ENVIRONMENT may be; anything else goes as unknown. */
 const ENVIRONMENTS = ['dev', 'prod'];
 
+export function environmentWord(environment: string): string {
+  return ENVIRONMENTS.includes(environment) ? environment : 'unknown';
+}
+
 export type MetricName = keyof typeof METRICS;
 
 export interface Metric {
@@ -146,7 +150,7 @@ export function metricsEnvelope(
     ...('unit' in METRICS[name] ? { unit: METRICS[name].unit } : {}),
     value,
     attributes: {
-      'sentry.environment': text(ENVIRONMENTS.includes(environment) ? environment : 'unknown'),
+      'sentry.environment': text(environmentWord(environment)),
       ...Object.fromEntries(Object.entries(words).map(([key, word]) => [key, text(word)])),
     },
   }));
