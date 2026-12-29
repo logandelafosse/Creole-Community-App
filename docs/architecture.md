@@ -2,7 +2,7 @@
 
 This document explains how the Nouzòt app is put together: the client, its packages, the database, and the work that runs in the background. Read it before you make your first change.
 
-For the whole app on one page, as diagrams and tables drawn from the code, see [Map of the app](architecture/map.md). For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
+For the whole app on one page, as diagrams and tables drawn from the code, see [Map of the app](architecture/map.md). For how a change reaches a hosted project, see [From a pull request to dev](deployment.md#from-a-pull-request-to-dev). For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
 
 ## Overview
 
@@ -36,7 +36,32 @@ The app uses [Expo Router](https://docs.expo.dev/router/introduction/), so files
 
 ### The gate
 
-An account moves through *access states* before it can use the app: `pending_age`, then `pending_invite` or `pending_approval` if the sign-up mode asks for one, then `pending_rules`, and then `active`. Three other states cover suspended accounts, accounts waiting for deletion, and people under 18. The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision. A shared link that a visitor opens is remembered, and opens after they get through. When the community publishes new rules, members accept them before they continue. The controller reads the state again after each step, when the app returns to the front, after an admin publishes rules, and when the server refuses a call because of the account's state. A read that fails in the background leaves the member where they are.
+An account moves through *access states* before it can use the app: `pending_age`, then `pending_invite` or `pending_approval` if the sign-up mode asks for one, then `pending_rules`, and then `active`. Three other states cover suspended accounts, accounts waiting for deletion, and people under 18:
+
+<!-- Drawn from: sql identity.advance. Compared: 25143682 -->
+
+```mermaid
+stateDiagram-v2
+  direction TB
+  [*] --> pending_age: Signs in the first time
+  pending_age --> pending_invite: 18 or over, by invite
+  pending_age --> pending_approval: 18 or over, by approval
+  pending_age --> pending_rules: 18 or over, open
+  pending_age --> age_ineligible: Under 18
+  pending_invite --> pending_rules: Enters a code
+  pending_approval --> pending_rules: Admin approves
+  pending_rules --> active: Accepts the rules
+  active --> suspended: Is suspended
+  suspended --> active: Suspension ends
+  active --> deletion_pending: Asks to delete
+  deletion_pending --> [*]: 14 days later, erased
+```
+
+A person can ask to delete the account from any state except `age_ineligible`, and canceling takes them back to the state they came from. The last admin can't ask. An account is also erased when no invite code follows within 7 days, when an admin turns the person down, or 30 days after the age check fails. Before the first step, the app asks for a language. After `active`, it offers the profile step and the suggestions step once each. `identity.advance` in the database makes every change of state, and refuses any other.
+
+The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision.
+
+A shared link that a visitor opens is remembered, and opens after they get through. When the community publishes new rules, members accept them before they continue. The controller reads the state again after each step, when the app returns to the front, after an admin publishes rules, and when the server refuses a call because of the account's state. A read that fails in the background leaves the member where they are.
 
 If the stored session has run out and the app can't renew it because the phone is offline or the server is down, the app shows an error with a Retry button, and keeps the session and any draft.
 
@@ -104,7 +129,24 @@ A read takes one of two paths:
 - **A view in `api`**, for simple lookups such as a profile. The view runs with the caller's permissions, so RLS filters the rows.
 - **A function in `api`**, for everything that needs paging or joins, such as a timeline or a conversation. The function takes the caller's identity from the session and applies the rules itself.
 
-Both paths use the same rule for posts. `content.visible_to` checks the post's state, its author, blocks, moderation, and group membership. A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
+Both paths use the same rule for posts. `content.visible_to` checks the reader's account, the post's state, its author, blocks and mutes, moderation, and group membership:
+
+<!-- Drawn from: sql content.visible_to; sql identity.participation_problem; sql graph.hidden_between; sql groups.sees_past_block; sql graph.sees_past_block; sql graph.hides; sql groups.can_view; sql moderation.is_hidden. Compared: 52bc6235 -->
+
+```mermaid
+flowchart TD
+  read(["A member opens a list"]) --> reader["Is the reader active, with<br/>the current rules accepted?"]
+  reader -->|yes| state["Is the post published,<br/>or held and their own?"]
+  state -->|yes| author["Is the author's<br/>account active?"]
+  author -->|yes| block["Is there a block between<br/>them, or did the reader<br/>mute the author?"]
+  block -->|no| hidden["Did moderation<br/>hide the post?"]
+  block -->|yes| staff["Is the reader staff, and did<br/>only the author block?"]
+  staff -->|yes| hidden
+  hidden -->|no| group["Is it in no group, a public<br/>one, or one they're in?"]
+  group -->|yes| shown(["The database returns it"])
+```
+
+Any other answer leaves the post out, and the app never learns that it exists. Staff here means moderators, admins, and the organizers of the post's group. Moderation is a moderator, an organizer, or automatic screening. Two rules aren't drawn: a post in a group that's no longer active is left out, and so are the posts of [robots](#robots). A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
 
 ### Robots
 
@@ -121,6 +163,8 @@ To replace the robots, delete all three accounts, and the next run makes new one
 ### How a write works
 
 Every database write from the app is a call to a function in `api`. In the client library, that call is named `rpc`. The following diagram shows a member creating a post:
+
+<!-- Drawn from: sql api.create_post; sql content.create_post. Compared: b429bc34 -->
 
 ```mermaid
 sequenceDiagram
@@ -173,6 +217,8 @@ Cancel works while a form is sending. It closes the form but doesn't call the re
 
 An event is a row in `kernel.domain_events` with a type, such as `comment.created`, and IDs. It never contains text that a member wrote.
 
+<!-- Drawn from: sql kernel.dispatch_tick; ts supabase/functions/dispatch-events/handler.ts ROUTES. Compared: c95a3b0c -->
+
 ```mermaid
 flowchart LR
   write["A write"] -->|same transaction| events["kernel.domain_events"]
@@ -215,11 +261,49 @@ The migrations schedule every job with `pg_cron`. Some jobs run SQL only, such a
 
 ## Live messages
 
-Each member's app listens on one private Realtime channel, `inbox:<account ID>`. When someone sends the member a message, the database broadcasts the message's IDs and time on that channel, never its text. The app then fetches the message through `api`, where the usual rules apply. A database policy lets members join only their own channel.
+Each member's app listens on one private Realtime channel, `inbox:<account ID>`. When someone sends the member a message, the database broadcasts the message's IDs and time on that channel, never its text. The app then fetches the message through `api`, where the usual rules apply:
+
+<!-- Drawn from: sql api.send; sql messaging.send; sql messaging.channel_events; sql messaging.broadcast_message; sql messaging.may_join; sql api.list_messages; sql messaging.visible_to; ts packages/messaging/src/index.ts join; ts packages/messaging/src/index.ts watchConversation. Compared: 8ae7b966 -->
+
+```mermaid
+sequenceDiagram
+  participant S as Sender's app
+  participant D as Database
+  participant L as Realtime
+  participant R as Recipient's app
+
+  R->>L: Join inbox:(own account ID)
+  L->>D: May this account join?
+  D-->>L: Yes, its own inbox only
+  S->>D: api.send, with the text
+  D->>D: moderation.admit, then save
+  D->>L: message.sent: IDs and time
+  L-->>R: message.sent: IDs and time
+  R->>D: api.list_messages
+  D-->>R: The text, if they may see it
+```
+
+A database policy lets members join only their own channel. The database decides for each person in the conversation when the message is sent: someone who left, or who has a block with the sender, gets no broadcast. A held message isn't broadcast. A broadcast can be lost while the connection is down, so the app also fetches what's new each time it joins.
 
 ## Photos
 
-In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files, and `photo-backup` keeps a copy of profile, page, group, and post photos outside Supabase (see [Photo backup](runbook/photo-backup.md)). Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
+In the app, only the `media` package uses Storage. On the server, `media-cleanup` and `delete-account` delete files, and `photo-backup`, once it's turned on, keeps a copy of profile, page, group, and post photos outside Supabase (see [Photo backup](runbook/photo-backup.md)). The following diagram shows a photo from the phone to its end:
+
+<!-- Drawn from: ts packages/media/src/index.ts uploadPhoto; sql media.register_media; sql media.orphans; sql media.unregistered_uploads. Compared: 4abc121f -->
+
+```mermaid
+flowchart TD
+  pick["A member picks a photo"] --> prepare["The app makes it smaller<br/>and removes its location"]
+  prepare --> upload["The app uploads it<br/>to its bucket"]
+  upload --> register["api.register_media<br/>checks the files and lists it"]
+  register --> attach["A post, profile, page,<br/>group, claim, or feedback<br/>item keeps its ID"]
+  attach --> open["People open it,<br/>as its bucket allows"]
+  upload -.->|not listed| cleanup["media-cleanup deletes it,<br/>once it's a day old"]
+  register -.->|never used| cleanup
+  attach -.->|not used now| cleanup
+```
+
+Before an upload, the app resizes the photo on the device, saves it as a JPEG, and removes the metadata, which includes location. The app then registers the photo with the database, and other packages keep only the photo's ID.
 
 The app stores profile, page, group, and post photos in two sizes, 240 and 1080 pixels on the longer side, because no screen shows a larger one. It stores claim proof and feedback screenshots once, at up to 2048 pixels.
 

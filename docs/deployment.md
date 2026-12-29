@@ -4,6 +4,31 @@ This document describes how the Nouzòt app gets from the repository to a hosted
 
 Nothing deploys on its own. CI checks each pull request, and merging to `main` doesn't change a hosted project or publish an app.
 
+## From a pull request to dev
+
+The following diagram shows the path of a change to the hosted development project:
+
+<!-- Drawn from: jobs .github/workflows/ci.yml; jobs .github/workflows/pr-gates.yml; jobs .github/workflows/owner-review.yml; jobs .github/workflows/fix-proof.yml; jobs .github/workflows/hosted.yml. Compared: 0a20fb93 -->
+
+```mermaid
+flowchart TD
+  branch["A branch with the change<br/>and its tests"] --> review["Somebody else<br/>reviews exactly that code"]
+  review --> pr["Pull request"]
+  pr --> checks["The checks are green: CI,<br/>pr-gates, and reviewed"]
+  pr --> owner["owner-review is green, after<br/>the owner's Approve,<br/>if it needs one"]
+  checks --> main["Merged into main.<br/>Nothing is deployed yet"]
+  owner --> main
+  main --> job["Someone starts the Hosted<br/>project workflow, for dev"]
+  job --> guard["guard: is the environment<br/>still protected?"]
+  guard --> migrate["migrate:<br/>the database"]
+  guard --> functions["functions:<br/>the server code"]
+```
+
+- A fix has one more check, `fix-proof`. New code needs a new review, and the checks run again. Most changes don't wait for the owner. For the kinds that do, see [Changes that wait for the owner](agents/owner-review.md).
+- Each job is a run of its own, and has its own `guard`. When a change needs both jobs, `migrate` comes first. For all the jobs, see [Run the steps from GitHub](#run-the-steps-from-github).
+- The app on a phone changes only with a new build. See [Build the mobile apps](#build-the-mobile-apps).
+- On the live project, the same jobs also wait for the owner's approval, each time.
+
 ## Environments
 
 | Environment | Backend | App |
@@ -192,7 +217,7 @@ npm run build:testflight -- --auto-submit
 
 The first Android build asks to generate a keystore. Say yes: Expo keeps it, and later builds install as updates only when they use the same one.
 
-The Expo project exists, but no build has been made yet. For the full path from an Expo account to testers, including the App Store and Google Play, see [Beta: from zero to testers posting](beta/README.md).
+Android test builds of Nouzòt (Dev) exist. There's no iPhone build and no store build yet. For the full path from an Expo account to testers, including the App Store and Google Play, see [Beta: from zero to testers posting](beta/README.md).
 
 ## Build the web app
 

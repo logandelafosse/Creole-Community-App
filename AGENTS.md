@@ -28,6 +28,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - `packages/ui`: the UI kit. `packages/catalogs`: string catalogs (English source).
 - `supabase/migrations/`, `supabase/tests/` (pgTAP), `supabase/functions/` (Edge Functions).
 - `README.md` and the pages directly in `docs/` (all but `testing.md`): docs for outside developers, in the Google developer documentation style. Update them in the PR that changes what they describe; `tools/__tests__/dev-docs.test.js` checks their links and paths.
+- Hand-drawn diagrams in the docs: when a change alters what one shows (an account's states, who sees what, the path of a photo, a message, an event or a merge), redraw it in the same PR. When a change adds a path like these, draw it. Keep a diagram to one idea and narrow enough for a phone, and look at it rendered. In `docs/`, the comment above each one names the code it was drawn from; `tools/__tests__/diagrams.test.js` fails when that code changes, and says what to do. Compare the two before you write the new hash. The overview in `README.md` has no hash: check it when a part of the system comes or goes.
 - `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map. `docs/architecture/map.md`: the whole app, drawn from the code.
 
 ## Read and write paths
