@@ -86,6 +86,9 @@ function sections(body) {
 
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').trim();
 
+// A heading, a quote, a list or a folded part.
+const NEW_BLOCK = /^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s|<\/?details|<\/?summary)/i;
+
 const cellsOf = (line) =>
   line
     .trim()
@@ -98,24 +101,24 @@ const cellsOf = (line) =>
  * the first row that belongs to no such table, which would otherwise go unread.
  */
 function provenRows(section) {
-  const lines = section.split(/\r?\n/);
+  // What stands in a code block is no table.
+  const lines = section.replace(/^ *(```|~~~)[^]*?^ *\1.*$/gm, '').split(/\r?\n/);
   const isRule = (line = '') =>
     line.includes('|') && cellsOf(line).every((cell) => /^:?-+:?$/.test(cell));
   const found = [];
   let stray;
   for (let i = 0; i < lines.length; i++) {
     const header = cellsOf(lines[i]);
-    const proof = isRule(lines[i + 1])
-      ? header.findIndex((cell) => /^\W*proof\W*$/i.test(cell))
-      : -1;
-    if (proof < 1) {
-      if (lines[i].trim().startsWith('|')) stray ??= lines[i].trim();
+    const starts = isRule(lines[i + 1]) && lines[i].includes('|');
+    const proof = starts ? header.findIndex((cell) => /^\W*proofs?\b/i.test(cell)) : -1;
+    if (proof === -1) {
+      if (starts || lines[i].trim().startsWith('|')) stray ??= lines[i].trim();
       continue;
     }
-    const named = header.findIndex((cell) => /^\W*done when\W*$/i.test(cell));
-    const criterion = named === -1 ? proof - 1 : named;
-    // As on GitHub, a table ends at an empty line, a heading, a list or a quote.
-    for (i++; lines[i + 1]?.trim() && !/^\s*(#|>|[-*+]\s)/.test(lines[i + 1]);) {
+    const named = header.findIndex((cell) => /^\W*done when\b/i.test(cell));
+    const criterion = named === -1 ? Math.abs(proof - 1) : named;
+    // As on GitHub, a table ends at an empty line or where something else starts.
+    for (i++; lines[i + 1]?.trim() && !NEW_BLOCK.test(lines[i + 1]);) {
       const row = cellsOf(lines[++i]);
       if (row.some(says)) {
         found.push({
@@ -147,9 +150,9 @@ export function proofProblem(proof, tree) {
     return file !== '' && tree.some((path) => path === file || path.endsWith(`/${file}`));
   };
   const paths = proof
-    .split(/[\s`(),;*"']+/)
+    .split(/[\s`(),;*"'“”‘’]+/)
     .filter((word) => word.length <= 300)
-    .map((word) => word.replace(/[.:]+$/, ''))
+    .map((word) => word.replace(/^_|[._:]+$/g, ''))
     .filter((word) => /[/.]\w/.test(word));
   if (/https:\/\/[^\s)]+/.test(proof) || [...quoted, ...paths].some(isThere)) return undefined;
   const command = quoted.find((text) => /\S\s+\S/.test(text) && !CHECKS_ANYWAY.test(text));

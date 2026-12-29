@@ -111,6 +111,7 @@ describe('a proof for each criterion', () => {
     ['a file without backticks', 'packages/a/src/a.test.ts, 3 new tests'],
     ['a file without an ending', '`CODEOWNERS`'],
     ['a file at the end of a sentence', 'See **docs/a.md**.'],
+    ['a file in quotes', '“docs/a.md”'],
     ['a route', '`apps/mobile/app/+not-found.tsx`'],
     ['a command after cd', '`cd supabase/functions && deno test --allow-read=.`: 212 passed'],
     ['a command as typed', '`$ E2E=1 npm test -- x`: 4 passed'],
@@ -182,7 +183,11 @@ describe('a proof for each criterion', () => {
     expect(rows('', '| It opens | TBD |')).toBe('error');
     expect(rows('', '| Done when | Proof |', '| It opens | TBD |')).toBe('error');
     expect(rows('', '| Done when | How |', '| --- | --- |', '| It opens | TBD |')).toBe('error');
+    expect(rows('', 'Done when | How', '--- | ---', 'It opens | TBD')).toBe('error');
+    expect(rows('#12 opens | TBD')).toBe('error');
     expect(rows('- a note', '', 'More text.')).toBe('ok');
+    expect(rows('1. a note')).toBe('ok');
+    expect(rows('```', '| id | n |', '| 1 | 2 |', '```')).toBe('ok');
     const head = '| Done when | Notes | Proof |\n| --- | --- | --- |\n';
     const noted = (line) =>
       call(
