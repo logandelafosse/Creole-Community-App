@@ -328,7 +328,7 @@ select pg_temp.sync(:'pen_id', '[]', ', not_modified => true') \g /dev/null
 select pg_temp.sync(:'pen_id', '[]', $$, 'fetch:timeout'$$) \g /dev/null
 select is(pg_temp.missed('en', 'bb'), 1, '"not modified" and a failure don''t count');
 select pg_temp.sync(:'pen_id', jsonb_build_array(pg_temp.item('en', 'zz', 30),
-  pg_temp.item('en', 'nameless', 0) - 'external_id')) \g /dev/null
+  pg_temp.item('en', 'nameless', 0, '{"external_id": " "}'))) \g /dev/null
 select is(pg_temp.missed('en', 'bb'), 1, 'nor does a read with an item that has no id');
 select is(pg_temp.press('en', 'bb', 'zz'), '(0,1,1,0)', 'bb is back');
 select is(pg_temp.press('en', 'zz'), '(0,0,1,0)', 'and gone again');

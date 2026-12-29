@@ -430,7 +430,7 @@ begin
   end if;
   select feed.announce and st.backfilled_at is not null into announce
   from sources.feed_state st where st.feed_id = feed.feed_id;
-  seen := array(select btrim(e.value ->> 'external_id')
+  seen := array(select nullif(btrim(e.value ->> 'external_id'), '')
                 from jsonb_array_elements(record_feed_sync.items) e);
   for item in select e.value from jsonb_array_elements(record_feed_sync.items) e loop
     begin
@@ -448,7 +448,7 @@ begin
     end;
   end loop;
   -- An item without an id could be any story, so nothing is missing for sure.
-  if array_position(seen, null) is null and '' <> all(seen) then
+  if array_position(seen, null) is null then
     perform sources.record_missing(feed, page_actor, seen);
   end if;
 
