@@ -7,6 +7,7 @@ import { Button } from '@kv/ui/native';
 import { router } from 'expo-router';
 
 import { Placeholder } from '@/components/Placeholder';
+import { TestError } from '@/dev/TestError';
 import { FeedbackInSettings } from '@/feedback/entries';
 import { getClient } from '@/session';
 import { AppearanceSetting } from '@/settings/AppearanceSetting';
@@ -96,6 +97,7 @@ export default function SettingsScreen() {
           />
         </SettingsSection>
       </StaffOnly>
+      <TestError />
     </Placeholder>
   );
 }

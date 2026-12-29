@@ -1,5 +1,6 @@
 import { RealtimeChannel, RealtimeClient, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 
+import { watchSignIn } from '../answered';
 import { createClient, errorCode, storageErrorCode, type StorageAdapter } from '../index';
 
 // A small fake api schema, so the typed helpers can be exercised before real views exist.
@@ -107,6 +108,57 @@ describe('kernel client', () => {
     });
     const res = await client(f as unknown as typeof fetch).rpc('create_thing', { title: 'x' });
     expect(res).toEqual({ ok: false, code: 'network' });
+  });
+
+  it('tells how each RPC, upload and sign-in call ended', async () => {
+    const onAnswer = jest.fn();
+    const answers = [
+      new Response(JSON.stringify('new-id')),
+      new Response(JSON.stringify({ message: 'kv:not_active' }), { status: 400 }),
+      new Response(JSON.stringify({ message: 'x' }), { status: 413 }),
+      new Response('{}', { status: 429 }),
+      new Response(JSON.stringify({ code: 'otp_expired' }), { status: 403 }),
+      new Response('{}', { status: 500 }),
+    ];
+    const c = createClient<FakeDb>({
+      url: 'https://example.supabase.co',
+      publishableKey: 'sb_publishable_test',
+      storage: memory(),
+      fetch: (async () => answers.shift()!) as typeof fetch,
+      onAnswer,
+    });
+    await c.rpc('create_thing', { title: 'x' });
+    await c.rpc('create_thing', { title: 'x' });
+    await c.storage.upload('photos', 'a.jpg', new Uint8Array(1), 'image/jpeg');
+    await c.auth.signInWithOtp({ email: 'a@example.com' });
+    await c.auth.verifyOtp({ email: 'a@example.com', token: '123456', type: 'email' });
+    await c.auth.signInWithIdToken({ provider: 'google', token: 'x' });
+    expect(onAnswer.mock.calls.map(([{ call, code }]) => [call, code])).toEqual([
+      ['create_thing', null],
+      ['create_thing', 'not_active'],
+      ['upload', 'too_large'],
+      ['otp', 'rate_limited'],
+      ['verify', 'code_wrong'],
+      ['token', 'sign_in_failed'],
+    ]);
+    expect(onAnswer.mock.calls[0][0]).toMatchObject({ args: { title: 'x' }, value: 'new-id' });
+    expect(onAnswer.mock.calls[2][0]).toMatchObject({ args: { path: 'a.jpg' } });
+    expect(onAnswer.mock.calls[0][0].ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('tells of a sign-in that got no answer, and says nothing of a session renewed', async () => {
+    const onAnswer = jest.fn();
+    const lost = async () => {
+      throw new TypeError('Network request failed');
+    };
+    const watched = watchSignIn(lost as typeof fetch, onAnswer);
+    const auth = 'https://example.supabase.co/auth/v1';
+    await expect(watched(`${auth}/token?grant_type=pkce`)).rejects.toThrow('Network');
+    await expect(watched(`${auth}/token?grant_type=refresh_token`)).rejects.toThrow('Network');
+    await expect(watched(`${auth}/user`)).rejects.toThrow('Network');
+    expect(onAnswer.mock.calls).toEqual([
+      [{ call: 'token', code: 'network', ms: expect.any(Number) }],
+    ]);
   });
 
   it('has no table write path', () => {
