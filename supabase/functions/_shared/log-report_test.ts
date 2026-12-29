@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
-import { makeLogReport, MAX_LINES, type ReportDeps } from './log-report.ts';
-import type { LogLevel } from './log.ts';
+import { FIELDS, makeLogReport, MAX_LINES, type ReportDeps } from './log-report.ts';
+import { type LogLevel, makeLogger } from './log.ts';
 
 const DSN = 'https://abc123@o42.ingest.us.sentry.io/99';
 
@@ -94,10 +94,15 @@ Deno.test('nothing about a member goes out, under any field', async () => {
     '504-555-0100',
     '48213377',
   ];
-  // Every field that may be sent, the ones our functions log today, and an unknown one.
-  const names = [
+  // The whole list, so that a new field is looked at here too: can it hold an ID or a name?
+  const listed = [
     ...['apple_error', 'bad_token', 'bucket', 'caller', 'channel', 'code', 'codes', 'count'],
     ...['days', 'event_type', 'left', 'list', 'reason', 'refused', 'status', 'step', 'story'],
+  ];
+  assertEquals(Object.keys(FIELDS).sort(), listed);
+  // And the ones our functions log today that stay here, and an unknown one.
+  const names = [
+    ...listed,
     ...['account_id', 'id', 'run_id', 'erasure_id', 'submission_id', 'error', 'name', 'toString'],
   ];
   const t = setup({ KV_ENVIRONMENT: 'marie@example.com' });
@@ -121,7 +126,7 @@ Deno.test('nothing about a member goes out, under any field', async () => {
 Deno.test('codes with their step, lists of codes and counts go along', async () => {
   const t = setup();
   const fields = {
-    code: 'mail:http_403',
+    code: 'notifications.deliver:timeout',
     codes: ['DeviceNotRegistered', 'unknown'],
     event_type: 'post.published',
     bucket: 'post-photos',
@@ -129,10 +134,21 @@ Deno.test('codes with their step, lists of codes and counts go along', async () 
   };
   t.report('error', 'push_ticket_errors', fields);
   await t.flush();
+  for (const same of ['mail:http_403', 'screen-content:circuit_open', 'writer:gate:not_active']) {
+    t.report('warn', 'event_parked', { code: same });
+    await t.flush();
+    assertEquals(values(t.lines().at(-1)).code, same);
+  }
   const { code, codes, event_type, bucket, count } = values(t.lines()[0]);
   assertEquals(
     [code, codes, event_type, bucket, count],
-    ['mail:http_403', 'DeviceNotRegistered,unknown', 'post.published', 'post-photos', 0],
+    [
+      'notifications.deliver:timeout',
+      'DeviceNotRegistered,unknown',
+      'post.published',
+      'post-photos',
+      0,
+    ],
   );
 });
 
@@ -143,6 +159,8 @@ Deno.test('what others cause at will, and routine lines, stay here', async () =>
     ['debug', 'sample', {}],
     ['warn', 'caller_refused', { code: 'unauthenticated' }],
     ['warn', 'body_refused', { code: 'body_too_large' }],
+    ['warn', 'apple_token_limited', { account_id: 'x' }],
+    ['warn', 'handled', { caller: 'member', code: 'timeout' }],
     ['warn', 'handled', { caller: 'visitor', code: 'unknown' }],
     ['warn', 'handled', { caller: 'member', code: 'rate_limited' }],
     ['warn', 'handled', { caller: 'member', code: 'rules_not_accepted' }],
@@ -210,4 +228,40 @@ Deno.test('trouble with Sentry is told once, here, and reaches no function', asy
   });
   report('error', 'run_not_recorded', {});
   assertEquals([local, broken.sent], [['logs_not_sent'], []]);
+});
+
+Deno.test('every function’s logger reports, and asks the runtime to wait for it', async () => {
+  const values: Record<string, string> = { KV_SENTRY_DSN: DSN, KV_ENVIRONMENT: 'dev' };
+  const lines: string[] = [];
+  const sent: string[] = [];
+  const work: Promise<void>[] = [];
+  const world = globalThis as { EdgeRuntime?: unknown };
+  const before = { log: console.log, fetch: globalThis.fetch, get: Deno.env.get };
+  console.log = (line: string) => lines.push(line);
+  globalThis.fetch = (_url, init) => {
+    sent.push(String(init?.body));
+    return okay();
+  };
+  Deno.env.get = (name) => values[name];
+  world.EdgeRuntime = { waitUntil: (w: Promise<void>) => work.push(w) };
+  try {
+    const log = makeLogger('media-cleanup');
+    log('info', 'handled', { caller: 'cron', code: 'ok' });
+    log('error', 'run_not_recorded', { run_id: 7, code: 'network' });
+    await Promise.all(work);
+  } finally {
+    console.log = before.log;
+    globalThis.fetch = before.fetch;
+    Deno.env.get = before.get;
+    delete world.EdgeRuntime;
+  }
+  assertEquals([work.length, sent.length], [1, 1]);
+  assertEquals(sent[0]?.includes('media-cleanup: run_not_recorded'), true);
+  assertEquals(
+    lines.map((line) => JSON.parse(line)).map(({ event, run_id }) => [event, run_id]),
+    [
+      ['handled', undefined],
+      ['run_not_recorded', 7],
+    ],
+  );
 });

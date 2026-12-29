@@ -25,11 +25,14 @@ const GATHER_MS = 1_000;
 /** Different lines in one sending. The same line again only adds to its `times`. */
 export const MAX_LINES = 50;
 
-/** One of our codes, with its step: `network`, `block:timeout`, `mail:http_403`. */
-const CODE = /^[A-Za-z]\w{0,39}(:[a-z]\w{0,39}){0,2}$/;
+/**
+ * One of our codes, with its step or the outbox's route: `network`, `block:timeout`,
+ * `mail:http_403`, `notifications.deliver:timeout`.
+ */
+const CODE = /^([a-z]+[.-][a-z_]+:)?[A-Za-z]\w{0,39}(:[a-z]\w{0,39}){0,2}$/;
 const NAME = /^[a-z]+([-_][a-z]+)*$/;
 
-const FIELDS: Readonly<Record<string, RegExp | 'number' | 'boolean'>> = {
+export const FIELDS: Readonly<Record<string, RegExp | 'number' | 'boolean'>> = {
   apple_error: CODE,
   bad_token: 'boolean',
   bucket: NAME,
@@ -61,12 +64,18 @@ function sendable(name: string, value: unknown): Value | null {
   return good ? words.slice(0, 10).join(',') : null;
 }
 
-/** A member's request that failed on our side, and not because a rule said no. */
-const OURS = /^(unknown|network|timeout|provider_\w+)$/;
+/** Others decide how often these happen. */
+const QUIET = ['caller_refused', 'body_refused', 'apple_token_limited'];
+
+/**
+ * A member's request that failed on our side, and not because a rule said no. Not `timeout`:
+ * for a link's preview that is only a slow website.
+ */
+const OURS = /^(unknown|network|provider_\w+)$/;
 
 function worthSending(level: LogLevel, event: string, fields: Record<string, unknown>): boolean {
   if (level !== 'warn' && level !== 'error') return false;
-  if (event === 'caller_refused' || event === 'body_refused') return false;
+  if (QUIET.includes(event)) return false;
   if (event !== 'handled') return true;
   if (fields.caller === 'visitor') return false;
   return fields.caller !== 'member' || OURS.test(String(fields.code));
