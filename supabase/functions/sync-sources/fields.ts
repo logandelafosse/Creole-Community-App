@@ -10,3 +10,11 @@ export const isLink = (s: string | undefined): s is string =>
   s !== undefined && /^https?:\/\/\S+$/i.test(s) && s.length <= 2048;
 
 export const isHttps = (s: string) => isLink(s) && /^https:\/\//i.test(s);
+
+const VALIDATOR_MAX = 255;
+
+/** An ETag or Last-Modified that can be kept and sent back as a header, else undefined. */
+export const validatorOf = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length <= VALIDATOR_MAX && /^[\x21-\x7e][\x20-\x7e]*$/.test(v)
+    ? v
+    : undefined;

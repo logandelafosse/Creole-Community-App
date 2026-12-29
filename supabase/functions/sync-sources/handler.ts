@@ -3,12 +3,20 @@
 // api.sync_source once, with the items or the error code. The database does the rest.
 // A request with an export_url instead is an import run (K78, importer.ts).
 // For a source with an events_url, its iCalendar feed is read after the feed (K86, events.ts).
+// A request with a feed_id is one feed of the list instead (feeds/run.ts).
 
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
 import { eventsConfig, syncEvents } from './events.ts';
 import type { EventsAdapter, EventsConfig, EventsResult } from './events.ts';
 import { type ArticleItem, parseFeed, type Skip } from './feeds/rss.ts';
+import {
+  type FeedInput,
+  type FeedResult,
+  type FeedsAdapter,
+  handleFeedRow,
+  parseFeedRow,
+} from './feeds/run.ts';
 import { clamp, isHttps, isLink, isRecord } from './fields.ts';
 import {
   type ImportAdapter,
@@ -157,12 +165,13 @@ export async function handleSource(
 }
 
 export const spec: FunctionSpec<
-  SyncInput | ImportInput,
-  SourceResult | ImportCounts,
-  SyncAdapter & EventsAdapter
+  SyncInput | ImportInput | FeedInput,
+  SourceResult | ImportCounts | FeedResult,
+  SyncAdapter & EventsAdapter & FeedsAdapter
 > = {
   name: 'sync-sources',
   callers: ['cron', 'service'],
-  parse,
-  handle: (input, adapter) => handleSource(input, adapter),
+  parse: (body) => (isRecord(body) && 'feed_id' in body ? parseFeedRow(body) : parse(body)),
+  handle: (input, adapter) =>
+    'feed_id' in input ? handleFeedRow(input, adapter) : handleSource(input, adapter),
 };

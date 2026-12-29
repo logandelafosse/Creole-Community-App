@@ -24,7 +24,7 @@ export interface Skip {
 }
 
 export const TEASER_MAX = 300;
-const MAX_ITEMS = 200;
+export const MAX_ITEMS = 200;
 
 // XML ---------------------------------------------------------------------------------------
 
@@ -242,3 +242,44 @@ export function parseFeed(
   }
   return ok({ items, skips });
 }
+
+// The adapter ---------------------------------------------------------------------------
+
+/** One article as api.sync_feed reads it. The feed's row holds its language and section. */
+export type FeedItem = Omit<ArticleItem, 'section'> & { slug?: string };
+
+export interface FeedAdapter {
+  /** Whether older items are read with `offset`, a page at a time. */
+  paged: boolean;
+  /** A page's items, exactly as written, and those left out; err('not_rss'). */
+  read(xml: string): Result<{ items: FeedItem[]; skips: Skip[] }>;
+}
+
+/** The link's last path part, percent-decoded, NFC and in lower case: a story's address is
+ *  the same in each language's feed up to there. */
+export function slugOf(link: string): string | undefined {
+  if (!URL.canParse(link)) return undefined;
+  const last = new URL(link).pathname.split('/').findLast((part) => part !== '');
+  if (last === undefined) return undefined;
+  let slug = last;
+  try {
+    slug = decodeURIComponent(last);
+  } catch {
+    // Not valid percent-encoding: kept as written.
+  }
+  // jsonb refuses U+0000, which `%00` would bring back.
+  return slug.replaceAll('\u0000', '').toLowerCase().normalize('NFC') || undefined;
+}
+
+export const rss: FeedAdapter = {
+  paged: false,
+  read: (xml) => {
+    const parsed = parseFeed(xml, {});
+    if (!parsed.ok) return parsed;
+    const items = parsed.value.items.map((item) => {
+      const slug = slugOf(item.url);
+      return slug === undefined ? item : { ...item, slug };
+    });
+    return ok({ items, skips: parsed.value.skips });
+  },
+};
