@@ -5,7 +5,8 @@
 //   npm run undo -- 3f2a1bc      or its commit on main
 // The database only moves forward: a migration that merged may already be applied, so it stays, with
 // everything that describes the database. A new migration undoes it.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { git, isClean } from './lib/stack.mjs';
 
 const DATABASE = [
@@ -25,9 +26,15 @@ function stop(...lines) {
   process.exit(1);
 }
 
+process.chdir(git('rev-parse', '--show-toplevel'));
 const [wanted, ...more] = process.argv.slice(2);
 if (!wanted || more.length) stop('Usage: npm run undo -- <pull request number or commit>');
-if (!isClean()) stop('This folder has changes. Commit them first; undo never stashes.');
+if (!isClean()) {
+  stop(
+    'This folder has changes or new files. Commit or move them first; undo never stashes:',
+    ...list('status', '--short').slice(0, 10),
+  );
+}
 
 execFileSync('git', ['fetch', '--quiet', 'origin', 'main'], { stdio: 'inherit' });
 const merges = list('log', 'origin/main', '--first-parent', '--format=%H %s').map((line) => ({
@@ -61,14 +68,36 @@ const back = before === 'HEAD' ? git('rev-parse', 'HEAD') : before;
 const changed = list('diff', '--name-only', '--no-renames', `${commit}~1`, commit);
 const migrations = changed.filter((path) => path.startsWith('supabase/migrations/'));
 
+/** Back to where this started, without the new branch. */
+function giveUp(...lines) {
+  git('reset', '--quiet', '--hard');
+  git('checkout', '--quiet', back);
+  git('branch', '--quiet', '-D', branch);
+  stop(...lines);
+}
+
+// A file that the merge took out and that git ignores since would be overwritten without a word.
+const mine = list(
+  'diff',
+  '--name-only',
+  '--no-renames',
+  '--diff-filter=D',
+  `${commit}~1`,
+  commit,
+).filter((path) => existsSync(path) && !list('ls-files', '--', path).length);
+if (mine.length)
+  stop('Undoing this brings back files that you have your own copy of. Move them first:', ...mine);
+
 git('checkout', '--quiet', '--no-track', '-b', branch, 'origin/main');
-try {
-  execFileSync('git', ['revert', '--no-commit', commit], { stdio: 'ignore' });
-} catch {
-  // A conflict. What stands in it is read below.
+const revert = spawnSync('git', ['revert', '--no-commit', commit], { encoding: 'utf8' });
+if (revert.status !== 0 && !list('diff', '--name-only', '--diff-filter=U').length) {
+  giveUp(`git couldn't take back "${subject}":`, revert.stderr.trim());
 }
 if (migrations.length) {
-  const kept = changed.filter(isDatabase);
+  // Also what the undo reached under a later name.
+  const kept = [
+    ...new Set([...changed, ...list('diff', '--name-only', '--no-renames', 'HEAD')]),
+  ].filter(isDatabase);
   const there = new Set(list('ls-tree', '-r', '--name-only', 'origin/main', '--', ...kept));
   if (there.size) git('checkout', '--quiet', 'origin/main', '--', ...there);
   const gone = kept.filter((path) => !there.has(path));
@@ -76,22 +105,26 @@ if (migrations.length) {
 }
 const conflicts = list('diff', '--name-only', '--diff-filter=U');
 if (conflicts.length) {
-  git('reset', '--quiet', '--hard');
-  git('checkout', '--quiet', back);
-  git('branch', '--quiet', '-D', branch);
-  const since = list('log', '--format=  %h %s', `${commit}..origin/main`, '--', ...conflicts);
-  stop(
+  const files = new Set([...conflicts, ...changed.filter((path) => !isDatabase(path))]);
+  giveUp(
     `Can't take back "${subject}" by itself: later merges changed the same lines.`,
     ...conflicts.map((path) => `  ${path}`),
-    'These changed those files since. Undo the newest first, or repair main with a new change:',
-    ...since,
+    'These changed its files since. Undo the newest first, or repair main with a new change:',
+    ...list('log', '--format=  %h %s', `${commit}..origin/main`, '--', ...files),
   );
 }
 
 if (list('diff', '--cached', '--name-only').length) {
-  git('commit', '--quiet', '-m', `revert: ${subject}`, '-m', `This reverts commit ${commit}.`);
+  try {
+    git('commit', '--quiet', '-m', `revert: ${subject}`, '-m', `This reverts commit ${commit}.`);
+  } catch (error) {
+    giveUp("git couldn't commit the undo:", String(error.stderr ?? error.message).trim());
+  }
   console.log(`Branch ${branch} takes back "${subject}".`);
-} else console.log(`Branch ${branch} is empty: "${subject}" only changed the database.`);
+} else if (changed.every(isDatabase)) {
+  git('reset', '--quiet');
+  console.log(`Branch ${branch} is empty: "${subject}" only changed the database.`);
+} else giveUp(`Nothing to take back: main no longer has what "${subject}" changed.`);
 
 const left = [];
 if (migrations.length) {

@@ -111,7 +111,10 @@ test('main breaks, merging stops, one command repairs it', () => {
   expect(git('rev-parse', 'HEAD^{tree}')).toBe(good);
   expect(git('log', '-1', '--format=%s')).toBe('revert: feat: faster sums (#7)');
   expect(works()).toBe(0);
-  expect(preMerge('--repairs-main')).toMatchObject({ status: 0 });
+  expect(preMerge('--repairs-main')).toEqual({
+    status: 0,
+    out: expect.stringContaining('merges as its repair'),
+  });
 });
 
 test('a migration that merged stays, with its tests and types', () => {
@@ -151,6 +154,79 @@ test('when later merges changed the same lines, it names them and leaves everyth
   expect(git('branch', '--show-current')).toBe('claude/mine');
   expect(git('status', '--porcelain')).toBe('');
   expect(git('branch', '--list', 'claude/undo-10')).toBe('');
+});
+
+test('a file that has another name by now is still found, with the merges that touched it', () => {
+  const text = Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join('');
+  merge('start 2', { 'packages/a/src/f.js': text });
+  merge('feat: move (#20)', {
+    'packages/a/src/f.js': null,
+    'packages/a/src/g.js': text.replace('line 9', 'nine'),
+  });
+  merge('feat: again (#21)', { 'packages/a/src/g.js': text.replace('line 9', 'NINE') });
+  const { status, out } = undo('20');
+  expect([status, out]).toEqual([1, expect.stringContaining('feat: again (#21)')]);
+});
+
+test('a database test that a later merge renamed stays as it is', () => {
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join('');
+  merge('start 2', { 'supabase/tests/old.sql': lines });
+  merge('feat: b (#22)', {
+    'supabase/migrations/0002_b.sql': 'select 2;\n',
+    'supabase/tests/old.sql': lines.replace('line 9', 'nine'),
+    'packages/a/src/new.js': 'b\n',
+  });
+  merge('test: rename (#23)', {
+    'supabase/tests/old.sql': null,
+    'supabase/tests/new.sql': lines.replace('line 9', 'nine'),
+  });
+  expect(undo('22').status).toBe(0);
+  expect(read('supabase/tests/new.sql')).toContain('nine');
+  expect(git('diff', '--name-only', 'main', 'HEAD')).toBe('packages/a/src/new.js');
+});
+
+test('a migration that a merge edited stays edited', () => {
+  merge('fix: edited (#24)', {
+    'supabase/migrations/0001_a.sql': 'select 9;\n',
+    'packages/a/src/new.js': 'b\n',
+  });
+  expect(undo('24').status).toBe(0);
+  expect(read('supabase/migrations/0001_a.sql')).toBe('select 9;\n');
+});
+
+test('it never says that it undid what it did not', () => {
+  merge('feat: f (#30)', { 'f.md': 'f\n' });
+  merge('revert: feat: f (#30) (#31)', { 'f.md': null });
+  git('checkout', '-qb', 'claude/mine');
+  const asBefore = () => {
+    expect(git('branch', '--show-current')).toBe('claude/mine');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('branch', '--list', 'claude/undo-*')).toBe('');
+  };
+  expect(undo('30')).toEqual({ status: 1, out: expect.stringContaining('Nothing to take back') });
+  asBefore();
+  // A hook that refuses the commit.
+  write('../hooks/pre-commit', '#!/bin/sh\necho no >&2; exit 1\n');
+  fs.chmodSync(path.join(dir, 'hooks/pre-commit'), 0o755);
+  git('config', 'core.hooksPath', path.join(dir, 'hooks'));
+  expect(undo('31')).toEqual({ status: 1, out: expect.stringContaining("couldn't commit") });
+  asBefore();
+});
+
+test('a copy of your own is never overwritten', () => {
+  merge('start 2', { 'local.txt': 'shared\n' });
+  merge('chore: keep it local (#32)', { 'local.txt': null, '.gitignore': 'local.txt\n' });
+  write('local.txt', 'mine\n');
+  expect(undo('32')).toEqual({ status: 1, out: expect.stringContaining('Move them first') });
+  expect(read('local.txt')).toBe('mine\n');
+});
+
+test('it works from any folder', () => {
+  merge('feat: b (#33)', { 'supabase/migrations/0002_b.sql': 'select 2;\n', 'f.md': 'f\n' });
+  const from = path.join(work(), 'supabase');
+  expect(sh(from, process.execPath, ['../.agents/scripts/undo.mjs', '33']).status).toBe(0);
+  expect(read('supabase/migrations/0002_b.sql')).toBe('select 2;\n');
+  expect(fs.existsSync(path.join(work(), 'f.md'))).toBe(false);
 });
 
 test('it takes the merge that is named and nothing else', () => {
@@ -199,6 +275,18 @@ test.each([
     0,
     'safe to merge',
   ],
+  [
+    'a red run that somebody started again',
+    () => [{ ...run('in_progress', null), run_attempt: 2 }, run('completed', 'success')],
+    1,
+    'until its second run is done',
+  ],
+  [
+    'a stopped run over a green one',
+    () => [run('completed', 'cancelled'), run('completed', 'success')],
+    0,
+    "somebody stopped main's checks",
+  ],
   ['no finished run', () => [run('in_progress', null)], 1, 'no finished CI run'],
 ])('before a merge, %s', (_, list, status, message) => {
   runs = list();
@@ -210,6 +298,9 @@ test("a merge waits when main's checks can't be read, and repairing main skips o
     status: 1,
     out: expect.stringContaining('HTTP 403'),
   });
+  expect(
+    sh(work(), process.execPath, ['.agents/scripts/pre-merge.mjs', '--repairs-main']).status,
+  ).toBe(1);
   runs = [run('completed', 'failure')];
   merge('feat: n (#13)', { 'supabase/migrations/0002_n.sql': 'select 2;\n' });
   git('checkout', '-qb', 'late', 'main~1');

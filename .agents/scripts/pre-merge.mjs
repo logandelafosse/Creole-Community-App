@@ -36,16 +36,22 @@ try {
     "Don't merge without them. Try again, or look at the newest CI run on main yourself.",
   );
 }
-const { red, running, unknown } = mainChecks(runs);
+const { red, running, stopped, unknown } = mainChecks(runs);
 const name = (run) => `${run.head_sha.slice(0, 7)} "${run.head_commit?.message.split('\n')[0]}"`;
 if (red && !process.argv.includes('--repairs-main')) {
   stop(
-    `pre-merge: main is red since ${name(red)}: ${red.html_url}`,
+    `pre-merge: main is red ${red.status === 'completed' ? 'since' : 'until its second run is done, for'} ${name(red)}: ${red.html_url}`,
     'Nothing merges until it is green again. Follow .agents/playbooks/undo-a-merge.md.',
-    'If this pull request is the one that repairs main, add -- --repairs-main.',
+    'Only the one pull request that repairs main merges now, as that page says.',
   );
 }
+if (red) console.log(`pre-merge: main is red since ${name(red)}. This merges as its repair.`);
 if (unknown) stop('pre-merge: no finished CI run on main among the newest 30. Look at them first.');
+for (const run of stopped) {
+  console.log(
+    `pre-merge: somebody stopped main's checks for ${name(run)}, so nobody knows about it.`,
+  );
+}
 for (const run of running) console.log(`pre-merge: main's checks still run for ${name(run)}.`);
 
 execFileSync('git', ['fetch', '--quiet', 'origin', 'main'], { stdio: 'inherit' });
