@@ -5,7 +5,7 @@ select plan(5);
 select tests.make_member() as id \gset m_
 select tests.make_account() as id \gset gate_
 
--- A section shows once it has a story (0164).
+-- A section shows once it has a story (0165).
 select sources.ingest_articles('jou_jordi', (select jsonb_agg(jsonb_build_object(
     'external_id', e.value, 'headline', 'In ' || e.value, 'section', e.value,
     'url', 'https://example.com/' || e.value))

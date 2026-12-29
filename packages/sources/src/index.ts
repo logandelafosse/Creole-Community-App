@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** A section's code, as the server stores it. New ones come with new feeds, so any code will do. */
 export type SectionCode = string;
 
-/** The order of the sections on a server that sends none (before 0164). */
+/** The order of the sections on a server that sends none (before 0165). */
 const SECTION_ORDER: readonly SectionCode[] = [
   'news',
   'press',
@@ -51,7 +51,7 @@ export type Article = {
   /** Null when the source gave no section. */
   section: SectionCode | null;
   url: string;
-  /** Empty for an article without a feed, and from a server before 0164. */
+  /** Empty for an article without a feed, and from a server before 0165. */
   versions: ByLanguage<ArticleVersion>;
 };
 
@@ -212,7 +212,7 @@ export type Section = {
   code: SectionCode;
   /** The name to show when `names` lacks the member's language. */
   name: string;
-  /** Empty for a source without feeds, and from a server before 0164. */
+  /** Empty for a source without feeds, and from a server before 0165. */
   names: ByLanguage<string>;
 };
 

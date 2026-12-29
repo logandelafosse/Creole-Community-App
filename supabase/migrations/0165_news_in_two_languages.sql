@@ -1,4 +1,4 @@
--- 0164 news in two languages: what the News tab reads to show a story in the member's language.
+-- 0165 news in two languages: what the News tab reads to show a story in the member's language.
 -- Neither function takes a language: each row has every one, and the app picks.
 --
 -- * api.list_articles adds versions, last: the same object as in the preview of the story's post
