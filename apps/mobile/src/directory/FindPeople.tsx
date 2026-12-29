@@ -7,7 +7,7 @@ import { useRequestGate, type Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { Button, Chip, ErrorState, Input, Text } from '@kv/ui/native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, View } from 'react-native';
 
 import { useHiddenPeople } from '@/changes';
@@ -31,49 +31,35 @@ export function FindPeople({ client, onOpenPerson }: Props) {
   const [error, setError] = useState<string | null>(null);
   // The filter whose next page is being read.
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   // Somebody I block or mute leaves at once.
   const hidden = useHiddenPeople().all;
   const photo = useAvatarUrls(client, list?.items.map((p) => p.avatarMediaId) ?? []);
   const key = `${profession ?? ''}|${speaksKv}|${search.trim()}`;
 
+  // The first page of this filter, or the one after what is shown.
+  const read = useCallback(
+    (shown?: List) => {
+      if (!client) return;
+      void gate.latest(
+        'list',
+        () => listPeople(client, { profession, speaksKv, search }, shown?.next),
+        (res) => {
+          setLoadingMore(null);
+          setError(res.ok ? null : res.code);
+          if (res.ok)
+            setList({ ...res.value, key, items: [...(shown?.items ?? []), ...res.value.items] });
+          else if (!shown) setList(null);
+        },
+      );
+    },
+    [client, gate, profession, speaksKv, search, key],
+  );
   useEffect(() => {
-    if (!client) return;
-    const timer = setTimeout(
-      () =>
-        void gate.latest(
-          'list',
-          () => listPeople(client, { profession, speaksKv, search }),
-          (res) => {
-            setLoadingMore(null);
-            setError(res.ok ? null : res.code);
-            setList(res.ok ? { key, ...res.value } : null);
-          },
-        ),
-      search === '' ? 0 : SEARCH_DELAY_MS,
-    );
+    const timer = setTimeout(() => read(), search === '' ? 0 : SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [client, gate, profession, speaksKv, search, key, attempt]);
+  }, [read, search]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
-
-  const more = (shown: List, after: string) => {
-    setLoadingMore(shown.key);
-    setError(null);
-    void gate.latest(
-      'list',
-      () => listPeople(client, { profession, speaksKv, search }, after),
-      (res) => {
-        setLoadingMore(null);
-        if (!res.ok) return setError(res.code);
-        setList({
-          key: shown.key,
-          items: [...shown.items, ...res.value.items],
-          next: res.value.next,
-        });
-      },
-    );
-  };
 
   const people = list?.items.filter((p) => !hidden.has(p.id)) ?? [];
   const next = list?.next;
@@ -120,7 +106,7 @@ export function FindPeople({ client, onOpenPerson }: Props) {
         <ErrorState
           title={errorText(error)}
           retryLabel={term('app.error.retry')}
-          onRetry={() => setAttempt((a) => a + 1)}
+          onRetry={() => read()}
         />
       ) : !list ? (
         <ActivityIndicator accessibilityLabel={t('app.loading')} />
@@ -149,7 +135,11 @@ export function FindPeople({ client, onOpenPerson }: Props) {
           variant="secondary"
           label={term('screens.people.more')}
           disabled={loadingMore === key}
-          onPress={() => more(list, next)}
+          onPress={() => {
+            setLoadingMore(key);
+            setError(null);
+            read(list);
+          }}
         />
       ) : null}
       <ProfessionSheet
