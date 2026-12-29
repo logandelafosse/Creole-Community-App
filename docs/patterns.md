@@ -25,7 +25,8 @@ flowchart TD
     postgres["Postgres<br/>RLS, PL/pgSQL, pg_cron,<br/>pg_net, Vault"]
   end
   client --> rest & services & deno
-  rest & services & deno --> postgres
+  deno --> rest & services
+  rest & services --> postgres
 ```
 
 | Technology | What it does here |
@@ -33,7 +34,7 @@ flowchart TD
 | [Expo](https://docs.expo.dev/) and React Native | One code base for iOS, Android, and the web |
 | Expo Router | Turns the files in `apps/mobile/app/` into screens |
 | NativeWind | Styles components with the design tokens in `packages/ui/tailwind.config.js` |
-| supabase-js | Talks to every part of Supabase. Only the client in `packages/kernel/src/supabase.ts` and the Edge Functions import it |
+| supabase-js | Talks to every part of Supabase. In the app, only `packages/kernel/src/supabase.ts` imports it. The Edge Functions and some test tools do too |
 | PostgREST | Turns the views and functions of the `api` schema into HTTP calls |
 | Postgres | Holds the data and the rules |
 | `pg_cron`, `pg_net`, and Vault | Start work on a schedule, call an Edge Function over HTTP, and keep the secret for that call |
@@ -43,7 +44,7 @@ flowchart TD
 **Patterns**
 
 - **One typed client.** The client offers `rpc`, `view`, `invoke`, `auth`, `storage`, and `realtime`, and nothing that writes to a table. Its types come from the database, in `packages/kernel/src/database.types.ts`.
-- **Errors are values.** Every call of the client returns a `Result`. The code that a database function raises as `kv:<code>` arrives as `code`.
+- **Errors are values.** `rpc`, `view`, `invoke`, uploads, and signed links return a `Result` instead of throwing. The code that a database function raises as `kv:<code>` arrives as `code`.
 - **What differs is passed in.** The app gives the client its storage, so the same client keeps the session in the secure store on a phone and in `localStorage` in a browser. Tests pass a stand-in for `fetch`.
 
 **Start in** `packages/kernel/src/supabase.ts`, `packages/kernel/src/result.ts`, and `apps/mobile/src/session.ts`.
@@ -76,9 +77,9 @@ sequenceDiagram
 
 **Patterns**
 
-- **Idempotency key.** After a lost answer, the form sends the same content with the same key, and the database answers with the first result. The key's row holds a hash of the input, so the same key with other content is refused.
+- **Idempotency key.** After a lost answer, the form sends the same content with the same key, and the database answers with the first result. The key's row holds a hash of the input, so the same key with other content is refused. Keys are kept for 7 days.
 - **Thin wrapper.** The function in `api` finds the caller and handles the key. The function in the module's own schema holds the rules.
-- **Privileges of the owner.** Write functions are `security definer`, so members need no rights on the tables. Each one sets an empty `search_path`, so nobody can slip in a table or function of the same name.
+- **Privileges of the owner.** The write functions in `api` that members call are `security definer`, so members need no rights on the tables. Each one sets an empty `search_path`, so its code names the schema of every table and function.
 - **Guard first.** `moderation.require(moderation.admit(...))` raises the refusal before anything is saved.
 - **One transaction.** The row, its event, and the kept answer are saved together or not at all.
 
@@ -86,7 +87,7 @@ sequenceDiagram
 
 ### Requests that finish late
 
-Hooks and screens make their requests through a `RequestGate`.
+New hooks and screens make their requests through a `RequestGate`. Some older ones, and the shared stores, keep a counter of their own.
 
 <!-- Drawn from: ts packages/kernel/src/requests.ts RequestGate. Compared: 78753cc5 -->
 
@@ -106,7 +107,7 @@ flowchart TD
 
 ### Events: a transactional outbox
 
-<!-- Drawn from: sql kernel.emit; sql kernel.dispatch_tick; sql kernel.claim_events; sql kernel.mark_failed; sql kernel.mark_delivered. Compared: 053107c1 -->
+<!-- Drawn from: sql kernel.emit; sql kernel.dispatch_tick; sql kernel.claim_events; sql kernel.mark_failed; sql kernel.mark_delivered; ts supabase/functions/dispatch-events/handler.ts handle; ts supabase/functions/dispatch-events/handler.ts deliver. Compared: a018543c -->
 
 ```mermaid
 flowchart TD
@@ -117,13 +118,13 @@ flowchart TD
   table --> claim
   claim --> route["Call each route"]
   route -->|worked| done["delivered_at is set"]
-  route -->|failed| retry["Try again later,<br/>waiting twice as long"]
+  route -->|failed| retry["Try again later,<br/>waiting twice as long,<br/>up to an hour"]
   retry -->|"8 attempts"| parked["parked_at is set,<br/>for a person"]
 ```
 
 **Patterns**
 
-- **Transactional outbox.** The event is a row in the same transaction, so a change without its event can't happen.
+- **Transactional outbox.** The event is a row in the same transaction, so a saved change can't lose its event.
 - **Lease.** A claimed row is locked for a time. Two runs never take the same row, and a run that dies gives its rows back when the lease ends.
 - **At least once.** A route can run twice for one event, so each route must be idempotent.
 - **Circuit breaker.** When a route's service is down, the run stops calling that route, and the events wait for their retry.
@@ -167,7 +168,7 @@ flowchart TD
   run --> answer["A copy of the post,<br/>kept as evidence"]
 ```
 
-**Pattern: registry of functions.** The columns have the type `regprocedure`, so Postgres refuses the name of a function that doesn't exist. The same pattern runs account erasure (`kernel.purge_steps`) and finds the columns that hold photos (`media.referrers`).
+**Pattern: registry of functions.** The columns have the type `regprocedure`, so Postgres refuses the name of a function that doesn't exist. Account erasure works the same way, with `kernel.purge_steps`. `media.referrers` is a registry too, but of the columns that hold photos.
 
 **Start in** `supabase/migrations/0014_moderation.sql` and [ADR 0005](adr/0005-registries.md).
 
@@ -179,7 +180,7 @@ For the states, see [The gate](architecture.md#the-gate).
 
 ```mermaid
 flowchart TD
-  auth["Supabase Auth<br/>adds a user"] -->|trigger| account["identity.accounts<br/>a trigger refuses<br/>any other change"]
+  auth["Supabase Auth<br/>adds a user"] -->|trigger| account["identity.accounts<br/>a trigger refuses any<br/>other change of state"]
   step["A gate screen"] --> rpc["api.submit_age_check,<br/>redeem_invite, accept_rules"]
   rpc --> advance["identity.advance(account, step)"]
   advance -->|"select ... for update"| account
@@ -201,24 +202,24 @@ flowchart TD
 
 For the questions it asks, see [How a read works](architecture.md#how-a-read-works).
 
-<!-- Drawn from: sql content.visible_to; sql api.get_timeline. Compared: e77ebc5f -->
+<!-- Drawn from: sql content.visible_to; sql api.get_timeline; sql feed.get_timeline. Compared: ce8dd686 -->
 
 ```mermaid
 flowchart TD
-  hook["A hook in a package"] -->|"client.rpc"| fn["api.get_timeline<br/>pages, joins"]
+  hook["A hook in a package"] -->|"client.rpc"| fn["api.get_timeline, then<br/>feed.get_timeline:<br/>pages, joins"]
   hook -->|"client.view"| view["A view in api<br/>security_invoker"]
   fn --> visible["View content.posts_visible"]
   visible --> predicate["content.visible_to"]
   policy["RLS policy on<br/>content.posts"] --> predicate
   view --> rls["RLS policy of<br/>each table"]
-  predicate --> helpers["identity.can_participate,<br/>graph.hidden_between,<br/>moderation.is_hidden,<br/>groups.can_view"]
+  predicate --> helpers["Is the author active?<br/>identity.can_participate,<br/>graph.hidden_between,<br/>moderation.is_hidden,<br/>groups.can_view,<br/>groups.sees_past_block"]
 ```
 
 **Patterns**
 
 - **One predicate.** The policy and the view call the same function, so they can't disagree. It's `stable` SQL, and each module answers its own part of the question.
 - **View with the caller's rights.** A view in `api` over a module's tables is `security_invoker`, so RLS filters it for the person who asks.
-- **Keyset paging.** A list asks for what comes after the last row it has, by time and ID, so new posts don't shift the pages.
+- **Keyset paging.** A list asks for what comes after the last row it has, by its sort value and ID: time for a timeline, name for the directory. New rows don't shift the pages.
 
 **Start in** `supabase/migrations/0100_staff_visibility.sql` and [ADR 0002](adr/0002-content-visible-to.md).
 
@@ -230,7 +231,7 @@ For a photo's path, see [Photos](architecture.md#photos).
 
 ```mermaid
 flowchart TD
-  picker["expo-image-picker"] --> resize["expo-image-manipulator<br/>two sizes, JPEG"]
+  picker["expo-image-picker"] --> resize["expo-image-manipulator<br/>one or two sizes, JPEG"]
   resize --> strip["stripJpegMetadata"]
   strip --> put["storage.upload<br/>a policy checks the folder<br/>and the file's name"]
   put --> register["rpc register_media<br/>looks in storage.objects"]
@@ -244,7 +245,8 @@ flowchart TD
 **Patterns**
 
 - **Upload, then register.** The file goes to Storage first. The database lists it only if the files are there.
-- **The path is the permission.** The first folder is the account's ID, so a policy can compare it with `auth.uid()`.
+- **The path is the permission to upload.** The first folder is the account's ID, so a policy can compare it with `auth.uid()`.
+- **The post is the permission to look.** Before Storage signs a link to a post's photo, a policy asks whether the member can see a post that has it.
 - **Reference by ID.** Other modules keep only the photo's ID, and ask `@kv/media` for its address.
 - **Garbage collection.** A photo that no registered column names is deleted after a day. A new column that holds photo IDs needs a row in `media.referrers`, or its photos are deleted.
 
@@ -254,11 +256,11 @@ flowchart TD
 
 For who gets the signal, see [Live messages](architecture.md#live-messages).
 
-<!-- Drawn from: sql messaging.broadcast_message; sql messaging.may_join; ts packages/messaging/src/index.ts subscribe; ts packages/messaging/src/index.ts conversationStore; ts packages/messaging/src/index.ts watchConversation. Compared: 7a681d6a -->
+<!-- Drawn from: sql messaging.broadcast_message; sql messaging.channel_events; sql messaging.may_join; ts packages/messaging/src/index.ts subscribe; ts packages/messaging/src/index.ts conversationStore; ts packages/messaging/src/index.ts watchConversation. Compared: 6fb8a850 -->
 
 ```mermaid
 flowchart TD
-  insert["Insert into<br/>messaging.messages"] -->|trigger| cast["messaging.broadcast_message"]
+  insert["A new message, or a held<br/>one that's let through"] -->|trigger| cast["messaging.broadcast_message"]
   cast --> send["realtime.send, private,<br/>once for each recipient"]
   send --> socket["Realtime channel<br/>inbox:(account ID)"]
   policy["Policy on realtime.messages<br/>calls messaging.may_join"] -.-> socket
@@ -271,9 +273,9 @@ flowchart TD
 
 **Patterns**
 
-- **Signal, not data.** The broadcast holds IDs, so the text always passes the read rules at the moment it's read.
+- **Signal, not data.** The broadcast holds IDs and a time, so the text always passes the read rules at the moment it's read.
 - **One socket, many listeners.** Realtime allows one channel for each topic, so the hub joins once and shares it. It leaves after the last listener stops.
-- **Catch up on join.** Each time the channel joins, the listeners read what's new, so a lost signal costs nothing.
+- **Catch up on join.** Each time the channel joins, the listeners read what's new, which makes up for the signals they missed while they were away.
 - **Folded refreshes.** Signals that arrive during a read cause one more read, not one each.
 
 **Start in** `supabase/migrations/0037_messaging_realtime.sql` and `packages/messaging/src/index.ts`.
@@ -289,18 +291,20 @@ flowchart TD
   pr["Pull request"] -->|"event pull_request"| ci["ci.yml<br/>runs the branch's code,<br/>with no secrets"]
   pr -->|"event pull_request_target"| gates["pr-gates.yml and<br/>owner-review.yml<br/>Was this exact change reviewed?<br/>Must the owner approve it?"]
   ci & gates --> main["main"]
-  main -->|"workflow_dispatch"| hosted["hosted.yml<br/>secrets of one environment"]
+  main -->|"workflow_dispatch"| guard["hosted.yml, job guard"]
+  guard --> hosted["hosted.yml, job run<br/>secrets of one environment"]
   hosted --> migrate["migrate.mjs, with pg:<br/>one transaction for<br/>each migration"]
   hosted --> deploy["supabase functions<br/>deploy"]
 ```
 
 **Patterns**
 
-- **The gate isn't in the change.** `pr-gates.yml` and `owner-review.yml` start on `pull_request_target`, which runs the copy on `main`, so a pull request can't loosen its own checks.
+- **The gate isn't in the change.** `pr-gates.yml` and `owner-review.yml` start on `pull_request_target`, which runs the copy on `main`, so a pull request can't change these two for itself. `ci.yml` runs the branch's own copy, so a change to a workflow file is one of the changes that wait for the owner.
 - **Approval is an environment.** When the owner must approve, a job in `owner-review.yml` waits on a GitHub environment that has the owner as its reviewer.
 - **Content hash.** The review names the change by a hash of its content. A push that changes the content changes the hash, and the check turns red.
 - **Forward-only migrations.** `scripts/db/migrate.mjs` keeps the text of each migration it applied, and stops if a file changed later.
-- **Secrets stay with the job.** They're in a GitHub environment that only `main` can use, and each job gets only the ones it needs.
+- **Guard job.** Before any secret is in reach, `guard` checks that the environment still allows only `main`.
+- **Secrets stay with the job.** The hosted project's secrets are in a GitHub environment that only `main` can use, and each job gets only the ones it needs.
 
 **Start in** `.github/workflows/`, `.agents/scripts/`, and `tools/hosted/run.mjs`.
 
