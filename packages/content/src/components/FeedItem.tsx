@@ -12,11 +12,12 @@ import {
 } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { color, softShadow } from '@kv/ui';
-import { Avatar, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
+import { Avatar, spokenIn, Text, toggleA11y, useColorScheme } from '@kv/ui/native';
 import { useState } from 'react';
 import { Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
 
 import { CONTENT_LANGUAGE_KEYS, contentStatusKey, isContentLanguage, type Post } from '../index';
+import { LanguagePill } from './LanguagePill';
 import { LinkPreviewCard } from './LinkPreviewCard';
 import { PostPhotos } from './PostPhotos';
 
@@ -238,6 +239,7 @@ export function FeedItem({
     accessibilityLabel: label,
     accessibilityActions: actions,
     onAccessibilityAction: onAction,
+    ...spokenIn(post.subject?.type === 'article' ? post.contentLanguage : null),
   };
   const content = (
     <>
@@ -299,18 +301,7 @@ export function FeedItem({
               {who}
             </View>
           )}
-          <View
-            className="bg-info-soft dark:bg-info-soft-dark rounded-full px-2.5 py-0.5"
-            {...silent}
-          >
-            <Text
-              variant="caption"
-              tone="inherit"
-              className="font-body-bold text-info-ink dark:text-info-ink-dark"
-            >
-              <ShownText value={language} />
-            </Text>
-          </View>
+          <LanguagePill name={language} />
           {onMore ? (
             <Pressable
               testID="feed-item-more"

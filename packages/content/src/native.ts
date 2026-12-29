@@ -6,6 +6,7 @@ import { shareLink } from './index';
 
 export { CommentItem, type CommentItemProps } from './components/CommentItem';
 export { ageText, FeedItem, type FeedItemAuthor, type FeedItemProps } from './components/FeedItem';
+export { LanguagePill } from './components/LanguagePill';
 export { LinkPreviewCard, type LinkPreviewCardProps } from './components/LinkPreviewCard';
 
 /**

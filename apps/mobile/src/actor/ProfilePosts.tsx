@@ -18,6 +18,7 @@ import { useMediaUrls, usePhotoShapes } from '@/media/avatars';
 import { usePostPhotoUrls } from '@/media/postPhotos';
 import { usePostEdits } from '@/post/edited';
 import { useRemovedPosts } from '@/post/removed';
+import { useShownPost } from '@/post/shownPost';
 
 type Props = {
   client: Client;
@@ -45,9 +46,10 @@ function Row({
   const avatar = useMediaUrls(client, [avatarId], 'thumb');
   const photo = usePostPhotoUrls(client, item.photoMediaIds, 'feed');
   const photoShape = usePhotoShapes(client, item.photoMediaIds);
+  const shown = useShownPost(item);
   return (
     <FeedItem
-      post={item}
+      post={shown}
       author={item.author}
       avatarUri={avatarId ? avatar(avatarId) : null}
       photoUri={photo}

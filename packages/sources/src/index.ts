@@ -216,6 +216,10 @@ export type Section = {
   names: ByLanguage<string>;
 };
 
+/** The section's name for a member who reads `reader`: in that language, else in English. */
+export const sectionName = ({ name, names }: Section, reader: ContentLanguage): string =>
+  names[reader] ?? names.en ?? name;
+
 /** The sections with a story to read, in the publisher's order. */
 export async function listSections(client: Client): Promise<Result<Section[]>> {
   const res = await client.rpc('list_article_sections', {});

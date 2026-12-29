@@ -41,6 +41,44 @@ export const FAKE_POST_IDS = [1, 2, 3, 4, 5].map((n) => fakeUuid(0, n)) as [
   string,
 ];
 
+/**
+ * Sample stories: one printed in Kouri-Vini and English, one in English alone,
+ * one in Kouri-Vini alone. All of their text is English that says which it is.
+ */
+function sampleArticles(now: Date) {
+  const story = (n: number, title: string, first: string, ...more: string[]) => {
+    const published_at = new Date(now.getTime() - n * 86_400_000).toISOString();
+    const versions = Object.fromEntries(
+      [first, ...more].map((lang) => {
+        const version = `${lang === 'lou' ? 'Kouri-Vini' : 'English'} version`;
+        const headline = `${title}, ${version}`;
+        const teaser = `Placeholder teaser for device tests, ${version}.`;
+        const url = `https://example.com/${lang}/${n}`;
+        return [lang, { headline, teaser, url, image_url: null, published_at, section_name: null }];
+      }),
+    );
+    const article_id = n === 1 ? 'fake-article' : `fake-article-${n}`;
+    const ids = { article_id, post_id: FAKE_POST_IDS[1], source_key: 'fake' };
+    const rest = { author: null, section_code: 'news', next_cursor: null, versions };
+    return { ...ids, ...versions[first]!, ...rest };
+  };
+  return [
+    story(1, 'Sample article for device tests', 'lou', 'en'),
+    story(2, 'Second placeholder headline', 'lou', 'en'),
+    story(3, 'Third placeholder headline', 'en'),
+    story(4, 'Fourth placeholder headline', 'lou'),
+  ];
+}
+
+const SAMPLE_SECTIONS = [
+  {
+    section_code: 'news',
+    name: 'Sample news (Kouri-Vini)',
+    names: { lou: 'Sample news (Kouri-Vini)', en: 'Sample news (English)' },
+    position: 1,
+  },
+];
+
 /** A few English sample posts for the Home tab on device tests (K52). */
 function samplePosts(now: Date) {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
@@ -80,7 +118,8 @@ function samplePosts(now: Date) {
       author_name: 'Sample Page',
       subject_type: 'article',
       subject_id: 'fake-article',
-      subject_preview: { title: 'Sample article for device tests' },
+      subject_preview: sampleArticles(now)[0],
+      content_language: 'lou',
     }),
     post(FAKE_POST_IDS[2], 60 * 30, {
       text: 'Another sample post, with a link.',
@@ -626,6 +665,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       const everyone = args.kind === 'everyone' && !args.cursor;
       return ok(everyone ? [...mine, ...samplePosts(now())].map(seen) : []);
     },
+    list_articles: (args) =>
+      state === 'active' ? ok(args.cursor ? [] : sampleArticles(now())) : err('not_active'),
+    list_article_sections: () => (state === 'active' ? ok(SAMPLE_SECTIONS) : err('not_active')),
+    get_subscribe_url: () => ok(null),
     postable_groups: () =>
       state === 'active'
         ? ok(groups.filter((g) => roles.has(g.group_id)).map(groupCard))

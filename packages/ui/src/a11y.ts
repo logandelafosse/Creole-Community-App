@@ -64,6 +64,15 @@ export function announce(message: string): void {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
 }
 
+/**
+ * The language a screen reader should read an element in (`en`, `lou`): `lang`
+ * on the web, the voice on iOS. Android has no such setting for one element.
+ */
+export function spokenIn(language: string | null | undefined) {
+  if (!language) return {};
+  return Platform.OS === 'web' ? { lang: language } : { accessibilityLanguage: language };
+}
+
 /** Hides a decorative part, such as an icon beside words that say the same, on every platform. */
 export const decorative = {
   'aria-hidden': true,

@@ -2,7 +2,15 @@
 // the kit holds no user-facing text of its own.
 export { PortalHost } from '@rn-primitives/portal';
 export { useColorScheme, type ColorScheme } from './colorScheme';
-export { announce, ariaState, decorative, focusTarget, moveFocus, toggleA11y } from './a11y';
+export {
+  announce,
+  ariaState,
+  decorative,
+  focusTarget,
+  moveFocus,
+  spokenIn,
+  toggleA11y,
+} from './a11y';
 export { Avatar, initials, type AvatarProps } from './components/Avatar';
 export { Badge, type BadgeProps } from './components/Badge';
 export { Button, type ButtonProps } from './components/Button';
