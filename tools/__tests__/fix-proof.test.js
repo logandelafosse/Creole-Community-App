@@ -44,6 +44,8 @@ describe('a fix without such a test says why', () => {
     ['No failing test: n/a', null],
     ['No failing test: TBD', null],
     ['<!-- No failing test: it needs two connections -->', null],
+    ['<!-- x --> y\n<!--\nNo failing test: it needs two connections', null],
+    ['<!-- x -->\nNo failing test: only a phone shows it', 'only a phone shows it'],
     ['There is no failing test: sorry about that one', null],
     [undefined, null],
   ])('%j', (body, reason) => expect(call('withoutTest', body)).toBe(reason));

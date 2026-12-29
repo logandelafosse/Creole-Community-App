@@ -16,7 +16,9 @@ export function testKind(file) {
 
 /** The reason after "No failing test:" in a description, unless it is empty or in a comment. */
 export function withoutTest(body) {
-  const text = (body ?? '').replace(/<!--[^]*?-->/g, '');
+  // What stands after each `<!--` counts only from its `-->`. One that never ends hides the rest.
+  const [start, ...parts] = (body ?? '').split('<!--');
+  const text = [start, ...parts.map((part) => part.split('-->').slice(1).join('-->'))].join('');
   const reason =
     /^[\s>*_-]*no failing test[*_]*:[*_]*[^\S\r\n]*(.*)$/im.exec(text)?.[1].trim() ?? '';
   return reason.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length >= 3 ? reason : undefined;
