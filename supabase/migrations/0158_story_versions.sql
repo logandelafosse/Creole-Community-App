@@ -8,9 +8,11 @@
 --   a new story, and the source's page publishes one post for it. A second language joins the
 --   story quietly: same post, same comments, no event.
 -- * A publisher may use a slug again later. Stories of one pair key are told apart by
---   pair_number, and an item belongs to the one nearest to it in date. A story that has the
---   item's language already, or is withdrawn, must be at most 30 days away. Any other takes the
---   item as its translation, however late. The accepted cost: a slug used again first in a
+--   pair_number, and an item belongs to the one nearest to it in date. Each version of a story
+--   keeps its own date, and the one nearest to the item counts, so a late translation doesn't
+--   move the story away from its first language. A story that has the item's language already,
+--   or is withdrawn, must be at most 30 days away. Any other takes the item as its
+--   translation, however late. The accepted cost: a slug used again first in a
 --   language the old story lacks joins that story and its comments, and the new item in the
 --   old language then replaces the old words.
 -- * A source's articles come from sources.ingest_articles or from its feeds, never both: one
@@ -319,15 +321,17 @@ begin
   where v.feed_id = feed.feed_id and v.external_id = ext_id;
   if story is null then
     key := feed.section_code || '/' || coalesce(nullif(btrim(item ->> 'slug'), ''), ext_id);
-    -- Of the stories with this key, the nearest in date (a story's date is its newest version's,
-    -- in any language). One that lacks this language and isn't withdrawn waits for its
-    -- translation, whatever the date. Otherwise one more than 30 days away is another article,
-    -- whose words and comments must stay its own, and so is one that has another item of this
-    -- very read. An item the publisher replaced is still the same story.
+    -- Of the stories with this key, the nearest in date (of the dates of a story's versions, in
+    -- any language, the one nearest to the item's counts). One that lacks this language and isn't
+    -- withdrawn waits for its translation, whatever the date. Otherwise one more than 30 days
+    -- away is another article, whose words and comments must stay its own, and so is one that has
+    -- another item of this very read. An item the publisher replaced is still the same story.
     select a.article_id into story
     from sources.articles a
     cross join lateral (
-      select max(v.published_at) as at, bool_or(v.language = feed.language) as translated,
+      select (array_agg(v.published_at order by
+          abs(extract(epoch from v.published_at - coalesce(pub_at, now())))))[1] as at,
+        bool_or(v.language = feed.language) as translated,
         bool_or(v.feed_id = feed.feed_id and v.external_id = any(seen)) as taken
       from sources.article_versions v where v.article_id = a.article_id) s
     where a.source_key = feed.source_key and a.pair_key = key and s.taken is not true

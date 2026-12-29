@@ -2,7 +2,7 @@
 -- matching, announcing and withdrawing (0158). All text is an English placeholder, also in
 -- the versions of other languages.
 begin;
-select plan(158);
+select plan(166);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -600,6 +600,22 @@ select is(
     (select a.post_id from sources.article_versions v join sources.articles a using (article_id)
      where v.external_id = 'en:latenew'))),
   '1', 'and whoever reads the translation finds the first language''s comments');
+-- Each version keeps its own date, so either language's item can be replaced after that.
+select is(pg_temp.lit('fr', pg_temp.use('fr', 'late', 'again', 90)), '(0,1,0,0)',
+  'the first language''s item, replaced by a new one of its date, is still that story');
+select is(pg_temp.uses('late'), '1: new en, again fr', 'the late translation moved nothing');
+select is(pg_temp.lit('en', pg_temp.use('en', 'late', 'again', 1)), '(0,1,0,0)',
+  'and so is the translation''s, replaced');
+select pg_temp.lit('fr', pg_temp.use('fr', 'early', 'old', 1)) \g /dev/null
+select is(pg_temp.lit('en', pg_temp.use('en', 'early', 'old', 200)), '(0,1,0,0)',
+  'a translation dated 199 days before the first language joins it too');
+select is(pg_temp.lit('en', pg_temp.use('en', 'early', 'again', 200)), '(0,1,0,0)',
+  'replaced by a new one of its date, it is still that story');
+select is(pg_temp.lit('fr', pg_temp.use('fr', 'early', 'again', 1)), '(0,1,0,0)',
+  'and so is the first language''s');
+select is(pg_temp.uses('late') || ' / ' || pg_temp.uses('early'),
+  '1: again en, again fr / 1: again en, again fr', 'one story each');
+select is(pg_temp.posts() - :late_posts, 1, 'and one post each');
 select pg_temp.lit('fr', pg_temp.use('fr', 'left', 'old', 90)) \g /dev/null
 update sources.articles set withdrawn_at = now() where pair_key = 'literature/left';
 select is(pg_temp.lit('en', pg_temp.use('en', 'left', 'new', 1)), '(1,0,0,0)',

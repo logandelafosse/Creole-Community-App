@@ -1,6 +1,7 @@
-// Checks the limits that count writes, and that a source's old path and its feeds exclude
-// each other, with real parallel connections, which one pgTAP session can't show. It commits, so
-// it only runs on a throwaway local database; scripts/db/test-local.sh runs it after pgTAP.
+// Checks the limits that count writes, that a source's old path and its feeds exclude each
+// other, and that two feeds bringing one new story at once make one, with real parallel
+// connections, which one pgTAP session can't show. It commits, so it only runs on a throwaway
+// local database; scripts/db/test-local.sh runs it after pgTAP.
 //   node scripts/db/test-parallel.mjs <local database url>
 import pg from 'pg';
 import { isLocalUrl } from '../../tools/db/migrate-lib.mjs';
@@ -135,6 +136,41 @@ try {
     await wait(HOLD_MS);
     const late = await asServer(clients[1], second, key, 0);
     expect(`the old path and a feed at once, ${key}`, { ...[await running, late] }, { ...answers });
+  }
+
+  // Two languages of a new story, read at the same moment: one story, one post.
+  await own.query(
+    `select sources.register_source('twins', actors.upsert_organization('twins', 'twins', 'twins',
+       organization_type => 'media'), 'rss', '{"content_language": "en"}')`,
+  );
+  await own.query(
+    `select sources.switch_feed(sources.register_feed('twins', 'https://example.com/twins-' || l,
+       l, 'news', 'Name'), 'active') from unnest(array['en', 'fr']) l`,
+  );
+  const read = (language) => `select row(s.ingested, s.updated, s.skipped)::text as answer
+    from sources.feeds f, api.sync_feed(f.feed_id, jsonb_build_array(jsonb_build_object(
+      'external_id', '${language}:' || $1, 'slug', $1, 'headline', $1,
+      'url', 'https://example.com/${language}/' || $1, 'published_at', now()))) s
+    where f.source_key = 'twins' and f.language = '${language}'`;
+  for (let round = 1; round <= 5; round++) {
+    const slug = `story-${round}`;
+    const answers = await Promise.all(
+      ['en', 'fr'].map((l, i) => asServer(clients[i], read(l), slug, HOLD_MS)),
+    );
+    expect(`two feeds bring one new story at once, round ${round}`, { ...answers.sort() }, [
+      '(0,1,0)',
+      '(1,0,0)',
+    ]);
+    const made = await one(
+      `select count(distinct a.article_id)::int as stories, count(distinct p.post_id)::int as posts,
+         count(distinct v.language)::int as versions
+       from sources.articles a
+       left join sources.article_versions v using (article_id)
+       left join content.posts p on p.subject_type = 'article' and p.subject_id = a.article_id
+       where a.source_key = 'twins' and a.pair_key = 'news/' || $1`,
+      [slug],
+    );
+    expect(`what they made, round ${round}`, made, { stories: 1, posts: 1, versions: 2 });
   }
 } finally {
   await Promise.all([own, ...clients].map((c) => c.end()));
