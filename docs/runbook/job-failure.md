@@ -11,6 +11,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_dispatch_events` | `kv-dispatch-events` | `dispatch-events` | each minute | Notifications, screening, push (see [outbox lag](outbox-lag.md)) |
 | `job_identity_cleanup_pending` | `kv-identity-cleanup-pending` | `identity_cleanup_pending` | 09:15 UTC | Unfinished sign-ups are not removed |
 | `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused and never-registered uploads are not deleted |
+| `job_photo_backup` | `kv-photo-backup` | `photo-backup` | 10:00 UTC | New photos get no copy outside Supabase, and old copies are not deleted (see [photo backup](photo-backup.md)) |
 | `job_moderation_prune_rate_counters` | `kv-moderation-prune-rate-counters` | `moderation_prune_rate_counters` | 09:30 UTC | Old rate-limit counters pile up |
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
@@ -21,7 +22,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records, daily SLO figures and delivered events pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_health_watch` | `kv-health-watch` | `health-watch` | every 5 minutes | Alerts (see [alerts](alerts.md)) |
-| `job_robot_*` | `kv-robot-check` | `robot-sign-in`, `robot-home`, `robot-block`, `robot-leak` | every 5 minutes, once turned on | The robots' tries (see [robots](robot-check.md)) |
+| `job_robot_*` | `kv-robot-check` | `robot-sign-in`, `robot-home`, `robot-block`, `robot-leak` | every 15 minutes, once turned on | The robots' tries (see [robots](robot-check.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | `screening-sweep` | every 15 minutes | The screening backlog |
@@ -34,7 +35,7 @@ Run records are kept 90 days (`ops.job_runs_keep_days`), daily SLO figures 13 mo
 
 1. The runs: `select id, started_at, finished_at, status, stats, error from kernel.job_runs where job = '<job_runs name>' order by id desc limit 10;`
 2. The cron ticks: `select status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = '<cron job>') order by start_time desc limit 5;` A SQL job's error is in `return_message`.
-3. Jobs that call a function (`dispatch-events`, `media-cleanup`, `delete-account`, `send-push`, the sweep): the HTTP answer in `net._http_response` and the function's logs in the Supabase dashboard.
+3. Jobs that call a function (`dispatch-events`, `media-cleanup`, `photo-backup`, `delete-account`, `send-push`, the sweep): the HTTP answer in `net._http_response` and the function's logs in the Supabase dashboard.
 4. The job is active: `select jobname, schedule, active from cron.job order by jobname;`
 
 ## Fix

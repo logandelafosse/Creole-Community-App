@@ -43,7 +43,9 @@ export const KINDS = {
     code: /\bcallers\b/,
     sql: sql(
       String.raw`\bon\s+(auth\.\w+|identity\.accounts)\b[^;]*\bexecute\b|\bdrop\s+trigger\b[^;]*\bon\s+(auth|identity)\.|\balter\s+table\s+(if\s+exists\s+|only\s+)*(auth\.|(identity\.(accounts|roles)|storage\.objects)\b[^;]*\b(disable\s+trigger|drop\s+constraint))`,
-      String.raw`'identity\.(sign_in_methods|deletion_grace_days)[\w.]*'|\bkernel\.purge_steps\b`,
+      String.raw`'identity\.deletion_grace_days'|\bkernel\.purge_steps\b`,
+      // The ways in that the sign-in screen offers.
+      String.raw`\bsign_in_methods\b`,
       String.raw`${DEFINES}identity\.(on_auth|guard_access|keep_password|end_sessions|apple|store_apple|admit_apple|bootstrap|cleanup_pending)\w*`,
       String.raw`${DEFINES}\w+\.\w*(purge_(account|apple|tick|due)|deletion)\w*`,
     ),
@@ -51,7 +53,21 @@ export const KINDS = {
   mergeRules: { label: 'the merge rules', test: ownerReason },
   liveTools: {
     label: 'tools that touch live',
-    file: /^tools\/hosted\/|^scripts\/db\/(migrate|bootstrap)\.mjs$|^tools\/db\/(migrate|bootstrap)-lib\.mjs$|^apps\/mobile\/(eas|backends)\.json$|^\.github\/workflows\/hosted\.yml$/,
+    // Everything a hosted job runs (a test follows its imports), what picks a build's database, and
+    // what decides which package such a script gets under a name.
+    file: new RegExp(
+      [
+        String.raw`^tools\/(hosted|sentry|app)\/`,
+        String.raw`^scripts\/db\/((migrate|bootstrap|import-library)\.mjs|verify\.sql)$`,
+        String.raw`^tools\/db\/(migrate|bootstrap|library|pg)-lib\.mjs$`,
+        String.raw`^apps\/mobile\/((eas|backends)\.json|app\.config\.\w+)$|(^|\/)\.eas\/|^\.github\/workflows\/hosted\.yml$`,
+        String.raw`^(scripts|tools)\/(.*\/)?package\.json$|(^|\/)(npm-shrinkwrap\.json$|node_modules\/)`,
+        String.raw`^supabase\/functions\/(.*\/)?(deno\.jsonc?|deno\.lock|import_map\.json)$`,
+        String.raw`(^|\/)\.env(?!\.example$)`,
+      ].join('|'),
+    ),
+    // The package that talks to the database, and a file that is only a link to another.
+    test: (f) => f.driver === true || f.link === true,
   },
 };
 
@@ -102,7 +118,7 @@ const stripComments = (text) => (text ?? '').replace(/<!--[^]*?-->/g, '');
 const NOT_AN_ANSWER = /^(tbd|todo|to do|pending|later|unknown|wip|n\/?a|\?+)\W*$/i;
 
 /** Whether somebody wrote something here: a word or a number, and not a stand-in for one. */
-function says(text) {
+export function says(text) {
   const plain = (text ?? '')
     .replace(/&#?\w+;/g, ' ')
     .replace(/[*_`#>|~-]/g, ' ')
@@ -272,18 +288,98 @@ export function approvedBefore({ runs, number, change, owner }) {
 
 export const approvalJob = (change) => `Approved change ${change}`;
 
+/** A line that holds one whole quoted value, or a plain one with a quote somewhere in it. */
+const QUOTED = /^ *(- )?([\w-]+: )?('[^']*'|"[^"\\]*"|[\w$](?!.*: ).*)$/;
+
 /**
- * Whether a workflow in the pull request would report under a gate's name, beside the real one.
- * GitHub can't tell two checks with one name apart. `file` is its path and `text` its content.
+ * Whether a workflow in the pull request could report under a gate's name, beside the real one:
+ * '' when it can't, or what to change. GitHub can't tell two checks with one name apart. `file` is
+ * its path and `text` its content.
+ *
+ * YAML has many ways to write a name, and nothing here reads YAML. So the parts that decide one
+ * have to be written the plain way, as every workflow here is, and anything else is a problem.
  */
-export function impersonatesGate(file, text) {
-  const lines = text.split('\n').filter((line) => line.trim() && !/^\s*#/.test(line));
-  if (!lines.length) return false;
-  const yaml = `${lines.join('\n')}\n`;
-  if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
-    return !/^on:\n {2}pull_request_target:\n( {4}.*\n)+(?! )/m.test(yaml);
+export function workflowProblem(file, text) {
+  if (/[^\S \r\n]|\u0085|\r(?!\n)/.test(text)) return 'has a tab or an odd space or line break';
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
+    .filter(Boolean);
+  if (!lines.length) return '';
+
+  // Quotes and brackets can run over several lines and hold text that looks like a part of its
+  // own. So nothing may stand before the first part or after `jobs:`, and each part has one place.
+  const top = lines
+    .filter((line) => /^\S/.test(line))
+    .map((line) => ({ line, key: /^([\w-]+):( |$)/.exec(line)?.[1] }));
+  if (/^\s/.test(lines[0])) return 'has to start at the left edge';
+  const odd = top.find(({ key }) => !key);
+  if (odd) return `needs a plain \`key:\` where it has \`${odd.line.slice(0, 40)}\``;
+  const keys = top.map(({ key }) => key);
+  if (new Set(keys).size !== keys.length) return 'has a part that stands there twice';
+  if (!keys.includes('on')) return 'needs `on:`';
+  if (top.at(-1).line !== 'jobs:') return 'needs a plain `jobs:` as its last part';
+  for (const line of lines.slice(0, lines.lastIndexOf('jobs:'))) {
+    const rest = line.replace(/'[^']*'|"[^"\\]*"/g, '');
+    const count = (signs) => [...rest].filter((sign) => signs.includes(sign)).length;
+    if ((/['"]/.test(line) && !QUOTED.test(line)) || count('[{') !== count(']}')) {
+      return `needs its quotes and brackets around one whole value, on one line: \`${line.trim().slice(0, 40)}\``;
+    }
   }
-  return /[{\s'"](owner-review|pr-gates)['"]?\s*:|^ {4}['"]?name['"]?:\s*([>|]\S*\s*)?['"]?(owner-review|pr-gates)['"]?\s*$/m.test(
-    yaml,
-  );
+
+  if (/^\.github\/workflows\/(owner-review|pr-gates)\.ya?ml$/.test(file)) {
+    const on = lines.slice(lines.indexOf('on:') + 1);
+    const event = on.slice(
+      0,
+      on.findIndex((line) => /^\S/.test(line)),
+    );
+    return lines.includes('on:') &&
+      event[0] === '  pull_request_target:' &&
+      event.length === 2 &&
+      /^ {4}types: \[[\w, ]+\]$/.test(event[1])
+      ? ''
+      : 'has to start on `pull_request_target` alone, as the gate that it is';
+  }
+  if (!keys.includes('permissions')) return 'needs `permissions:`';
+
+  // Someone who may write checks can give one any name.
+  for (const [i, line] of lines.entries()) {
+    const at = /^( *)permissions:(.*)$/.exec(line);
+    if (!at || at[1].length > 4) continue;
+    if (!['', ' {}', ' read-all'].includes(at[2])) return 'needs its `permissions:` as a list';
+    if (at[2] === '' && (lines[i + 1]?.search(/\S/) ?? 0) <= at[1].length) {
+      return 'has nothing under `permissions:`';
+    }
+    for (const right of lines.slice(i + 1)) {
+      if (right.search(/\S/) <= at[1].length) break;
+      const [, name, level] = /^ +([a-z-]+): (read|write|none)$/.exec(right) ?? [];
+      if (!name) return 'has a line under `permissions:` that is no plain `name: read`';
+      if (level === 'write' && ['checks', 'statuses'].includes(name)) {
+        return `may not have \`${name}: write\`, since it could then report any check`;
+      }
+    }
+  }
+
+  const jobs = lines.slice(lines.lastIndexOf('jobs:') + 1);
+  const gate = (name) => /^(owner-review|pr-gates)$/i.test(name.trim());
+  if (jobs[0]?.search(/\S/) !== 2) return 'has jobs that are not two spaces in';
+  let before = '';
+  for (const line of jobs) {
+    const indent = line.search(/\S/);
+    if (indent === 2) {
+      const name = /^ {2}([\w-]+):$/.exec(line)?.[1];
+      if (!name) return 'has a job that is no plain `name:`, two spaces in';
+      if (gate(name)) return `has a job called \`${name}\``;
+    } else if (indent === 4) {
+      const [, key, value] = /^ {4}([\w-]+):(?: (.*))?$/.exec(line) ?? [];
+      if (!key) return 'has a line in a job that is no plain `key:`, four spaces in';
+      if (key === 'name' && (!/^\w[\w .,&+()/-]*$/.test(value ?? '') || gate(value))) {
+        return 'has a job whose `name:` is a gate, or not plain words';
+      }
+    } else if (indent < 4 || /^ {2}\S/.test(before)) {
+      return 'has a job whose lines are not two and four spaces in';
+    }
+    before = line;
+  }
+  return '';
 }

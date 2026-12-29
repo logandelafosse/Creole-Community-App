@@ -104,6 +104,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.photo-backup]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.ping]
 verify_jwt = false
 import_map = "./functions/deno.json"

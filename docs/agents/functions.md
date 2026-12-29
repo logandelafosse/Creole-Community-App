@@ -43,7 +43,7 @@ Each 5 minutes pg_cron runs `ops.health_watch_tick()`, which posts to `health-wa
 
 ## Robots (`robot-check`)
 
-Each 5 minutes pg_cron runs `ops.robot_check_tick()`, which posts to `robot-check` (callers: `cron`, `service`) while `ops.robot_enabled` is on (`ops.switch_robot(boolean)`). The function reads `api.robots()`, makes the three accounts when there are none (`api.enroll_robots()`), and tries three stories: `sign_in`, `home` and `block`. Each has its own `kernel.job_runs` job, so its own check, and its own numbers in Sentry (`story` and `story.time` in `METRICS`).
+Each 5 minutes pg_cron runs `ops.robot_check_tick()`, which posts to `robot-check` (callers: `cron`, `service`) when `ops.robot_due()` says so: at the pace set with `ops.robots_every(minutes)` (0 is off), and once more right after a story's first failure. The function reads `api.robots()`, makes the three accounts when there are none (`api.enroll_robots()`), and tries three stories: `sign_in`, `home` and `block`. Each has its own `kernel.job_runs` job, so its own check, and its own numbers in Sentry (`story` and `story.time` in `METRICS`).
 
 - `deps.ts` holds the real outside calls, so `tools/local/robots.mjs` runs them against the local stack. The CI job `local-stack` does that, breaks Home and blocking on purpose, and expects the check to name them.
 - `signIn()` can make a session for any account it is given. It takes only what `api.robots()` lists, and checks the address, the code's owner and the session's owner. Keep all three.
@@ -68,6 +68,12 @@ Each day at 09:30 UTC pg_cron runs `media.cleanup_tick()`, which posts to `media
 It then removes uploads that were never registered (`api.register_media`): objects in `media`, `claims`, `posts` and `feedback` older than the same grace period that are in no registered folder (`<account>/<media id>/` with a `media.media` row in that bucket), whatever their name (`api.media_unregistered_uploads`, at most 100 per run, oldest first; Storage `remove` in batches of 100). A failed remove is listed again next run. The upload policy takes only the names the app writes (`<own account>/<media id>/` and `thumb.jpg`, `feed.jpg` or `full.jpg`; `full.jpg` alone in `claims` and `feedback`: `0142_upload_names.sql`), so a new size needs a change there. `unrecognised` counts old objects of any other shape still there after the run. The run's stats add `unregistered_found`, `unregistered_removed` and `unrecognised`; `failed` counts both kinds. There is no per-account upload cap; the value is Logan's decision (#170).
 
 - A module that stores media ids adds its column to `media.referrers` in its migration, or cleanup deletes photos it still shows.
+
+## Photo backup (`photo-backup`)
+
+Each day at 10:00 UTC pg_cron runs `media.backup_tick()`, which posts to `photo-backup` (callers: `cron`, `service`). The function deletes expired copies, copies registered photos of `media` and `posts` that have none, 20 at a time, then fails its run if anything is late, missing or lost (`api.photo_backup_state`). The database picks every file: a file is noted in `media.backups` before it is sent, so no copy is unknown, and a copy expires only once its `media.media` row is gone. It uses Backblaze's own API, which checks each upload's SHA-1 and deletes for good. It takes only a key that opens one private bucket, the one the copies are in (`media.backups.store`). `media.backup_tick(true)` looks for each photo's file and puts back what is gone; it asks Storage for the file, because `storage.objects` comes back with a restored database and the files don't. Setup, codes and restore: `docs/runbook/photo-backup.md`.
+
+- A new bucket of member photos joins the lists in `0156_photo_backup.sql` (the `bucket` check, `backup_claim`, `backup_state`), or it has no copy.
 
 ## Account purge (`delete-account`)
 

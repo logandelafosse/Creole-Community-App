@@ -37,6 +37,7 @@ Your profile and photos, posts, comments, reactions, messages you sent, events y
 
 - If you were reported, a copy of the reported item (evidence) is kept for **[365 days]** after your account is erased. Your account identifier is not removed from it. Your former member identifier stays, and no longer points to anyone. **The copy is not anonymous:** it still holds your display name, bio, place, languages and post text as they were. [TODO(owner): K95. Confirm this period and wording.]
 - The moderation log is kept without any account identifier. [TODO(owner): K95. Confirm.]
-- [TODO(owner): backups. Say how long copies may stay in backups.]
+- Backup copies of your photos are deleted about 15 days after your account is erased.
+- [TODO(owner): database backups. Say how long copies may stay in them.]
 
 More detail: [privacy policy](privacy-policy.md), section 7.

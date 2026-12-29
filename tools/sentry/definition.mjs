@@ -21,10 +21,10 @@ const failing = 'max(value,health.failing,gauge,-)';
 const stories = (outcome) => `sum_if(\`outcome:${outcome}\`,value,story,counter,-)`;
 const homeTime = 'p95(value,story.time,distribution,millisecond)';
 
-/** What the robots try every 5 minutes. A refused try, such as a daily limit, isn't counted. */
+/** What the robots try, at the pace set with ops.robots_every(). A refused try, such as a daily limit, isn't counted. */
 const STORIES = [
-  ['sign_in', 'Signing in works, %', 'Two robots, every 5 minutes. Target: 99.5%.'],
-  ['home', 'Home loads, %', 'One robot, every 5 minutes. Target: 99.5%.'],
+  ['sign_in', 'Signing in works, %', 'Tried by two of our robots. Target: 99.5%.'],
+  ['home', 'Home loads, %', 'Tried by one of our robots. Target: 99.5%.'],
   ['block', 'Blocking works, %', 'One robot blocks another. Neither may see the other after.'],
 ];
 /** How far down the background goals start. */

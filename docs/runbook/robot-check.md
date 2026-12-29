@@ -1,10 +1,10 @@
 # A robot can't do what a member does
 
-Checks `job_robot_sign_in`, `job_robot_home`, `job_robot_block` (level ticket) and `job_robot_leak` (level page). Owner: Logan. The first three fail after 2 failed tries in a row, about 5 minutes apart, and `job_robot_sign_in` also when there has been no run for 30 minutes. `job_robot_leak` fails the first time.
+Checks `job_robot_sign_in`, `job_robot_home`, `job_robot_block` (level ticket) and `job_robot_leak` (level page). Owner: Logan. The first three fail after 2 failed tries in a row; the second comes about 5 minutes after the first. `job_robot_sign_in` also fails after 3 missed runs (50 minutes, at a run every 15 minutes). `job_robot_leak` fails the first time.
 
 ## What it means
 
-Every 5 minutes the `kv-robot-check` cron job calls the `robot-check` function. Two of our [robots](../architecture.md#robots) try what members do, the way the app does it. The check that fails names what broke, so take it as "members can't do this either" until you know better.
+The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes, or at the pace you set ([Changing the pace](#changing-the-pace)). Two of our [robots](../architecture.md#robots) try what members do, the way the app does it. The check that fails names what broke, so take it as "members can't do this either" until you know better.
 
 | Check | What the robots try | `job_runs` name |
 | --- | --- | --- |
@@ -34,13 +34,19 @@ A story that takes longer than 30 seconds has failed. Mails from the sign-in cod
 
 - A leak: blocking doesn't protect members now. Look at what changed last in `graph.blocked_between`, `content.visible_to` or `api.actor_view`, and take it back.
 - Home or blocking fails with `forbidden` or `unknown`: the last migration is the first suspect, then the project's Postgres logs.
-- To stop the robots while you work, or for good: `select ops.switch_robot(false);`. That also ends their alerts, so look at the runs you need first. `select ops.switch_robot(true);` starts them again. It also clears the robots' old runs, so that nothing from before the break sends an alert.
+- To stop the robots while you work, or for good: `select ops.robots_every(0);`. That also ends their alerts, so look at the runs you need first. `select ops.robots_every(15);` starts them again. It also clears the robots' old runs, so that nothing from before the break sends an alert.
 - To replace the robots, delete the three accounts of `identity.robots` in the Supabase dashboard, under Authentication. The next run makes new ones.
+
+## Changing the pace
+
+`select ops.robots_every(60);` makes it once an hour. Any number of minutes from 5 to 1440 works, and 0 turns the robots off. Nothing else is needed: the time after which missing runs alert moves with it.
+
+The more members use the app, the more their own use tells us, and the slower the robots can go. A slower pace means that you hear of a break later, at most one pace and about 7 minutes. After a story's first failure the next try comes 5 minutes later at any pace.
 
 ## Turning the robots on
 
 Off on every project until this is done. The project needs its scheduled jobs on ([Alerts](alerts.md#turning-alerts-on)).
 
 1. Run the `migrate` job, then the `functions` job.
-2. In the SQL editor: `select ops.switch_robot(true);`. The first run makes the robots.
-3. Ten minutes later, step 1 of the first checks shows `ok` for all four, and Sentry's dashboard shows the first numbers ([SLO report](slo-report.md)).
+2. In the SQL editor: `select ops.robots_every(15);`. The first run makes the robots.
+3. Seven minutes later, step 1 of the first checks shows `ok` for all four, and Sentry's dashboard shows the first numbers ([SLO report](slo-report.md)).

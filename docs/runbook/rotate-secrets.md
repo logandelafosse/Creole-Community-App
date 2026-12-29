@@ -33,6 +33,11 @@ Edge Functions get `SUPABASE_SERVICE_ROLE_KEY` from Supabase itself. Rotating it
 2. Sentry: make a new client key in the project's settings (Client Keys), set its DSN as `KV_SENTRY_DSN` and as the GitHub repository secret `SENTRY_DSN`, then disable the old key. `SENTRY_SETUP_TOKEN` (GitHub, environment `dev`): make a new personal token in Sentry, set it, then delete the old one.
 3. Send a test: [Alerts](alerts.md#fix).
 
+## Photo backup key (`KV_BACKUP_B2_KEY_ID`, `KV_BACKUP_B2_KEY`)
+
+1. At Backblaze, make a new key for the same bucket ([Photo backup](photo-backup.md#turn-it-on), step 4) and set both secrets.
+2. Run `select media.backup_tick();`, check the answer, then delete the old key.
+
 ## Later secrets
 
 The Sentry auth token (`SENTRY_AUTH_TOKEN`, an EAS secret for source maps) and the Apple sign-in revocation key get the same treatment: new value, set it, revoke the old one, check the health query.

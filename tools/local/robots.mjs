@@ -65,7 +65,7 @@ const ALL_OK = { sign_in: 'ok', home: 'ok', block: 'ok' };
 check(same((await run()).value, { enabled: false }), 'nothing happens while the robots are off');
 check(sql('select count(*) from identity.robots') === '0', 'and there are none');
 
-sql('select ops.switch_robot(true)');
+sql('select ops.robots_every(15)');
 check(same(await stories(), ALL_OK), 'switched on, the first run makes the robots and they get in');
 check(
   sql("select string_agg(job, ',' order by job) from identity.robots") === 'keeper,reader,writer',
@@ -131,4 +131,4 @@ check(
   !out.includes('@robots.invalid') && !ids.some((id) => out.includes(id)),
   'with no address and no id in them or in the log',
 );
-sql('select ops.switch_robot(false)');
+sql('select ops.robots_every(0)');

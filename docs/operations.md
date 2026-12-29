@@ -23,7 +23,7 @@ It returns one row for each check, with the worst first. Each row has a status, 
 
 Each check also has a level. A `page` check covers something that members notice within minutes, such as push notifications. A `ticket` check can wait until the next day.
 
-Three robot accounts also try the app every five minutes on the projects where they're turned on, and their checks (`job_robot_*`) say which part stopped working. See [Robots](runbook/robot-check.md).
+Three robot accounts also try the app every 15 minutes on the projects where they're turned on, and their checks (`job_robot_*`) say which part stopped working. See [Robots](runbook/robot-check.md).
 
 The `health-watch` function reads these checks every five minutes, and sends an alert to a phone and by email when one starts to fail. It isn't turned on for any hosted project yet, so until then someone has to run the query. For how it works and how to turn it on, see [Alerts](runbook/alerts.md).
 

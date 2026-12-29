@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runGates } from './lib/pr-rules.mjs';
 import { optionValue, simpleCommands } from './lib/shell.mjs';
-import { changedLines } from './lib/stack.mjs';
+import { changedLines, filesAt } from './lib/stack.mjs';
 
 const PULLS = /^\/?repos\/([^/]+\/[^/]+)\/pulls$/;
 const NOT_SENT = /^(--web|-w|--fill.*|-f|--help|-h|--dry-run|--template|-T|--recover)$/;
@@ -143,7 +143,7 @@ function main() {
   if (!head) return; // A branch this clone doesn't have.
   // GitHub opens a PR against main unless told otherwise, also from a stacked branch.
   const files = changedLines(`origin/${pr.base ?? 'main'}`, head);
-  const results = runGates({ body: pr.body, files, branch });
+  const results = runGates({ body: pr.body, files, tree: filesAt(head), branch });
   const failed = results.filter(([, r]) => r.level === 'error');
   if (!failed.length) return;
   process.stderr.write(

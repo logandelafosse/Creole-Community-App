@@ -1,6 +1,6 @@
 // robot-check: our own robots do what members do, so that we hear when a story breaks
-// (monitoring plan, "The robot member"). Cron calls it every 5 minutes, and it does nothing
-// until ops.switch_robot(true).
+// (monitoring plan, "The robot member"). Cron calls it at the pace set, and it does nothing
+// until ops.robots_every(15).
 //
 // One run, three stories, each with its own record (kernel.job_runs), its own health check
 // and its own numbers in Sentry:

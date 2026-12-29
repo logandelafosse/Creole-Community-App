@@ -1,7 +1,7 @@
--- 0156: the switch, what the robot-check function is told, when each story's check fails,
+-- 0157: the pace, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(35);
+select plan(44);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -43,23 +43,24 @@ $$;
 select is(pg_temp.told(), '{"enabled": false}'::jsonb, 'a new project has the robots off');
 select is(ops.robot_check_tick(), null, 'and nothing calls the function');
 select is(pg_temp.result('job_robot_sign_in'), 'skip:ticket:not_recorded', 'or watches for its runs');
-select throws_ok('select ops.switch_robot(null)', 'P0001', 'kv:invalid', 'the switch is on or off');
+select throws_ok('select ops.robots_every(null)', 'P0001', 'kv:invalid', 'the pace is a number');
+select throws_ok('select ops.robots_every(4)', 'P0001', 'kv:invalid', 'cron asks every 5 minutes');
 select matches(pg_temp.as_account(tests.make_member(), 'select api.robots()::text'),
   'permission denied', 'a member can''t ask about the robots');
-select matches(pg_temp.as_account(tests.make_member(), 'select ops.switch_robot(true)::text'),
+select matches(pg_temp.as_account(tests.make_member(), 'select ops.robots_every(15)::text'),
   'permission denied', 'or switch them on');
 
 -- On ----------------------------------------------------------------------------------------------
 
 update ops.expectations set created_at = now() - interval '1 day' where key like 'job_robot_%';
-select is(ops.switch_robot(true), true, 'switched on');
+select is(ops.robots_every(15), 15, 'switched on');
 select is(pg_temp.told() ->> 'enabled', 'true', 'the function is told so');
 select is(pg_temp.told() -> 'robots', 'null'::jsonb, 'and that there is no robot yet');
 select is(pg_temp.result('job_robot_sign_in'), 'warn:ticket:never_ran',
   'the first run has time to come');
-update ops.expectations set created_at = now() - interval '31 minutes'
+update ops.expectations set created_at = now() - interval '51 minutes'
 where key = 'job_robot_sign_in';
-select is(pg_temp.result('job_robot_sign_in'), 'fail:ticket:never_ran', 'and is missed after 30 minutes');
+select is(pg_temp.result('job_robot_sign_in'), 'fail:ticket:never_ran', 'and is missed after 50 minutes');
 select is(pg_temp.result('job_robot_home'), 'pass:ticket:no_runs',
   'a story that was never tried is no failure of its own');
 
@@ -70,6 +71,36 @@ select is(pg_temp.result('job_robot_home'), 'fail:ticket:failed_runs', 'two in a
 select pg_temp.runs('robot-leak', 'ok', 'failed');
 select is(pg_temp.result('job_robot_leak'), 'fail:page:failed_runs',
   'a block that hides nothing is an urgent alert the first time');
+
+-- How often ----------------------------------------------------------------------------------------
+
+create function pg_temp.last_run(job text, ago interval) returns void
+language sql as $$
+  update kernel.job_runs r set started_at = r.started_at - (
+    select max(m.started_at) from kernel.job_runs m where m.job = last_run.job) + now() - ago
+  where r.job = last_run.job $$;
+
+delete from kernel.job_runs;
+select ok(ops.robot_due(), 'the first run is due at once');
+select pg_temp.runs('robot-sign-in', 'ok');
+select pg_temp.last_run('robot-sign-in', '10 minutes');
+select ok(not ops.robot_due(), 'the next one not after 10 minutes');
+select pg_temp.last_run('robot-sign-in', '14 minutes 50 seconds');
+select ok(ops.robot_due(), 'but after 15, though cron came a little early');
+select pg_temp.last_run('robot-sign-in', '4 minutes 50 seconds');
+select pg_temp.runs('robot-home', 'ok', 'failed');
+select ok(ops.robot_due(), 'a story''s first failure is tried again at once');
+select pg_temp.runs('robot-home', 'ok', 'failed', 'failed');
+select ok(not ops.robot_due(), 'and not a second time, once it has alerted');
+select ops.robots_every(240) as _ \gset
+select is(
+  (select row(warn_after, fail_after, watched)::text from ops.expectations
+   where key = 'job_robot_sign_in'),
+  '(08:05:00,12:05:00,t)', 'a slower pace gives the check more time');
+select is(pg_temp.result('job_robot_home'), 'fail:ticket:failed_runs', 'and forgets no failure');
+select pg_temp.last_run('robot-sign-in', '1 hour');
+select ok(not ops.robot_due(), 'nor is a run due after an hour');
+select ops.robots_every(15) as _ \gset
 
 -- What the function is told -------------------------------------------------------------------------
 
@@ -140,18 +171,18 @@ select is(pg_temp.sees(:'w', :'r_actor', :'post_id'), '0:seen', 'nor the reader,
 select pg_temp.as_account(:'r', format('select ''ok'' from (select api.unblock(%L)) x', :'w_actor')) as _ \gset
 select is(pg_temp.sees(:'r', :'w_actor', :'post_id'), '1:seen', 'and unblocked, all is back');
 
-select ops.switch_robot(false) as _ \gset
+select ops.robots_every(0) as _ \gset
 select is(pg_temp.result('job_robot_leak'), 'skip:page:not_recorded', 'switched off, no alert is left');
 
 select pg_temp.runs('robot-leak', 'failed');
 select pg_temp.runs('robot-sign-in', 'ok');
 update kernel.job_runs set started_at = now() - interval '1 day' where job like 'robot-%';
-select ops.switch_robot(true) as _ \gset
+select ops.robots_every(15) as _ \gset
 select is(pg_temp.result('job_robot_leak'), 'pass:page:no_runs',
   'switched on again, a leak from before the break is not told again');
 select is(pg_temp.result('job_robot_sign_in'), 'warn:ticket:never_ran', 'nor is the first run late');
 select pg_temp.runs('robot-leak', 'failed');
-select ops.switch_robot(true) as _ \gset
+select ops.robots_every(15) as _ \gset
 select is(pg_temp.result('job_robot_leak'), 'fail:page:failed_runs',
   'switching on what is on hides nothing');
 
