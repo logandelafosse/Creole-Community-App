@@ -636,18 +636,16 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     },
     // Sample Member, and the tester once they choose a profession.
     list_people: (args) => {
-      const mine = { ...SAMPLE_ACTORS[0], place: null, languages: [], kv_level: null, ...profile };
+      const mine = { ...SAMPLE_ACTORS[1], professions: [], ...profile, name: profile.display_name };
+      const has = (p: Record<string, unknown>, field: string, value: unknown) =>
+        !value || ((p[field] as unknown[] | null) ?? []).includes(value);
       return ok(
-        [SAMPLE_ACTORS[0], { ...mine, actor_id: me, name: profile.display_name }].filter(
-          (p) =>
-            p?.name &&
-            !blockedWith(String(p.actor_id)) &&
-            ((profile.professions as string[] | undefined)?.length || p.actor_id !== me) &&
-            (!args.profession || p.professions?.includes(String(args.profession))) &&
-            (!args.speaks_kv || (p.languages as string[] | null)?.includes('lou')) &&
-            `${String(p.name)} ${p.place ?? ''}`
-              .toLowerCase()
-              .includes(String(args.search ?? '').toLowerCase()),
+        [SAMPLE_ACTORS[0] ?? {}, { ...mine, actor_id: me }].filter(
+          (p: Record<string, unknown>) =>
+            (p.professions as string[]).length > 0 &&
+            has(p, 'professions', args.profession) &&
+            has(p, 'languages', args.speaks_kv && 'lou') &&
+            `${p.name} ${p.place}`.toLowerCase().includes(String(args.search ?? '').toLowerCase()),
         ),
       );
     },

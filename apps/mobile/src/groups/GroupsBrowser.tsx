@@ -131,14 +131,8 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
   );
 }
 
-export function GroupsBrowser({
-  client,
-  onOpenGroup,
-  onEvents,
-  onDirectory,
-  onPeople,
-  onStartGroup,
-}: Props) {
+export function GroupsBrowser(props: Props) {
+  const { client, onOpenGroup, onEvents, onDirectory, onPeople, onStartGroup } = props;
   const title = term('screens.community.title');
   const headerHeight = useContext(HeaderHeightContext);
   return (

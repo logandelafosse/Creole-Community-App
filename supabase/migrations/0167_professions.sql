@@ -234,19 +234,16 @@ begin
       and not graph.hidden_between(me, m.actor_id)
     order by kernel.normalize(m.display_name), m.actor_id
     limit page_size + 1
-  ),
-  numbered as (
-    select f.*, row_number() over (order by f.name_key, f.actor_id) as n,
-           count(*) over () > page_size as more
-    from found f
   )
-  select r.actor_id, r.display_name, r.avatar_media_id, r.place, r.languages, r.kv_level,
-         r.professions,
-         case when r.more and r.n = page_size
-           then actors.encode_cursor(r.name_key, r.actor_id) end
-  from numbered r
-  where r.n <= page_size
-  order by r.n;
+  select f.actor_id, f.display_name, f.avatar_media_id, f.place, f.languages, f.kv_level,
+         f.professions,
+         -- The windows see the one row too many that the limit then cuts.
+         case when count(*) over () > page_size
+                and row_number() over (order by f.name_key, f.actor_id) = page_size
+           then actors.encode_cursor(f.name_key, f.actor_id) end
+  from found f
+  order by f.name_key, f.actor_id
+  limit page_size;
 end
 $$;
 
