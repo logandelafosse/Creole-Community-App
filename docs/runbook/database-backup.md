@@ -20,7 +20,7 @@ The dashboard shows whether the backups are there; no check in this repo does. L
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 
-If the newest backup is more than a day old, or the list is empty, make no risky change until there is a new one. Writing to Supabase support is the suggested next step.
+If the newest backup is more than a day old, or the list is empty, make no risky change until there is a new one. Then write to Supabase support.
 
 ## What is lost
 
@@ -52,21 +52,26 @@ Do this before `migrate` on live, and before any statement in live's SQL editor 
 
 ## Restore
 
-First ask whether you need one. If only a few rows are wrong, correct those: a restore also takes away everything else since the backup. To get deleted rows back, Supabase suggests restoring to a new project and copying them from there ([Restore to a new project](https://supabase.com/docs/guides/platform/clone-project)). That new project costs money, and only Logan makes it. For a copy of live, do steps 2, 3 and 5 under "To a new project" in [Rehearse a restore](#rehearse-a-restore), with live in place of dev: the copy's scheduled jobs start by themselves and call live's functions.
+First ask whether you need one. If only a few rows are wrong, correct those: a restore also takes away everything else since the backup. To get deleted rows back, Supabase suggests restoring to a new project and copying them from there ([Restore to a new project](https://supabase.com/docs/guides/platform/clone-project)). That new project costs money, and only Logan makes it. For a copy of live, do steps 2, 3 and 5 under "To a new project" in [Rehearse a restore](#rehearse-a-restore), with live in place of dev: the copy's scheduled jobs start by themselves and call live's functions. On live the `cron-secret` job waits for your approval on GitHub.
 
 An agent doesn't restore a project ([Hosted jobs](../agents/hosted-jobs.md#rules), rule 3). These steps are Logan's.
 
 1. Stop what does the damage. Start no job on the project and no other statement.
-2. If the database still answers, save this list on your own computer, and nowhere else: not in a chat, an issue or a pull request. The backup doesn't know what changed since, and nothing else lists it:
+2. If the database still answers, save these two lists on your own computer, and nowhere else: not in a chat, an issue, a pull request or a folder that syncs to a cloud drive. The backup doesn't know what changed since, and nothing else lists it:
 
    ```sql
-   select account_id, access_state, purge_at, state_changed_at
+   select account_id, access_state, purge_at
    from identity.accounts;
+
+   select account_id, role
+   from identity.roles;
    ```
+
+   Check that the first list has as many rows as `select count(*) from identity.accounts;`. A list that was cut short is dangerous: an account missing from it reads as erased.
 
 3. In the dashboard, open **Database**, **Backups**. Pick the newest backup from before the damage.
 4. Start the restore and confirm. The app doesn't work until it ends, and a larger database takes longer. The dashboard says when it is done ([Database backups](https://supabase.com/docs/guides/platform/backups)).
-5. Do every step of the next section. Do step 4 before the next 09:00 UTC, when the daily run erases accounts.
+5. Do every step of the next section. If 09:00 UTC is less than two hours away, do its step 4 first: that is when the daily run erases accounts. If you can choose, don't start a restore then.
 
 Supabase's page also says to drop subscriptions and replication slots first, and to set the passwords of custom roles again afterward. The migrations make none of these. If you made one by hand, do it.
 
@@ -77,13 +82,16 @@ Supabase's page also says to drop subscriptions and replication slots first, and
    - Otherwise run `migrate`. The functions on the project may already need it.
 2. **Health.** Run `select * from api.health_checks();`. A `job_` check can fail at first, because the newest run it knows of is as old as the backup. It should pass after the job's next run. If not, see [cron job failure](job-failure.md).
 3. **Scheduled jobs.** Run `select jobname, schedule, active from cron.job order by jobname;` and compare with the [list of jobs](job-failure.md#what-it-means). If `kernel.job_runs` gets no new `dispatch-events` row within a few minutes, run the `cron-secret` job: the secret was perhaps replaced after the backup.
-4. **Accounts that were being deleted.** Run the query from step 2 of [Restore](#restore) again.
-   - An account that is `deletion_pending` now and is on your list in another state cancelled its deletion after the backup, and the daily run would erase it for good. Cancel again for each one, before 09:00 UTC: `update identity.accounts set purge_at = now() + interval '1 day' where account_id = '<account id>' and access_state = 'deletion_pending';`, and then `select identity.cancel_deletion('<account id>');`. The second is refused while `purge_at` has passed, so run the first one first.
-   - An account that is `deletion_pending` now and isn't on your list was erased since the backup. That is normal, because members wait 14 days and a backup is at most 7 days old. The daily run at 09:00 UTC erases it again once `purge_at` has passed. Check that it is gone the day after its `purge_at` ([purge failure](purge-failure.md)).
-   - An account whose deletion was asked for after the backup is back as a normal account. Request it again for each account on your list that isn't waiting now ([Remove a member](../operations.md#remove-a-member)). An account that asked after the backup and that you erased early, by ending its wait, isn't on your list: request that one again too.
-   - Suspend again who is `suspended` on your list and not now, and reinstate who is `suspended` now and was `active` on your list ([Moderation duty](moderation-duty.md)).
-   - With no list, look for deletion requests and cancellations that reached you by mail.
-   - When you are done, delete the list from your computer.
+4. **Accounts and roles that changed.** Run the two queries from step 2 of [Restore](#restore) again, and compare with your lists.
+   - An account that is `deletion_pending` now and is on your list in another state cancelled its deletion after the backup, and the daily run would erase it for good. Cancel again for each one, before 09:00 UTC, with both statements together: `update identity.accounts set purge_at = now() + interval '1 day' where account_id = '<account id>' and access_state = 'deletion_pending';`, and then `select identity.cancel_deletion('<account id>');`. The second is refused while `purge_at` has passed, so run the first one first.
+   - An account that is `deletion_pending` now and isn't on your list was erased since the backup. That is normal, because members wait 14 days and a backup is at most 7 days old. The daily run at 09:00 UTC erases it again once `purge_at` has passed. Check that it is gone the day after its `purge_at` ([purge failure](purge-failure.md)). If you had ended its wait, end it again ([Remove a member](../operations.md#remove-a-member)).
+   - An account whose deletion was asked for after the backup is back as a normal account. Request it again for each account that is `deletion_pending` on your list and not now ([Remove a member](../operations.md#remove-a-member)). An account that asked after the backup and that you erased early, by ending its wait, isn't on your list: request that one again too.
+   - An account that is `deletion_pending` now and on your list, with a later `purge_at` on your list, asked again after the backup. Give it the later date: `update identity.accounts set purge_at = '<purge_at on your list>' where account_id = '<account id>' and access_state = 'deletion_pending';`.
+   - An account that is `age_ineligible` on your list and `pending_age` now could answer the age question again. Close it again: `select identity.advance('<account id>', 'age_minor');`.
+   - Suspend again anyone who is `suspended` on your list and not now, and reinstate anyone who is `suspended` now and was `active` on your list ([Moderation duty](moderation-duty.md)). The case that led to a suspension may be gone with the restore.
+   - Take the moderator or admin role away again from anyone who has it now and isn't on your list of roles, and give it again to anyone who is on that list and doesn't have it now.
+   - With no list, you can't tell who cancelled a deletion, because cancelling is done in the app. Look for deletion requests that reached you by mail, and go by what you remember for the rest.
+   - When you are done, delete the lists from your computer.
 5. **Photos.** Once no account is past its `purge_at`, [put lost photos back](photo-backup.md#put-lost-photos-back), all its steps.
 6. **Settings.** Set again what was changed in `kernel.config` or loaded with the `library` job since the backup. In the dashboard, compare the sign-in settings with [Sign-in setup](../setup/auth.md).
 7. **The app.** Sign in, then write and delete a post ([Check a release](../deployment.md#check-a-release)).
