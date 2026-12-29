@@ -20,7 +20,7 @@ export const OWNER_FILES = [
   },
   {
     test: (rel) =>
-      /^\.agents\/scripts\/(lib\/|(pr-gates|owner-review|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
+      /^\.agents\/scripts\/(lib\/|(pr-gates|owner-review|reviewed|pre-merge|hook-guard-paths|hook-pr-description)\.mjs$)/.test(
         rel,
       ) || rel === '.claude/settings.json',
     why: 'The gates and the guards decide what may merge. The owner decides about them.',
@@ -28,7 +28,8 @@ export const OWNER_FILES = [
   {
     test: (rel) =>
       /^(scripts|tools\/db)\/check-[^/]+\.mjs$/.test(rel) ||
-      /^(tools\/db\/access-rules\.mjs|scripts\/db\/test-local\.sh)$/.test(rel) ||
+      /^(tools\/db\/access-rules\.mjs|scripts\/db\/(test-local|up)\.sh)$/.test(rel) ||
+      /^tools\/ci\/fix-proof[\w-]*\.m?js$/.test(rel) ||
       /^\.gitleaks(\.toml|ignore)$/.test(rel) ||
       /(^|\/)\.npmrc$/.test(rel),
     why: 'CI checks need a person to change them.',

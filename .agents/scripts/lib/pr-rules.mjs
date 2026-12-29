@@ -1,5 +1,13 @@
 // PR shape rules. Change limits here only.
-import { describeKinds, ownerKinds, ownerTemplateProblems, says } from './owner-review.mjs';
+import {
+  REVIEWED,
+  VERDICT,
+  besidesLabels,
+  describeKinds,
+  ownerKinds,
+  ownerTemplateProblems,
+  says,
+} from './owner-review.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -200,7 +208,9 @@ export function checkTemplate(body, tree) {
     if (!lines) problems.push(`Missing heading "## ${heading}".`);
     else if (heading === 'Acceptance') {
       problems.push(...acceptanceProblems(stripComments(lines.join('\n')), tree));
-    } else if (!stripComments(lines.join('\n'))) problems.push(`"## ${heading}" is empty.`);
+    } else if (!besidesLabels(stripComments(lines.join('\n')), [VERDICT, REVIEWED]).trim()) {
+      problems.push(`"## ${heading}" is empty.`);
+    }
   }
   return problems.length
     ? { level: 'error', message: problems.join(' ') }

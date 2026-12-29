@@ -4,6 +4,7 @@
 /.agents/scripts/lib/ @logandelafosse
 /.agents/scripts/pr-gates.mjs @logandelafosse
 /.agents/scripts/owner-review.mjs @logandelafosse
+/.agents/scripts/reviewed.mjs @logandelafosse
 /.agents/scripts/pre-merge.mjs @logandelafosse
 /.github/PULL_REQUEST_TEMPLATE/ @logandelafosse
 /.agents/scripts/hook-guard-paths.mjs @logandelafosse

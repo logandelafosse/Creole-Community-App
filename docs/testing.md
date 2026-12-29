@@ -19,10 +19,20 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | The owner's approval, for the changes in [Changes that wait for the owner](agents/owner-review.md) | `npm run pr-gates` says whether a change waits | `owner-review` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
+| A fix's changed tests fail on the old code, for a title that starts with `fix` | `npm run fix-proof` | `fix-proof` (own workflow) |
 | What failed and passed on the same code, once a day, not required | `node tools/ci/random-failures.mjs --since 2026-12-18` | `random-failures` (own workflow) |
 
-Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
+Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green, and `fix-proof` too when it's a fix. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
 `build` fails if any one of the three platform exports fails; the log names the platform.
+
+## Using the app as a member
+
+`npm run member` runs the web app against a real server on your machine, and an agent or a person can
+use it as any of five members from the command line. A second agent does that for every change to what
+people can do (the `verify-app` skill). It is no check in CI: it finds what nobody wrote a test for, and
+each thing it finds then gets one. `tools/__tests__/member.test.js` keeps its map of features complete:
+a new screen without a feature fails there. It doesn't show how a phone behaves (see
+[Device tests](#device-tests)).
 
 ## Tests that fail at random
 
@@ -96,6 +106,19 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 - An unmocked `fetch`, `XMLHttpRequest` or `WebSocket` throws `NetworkCallInTest`.
   Mock it with `jest.spyOn(globalThis, 'fetch')` or use a fake client.
 - `npm run test:changed` runs only tests related to files changed since `origin/main`.
+
+## Fixes
+
+A fix's new test has to fail on the old code. One that passes there too would not have caught the problem, and won't when it comes back.
+
+`npm run fix-proof` checks out the branch twice in a temporary folder, once with every file that isn't a test put back as it was on `main`. It runs the tests the branch changed in both, and lists the ones that fail before and pass after. It needs one. In CI the check `fix-proof` does the same on a pull request whose title starts with `fix`, and other pull requests skip it.
+
+- It runs Jest, pgTAP and Deno tests. Locally, pgTAP tests need Postgres with pgTAP, as `npm run db:up` does, and Deno tests need Deno.
+- Test helpers, sample data, the database stand-ins and the installed packages stay as they are on the branch in both.
+- It reads commits, so commit first. On a stacked branch, add `-- --base <parent-branch>`.
+- A test file that can't start on the old code, because it imports something new, doesn't count. Test through what was already there.
+- A security flaw goes by `.agents/playbooks/security-fix.md`: its title doesn't start with `fix`, and the output stays private.
+- When no such test is possible, or it would cost more than the problem, add a line `No failing test: <why>` to the description. The check then passes, and the reviewer says whether the reason holds. An example is a limit that only breaks with parallel connections, which `scripts/db/test-parallel.mjs` shows.
 
 ## PR gates
 

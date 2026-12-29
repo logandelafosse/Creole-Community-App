@@ -1,0 +1,47 @@
+name: Fix proof
+
+# A fix's new test has to fail on the old code: otherwise it would not have caught the problem, and
+# won't when it comes back. For a pull request whose title starts with "fix", this runs the tests it
+# changed with the old code and with the new (tools/ci/fix-proof.mjs). Others skip it, which GitHub
+# counts as passed. docs/testing.md, "Fixes", says what to do when there is no such test.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fix-proof:
+    if: startsWith(github.event.pull_request.title, 'fix(') || startsWith(github.event.pull_request.title, 'fix:') || startsWith(github.event.pull_request.title, 'fix!:')
+    # The system's own Postgres and its pgTAP package, which this release of Ubuntu has.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.9
+      - run: npm ci
+      - name: Start Postgres with pgTAP
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-16-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -q -c "alter user postgres password 'postgres'"
+      - name: Run the changed tests on the old code and on the new
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: node tools/ci/fix-proof.mjs

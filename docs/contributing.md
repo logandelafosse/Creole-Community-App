@@ -111,20 +111,22 @@ Keep pull requests small, with one topic in each. A check warns above 250 change
 
 ## Checks and review
 
-CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, and `owner-review`. Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
+CI runs these jobs on every pull request: `lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, and `owner-review`. If the title starts with `fix`, `fix-proof` checks that a test you changed fails without your fix ([Fixes](testing.md#fixes)). Changes to the local stack, the seed data, or migrations also run `local-stack`, and changes to the app configuration, the stand-in account, or the device tests also run `smoke`. Those two aren't required. A failed job links to its log.
 
 Reviewers use [REVIEW.md](../REVIEW.md), which lists what blocks a merge. Read it before you open the pull request, because most comments come from it.
 
 These changes need the owner's review:
 
 - Row-level security policies
-- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
+- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `tools/ci/fix-proof*`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
 - Migrations that already exist
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration
 - Package updates from Dependabot (he merges these himself)
 
 For all but the package updates, use the form in `.github/PULL_REQUEST_TEMPLATE/owner-review.md` and fill in every part. The check `owner-review` then waits until the owner approves on GitHub. For the full list and what happens, see [Changes that wait for the owner](agents/owner-review.md). Both that check and `pr-gates` run `main`'s copy of the rules, so a change to a gate counts only once it is merged.
+
+The check `reviewed` stays red until a reviewer has passed exactly the code that is there, and turns red again after a push. If you're not a maintainer, leave it: a maintainer has the review done and adds its two lines to your description.
 
 A pull request is merged when the review passes and every required job is green. It's squashed into one commit.
 

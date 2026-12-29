@@ -33,5 +33,7 @@ Each read asks whether the person is hidden.
 
 **Reviewer's verdict:** pass. They tried to read the name as a visitor.
 
+**Reviewed change:** 000000000000
+
 - \`npm run pr-ready\` passed.
 `;

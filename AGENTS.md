@@ -28,7 +28,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - `packages/ui`: the UI kit. `packages/catalogs`: string catalogs (English source).
 - `supabase/migrations/`, `supabase/tests/` (pgTAP), `supabase/functions/` (Edge Functions).
 - `README.md` and the pages directly in `docs/` (all but `testing.md`): docs for outside developers, in the Google developer documentation style. Update them in the PR that changes what they describe; `tools/__tests__/dev-docs.test.js` checks their links and paths.
-- `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map.
+- `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map. `docs/architecture/map.md`: the whole app, drawn from the code.
 
 ## Read and write paths
 
@@ -46,8 +46,8 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 3. The coding agent reads what the brief names first and searches only for what the brief leaves out. It reads several files or ranges in one command, not one per turn, and runs independent reads, searches and checks together in one turn.
 4. Tests first: the coding agent writes the tests from the issue's acceptance criteria before the code and shows them failing once. Tests go next to the change: Jest for TypeScript, pgTAP for SQL, Deno tests for Edge Functions.
 5. Run `npm run pr-ready` before `gh pr create`. It ends with the CI checks it did not run. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
-6. PR description follows `.github/pull_request_template.md`, or `.github/PULL_REQUEST_TEMPLATE/owner-review.md` when the change waits for the owner (`npm run pr-gates` says which). For those, the reviewer passes the branch before the PR opens. Each acceptance criterion has a row with its proof, and one without a proof fails the gate.
-7. Before merge, the coordinator starts a `reviewer` agent on the PR. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
+6. PR description follows `.github/pull_request_template.md`, or `.github/PULL_REQUEST_TEMPLATE/owner-review.md` when the change waits for the owner (`npm run pr-gates` says which). Each acceptance criterion has a row with its proof, and one without a proof fails the gate.
+7. Before the PR opens, the coordinator starts a `reviewer` agent on the branch. Its report ends with a verdict and the line `Reviewed change:`, and both go under `## Verification`. The check `reviewed` is green only while that line fits the code, so every later push needs a second review and its new line, a small one too. Merging `main` in keeps it, unless `main` changed the lines around yours. Only the reviewer runs `npm run reviewed`. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
 8. Merge only when the reviewer passes the PR and every check is green. `owner-review` stays open until the owner presses Approve on GitHub, for the four kinds of change he chose and every audit fix (`docs/agents/owner-review.md`). Never press it for him. Right before merging, run `npm run pre-merge` on the PR's branch: it fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
 
 ### Playbooks
@@ -65,6 +65,8 @@ Before you start, open the playbook for the kind of work, then this repo's add-o
 | Make something measurably faster | `perf-issue.md` | |
 | Try two or three versions of a screen before building one | `prototype.md` | |
 | Open the pull request, at the end of any of these | `opening-a-pr.md` | `opening-a-pr.md` |
+| Follow an open pull request until it could merge | `babysit.md` | `babysit.md` |
+| Merge it | `shipping.md` | `shipping.md` |
 
 ### Agents
 
@@ -99,8 +101,10 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 | `npm run format:check` | Prettier |
 | `npm run pr-ready -- --changed` | While iterating: lint, format and Jest on changed files, typecheck, i18n and the database checks |
 | `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
+| `npm run member` | Uses the real app like a member, against a real server on this machine (`verify-app` skill) |
 | `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
 | `npm run types:gen` | `database.types.ts` and `docs/security/access-rules.md` (who can see and do what) from the branch's migrations, on this machine (no Docker needed); `pr-ready` checks both. `types:pull` takes the types from the branch's CI `db` job instead. Never edit either file by hand |
+| `npm run map` | `docs/architecture/map.md`, the whole app on one page, from the code. A new package or Edge Function needs a row in `docs/architecture.md`, an outside service a row in `docs/integrations.md`, and a timed job or a service's signs an entry in `docs/architecture/map.json`. It says what is missing, and `npm test` fails until then |
 
 `docs/testing.md` lists every check and its CI job.
 
