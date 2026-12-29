@@ -9,6 +9,7 @@
 // addresses are in no log and no error.
 
 import { callRpc, rpcErrorCode, type RpcCall, type RpcError } from '../_shared/db.ts';
+import { crashFields } from '../_shared/crash.ts';
 import type { Logger } from '../_shared/log.ts';
 import { makePost } from '../_shared/post.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
@@ -19,7 +20,7 @@ import type { Robot, RobotAdapter, Robots, SignedIn } from './handler.ts';
 export const STORY_MS = 30_000;
 export const RECORD_MS = 5_000;
 /** With one story after it and the goodbyes, a run stays under the server's 150 seconds. */
-export const WRITES_MS = 80_000;
+export const WRITES_MS = 70_000;
 
 const JOB_NAMES = ['writer', 'reader', 'keeper'] as const;
 const ADDRESS = /^robot-(writer|reader|keeper)-[0-9a-f-]{36}@robots\.invalid$/;
@@ -291,6 +292,16 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
     return ok(signedIn(account_id, deps.member(token), signOut));
   };
 
+  /** The place only: the message may hold what a robot read. */
+  const threw = (e: unknown) => {
+    const { kind, place, stack } = crashFields(e);
+    log('error', 'handler_threw', { kind, place, stack });
+  };
+  const broke = (e: unknown): Result<never> => {
+    threw(e);
+    return err('unknown');
+  };
+
   return {
     storyMs: STORY_MS,
     writesMs: WRITES_MS,
@@ -298,8 +309,9 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
     clock: deps.clock,
     robots: () => callRpc<Robots>(deps.service, 'robots'),
     // supabase-js answers with an error rather than throwing, except for a few.
-    makeRobots: () => makeRobots().catch(() => err('unknown')),
-    signIn: (robot) => signIn(robot).catch(() => err('unknown')),
+    makeRobots: () => makeRobots().catch(broke),
+    signIn: (robot) => signIn(robot).catch(broke),
+    threw,
     tidy: async () => {
       const done = await callRpc<number>(deps.service, 'robots_tidy');
       if (!done.ok) log('warn', 'robots_not_tidied', { code: done.code });

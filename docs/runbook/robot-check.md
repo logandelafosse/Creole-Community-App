@@ -17,7 +17,7 @@ The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes,
 | `job_robot_message` | A robot sends another a message, and it arrives | `robot-message` |
 | `job_robot_leak` | Only the middle of the block check: what still showed although one blocked the other | `robot-leak` |
 
-A story that takes longer than 30 seconds has failed. A try over a daily limit counts as neither good nor bad, and its run has `refused` 1 in `stats`. Mails from the sign-in code aren't tried: the robots sign in with a one-time code that the server makes for them.
+A story that takes longer than 30 seconds has failed. A try over a daily limit is `rate_limited`: Sentry counts it as refused, neither good nor bad, but the check does fail on it, because a limit that is too low stops members too. Mails from the sign-in code aren't tried: the robots sign in with a one-time code that the server makes for them.
 
 ## First checks
 
@@ -31,15 +31,17 @@ A story that takes longer than 30 seconds has failed. A try over a daily limit c
    - `check:leak`: see `robot-leak`, whose `error` lists what still showed: `writer` or `reader` (the profile), or `post`. `retried` 0 in `stats` means that there was no time for a second look, so if someone had started a run by hand at the same moment, it may be a false alarm.
    - `undo:...`: the block couldn't be taken back. The next run tries again.
    - For the four that write: `upload:...` is the photo's way to Storage, `make:...`, `open:...` and `send:...` the writing itself, and `delete:...` the deleting. `see:not_seen` and `open:not_seen` mean that it was saved but the other robot can't see it, and `delete:still_seen` that it can after the deleting. A run started by hand at the same moment as another can cause a `not_seen`: try once more.
-2. Something broke inside the function: Sentry has an error with the file and line, and the function's log in Supabase has `handler_threw` with its message.
+2. `unknown` can mean that our own code broke. Then Sentry has an error of `robot-check` with the file and line, and the function's log has `handler_threw`.
 3. The function's log says `robots_not_made` with `left` above 0: that many new accounts could be neither listed nor deleted. After `setup:timeout` there may be some too, with no line in the log. No member sees them. Find them with `select id, created_at from auth.users where email like 'robot-%@robots.invalid' and id not in (select account_id from identity.robots);` and delete them in the dashboard.
 4. No runs at all: [cron job failure](job-failure.md), step 3.
 5. Sign in on a phone and try the same thing.
 
 ## Fix
 
+- `job_robot_leak` with `since_last_run`: nothing leaked. The block isn't tried any more, most often because signing in fails, so start with that check.
 - A leak: blocking doesn't protect members now. Look at what changed last in `graph.blocked_between`, `content.visible_to` or `api.actor_view`, and take it back.
 - Home or blocking fails with `forbidden` or `unknown`: the last migration is the first suspect, then the project's Postgres logs.
+- `make:rate_limited` after many tries by hand: a robot may post 10 times a day, and each full try takes 2. It passes by itself. Otherwise look at the limits in `kernel.config`.
 - One of the four that write fails: the last migration that touched `api.create_post`, `api.register_media`, `api.add_comment` or `api.send` is the first suspect. For a photo, look at the rules on `storage.objects` too.
 - To stop the robots while you work, or for good: `select ops.robots_every(0);`. That also ends their alerts, so look at the runs you need first. `select ops.robots_every(15);` starts them again. It also clears the robots' old runs, so that nothing from before the break sends an alert.
 - To replace the robots, delete the three accounts of `identity.robots` in the Supabase dashboard, under Authentication. The next run makes new ones.
@@ -53,6 +55,8 @@ select ops.robots_try(array['post', 'photo', 'comment', 'message']);
 ```
 
 Name only the ones you need. Signing in, Home and the block always go first. A minute later, step 1 of the first checks shows how each went, and Sentry has the numbers. It answers `kv:invalid` for a name that isn't a story, and while the robots are off.
+
+Run the `functions` job right after `migrate`. In between, an old function may not know what the database asks for, and the robots' runs fail.
 
 What the robots write is in English, says that it is a check, and is seen by robots only. Posts and comments are deleted within the run. Messages, and what a broken run left behind, are cleared away by the next run that writes, once they are 20 hours old. `robots_not_tidied` in the function's log means that this failed.
 

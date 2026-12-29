@@ -200,6 +200,12 @@ Deno.test('trouble at Auth is a code', async () => {
   }
   const thrown = setup({ admin: { getUserById: () => Promise.reject(new Error(EMAIL)) } });
   assertEquals(await thrown.adapter.signIn(robot), err('unknown'));
+  const [[level, event, fields]] = thrown.logs as [[string, string, Record<string, unknown>]];
+  assertEquals(
+    [level, event, Object.keys(fields)],
+    ['error', 'handler_threw', ['kind', 'place', 'stack']],
+  );
+  assertEquals(JSON.stringify(thrown.logs).includes(EMAIL), false);
 });
 
 Deno.test('what a robot reads comes back as a count or a yes or no', async () => {

@@ -45,6 +45,7 @@ function setup(world: World = {}) {
   let time = 0;
   const jobs: string[] = [];
   const broke: string[] = [];
+  const threw: unknown[] = [];
   const told = world.told ?? [ok(ROBOTS)];
 
   const member = (name: 'reader' | 'writer'): SignedIn => ({
@@ -118,6 +119,7 @@ function setup(world: World = {}) {
       calls.push('tidies');
       return Promise.resolve();
     },
+    threw: (e) => void threw.push(e),
     startRun: (job) => Promise.resolve(ok(jobs.push(job) - 1)),
     finishRun: (run, code, stats) => {
       if (jobs[run] === 'robot-leak') leakStats.push(stats);
@@ -135,7 +137,17 @@ function setup(world: World = {}) {
     metrics
       .filter((m) => m.name === 'story')
       .map(({ words }) => `${words?.story} ${words?.outcome} ${words?.code}`);
-  return { adapter, calls, runs, broke, leakStats, metrics, counted, isBlocked: () => blocked };
+  return {
+    adapter,
+    calls,
+    runs,
+    broke,
+    threw,
+    leakStats,
+    metrics,
+    counted,
+    isBlocked: () => blocked,
+  };
 }
 
 Deno.test('it takes the names of stories, or nothing for the quick three', () => {
@@ -498,7 +510,7 @@ Deno.test('a block that stays is a failure of the story, not a leak', async () =
   assertEquals(t.runs.slice(2), ['robot-block: undo:network', 'robot-leak: ok']);
 });
 
-Deno.test('no limit holds back signing in, so there one is a failed run', async () => {
+Deno.test('a limit that did its job counts as refused, yet the run is a failed one', async () => {
   const t = setup({ adapter: { signIn: () => Promise.resolve(err('rate_limited')) } });
   await handle(QUICK, t.adapter);
   assertEquals(t.counted(), ['sign_in refused rate_limited']);
@@ -566,6 +578,10 @@ Deno.test('the four that write: made, seen by the other robot, and taken away', 
     'message worked none',
   ]);
   assertEquals(
+    t.metrics.filter((m) => m.name === 'story.time').map((m) => m.value),
+    [100, 100, 100, 100, 100],
+  );
+  assertEquals(
     t.metrics.filter((m) => !isListed(m)),
     [],
   );
@@ -628,19 +644,20 @@ Deno.test('one that breaks holds up no other, nor does clearing away', async () 
   assertEquals(t.runs.slice(1), ['robot-post: timeout', 'robot-message: ok']);
 });
 
-Deno.test('a daily limit on writing is no failure and no alert', async () => {
-  const stats: Record<string, number>[] = [];
+Deno.test('a limit on writing counts as refused, and never takes back an alert', async () => {
   const t = setup({ writer: { post: () => Promise.resolve(err('rate_limited')) } });
-  const { finishRun } = t.adapter;
-  t.adapter.finishRun = (run, code, s) => {
-    stats.push(s);
-    return finishRun(run, code, s);
-  };
   await handle(['post'], t.adapter);
-  assertEquals(t.runs[1], 'robot-post: ok');
-  assertEquals(stats[1], { refused: 1 });
+  assertEquals(t.runs[1], 'robot-post: make:rate_limited');
   assertEquals(t.counted()[1], 'post refused rate_limited');
   assertEquals(t.broke, []);
+});
+
+Deno.test('our own code breaking in a story is told with its place', async () => {
+  const oops = new TypeError('x');
+  const t = setup({ writer: { post: () => Promise.reject(oops) } });
+  await handle(['post', 'comment'], t.adapter);
+  assertEquals(t.runs.slice(1), ['robot-post: unknown', 'robot-comment: ok']);
+  assertEquals(t.threw, [oops]);
 });
 
 Deno.test('on the very first run the comment goes on the post that was just made', async () => {

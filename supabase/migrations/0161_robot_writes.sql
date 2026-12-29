@@ -55,9 +55,12 @@ as $$
     select substr(e.key, length('job_robot_') + 1)
     from ops.expectations e, ops.run_check(e) c
     where e.key in ('job_robot_post', 'job_robot_photo', 'job_robot_comment', 'job_robot_message')
-      and ((c.status = 'warn' and c.detail = 'failed_runs') or not exists (
-        select from kernel.job_runs r
-        where r.job = e.subject and r.started_at > now() - interval '23 hours 58 minutes'))
+      and ((c.status = 'warn' and c.detail = 'failed_runs')
+        -- A run that was cut off gets one more try, like one that failed.
+        or 2 > (select count(*) + count(*) filter (where r.status <> 'running'
+                                                   or r.started_at > now() - interval '4 minutes')
+          from kernel.job_runs r
+          where r.job = e.subject and r.started_at > now() - interval '23 hours 58 minutes'))
     order by e.key) end
 $$;
 

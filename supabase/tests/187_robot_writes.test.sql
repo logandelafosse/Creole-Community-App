@@ -1,6 +1,6 @@
 -- 0161: when the robots write, which stories an update may name, and what is cleared away after.
 begin;
-select plan(27);
+select plan(31);
 
 create function pg_temp.result(key text) returns text
 language sql as $$
@@ -36,6 +36,21 @@ select is(ops.robot_stories_due(), '{sign_in,home,block,message}'::text[],
 select pg_temp.ran('robot-message', 'failed', '1 minute');
 select is(ops.robot_stories_due(), null, 'and a second one alerts and waits');
 select is(pg_temp.result('job_robot_message'), 'fail:failed_runs', 'as it does here');
+
+delete from kernel.job_runs where job = 'robot-message';
+select pg_temp.ran('robot-message', 'running', '3 minutes');
+select is(ops.robot_stories_due(), null, 'one that is going on is left to it');
+update kernel.job_runs set started_at = now() - interval '5 minutes' where job = 'robot-message';
+select is(ops.robot_stories_due(), '{sign_in,home,block,message}'::text[],
+  'one that was cut off, in an update for example, is tried again');
+select pg_temp.ran('robot-message', 'running', '5 minutes');
+select is(ops.robot_stories_due(), '{sign_in,home,block}'::text[], 'but only once that day');
+delete from kernel.job_runs where job = 'robot-message';
+select pg_temp.ran('robot-message', 'running', '40 minutes');
+select pg_temp.ran('robot-message', 'ok', '30 minutes');
+delete from kernel.job_runs where job = 'robot-sign-in';
+select is(ops.robot_stories_due(), '{sign_in,home,block}'::text[], 'and not once it has worked');
+select pg_temp.ran('robot-sign-in', 'ok', '5 minutes');
 
 -- A story that is no longer tried ---------------------------------------------------------------------
 

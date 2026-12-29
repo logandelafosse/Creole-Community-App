@@ -10,7 +10,9 @@ import { environmentWord, envelope } from './sentry.ts';
 export const KIND = /^[A-Z]\w{0,59}$/;
 /** `robot-check/handler.ts:120`. */
 export const PLACE = /^[a-z_-]+\/[a-z_-]+\.ts:\d{1,6}$/;
-const FRAME = /^([a-z_-]+\/[a-z_-]+\.ts):(\d{1,6}):(\d{1,6})(?: ([\w.$<>[\] ]{1,80}))?$/;
+/** Then the function's name, such as `tell`, `async Object.post` or `new Thing`. */
+const FRAME =
+  /^([a-z_-]+\/[a-z_-]+\.ts):(\d{1,6}):(\d{1,6})(?: ((?:async |new )*[\w.$<>]{1,60}(?: \[as [\w.$<>]{1,60}\])?))?$/;
 const MAX_FRAMES = 20;
 
 /**
@@ -58,19 +60,21 @@ const OFTEN: Readonly<Record<string, number>> = {
   'dispatch-events': 1,
   'send-push': 1,
   'health-watch': 5,
+  'robot-check': 5,
+  // Anyone may call it, as often as they like.
+  health: 1,
 };
 const HOUR = 3_600_000;
+/** Kept by the worker, since a function makes its log anew for each request. */
+const lastSent = new Map<string, number>();
 
 /** Whether this error may be sent now: the same one not twice an hour from one worker. */
-export function makeCrashLimit(fn: string): (key: string, now: Date) => boolean {
-  const last = new Map<string, number>();
-  return (key, now) => {
-    if (now.getUTCMinutes() >= (OFTEN[fn] ?? 60)) return false;
-    const before = last.get(key);
-    if (before !== undefined && now.getTime() - before < HOUR) return false;
-    last.set(key, now.getTime());
-    return true;
-  };
+export function mayTell(fn: string, key: string, now: Date, last = lastSent): boolean {
+  if (now.getUTCMinutes() >= (OFTEN[fn] ?? 60)) return false;
+  const before = last.get(key);
+  if (before !== undefined && now.getTime() - before < HOUR) return false;
+  last.set(key, now.getTime());
+  return true;
 }
 
 /** What `handler_threw` said, as one Sentry error, and its key. One kind at one place is one problem. */

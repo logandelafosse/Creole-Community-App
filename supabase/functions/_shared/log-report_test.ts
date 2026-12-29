@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { crashFields, makeCrashLimit } from './crash.ts';
+import { crashFields, mayTell } from './crash.ts';
 import { FIELDS, makeLogReport, MAX_LINES, type ReportDeps } from './log-report.ts';
 import { type LogLevel, makeLogger } from './log.ts';
 
@@ -330,25 +330,43 @@ Deno.test('what can’t be told from the message leaves no place, and no word of
   );
 });
 
-Deno.test('the same crash is one error an hour, and a job of every minute sends few', () => {
+Deno.test(
+  'the same crash is one error an hour, though each request makes its own log',
+  async () => {
+    const crash = boom('again', (m) => new RangeError(m));
+    const sent = [];
+    for (let i = 0; i < 3; i++) {
+      const t = setup();
+      t.report('error', 'handler_threw', crash);
+      await t.flush();
+      assertEquals(t.lines().length, 1, 'the line in the log goes each time');
+      sent.push(errors(t.sent).length);
+    }
+    assertEquals(sent, [1, 0, 0]);
+  },
+);
+
+Deno.test('after an hour it is told again, and a job of every minute tells few', () => {
   const at = (time: string) => new Date(`2026-12-29T${time}Z`);
-  const seldom = makeCrashLimit('unfurl-link');
+  const last = new Map<string, number>();
+  const tell = (key: string, time: string) => mayTell('unfurl-link', key, at(time), last);
   assertEquals(
-    [
-      seldom('a', at('10:30:00')),
-      seldom('a', at('11:29:59')),
-      seldom('b', at('11:29:59')),
-      seldom('a', at('11:30:00')),
-    ],
+    [tell('a', '10:30:00'), tell('a', '11:29:59'), tell('b', '11:29:59'), tell('a', '11:30:00')],
     [true, false, true, true],
   );
   // A new worker each time: only the minute holds these back.
-  const minutes = (fn: string, every: number) =>
+  const told = (fn: string, every: number, first = 0) =>
     Array.from({ length: 60 / every }, (_, i) =>
-      makeCrashLimit(fn)('a', new Date(Date.UTC(2026, 11, 29, 10, i * every))),
+      mayTell(fn, 'a', new Date(Date.UTC(2026, 11, 29, 10, first + i * every)), new Map()),
     ).filter(Boolean).length;
   assertEquals(
-    [minutes('send-push', 1), minutes('dispatch-events', 1), minutes('health-watch', 5)],
-    [1, 1, 1],
+    [
+      told('send-push', 1),
+      told('dispatch-events', 1),
+      told('health-watch', 5),
+      told('robot-check', 5, 3),
+      told('health', 1),
+    ],
+    [1, 1, 1, 1, 1],
   );
 });

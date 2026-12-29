@@ -67,6 +67,8 @@ export interface RobotAdapter {
   signIn(robot: Robot): Promise<Result<SignedIn>>;
   /** Clears away what robots wrote before today. A failure only goes to the log. */
   tidy(): Promise<void>;
+  /** Our own code broke. */
+  threw(e: unknown): void;
   startRun(job: Job): Promise<Result<number>>;
   finishRun(run: number, code: string | null, stats: Record<string, number>): Promise<void>;
   /** Tells the logs where a story broke. */
@@ -102,7 +104,8 @@ export function parse(body: unknown): Result<readonly Story[]> {
  * stopped from outside, so it is given `late`, to ask before it leaves something behind.
  */
 async function within<T>(
-  ms: number,
+  adapter: Pick<RobotAdapter, 'storyMs' | 'recordMs' | 'threw'>,
+  limit: 'storyMs' | 'recordMs',
   work: (late: () => boolean) => Promise<Result<T>>,
 ): Promise<Result<T>> {
   let over = false;
@@ -111,10 +114,14 @@ async function within<T>(
     timer = setTimeout(() => {
       over = true;
       resolve(err('timeout'));
-    }, ms);
+    }, adapter[limit]);
   });
+  const failed = (e: unknown): Result<T> => {
+    adapter.threw(e);
+    return err('unknown');
+  };
   try {
-    return await Promise.race([work(() => over).catch(() => err('unknown')), tooLong]);
+    return await Promise.race([work(() => over).catch(failed), tooLong]);
   } finally {
     clearTimeout(timer);
   }
@@ -231,14 +238,14 @@ export async function handle(
   const count = (story: Story, outcome: Outcome, code: string) =>
     metrics.push({ name: 'story', value: 1, words: { story, outcome, code, source: 'robot' } });
 
-  const start = (job: Job) => within(adapter.recordMs, () => adapter.startRun(job));
+  const start = (job: Job) => within(adapter, 'recordMs', () => adapter.startRun(job));
   const finish = async (
     run: Result<number>,
     code: string | null,
     stats: Record<string, number>,
   ) => {
     if (!run.ok) return;
-    await within(adapter.recordMs, () =>
+    await within(adapter, 'recordMs', () =>
       adapter.finishRun(run.value, code, stats).then(() => ok(null)),
     );
   };
@@ -253,17 +260,12 @@ export async function handle(
     const code = done.ok ? null : done.code;
     stories[story] = code ?? 'ok';
     const reason = code === null ? 'none' : storyCode(bare(code));
+    // A limit did its job, so it counts neither way. The run failed all the same: a limit set
+    // too low by mistake must be heard.
     const refused = reason === 'rate_limited';
     if (code !== null && !refused) adapter.storyFailed(story, code);
     count(story, code === null ? 'worked' : refused ? 'refused' : 'failed', reason);
     const stats: Record<string, number> = {};
-    // A daily limit on writing did its job, so the run is no failed one. The quick stories
-    // have no such limit: there it is trouble.
-    if (refused && story in WRITES) {
-      stats.refused = 1;
-      await finish(run, null, stats);
-      return null;
-    }
     if (done.ok) {
       stats.ms = Math.round(done.value.ms);
       metrics.push({ name: 'story.time', value: stats.ms, words: { story, source: 'robot' } });
@@ -279,10 +281,10 @@ export async function handle(
   };
 
   const began = adapter.clock();
-  const ask = () => within(adapter.storyMs, () => adapter.robots());
+  const ask = () => within(adapter, 'storyMs', () => adapter.robots());
   let told = await ask();
   if (told.ok && told.value.enabled && told.value.robots === null) {
-    const made = await within(adapter.storyMs, () => adapter.makeRobots());
+    const made = await within(adapter, 'storyMs', () => adapter.makeRobots());
     if (!made.ok) return await notReady(made.code);
     told = await ask();
   }
@@ -314,7 +316,7 @@ export async function handle(
 
   try {
     const both = await tell('sign_in', () =>
-      within(adapter.storyMs, async (late) => {
+      within(adapter, 'storyMs', async (late) => {
         const from = adapter.clock();
         const reader = await step('reader', enter(readerRobot, late));
         if (!reader.ok) return reader;
@@ -333,7 +335,7 @@ export async function handle(
 
     if (wanted.includes('home')) {
       await tell('home', () =>
-        within(adapter.storyMs, async () => {
+        within(adapter, 'storyMs', async () => {
           const from = adapter.clock();
           const home = await step('load', pair.reader.home());
           if (!home.ok) return home;
@@ -348,13 +350,13 @@ export async function handle(
     let standing = post_id;
     const tryIt = async (): Promise<Result<Blocked>> => {
       const firstSaw: string[] = [];
-      const tried = await within(adapter.storyMs, (late) =>
+      const tried = await within(adapter, 'storyMs', (late) =>
         tryBlock(adapter, pair, group_id, standing, late, firstSaw, (post) => (standing = post)),
       );
       // Whatever happened, the two must see each other again.
       const undone = await step(
         'undo',
-        within(adapter.storyMs, () => pair.reader.unblock(pair.writerActor)),
+        within(adapter, 'storyMs', () => pair.reader.unblock(pair.writerActor)),
       );
       if (!tried.ok) {
         if (firstSaw.length > 0) check.done = { ms: 0, leaks: firstSaw, retried: false };
@@ -376,7 +378,7 @@ export async function handle(
 
     const writes = Object.entries(WRITES).filter(([story]) => wanted.includes(story as Story));
     if (writes.length > 0) {
-      await within(adapter.storyMs, () => adapter.tidy().then(() => ok(null)));
+      await within(adapter, 'storyMs', () => adapter.tidy().then(() => ok(null)));
       const scene: Scene = {
         ...pair,
         writerAccount: writerRobot.account_id,
@@ -387,7 +389,7 @@ export async function handle(
       for (const [story, write] of writes) {
         // It has no record then, so the next run tries it.
         if (adapter.clock() - began > adapter.writesMs) break;
-        await tell(story as Story, () => within(adapter.storyMs, () => write(scene)));
+        await tell(story as Story, () => within(adapter, 'storyMs', () => write(scene)));
       }
     }
     return ok({ enabled: true, stories });
@@ -395,7 +397,7 @@ export async function handle(
     await Promise.all([
       adapter.sendMetrics(metrics),
       ...signedIn.map((member) =>
-        within(adapter.storyMs, () => member.signOut().then(() => ok(null))),
+        within(adapter, 'storyMs', () => member.signOut().then(() => ok(null))),
       ),
     ]);
   }

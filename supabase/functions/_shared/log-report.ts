@@ -12,7 +12,7 @@
 //
 // A function that threw also becomes an error in Sentry, with the file and line (crash.ts).
 
-import { crashEvent, KIND, makeCrashLimit, PLACE } from './crash.ts';
+import { crashEvent, KIND, mayTell, PLACE } from './crash.ts';
 import type { LogLevel, Logger } from './log.ts';
 import { makePost } from './post.ts';
 import {
@@ -160,7 +160,6 @@ export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = real):
   let kept = new Map<string, Line>();
   let leftOut = 0;
   let crashes: string[] = [];
-  const mayCrash = makeCrashLimit(fn);
   const environment = () => deps.env('KV_ENVIRONMENT')?.trim() ?? '';
 
   const send = async (dsn: Dsn) => {
@@ -191,7 +190,7 @@ export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = real):
       }
       if (event === 'handler_threw') {
         const crash = crashEvent(fn, fields, environment(), deps.now());
-        if (mayCrash(crash.key, deps.now())) crashes.push(crash.body);
+        if (mayTell(fn, crash.key, deps.now())) crashes.push(crash.body);
       }
       const key = JSON.stringify([level, event, clean]);
       const same = kept.get(key);
