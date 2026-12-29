@@ -20,6 +20,8 @@ export type SheetProps = {
    * large text size, or a text field with its buttons above the keyboard.
    */
   scrolls?: boolean;
+  /** Stays above what scrolls, such as Done over a long list. */
+  fixed?: ReactNode;
   className?: string;
 };
 
@@ -32,6 +34,7 @@ export function Sheet({
   description,
   children,
   scrolls = false,
+  fixed,
   className,
 }: SheetProps) {
   return (
@@ -88,6 +91,7 @@ export function Sheet({
                 </DialogPrimitive.Description>
               ) : null}
               <OnCardProvider value>
+                {fixed}
                 {scrolls ? (
                   // One tap reaches a button while the keyboard is up.
                   <ScrollView

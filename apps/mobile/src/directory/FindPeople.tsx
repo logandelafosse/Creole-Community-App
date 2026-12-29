@@ -12,7 +12,6 @@ import { ActivityIndicator, Keyboard, View } from 'react-native';
 
 import { useHiddenPeople } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
-import { useMyProfile } from '@/profile/store';
 
 type Props = { client: Client | null; onOpenPerson: (id: string) => void };
 
@@ -33,8 +32,7 @@ export function FindPeople({ client, onOpenPerson }: Props) {
   // The filter whose next page is being read.
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // My own row changes when I save my profile; somebody I block or mute leaves at once.
-  const me = useMyProfile();
+  // Somebody I block or mute leaves at once.
   const hidden = useHiddenPeople().all;
   const photo = useAvatarUrls(client, list?.items.map((p) => p.avatarMediaId) ?? []);
   const key = `${profession ?? ''}|${speaksKv}|${search.trim()}`;
@@ -55,7 +53,7 @@ export function FindPeople({ client, onOpenPerson }: Props) {
       search === '' ? 0 : SEARCH_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [client, gate, profession, speaksKv, search, key, attempt, me]);
+  }, [client, gate, profession, speaksKv, search, key, attempt]);
 
   if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
 
@@ -159,12 +157,8 @@ export function FindPeople({ client, onOpenPerson }: Props) {
         onClose={() => setChoosing(false)}
         title={term('screens.people.choose')}
         selected={profession ? [profession] : []}
-        onPress={(code) => {
-          setProfession(code);
-          setChoosing(false);
-        }}
+        onPress={setProfession}
         single
-        closeLabel={term('screens.people.close')}
       />
     </View>
   );

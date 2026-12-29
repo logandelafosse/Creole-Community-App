@@ -6,9 +6,22 @@ import { hidingChanged, moment } from '@/changes';
 import { FindPeople } from '@/directory/FindPeople';
 import { clearMyProfile, setMyProfile } from '@/profile/store';
 import { expectAccessible } from '../../../tools/jest/a11y-helpers';
+import { deferred } from '../../../tools/jest/deferred';
 import { watchGate } from '../../../tools/jest/watchGate';
 
 type Args = Record<string, unknown>;
+
+const ADA = {
+  actorId: 'a1',
+  displayName: 'Ada',
+  avatarMediaId: null,
+  bio: null,
+  place: null,
+  languages: [],
+  kvLevel: null,
+  professions: [],
+  setupDone: true,
+};
 
 const person = (id: string, name: string, more: Args = {}) => ({
   actor_id: id,
@@ -35,12 +48,6 @@ const show = (client: Client | null, onOpenPerson = jest.fn()) =>
       <PortalHost />
     </>,
   );
-
-function deferred<T>() {
-  let resolve!: (v: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
-}
 
 afterEach(() => act(async () => clearMyProfile()));
 
@@ -118,6 +125,11 @@ describe('FindPeople', () => {
     expect(await screen.findByText('Zoe')).toBeTruthy();
     expect(rpc).toHaveBeenLastCalledWith('list_people', { cursor: 'c1' });
     expect(screen.queryByTestId('people-more')).toBeNull();
+    // Opening a profile fills my own in the store; both pages stay for the way back.
+    await act(async () => setMyProfile(ADA));
+    await act(async () => new Promise((r) => setTimeout(r, 5)));
+    expect(screen.getByText('Zoe')).toBeTruthy();
+    expect(rpc).toHaveBeenCalledTimes(3);
   });
 
   test('says when nobody is on the list, when nobody matches, and retries', async () => {
@@ -179,28 +191,13 @@ describe('FindPeople', () => {
     jest.restoreAllMocks();
   });
 
-  test('somebody I block leaves at once, and my own saved profile reads the list again', async () => {
-    const { client, rpc } = fakeClient(() => ok([person('p1', 'Rosa'), person('p2', 'Amos')]));
+  test('somebody I block leaves at once', async () => {
+    const { client } = fakeClient(() => ok([person('p1', 'Rosa'), person('p2', 'Amos')]));
     await show(client);
     expect(await screen.findByText('Rosa')).toBeTruthy();
     await act(async () => hidingChanged('p1', { blocking: true }, moment()));
     expect(screen.queryByText('Rosa')).toBeNull();
     expect(screen.getByText('Amos')).toBeTruthy();
-    const calls = rpc.mock.calls.length;
-    await act(async () =>
-      setMyProfile({
-        actorId: 'a1',
-        displayName: 'Ada',
-        avatarMediaId: null,
-        bio: null,
-        place: null,
-        languages: [],
-        kvLevel: null,
-        professions: ['cook'],
-        setupDone: true,
-      }),
-    );
-    await waitFor(() => expect(rpc.mock.calls.length).toBe(calls + 1));
     await act(async () => hidingChanged('p1', { blocking: false }, moment()));
   });
 

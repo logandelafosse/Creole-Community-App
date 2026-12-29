@@ -34,7 +34,7 @@ select actors.actor_of(:'v_id') as v_actor, actors.actor_of(:'a_id') as a_actor,
 -- The profile ----------------------------------------------------------------------------
 
 select is(pg_temp.patch(:'a_id',
-  '{"display_name": "Zoé", "place": "Bâton Rouge", "kv_level": "fluent",
+  '{"display_name": "Zoë", "place": "Café Row", "kv_level": "fluent",
     "professions": ["plumber", "musician", "plumber"]}'), 'ok', 'a member adds professions');
 select is(tests.as_account(:'a_id', 'select professions::text from api.my_profile'),
   '{plumber,musician}', 'each one once, in their order, on their own profile');
@@ -68,30 +68,30 @@ select is(pg_temp.patch(:'c_id', '{"display_name": "Cora", "languages": ["lou"],
 select is(pg_temp.patch(:'d_id', '{"display_name": "Dee", "kv_level": "native"}'), 'ok',
   'fixture: a member with no profession');
 
-select is(pg_temp.people(:'v_id'), 'amos,Cora,Zoé',
+select is(pg_temp.people(:'v_id'), 'amos,Cora,Zoë',
   'members who chose a profession, by name, and nobody who didn''t');
-select is(pg_temp.people(:'v_id', 'plumber'), 'amos,Zoé', 'by profession');
+select is(pg_temp.people(:'v_id', 'plumber'), 'amos,Zoë', 'by profession');
 select is(pg_temp.people(:'v_id', 'wizard'), '', 'a word off the list finds nobody');
-select is(pg_temp.people(:'v_id', null, ' ZOE '), 'Zoé', 'by name, whatever the accents and case');
-select is(pg_temp.people(:'v_id', null, 'baton'), 'Zoé', 'by place');
+select is(pg_temp.people(:'v_id', null, ' ZOE '), 'Zoë', 'by name, whatever the accents and case');
+select is(pg_temp.people(:'v_id', null, 'cafe'), 'Zoë', 'by place');
 select is(pg_temp.people(:'v_id', null, '%'), '', 'a % is a plain character');
-select is(pg_temp.people(:'v_id', null, null, true), 'amos,Zoé',
+select is(pg_temp.people(:'v_id', null, null, true), 'amos,Zoë',
   'speaks Kouri-Vini: a level above learning, or the language with no level given');
 select is(pg_temp.people(:'v_id', 'plumber', 'lafay', true), 'amos', 'all three together');
-select is(pg_temp.people(:'a_id'), 'amos,Cora,Zoé', 'a member finds their own row');
+select is(pg_temp.people(:'a_id'), 'amos,Cora,Zoë', 'a member finds their own row');
 select is(tests.as_account(:'v_id',
   'select row(place, languages, kv_level, professions)::text from api.list_people(''nurse'')'),
   '(,{lou},learning,{nurse})', 'a row has what the profile shows');
 
 -- Who is left out.
 insert into graph.blocks (blocker_actor_id, blocked_actor_id) values (:'v_actor', :'b_actor');
-select is(pg_temp.people(:'v_id', 'plumber'), 'Zoé', 'not somebody I block');
-select is(pg_temp.people(:'b_id', 'plumber'), 'amos,Zoé', 'fixture: they still find others');
+select is(pg_temp.people(:'v_id', 'plumber'), 'Zoë', 'not somebody I block');
+select is(pg_temp.people(:'b_id', 'plumber'), 'amos,Zoë', 'fixture: they still find others');
 select is(pg_temp.patch(:'v_id', '{"display_name": "Vee", "professions": ["cook"]}'), 'ok', 'fixture');
 select is(pg_temp.people(:'b_id', 'cook'), '', 'and they don''t find me');
 delete from graph.blocks;
 insert into graph.mutes (muter_actor_id, muted_actor_id) values (:'v_actor', :'b_actor');
-select is(pg_temp.people(:'v_id', 'plumber'), 'Zoé', 'nor somebody I mute');
+select is(pg_temp.people(:'v_id', 'plumber'), 'Zoë', 'nor somebody I mute');
 delete from graph.mutes;
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'a_actor');
 select is(pg_temp.people(:'v_id', 'plumber'), 'amos', 'nor a hidden profile');

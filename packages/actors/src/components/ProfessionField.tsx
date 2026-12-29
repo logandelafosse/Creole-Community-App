@@ -60,9 +60,7 @@ export function ProfessionField({ value, onChange, disabled }: Props) {
         title={term('profile.work')}
         selected={value}
         onPress={toggle}
-        full={value.length >= max}
-        fullNote={term('profile.workFull', { max })}
-        closeLabel={term('profile.workDone')}
+        full={value.length >= max ? term('profile.workFull', { max }) : undefined}
       />
     </View>
   );

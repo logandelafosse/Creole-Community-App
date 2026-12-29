@@ -42,7 +42,7 @@ export function Chip({
       onPress={onPress}
       testID={testID}
       className={cn(
-        'min-h-11 min-w-11 flex-row items-center justify-center rounded-full px-4 py-2 active:scale-[0.97]',
+        'min-h-11 min-w-11 max-w-full flex-row items-center justify-center rounded-full px-4 py-2 active:scale-[0.97]',
         selected
           ? 'bg-selected dark:bg-selected-dark'
           : onCard
@@ -56,7 +56,7 @@ export function Chip({
       <Text
         tone="inherit"
         className={cn(
-          'font-body-bold text-label',
+          'shrink font-body-bold text-label',
           selected
             ? 'text-selected-foreground dark:text-selected-foreground-dark'
             : 'text-foreground dark:text-foreground-dark',

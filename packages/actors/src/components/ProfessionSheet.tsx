@@ -12,16 +12,12 @@ export type ProfessionSheetProps = {
   open: boolean;
   onClose: () => void;
   title: Shown;
-  description?: Shown;
   selected: readonly Profession[];
   onPress: (code: Profession) => void;
   /** One choice (radio) instead of several. */
   single?: boolean;
-  /** No more can be chosen; those chosen can still be taken off. */
-  full?: boolean;
-  /** Said under the title once `full`. */
-  fullNote?: Shown;
-  closeLabel: Shown;
+  /** Why no more can be chosen, once that is so. Those chosen can still be taken off. */
+  full?: Shown;
 };
 
 /** Lower case, without accents, so what is typed matches however it's written. */
@@ -32,20 +28,33 @@ const plain = (s: string) =>
     .toLowerCase()
     .trim();
 
-function Choices({
-  selected,
-  onPress,
-  single,
-  full,
-  title,
-}: Pick<ProfessionSheetProps, 'selected' | 'onPress' | 'single' | 'full' | 'title'>) {
+export function ProfessionSheet(props: ProfessionSheetProps) {
+  const { open, onClose, title, selected, onPress, single = false, full } = props;
   const [search, setSearch] = useState('');
-  const wanted = plain(search);
+  // The next opening starts with the whole list.
+  const close = () => {
+    setSearch('');
+    onClose();
+  };
   const shown = PROFESSIONS.map((code) => ({ code, name: t(`profile.professions.${code}`) }))
-    .filter((p) => plain(p.name).includes(wanted))
+    .filter((p) => plain(p.name).includes(plain(search)))
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => (next ? undefined : close())}
+      title={title}
+      description={full}
+      scrolls
+      fixed={
+        <Button
+          testID="profession-close"
+          variant="secondary"
+          label={term('profile.workDone')}
+          onPress={close}
+        />
+      }
+    >
       <Input
         testID="profession-search"
         label={term('profile.searchWork')}
@@ -58,51 +67,27 @@ function Choices({
         <Text tone="muted" accessibilityLiveRegion="polite">
           <ShownText value={term('profile.noWorkMatch')} />
         </Text>
-      ) : (
-        <View
-          className="flex-row flex-wrap gap-2"
-          accessibilityRole={single ? 'radiogroup' : undefined}
-          accessibilityLabel={single ? shownLabel(title) : undefined}
-        >
-          {shown.map(({ code }) => {
-            const on = selected.includes(code);
-            return (
-              <Chip
-                key={code}
-                testID={`profession-${code}`}
-                role={single ? 'radio' : undefined}
-                label={term(`profile.professions.${code}`)}
-                selected={on}
-                disabled={full && !on}
-                onPress={() => onPress(code)}
-              />
-            );
-          })}
-        </View>
-      )}
-    </>
-  );
-}
-
-export function ProfessionSheet({
-  open,
-  onClose,
-  title,
-  description,
-  fullNote,
-  closeLabel,
-  ...choices
-}: ProfessionSheetProps) {
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => (next ? undefined : onClose())}
-      title={title}
-      description={choices.full && fullNote ? fullNote : description}
-      scrolls
-    >
-      <Button testID="profession-close" variant="secondary" label={closeLabel} onPress={onClose} />
-      <Choices {...choices} title={title} />
+      ) : null}
+      <View
+        className="flex-row flex-wrap gap-2"
+        accessibilityRole={single ? 'radiogroup' : undefined}
+        accessibilityLabel={single ? shownLabel(title) : undefined}
+      >
+        {shown.map(({ code }) => (
+          <Chip
+            key={code}
+            testID={`profession-${code}`}
+            role={single ? 'radio' : 'checkbox'}
+            label={term(`profile.professions.${code}`)}
+            selected={selected.includes(code)}
+            disabled={Boolean(full) && !selected.includes(code)}
+            onPress={() => {
+              onPress(code);
+              if (single) close();
+            }}
+          />
+        ))}
+      </View>
     </Sheet>
   );
 }

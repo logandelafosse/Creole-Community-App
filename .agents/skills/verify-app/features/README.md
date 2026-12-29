@@ -8,7 +8,7 @@ Every screen in `apps/mobile/app/` belongs to one feature in this table, and `to
 | --- | --- |
 | [Signing up and in](sign-up.md) | `(gate)/language`, `(gate)/sign-in`, `(gate)/age`, `(gate)/invite`, `(gate)/approval`, `(gate)/rules`, `(gate)/profile`, `(gate)/suggestions`, `(gate)/closed`, `index` |
 | [Posts and Home](posts.md) | `(app)/(tabs)/home`, `(app)/compose`, `(app)/post/[id]` |
-| [People and pages](people.md) | `(app)/actor/[id]`, `(app)/actor/edit/[id]`, `(app)/actor/claim/[id]`, `(app)/actor/followers/[id]`, `(app)/actor/following/[id]`, `(app)/directory`, `(app)/edit-profile` |
+| [People and pages](people.md) | `(app)/actor/[id]`, `(app)/actor/edit/[id]`, `(app)/actor/claim/[id]`, `(app)/actor/followers/[id]`, `(app)/actor/following/[id]`, `(app)/directory`, `(app)/people`, `(app)/edit-profile` |
 | [Groups](groups.md) | `(app)/(tabs)/community`, `(app)/group/[id]`, `(app)/group/new`, `(app)/group/manage/[id]`, `(app)/group/queue/[id]`, `(app)/group/case/[id]` |
 | [Events](events.md) | `(app)/(tabs)/events`, `(app)/event/[id]`, `(app)/event/new`, `(app)/event/edit/[id]` |
 | [Messages](messages.md) | `(app)/(tabs)/messages`, `(app)/conversation/[id]`, `(app)/group-chat/new` |
