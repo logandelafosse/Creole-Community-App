@@ -45,7 +45,7 @@ function check(description, login = 'o') {
     body: description,
     user: { login },
     head: { ref: 'change', sha: head },
-    base: { sha: git('rev-parse', 'main') },
+    base: { ref: 'main', sha: git('rev-parse', 'main') },
   };
   fs.writeFileSync(event, JSON.stringify({ pull_request: pr }));
   const res = run([], {
@@ -134,6 +134,74 @@ test.each([
 ])('%s is red', (_, change, message) => {
   const text = change(body(line()));
   expect(check(text)).toEqual({ status: 1, out: expect.stringContaining(message) });
+});
+
+test.each([['pass'], ['pass.'], ['**pass**, in two rounds'], ['Passed; they tried two pushes']])(
+  '"%s" is a pass',
+  (verdict) => {
+    expect(check(body(line(), verdict)).status).toBe(0);
+    expect(check(body(line(), verdict).replace("Reviewer's", 'Reviewer’s')).status).toBe(0);
+    expect(check(body(line(), verdict).replaceAll('\n', '\r\n')).status).toBe(0);
+  },
+);
+
+test.each([
+  ['pass once the two Major findings are fixed'],
+  ['pass, or fix first'],
+  ['pass pending'],
+  ['Passed: no'],
+  ['not a pass'],
+  ['password'],
+])('"%s" is none', (verdict) => {
+  expect(check(body(line(), verdict)).out).toContain('No reviewer has passed this yet');
+});
+
+test('two verdicts, two lines or lines nobody sees are no pass', () => {
+  const own = body(line());
+  const verdict = "**Reviewer's verdict:** fix first. It leaks.\n";
+  expect(check(own + verdict).out).toContain('more than once');
+  expect(check(`${own}\n${line()}\n`).out).toContain('more than once');
+  expect(check(own.replace('Ran it.', '```\nRan it.').concat('```\n')).status).toBe(1);
+  expect(check(own.replace('Ran it.', '~~~\nRan it.')).status).toBe(1);
+  expect(check(own.replace('Ran it.', '<!-- Ran it.')).status).toBe(1);
+  expect(check(own.replace('Ran it.', '```\nnpm test\n```\n<!-- a -->')).status).toBe(0);
+});
+
+test("the reviewer's own git settings don't change the line", () => {
+  fs.writeFileSync(path.join(dir, 'c.bin'), Buffer.from([0, 1, 2, 255, 10, 0]));
+  fs.writeFileSync(path.join(dir, 'é.mjs'), `${numbers}\n\n`);
+  git('add', '-A');
+  git('commit', '-qm', 'x');
+  edit('é.mjs', 'n30 = 30', 'n30 = 31');
+  const before = line();
+  for (const [name, value] of [
+    ['diff.noprefix', 'true'],
+    ['diff.mnemonicPrefix', 'true'],
+    ['diff.suppressBlankEmpty', 'true'],
+    ['diff.algorithm', 'histogram'],
+    ['diff.interHunkContext', '9'],
+    ['diff.relative', 'true'],
+    ['color.ui', 'always'],
+    ['core.quotePath', 'false'],
+    ['core.compression', '9'],
+    ['core.attributesFile', path.join(dir, '.git/attributes')],
+  ]) {
+    git('config', name, value);
+  }
+  fs.writeFileSync(path.join(dir, '.git/attributes'), '*.mjs -diff\n');
+  expect(line()).toBe(before);
+  expect(check(body(before)).status).toBe(0);
+  fs.writeFileSync(path.join(dir, 'c.bin'), Buffer.from([0, 1, 3, 255, 10, 0]));
+  git('commit', '-qam', 'x');
+  expect(check(body(before)).status).toBe(1);
+});
+
+test('without --base it compares with main as GitHub has it', () => {
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  expect(run().out).toBe(`Compared with origin/main:\n${line()}\n`);
+  git('checkout', '-qb', 'child');
+  edit('b.mjs', 'n30 = 30', 'n30 = 31');
+  expect(run(['--base', 'change']).out).not.toContain(run().out.split('\n')[1]);
 });
 
 test("Dependabot's own updates have no reviewer, and only its login counts", () => {

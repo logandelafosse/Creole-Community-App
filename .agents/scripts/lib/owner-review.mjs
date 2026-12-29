@@ -203,7 +203,7 @@ export const REVIEWED = 'Reviewed change';
 function sections(body) {
   const found = new Map();
   let current;
-  for (const line of stripComments(body).split(/\r?\n/)) {
+  for (const line of stripComments(body).replaceAll('’', "'").split(/\r?\n/)) {
     const heading = /^##\s+(.+?)\s*$/.exec(line)?.[1].toLowerCase();
     if (heading) {
       current = [];
@@ -231,6 +231,20 @@ export const besidesLabels = (section, labels) =>
     (text, label) => text.replace(new RegExp(`^[^\\n]*${label}[*_]*:.*$`, 'im'), ''),
     section,
   );
+
+const linesFor = (section, label) =>
+  section.match(new RegExp(`^[\\s>*_-]*${label}[*_]*:.*$`, 'gim')) ?? [];
+
+/** Why a section gives no clear pass, or ''. "pass once this is fixed" is none. */
+function verdictProblem(section) {
+  if (linesFor(section, VERDICT).length > 1) {
+    return `"${VERDICT}:" stands there more than once. Keep the newest.`;
+  }
+  const verdict = lineAfter(section, VERDICT) ?? '';
+  return /^[*_`]*pass(ed)?[*_`]*($|[.,;(])/i.test(verdict) && !/\bfix first\b/i.test(verdict)
+    ? ''
+    : `"${VERDICT}:" under "## Verification" must start with "pass" and a comma or a full stop.`;
+}
 
 /** What is missing from a description the owner would read. Empty when it is ready for him. */
 export function ownerTemplateProblems(body) {
@@ -263,10 +277,8 @@ export function ownerTemplateProblems(body) {
   table('Sharp edges', 3);
   lines('Sharp edges', ['To undo it']);
   text('Verification', [VERDICT, REVIEWED]);
-  const verdict = lineAfter(section('Verification'), VERDICT);
-  if (!/^pass(ed)?\b/i.test(verdict ?? '')) {
-    problems.push(`"${VERDICT}:" under "## Verification" must start with "pass".`);
-  }
+  const verdict = verdictProblem(section('Verification'));
+  if (verdict) problems.push(verdict);
   return problems;
 }
 
@@ -278,9 +290,13 @@ export const changeId = (hash) => hash.slice(0, 12);
  * description. The answer never says which name would do: only the reviewer looks that up.
  */
 export function reviewProblem(body, hash) {
-  const section = sections(body).get('verification') ?? '';
-  if (!/^pass(ed)?\b/i.test(lineAfter(section, VERDICT) ?? '')) {
-    return `No reviewer has passed this yet: "${VERDICT}:" under "## Verification" has to start with "pass".`;
+  // What GitHub shows as code, or hides after an open comment, is no pass.
+  const shown = (body ?? '').replace(/^ *(```|~~~)[^]*?(^ *\1.*$|$(?![^]))/gm, '');
+  const section = sections(shown.replace(/<!--(?![^]*?-->)[^]*$/, '')).get('verification') ?? '';
+  const verdict = verdictProblem(section);
+  if (verdict) return `No reviewer has passed this yet. ${verdict}`;
+  if (linesFor(section, REVIEWED).length > 1) {
+    return `"${REVIEWED}:" stands there more than once. Keep the newest.`;
   }
   const id = /^[`*_\s]*([0-9a-f]{12})[`*_.\s]*$/i.exec(lineAfter(section, REVIEWED) ?? '')?.[1];
   if (!id) {
