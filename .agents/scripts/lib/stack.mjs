@@ -205,10 +205,11 @@ export const filesAt = (commit) =>
 
 /**
  * What a branch changes since it left the base, for the PR gates:
- * [{ path, from, added, deleted, existed, ciCommands, text, lost, driver, link }]. `from` is the old name of a file that
+ * [{ path, from, added, deleted, existed, ciCommands, text, lost, workflow, driver, link }]. `from` is the old name of a file that
  * moved, `existed` says the base had the file, and `ciCommands` that a package.json changes what CI
  * runs; `text` holds the changed lines of a migration or a server function, and `lost` what the page of
- * access rules no longer protects. `driver` says that package-lock.json changes the package that
+ * access rules no longer protects. `workflow` is a workflow's whole text, or null when the branch
+ * takes it out. `driver` says that package-lock.json changes the package that
  * talks to the database, and `link` that the file is only a link to another. Names come
  * NUL-separated, so no character in one can hide it from a rule.
  */
@@ -244,6 +245,9 @@ export function changedLines(base, head = 'HEAD') {
         old === ACCESS_PAGE || path === ACCESS_PAGE
           ? lostRules(contentAt(start, ACCESS_PAGE), contentAt(head, ACCESS_PAGE))
           : undefined,
+      workflow: path.startsWith('.github/workflows/')
+        ? (rawContentAt(head, path) ?? null)
+        : undefined,
       link: run('ls-tree', head, '--', `:(literal)${path}`).startsWith('120000'),
       driver:
         [old, path].includes('package-lock.json') && databaseDriver(start) !== databaseDriver(head),

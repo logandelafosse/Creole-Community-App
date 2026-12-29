@@ -1,13 +1,21 @@
 # Changes that wait for the owner
 
-Most changes merge once the checks are green and a second agent has passed them. Four kinds also wait for Logan's press of **Approve** on GitHub, and so does every fix from the daily audit. He chose them on 2026-12-28.
+Most changes merge once the checks are green and a second agent has passed them. Four kinds also wait for Logan's press of **Approve** on GitHub, and so does every fix from the daily audit. He chose them on 2026-12-28, and that day he took out monitoring and the tools that only affect dev.
 
 | Kind | What it covers |
 | --- | --- |
 | Who can see or do what | Access policies, table rights and roles, anything open to visitors, views that don't answer with the caller's own rights, the settings that say who may join or write, and the functions that answer "may this person see or do this?" |
 | Sign-in and erasing accounts | Sign-in settings, the code that checks who calls a server function, account deletion and what each module erases |
 | The merge rules | Workflows, gates and guards, CI's check scripts, the exemption list, existing migrations, the pstack version, the owner's form |
-| Tools that touch live | Hosted jobs and every script and package they run, Sentry's setup, build profiles and which database a build uses |
+| Tools that touch live | Hosted jobs and every script and package they run on live, build profiles and which database a build uses |
+
+These don't wait, though they look like it. The reviewer checks them as any other change:
+
+- Sentry's dashboard, monitors and alerts (`tools/sentry/`). Their job gets Sentry's key and nothing else.
+- The workflows `random-failures`, `smoke` and `local-stack`, as long as they only read the repo, open issues and use no secret but Sentry's address. A new workflow waits until he adds it to that list (`SMALL_WORKFLOWS` in `.agents/scripts/lib/protected.mjs`).
+- `tools/local/`, the local stack.
+
+What can reach both dev and live waits, monitoring too: a server function that anyone may call, a hosted job, the app's settings file. When it isn't clear, it waits
 
 `KINDS` in `.agents/scripts/lib/owner-review.mjs` has the exact patterns. They read file names, SQL statements and [the page of who can see and do what](../security/access-rules.md), which is written from the database: a change waits when a function there loses a check or a refusal, when more people can call it, when a new one that members can call checks nothing, and when a view, a table, a row rule or a trigger changes.
 

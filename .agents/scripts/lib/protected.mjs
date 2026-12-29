@@ -1,9 +1,32 @@
 // Files only the owner decides about. The edit guard (hook-guard-paths.mjs) refuses an agent's
 // change to them, and a pull request that changes one waits for his approval (owner-review.mjs).
 
+/**
+ * Monitoring, and tools that only touch a copy made for the run. No merge needs them and no hosted
+ * project hears from them, so a second agent's review is enough (the owner, 2026-12-28), as long as
+ * `staysSmall` holds. A new workflow is not one of these until he adds it here.
+ */
+const SMALL_WORKFLOWS = /^\.github\/workflows\/(random-failures|smoke|local-stack)\.yml$/;
+
+/**
+ * Whether such a workflow can still only read the repo, open issues and send errors to Sentry.
+ * `text` is null when the file is gone. Comments count too: GitHub fills in `${{ }}` in some of them.
+ */
+function staysSmall(text) {
+  if (text === null) return true;
+  const rights = /^permissions:\n(?: {2}[a-z-]+: (?:read|none)\n)+(?=\S|\n)/m;
+  const more = [
+    /(?<!\bissues): *['"]?write/i,
+    /\bsecrets\b(?!\.SENTRY_DSN\b)/i,
+    /\benvironment['"]?\s*:/i,
+    /pull_request_target|workflow_run|workflow_call|self-hosted/i,
+  ];
+  return text !== undefined && rights.test(text) && !more.some((re) => re.test(text));
+}
+
 export const OWNER_FILES = [
   {
-    test: (rel) => /^\.github\/workflows(\/|$)/.test(rel),
+    test: (rel) => /^\.github\/workflows(\/|$)/.test(rel) && !SMALL_WORKFLOWS.test(rel),
     why: 'Workflows need a person to change them.',
   },
   {
@@ -46,6 +69,9 @@ export function ownerReason(file) {
   if (rule) return rule.why;
   if (file.existed && names[0].startsWith('supabase/migrations/')) {
     return 'Existing migrations are immutable. Add a new migration file instead.';
+  }
+  if (SMALL_WORKFLOWS.test(file.path) && !staysSmall(file.workflow)) {
+    return 'This workflow could do more than watch or try things out.';
   }
   if (file.ciCommands) return 'It changes a command that CI runs.';
   return undefined;

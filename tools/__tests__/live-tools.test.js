@@ -59,17 +59,113 @@ test('every script that a hosted job reaches', () => {
     expect.arrayContaining([
       'tools/db/pg-lib.mjs',
       'tools/db/library-lib.mjs',
-      'tools/sentry/sync.mjs',
       'scripts/db/verify.sql',
     ]),
   );
-  expect(files.filter((file) => !kinds([{ path: file }]).includes(LIVE))).toEqual([]);
+  // Sentry's setup is monitoring. Only its own job loads it, below, and that one never runs on live.
+  const ours = files.filter((file) => !file.startsWith('tools/sentry/'));
+  expect(files).not.toEqual(ours);
+  expect(ours.filter((file) => !kinds([{ path: file }]).includes(LIVE))).toEqual([]);
   // One more package here needs its own line in `databaseDriver` (stack.mjs).
   expect(packages).toEqual(['pg']);
 });
 
+test("Sentry's setup waits for nobody, because it can't reach a project", () => {
+  expect(kinds([{ path: 'tools/sentry/definition.mjs' }])).toEqual([]);
+  expect(kinds([{ path: 'tools/sentry/sync.mjs' }])).toEqual([]);
+  const run = fs.readFileSync(path.join(root, 'tools/hosted/run.mjs'), 'utf8');
+  const branch = run.indexOf("} else if (job === 'sentry-check' || job === 'sentry') {");
+  const uses = [...run.matchAll(/^.*sentry\/.*$/gm)].filter(([line]) => !/^\s*\/\//.test(line));
+  expect(uses).toHaveLength(2);
+  for (const use of uses) expect(use.index).toBeGreaterThan(branch);
+  // Its jobs run on dev alone, and get Sentry's key and no other.
+  const hosted = path.join(root, 'tools/hosted/hosted-lib.mjs');
+  const code = `import { JOBS, jobProblems } from ${JSON.stringify(hosted)};
+    const jobs = ['sentry', 'sentry-check'];
+    const all = Object.fromEntries(Object.values(JOBS).flat().map((name) => [name, 'x']));
+    process.stdout.write(JSON.stringify(jobs.map((job) => [JOBS[job], jobProblems(job, 'live', all).length])));`;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    encoding: 'utf8',
+  });
+  expect(JSON.parse(res.stdout)).toEqual([
+    [['SENTRY_SETUP_TOKEN'], 1],
+    [['SENTRY_SETUP_TOKEN'], 1],
+  ]);
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/hosted.yml'), 'utf8');
+  for (const [, jobs, secret] of workflow.matchAll(
+    /fromJSON\('(\[.*?\])'\), inputs\.job\) && secrets\.(\w+)/g,
+  )) {
+    expect([secret, /sentry/.test(jobs)]).toEqual([secret, secret === 'SENTRY_SETUP_TOKEN']);
+  }
+});
+
+describe('a workflow that only watches or tries things out', () => {
+  const MERGE = 'the merge rules';
+  const file = (name) => `.github/workflows/${name}.yml`;
+  const now = (name) => fs.readFileSync(path.join(root, file(name)), 'utf8');
+  const change = (name, workflow) => kinds([{ path: file(name), existed: true, workflow }]);
+  const SMALL = ['random-failures', 'smoke', 'local-stack'];
+
+  test('the three that there are wait for nobody, nor does taking one out', () => {
+    for (const name of SMALL) {
+      expect([name, change(name, now(name))]).toEqual([name, []]);
+      expect(change(name, null)).toEqual([]);
+    }
+  });
+
+  test('every other workflow still waits, a new one too', () => {
+    const others = fs
+      .readdirSync(path.join(root, '.github/workflows'))
+      .map((name) => name.replace(/\.yml$/, ''))
+      .filter((name) => !SMALL.includes(name));
+    expect(others).toEqual(expect.arrayContaining(['ci', 'hosted', 'owner-review', 'pr-gates']));
+    for (const name of [...others, 'new', 'smoke-2']) {
+      expect([name, change(name, now('smoke'))]).toEqual([name, expect.arrayContaining([MERGE])]);
+    }
+    expect(kinds([{ path: '.github/workflows/smoke.yaml', workflow: now('smoke') }])).toEqual([
+      MERGE,
+    ]);
+    expect(kinds([{ path: file('smoke'), from: file('ci'), workflow: now('smoke') }])).toEqual([
+      MERGE,
+    ]);
+    expect(kinds([{ path: file('new'), from: file('smoke'), workflow: now('smoke') }])).toEqual([
+      MERGE,
+    ]);
+  });
+
+  test('one of the three waits as soon as it could do more, or nobody read it', () => {
+    const smoke = now('smoke');
+    const more = (from, to) => {
+      expect(smoke).toContain(from);
+      return smoke.replace(from, to);
+    };
+    for (const text of [
+      undefined,
+      '',
+      more('issues: write', 'contents: write'),
+      more('issues: write', 'actions:  write'),
+      more('issues: write', "id-token: 'write'"),
+      more('permissions:\n', 'permissions: write-all\n'),
+      more(/^permissions:\n {2}contents: read\n/m.exec(smoke)[0], ''),
+      more('github.token', 'secrets.EXPO_TOKEN'),
+      more('github.token', "secrets['EXPO_TOKEN']"),
+      more('github.token', 'toJSON(secrets)'),
+      more('github.token', 'secrets.SENTRY_DSN_2'),
+      more('  pull_request:\n', '  pull_request_target:\n'),
+      more('  pull_request:\n', '  workflow_run:\n'),
+      more('  smoke:\n', '  smoke:\n    environment: live\n'),
+      more('  smoke:\n', '  smoke:\n    "environment" : live\n'),
+      more('  smoke:\n', '  smoke:\n    runs-on: self-hosted\n'),
+      `${smoke}          # \${{ secrets.EXPO_TOKEN }}\n`,
+    ]) {
+      expect([text?.length, change('smoke', text)]).toEqual([text?.length, [MERGE]]);
+    }
+  });
+});
+
 test('other tools of the repo wait for nobody', () => {
   for (const file of [
+    'tools/local/stack.mjs',
     'tools/db/run-tap.mjs',
     'tools/smoke/report.js',
     'data/library/nouzot.json',

@@ -53,11 +53,12 @@ export const KINDS = {
   mergeRules: { label: 'the merge rules', test: ownerReason },
   liveTools: {
     label: 'tools that touch live',
-    // Everything a hosted job runs (a test follows its imports), what picks a build's database, and
-    // what decides which package such a script gets under a name.
+    // Everything a hosted job runs on live (a test follows its imports), what picks a build's
+    // database, and what decides which package such a script gets under a name. Sentry's setup is
+    // monitoring: its job gets Sentry's key alone, and never runs on live.
     file: new RegExp(
       [
-        String.raw`^tools\/(hosted|sentry|app)\/`,
+        String.raw`^tools\/(hosted|app)\/`,
         String.raw`^scripts\/db\/((migrate|bootstrap|import-library)\.mjs|verify\.sql)$`,
         String.raw`^tools\/db\/(migrate|bootstrap|library|pg)-lib\.mjs$`,
         String.raw`^apps\/mobile\/((eas|backends)\.json|app\.config\.\w+)$|(^|\/)\.eas\/|^\.github\/workflows\/hosted\.yml$`,
