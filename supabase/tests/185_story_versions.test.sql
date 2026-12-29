@@ -1,0 +1,412 @@
+-- One story, one post, a version per language: sources.feeds, api.sync_feed and the rules on
+-- matching, announcing and withdrawing (0158). All text is an English placeholder, also in
+-- the versions of other languages.
+begin;
+select plan(86);
+
+create function pg_temp.as_account(account uuid, sql text) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  if account is null then
+    perform tests.set_anon();
+  else
+    perform tests.set_member(account);
+  end if;
+  execute sql into result;
+  perform tests.reset_role();
+  return result;
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+
+-- As the server; the first column as text, or the error.
+create function pg_temp.as_server(sql text) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  perform tests.set_service();
+  execute sql into result;
+  perform tests.reset_role();
+  return result;
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+
+create function pg_temp.sync(feed uuid, items jsonb, extra text default '') returns text
+language sql as $$
+  select pg_temp.as_server(format(
+    'select row(s.ingested, s.updated, s.unchanged, s.skipped)::text
+     from api.sync_feed(%L, %L%s) s', feed, items, extra))
+$$;
+
+create function pg_temp.feed(url text, language text, section text, more text default '')
+returns uuid
+language sql as $$
+  select pg_temp.as_server(format(
+    'select sources.register_feed(%L, %L, %L, %L, %L%s)', 'jou_jordi',
+    'https://example.com/' || url, language, section, 'Name ' || language, more))::uuid
+$$;
+
+-- An item `days` old. Its id differs per language, its slug doesn't.
+create function pg_temp.item(lang text, slug text, days numeric, extra jsonb default '{}')
+returns jsonb
+language sql as $$
+  select jsonb_build_object('external_id', lang || ':' || slug, 'slug', slug,
+    'headline', slug || ' ' || lang, 'teaser', 'Teaser ' || lang,
+    'url', 'https://example.com/' || lang || '/' || slug,
+    'published_at', now() - days * interval '1 day') || extra
+$$;
+
+create function pg_temp.story(slug text, section text default 'news') returns sources.articles
+language sql as $$
+  select a from sources.articles a
+  where a.source_key = 'jou_jordi' and a.pair_key = section || '/' || slug
+$$;
+create function pg_temp.post(slug text, section text default 'news') returns content.posts
+language sql as $$
+  select p from content.posts p where p.post_id = (pg_temp.story(slug, section)).post_id
+$$;
+create function pg_temp.posts() returns integer
+language sql as $$
+  select count(*)::integer from content.posts p
+  join sources.sources s on s.page_actor_id = p.author_actor_id and s.source_key = 'jou_jordi'
+  where p.subject_type = 'article'
+$$;
+create function pg_temp.events() returns bigint
+language sql as $$ select count(*) from kernel.domain_events $$;
+
+-- What a member's timeline and News tab show, by slug.
+create function pg_temp.shown(account uuid, kind text default 'everyone', id uuid default null)
+returns text
+language sql as $$
+  select pg_temp.as_account(account, format(
+    $q$select coalesce(string_agg(split_part(t.subject_preview ->> 'headline', ' ', 1), ','
+                                  order by t.subject_preview ->> 'headline'), '')
+       from api.get_timeline(%L, %L) t where t.subject_type = 'article'$q$, kind, id))
+$$;
+create function pg_temp.listed(account uuid) returns text
+language sql as $$
+  select pg_temp.as_account(account,
+    $q$select coalesce(string_agg(split_part(t.headline, ' ', 1), ',' order by t.headline), '')
+       from api.list_articles() t$q$)
+$$;
+
+select tests.make_member() as id \gset m_
+select tests.make_member() as id \gset o_
+select page_actor_id as id from sources.sources where source_key = 'jou_jordi' \gset page_
+update kernel.config set value = '0' where key = 'feed.source_daily_cap';
+
+-- Who can read and call it -------------------------------------------------------------------
+select is(
+  (select string_agg(c.relname, ',' order by c.relname) from pg_catalog.pg_class c
+   where c.relnamespace = 'sources'::regnamespace and c.relrowsecurity
+     and c.relname in ('feeds', 'feed_state', 'article_versions')),
+  'article_versions,feed_state,feeds', 'RLS is on for the three tables');
+select is(
+  pg_temp.as_account(who, format('select count(*)::text from sources.%I', t)),
+  'permission denied for schema sources',
+  format('%s can''t read sources.%s', coalesce(name, '?'), t))
+from (values (:'m_id'::uuid, 'a member'), (null, 'a visitor')) w (who, name)
+cross join unnest(array['feeds', 'feed_state', 'article_versions']) t;
+select is(
+  (select count(*)::integer
+   from unnest(array[
+     'api.sync_feed(uuid,jsonb,text,text,text,boolean)',
+     'sources.record_feed_sync(uuid,jsonb,text,text,text,boolean)',
+     'sources.record_feed_item(sources.feeds,uuid,jsonb,text[],boolean)',
+     'sources.record_missing(sources.feeds,uuid,text[])',
+     'sources.register_feed(text,text,text,text,text,text,boolean,integer,integer)',
+     'sources.set_feed_state(uuid,text)', 'sources.story_preview(uuid)',
+     'sources.refresh_story(uuid)', 'content.set_subject_in_feed(uuid,text,uuid,boolean)']) f
+   where has_function_privilege('authenticated', f, 'execute')
+      or has_function_privilege('anon', f, 'execute')
+      or not has_function_privilege('service_role', f, 'execute')),
+  0, 'only the server can call the new functions');
+select matches(
+  pg_temp.as_account(who, format($$select api.sync_feed(%L, '[]')::text$$, gen_random_uuid())),
+  'permission denied', 'a call to sync_feed is refused for ' || name)
+from (values (:'m_id'::uuid, 'a member'), (null, 'a visitor')) w (who, name);
+
+-- Feeds --------------------------------------------------------------------------------------
+select pg_temp.feed('news-kr', 'lou', 'news', $$, 'jou_jordi'$$) as id \gset kr_
+select pg_temp.feed('news-en', 'en', 'news', $$, 'jou_jordi'$$) as id \gset en_
+select is(
+  (select row(f.state, f.adapter, f.announce, f.interval_minutes, st.backfilled_at)::text
+   from sources.feeds f join sources.feed_state st using (feed_id) where f.feed_id = :'kr_id'),
+  row('paused', 'jou_jordi', true, 60, null::timestamptz)::text, 'a new feed is paused');
+select is(pg_temp.sync(:'kr_id', '[]'), 'kv:not_active', 'a paused feed''s read is refused');
+select is(pg_temp.sync(gen_random_uuid(), '[]'), 'kv:not_found', 'an unknown feed is refused');
+select is(
+  pg_temp.as_server(format(
+    $$select sources.register_feed('jou_jordi', %L, %L, %L, 'Name', %L)$$, u, l, s, a)),
+  'kv:invalid', 'no feed with ' || why)
+from (values
+  ('http://example.com/x', 'en', 'press', 'rss', 'an address that isn''t https'),
+  ('https://example.com/x', 'de', 'press', 'rss', 'a language no post can have'),
+  ('https://example.com/x', 'en', 'Press', 'rss', 'a bad section code'),
+  ('https://example.com/x', 'en', 'press', 'atom', 'an unknown adapter'),
+  ('https://example.com/news-en', 'en', 'press', 'rss', 'another feed''s address')
+) v (u, l, s, a, why);
+select is(
+  pg_temp.as_server(format($$select sources.set_feed_state(%L, 'stopped')$$, :'kr_id')),
+  'kv:invalid', 'a feed is paused or active, nothing else');
+select is(
+  pg_temp.as_server(format($$select sources.set_feed_state(%L, 'active')$$, gen_random_uuid())),
+  'kv:not_found', 'an unknown feed has no state to set');
+select pg_temp.as_server(format($$select sources.set_feed_state(%L, 'active')$$, id))
+from (values (:'kr_id'::uuid), (:'en_id')) f (id) \g /dev/null
+select is((select count(*)::integer from sources.feeds where state = 'active'), 2,
+  'both feeds are on');
+select is(pg_temp.sync(:'kr_id', '{}'), 'kv:invalid', 'items must be an array');
+update actors.actors set status = 'inactive' where actor_id = :'page_id';
+select is(pg_temp.sync(:'kr_id', '[]'), 'kv:not_active', 'an inactive page takes nothing in');
+update actors.actors set status = 'active' where actor_id = :'page_id';
+
+-- Failures and "not modified" before the first good read --------------------------------------
+select is(pg_temp.sync(:'kr_id', '[]', $$, 'fetch:timeout'$$), '(0,0,0,0)', 'a failure is recorded');
+select is(pg_temp.sync(:'kr_id', '[]', $$, 'fetch:timeout'$$), '(0,0,0,0)', 'and a second one');
+select is(
+  (select row(last_error, failures, last_run_at is not null, last_ok_at, backfilled_at)::text
+   from sources.feed_state where feed_id = :'kr_id'),
+  row('fetch:timeout', 2, true, null::timestamptz, null::timestamptz)::text,
+  'its code and the number of failures in a row are kept');
+select is(pg_temp.sync(:'kr_id', '[]', ', not_modified => true'), '(0,0,0,0)', 'not modified');
+select is(
+  (select row(last_error, failures, last_ok_at is not null, backfilled_at)::text
+   from sources.feed_state where feed_id = :'kr_id'),
+  row(null::text, 0, true, null::timestamptz)::text,
+  'is a good run, but not the first read of the stories');
+
+-- The first good read announces nothing, whichever language runs first ------------------------
+select is(pg_temp.sync(:'kr_id',
+    jsonb_build_array(pg_temp.item('lou', 'fresh', 1, '{"body": "BODYTEXT", "content": "BODYTEXT"}'),
+      pg_temp.item('lou', 'old', 40), pg_temp.item('lou', 'oldest', 400)),
+    $$, etag => 'tag1', last_modified => 'yesterday'$$),
+  '(3,0,0,0)', 'the first good read of one language: three stories');
+select is(
+  (select row(etag, last_modified, last_item_count, backfilled_at is not null)::text
+   from sources.feed_state where feed_id = :'kr_id'),
+  row('tag1', 'yesterday', 3, true)::text, 'the answer''s headers and size are kept');
+select is(pg_temp.shown(:'m_id'), '', 'nothing is announced, not even yesterday''s story');
+select is(pg_temp.listed(:'m_id'), 'fresh,old,oldest', 'but the News tab lists them');
+select pg_temp.events() as n \gset before_
+select is(pg_temp.sync(:'en_id', jsonb_build_array(pg_temp.item('en', 'only-en', 1),
+    pg_temp.item('en', 'fresh', 1), pg_temp.item('en', 'oldest', 401))),
+  '(1,2,0,0)', 'the first good read of the other: one new story, two known ones');
+select is(pg_temp.shown(:'m_id'), '', 'and it announces no backlog either');
+select is(pg_temp.posts(), 4, 'two languages of a story make one post');
+select is(pg_temp.events() - :before_n, 1::bigint,
+  'a second language emits no event: the only one is for the new story');
+
+-- Versions and the primary one ----------------------------------------------------------------
+select is(
+  (select string_agg(v.language || '=' || v.headline, ',' order by v.language)
+   from sources.article_versions v where v.article_id = (pg_temp.story('fresh')).article_id),
+  'en=fresh en,lou=fresh lou', 'the story holds a version per language');
+select is(
+  row((pg_temp.story('fresh')).headline, (pg_temp.story('fresh')).url,
+      (pg_temp.story('fresh')).language, (pg_temp.post('fresh')).content_language)::text,
+  row('fresh lou', 'https://example.com/lou/fresh', 'lou', 'lou')::text,
+  'the language seen first stays the primary one, in the old columns and on the post');
+select is((pg_temp.post('only-en')).content_language, 'en', 'here that is the other language');
+select is(
+  (pg_temp.post('fresh')).subject_preview - 'published_at' #- '{versions,en,published_at}'
+    #- '{versions,lou,published_at}',
+  '{"headline": "fresh lou", "teaser": "Teaser lou", "section": "news",
+    "url": "https://example.com/lou/fresh",
+    "versions": {
+      "lou": {"headline": "fresh lou", "teaser": "Teaser lou", "section_name": "Name lou",
+              "url": "https://example.com/lou/fresh"},
+      "en": {"headline": "fresh en", "teaser": "Teaser en", "section_name": "Name en",
+             "url": "https://example.com/en/fresh"}}}'::jsonb,
+  'the preview keeps today''s keys, from the primary version, and adds both versions');
+select is(
+  (select count(*)::integer from content.posts p where p.subject_preview::text like '%BODYTEXT%')
+  + (select count(*)::integer from sources.articles a where to_jsonb(a)::text like '%BODYTEXT%')
+  + (select count(*)::integer from sources.article_versions v
+     where to_jsonb(v)::text like '%BODYTEXT%'),
+  0, 'an article''s body is stored nowhere');
+select is(
+  pg_temp.as_account(:'m_id', format('select c.state from api.add_comment(%L, %L, %L) c',
+    (pg_temp.post('fresh')).post_id, 'Nice piece', actors.actor_of(:'m_id'))),
+  'published', 'a member comments on the story');
+select is(
+  pg_temp.as_account(:'o_id', format('select t.comment_count::text from api.get_post(%L) t',
+    (select a.post_id from sources.article_versions v join sources.articles a using (article_id)
+     where v.external_id = 'en:fresh'))),
+  '1', 'whoever comes from the other language finds the same talk');
+
+-- After the first read ----------------------------------------------------------------------
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(pg_temp.item('lou', 'today', 0),
+    pg_temp.item('lou', 'late-find', 8), pg_temp.item('lou', 'only-en', 1),
+    pg_temp.item('lou', 'fresh', 1), pg_temp.item('lou', 'old', 40),
+    pg_temp.item('lou', 'oldest', 400))),
+  '(2,1,3,0)', 'two new stories, one second language, three unchanged');
+select is(pg_temp.shown(:'m_id'), 'today',
+  'only the new story is announced: not the one older than 7 days, not the one the other feed '
+  'brought in quietly');
+select is(pg_temp.shown(:'m_id', 'actor', :'page_id'), 'today', 'also on the page''s own list');
+update kernel.config set value = '30' where key = 'sources.announce_max_age_days';
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(pg_temp.item('lou', 'aged', 8))),
+  '(1,0,0,0)', 'with the limit at 30 days');
+select is(pg_temp.shown(:'m_id'), 'aged,today', 'a story of 8 days ago is announced');
+update kernel.config set value = '7' where key = 'sources.announce_max_age_days';
+select pg_temp.events() as n \gset before_
+select is(pg_temp.sync(:'en_id', jsonb_build_array(pg_temp.item('en', 'today', 0),
+    pg_temp.item('en', 'only-en', 1), pg_temp.item('en', 'fresh', 1),
+    pg_temp.item('en', 'oldest', 401))),
+  '(0,1,3,0)', 'the second language of an announced story joins it');
+select is(row(pg_temp.posts(), pg_temp.events() - :before_n, pg_temp.shown(:'m_id'))::text,
+  row(7, 0, 'aged,today')::text, 'with no post, no event and no second place in the timeline');
+
+-- Changed, moved and replaced -----------------------------------------------------------------
+select is(pg_temp.sync(:'en_id', jsonb_build_array(
+    pg_temp.item('en', 'today', 0, '{"slug": "today-moved", "url": "https://example.com/en/moved"}'))),
+  '(0,1,0,0)', 'the same id under a new slug is the same story');
+select is(
+  row((pg_temp.post('today')).subject_preview #>> '{versions,en,url}',
+      (pg_temp.post('today')).subject_preview #>> '{versions,en,headline}',
+      (pg_temp.post('today')).subject_preview ->> 'url', pg_temp.posts())::text,
+  row('https://example.com/en/moved', 'today en', 'https://example.com/lou/today', 7)::text,
+  'only that version''s link changes');
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(
+    pg_temp.item('lou', 'today', 0, '{"external_id": "lou:again", "headline": "today again"}'))),
+  '(0,1,0,0)', 'a new id on a slug the language already has replaces that version');
+select is(
+  row((select v.external_id from sources.article_versions v
+       where v.article_id = (pg_temp.story('today')).article_id and v.language = 'lou'),
+      (pg_temp.post('today')).subject_preview ->> 'headline',
+      pg_temp.posts(), pg_temp.events() - :before_n)::text,
+  row('lou:again', 'today again', 7, 0)::text, 'in place: no new post, nothing announced');
+
+-- Malformed items ---------------------------------------------------------------------------
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(
+    pg_temp.item('lou', 'x1', 0) - 'external_id', pg_temp.item('lou', 'x2', 0) - 'headline',
+    pg_temp.item('lou', 'x3', 0) - 'url', pg_temp.item('lou', 'x4', 0, '{"url": "javascript:x"}'),
+    pg_temp.item('lou', 'x5', 0, '{"published_at": "not a date"}'), '"text"'::jsonb,
+    pg_temp.item('lou', 'good', 9, '{"image_url": "ftp://bad"}'))),
+  '(1,0,0,6)', 'items that can''t be used are skipped and counted, the good one goes in');
+select is((pg_temp.story('good')).image_url, null, 'without its bad picture link');
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(
+    pg_temp.item('lou', 'future', -3))), '(1,0,0,0)', 'a story dated in three days');
+select is((pg_temp.story('future')).published_at, now(), 'counts from the day it was seen');
+
+-- Gone and withdrawn ------------------------------------------------------------------------
+-- A section of its own: aa and bb announced (aa in two languages), cc quiet, zz the oldest.
+select pg_temp.feed('press-en', 'en', 'press') as id \gset pen_
+select pg_temp.feed('press-fr', 'fr', 'press') as id \gset pfr_
+update sources.feeds set state = 'active' where section_code = 'press';
+create function pg_temp.press(lang text, variadic slugs text[]) returns text
+language sql as $$
+  select pg_temp.sync(f.feed_id, (
+    select jsonb_agg(pg_temp.item(lang, s, case s when 'cc' then 20 when 'zz' then 30 else 1 end))
+    from unnest(slugs) s))
+  from sources.feeds f where f.section_code = 'press' and f.language = lang
+$$;
+create function pg_temp.missed(lang text, slug text) returns integer
+language sql as $$
+  select v.missed_reads from sources.article_versions v where v.external_id = lang || ':' || slug
+$$;
+select pg_temp.press('fr', 'zz') \g /dev/null
+select pg_temp.press('en', 'zz') \g /dev/null
+select pg_temp.press('en', 'aa', 'bb', 'cc', 'zz') \g /dev/null
+select pg_temp.press('fr', 'aa', 'zz') \g /dev/null
+select is(pg_temp.shown(:'m_id'), 'aa,aged,bb,future,today', 'the start: aa and bb are announced');
+select pg_temp.as_account(:'m_id', format('select c.state from api.add_comment(%L, %L, %L) c',
+  (pg_temp.post('bb', 'press')).post_id, 'Still here', actors.actor_of(:'m_id'))) \g /dev/null
+
+select is(pg_temp.press('en', 'zz'), '(0,0,1,0)', 'a read without aa, bb and cc');
+select is(row(pg_temp.missed('en', 'bb'), (pg_temp.story('bb', 'press')).withdrawn_at,
+              pg_temp.shown(:'m_id'))::text,
+  row(1, null::timestamptz, 'aa,aged,bb,future,today')::text, 'one such read withdraws nothing');
+select pg_temp.sync(:'pen_id', '[]', ', not_modified => true') \g /dev/null
+select pg_temp.sync(:'pen_id', '[]', $$, 'fetch:timeout'$$) \g /dev/null
+select is(pg_temp.missed('en', 'bb'), 1, '"not modified" and a failure don''t count');
+select pg_temp.sync(:'pen_id', jsonb_build_array(pg_temp.item('en', 'zz', 30),
+  pg_temp.item('en', 'nameless', 0) - 'external_id')) \g /dev/null
+select is(pg_temp.missed('en', 'bb'), 1, 'nor does a read with an item that has no id');
+select is(pg_temp.press('en', 'bb', 'zz'), '(0,1,1,0)', 'bb is back');
+select is(pg_temp.press('en', 'zz'), '(0,0,1,0)', 'and gone again');
+select is(
+  row(pg_temp.missed('en', 'bb'), (pg_temp.story('bb', 'press')).withdrawn_at is null,
+      (pg_temp.story('cc', 'press')).withdrawn_at is null)::text,
+  row(1, true, false)::text, 'the two reads must be in a row: cc is withdrawn, bb not yet');
+select pg_temp.events() as n \gset before_
+select is(pg_temp.press('en', 'zz'), '(0,0,1,0)', 'a second read in a row without bb');
+select is(pg_temp.shown(:'m_id'), 'aa,aged,future,today', 'bb leaves the timeline');
+select is(pg_temp.listed(:'m_id'), 'aa,aged,fresh,future,good,late-find,old,oldest,only-en,today,zz',
+  'bb and cc leave the News tab; aa stays, because its other language is still there');
+select is(
+  row((pg_temp.post('aa', 'press')).subject_preview -> 'versions' ? 'en',
+      (pg_temp.post('aa', 'press')).subject_preview -> 'versions' ? 'fr')::text,
+  row(false, true)::text, 'aa no longer offers the version that is gone');
+select is(
+  pg_temp.as_account(:'m_id', format('select t.comment_count::text from api.get_post(%L) t',
+    (pg_temp.post('bb', 'press')).post_id)),
+  '1', 'a withdrawn story''s post still opens, with its comments');
+select is(
+  (select string_agg(e.event_type || (e.payload ->> 'article_id'), ',')
+   from kernel.domain_events e
+   where e.event_type = 'article.withdrawn'
+     and e.payload ->> 'article_id' = (pg_temp.story('bb', 'press')).article_id::text),
+  'article.withdrawn' || (pg_temp.story('bb', 'press')).article_id, 'one event says so, by id');
+select is(pg_temp.missed('en', 'zz'), 0, 'the only item left never counts as gone');
+select is(pg_temp.press('en', 'aa'), '(0,1,0,0)', 'a read whose oldest item is newer than zz');
+select is(pg_temp.missed('en', 'zz'), 0, 'doesn''t count the older zz as gone');
+
+select is(pg_temp.press('en', 'aa', 'bb', 'cc', 'zz'), '(0,2,2,0)', 'bb and cc return');
+select is(
+  row((pg_temp.post('bb', 'press')).in_feed, (pg_temp.post('cc', 'press')).in_feed,
+      (pg_temp.story('bb', 'press')).withdrawn_at, pg_temp.shown(:'m_id'))::text,
+  row(true, false, null::timestamptz, 'aa,aged,bb,future,today')::text,
+  'bb gets its place back, and cc stays out of the timeline as before');
+
+-- Feeds that never announce, items without a slug, and one id in two feeds ---------------------
+select pg_temp.feed('podcast', 'en', 'podcast', $$, 'rss', false$$) as id \gset pod_
+select pg_temp.feed('music', 'en', 'music') as id \gset mus_
+update sources.feeds set state = 'active' where section_code in ('podcast', 'music');
+select pg_temp.sync(f, '[]') from unnest(array[:'pod_id'::uuid, :'mus_id']) f \g /dev/null
+select is(pg_temp.sync(:'pod_id', jsonb_build_array(pg_temp.item('en', 'episode', 0) - 'slug')),
+  '(1,0,0,0)', 'a feed that doesn''t announce brings a new story');
+select is((pg_temp.post('en:episode', 'podcast')).in_feed, false,
+  'quietly; without a slug its key is its id');
+select is(pg_temp.sync(:'mus_id', jsonb_build_array(pg_temp.item('en', 'episode', 0),
+    pg_temp.item('en', 'twin', 0),
+    pg_temp.item('en', 'twin', 0, '{"external_id": "en:twin2", "author": "Writer"}'))),
+  '(3,0,0,0)', 'an id another feed uses, and two items of one read with the same slug, are stories '
+  'of their own');
+select is(pg_temp.sync(:'mus_id', jsonb_build_array(pg_temp.item('en', 'episode', 0),
+    pg_temp.item('en', 'twin', 0),
+    pg_temp.item('en', 'twin', 0, '{"external_id": "en:twin2", "author": "Writer"}'))),
+  '(0,0,3,0)', 'and stay so');
+
+-- Changing a feed -----------------------------------------------------------------------------
+select is(pg_temp.feed('news-kr2', 'lou', 'news', $$, 'jou_jordi'$$), :'kr_id'::uuid,
+  'registering a section and language again changes that feed');
+select is(
+  (select row(f.state, f.feed_url, st.etag, st.backfilled_at)::text
+   from sources.feeds f join sources.feed_state st using (feed_id) where f.feed_id = :'kr_id'),
+  row('active', 'https://example.com/news-kr2', null::text, null::timestamptz)::text,
+  'it stays on, and its new address starts again');
+select sources.register_feed('jou_jordi', 'https://example.com/news-kr2', 'lou', 'news',
+  'New name', 'jou_jordi') \g /dev/null
+select is((pg_temp.post('fresh')).subject_preview #>> '{versions,lou,section_name}', 'New name',
+  'a section''s new name reaches its stories');
+
+-- The old path --------------------------------------------------------------------------------
+select is(
+  pg_temp.as_server($$select row(i.ingested, i.updated, i.unchanged, i.skipped)::text
+    from sources.ingest_articles('jou_jordi', '[{"external_id": "plain", "headline": "plain",
+      "url": "https://example.com/plain", "section": "news"}]') i$$),
+  '(1,0,0,0)', 'an article without a feed still goes in as before');
+select ok(pg_temp.listed(:'m_id') like '%plain%'
+  and (select a.pair_key is null and a.language is null from sources.articles a
+       where a.external_id = 'plain'), 'and is listed, with no pair key');
+
+select * from finish();
+rollback;

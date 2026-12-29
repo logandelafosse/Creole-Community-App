@@ -182,6 +182,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.sli_report(integer, date)` |
 | `api.store_apple_token(uuid, text)` |
 | `api.sync_events(text, jsonb, text)` |
+| `api.sync_feed(uuid, jsonb, text, text, text, boolean)` |
 | `api.sync_source(text, jsonb, text)` |
 | `api.take_sli_days()` |
 | `api.weekly_report(date)` |
@@ -333,7 +334,10 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 | `ops.expectations` | on |
 | `ops.sli_daily` | on |
 | `ops.slis` | on |
+| `sources.article_versions` | on |
 | `sources.articles` | on |
+| `sources.feed_state` | on |
+| `sources.feeds` | on |
 | `sources.sources` | on |
 | `sources.sync_state` | on |
 
@@ -574,6 +578,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.submit_claim(uuid, text, uuid[])` | `actors.submit_claim`, `auth.uid x2`, `kv:unauthenticated` |
 | `api.suggestions_due()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.sync_events(text, jsonb, text)` | `sources.record_events` |
+| `api.sync_feed(uuid, jsonb, text, text, text, boolean)` | `sources.record_feed_sync` |
 | `api.sync_source(text, jsonb, text)` | `sources.record_sync` |
 | `api.take_sli_days()` | none |
 | `api.touch_active_day()` | `auth.uid`, `kv:forbidden`, `kv:not_found`, `kv:unauthenticated` |
@@ -630,6 +635,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `content.revise_subject_post(uuid, jsonb, boolean, text)` | none |
 | `content.save_link_preview(text, text, text, text)` | `content.is_link x2`, `kv:invalid` |
 | `content.screening_backlog(interval, integer)` | none |
+| `content.set_subject_in_feed(uuid, text, uuid, boolean)` | none |
 | `content.shareable(uuid)` | none |
 | `content.target_open_to(uuid, text, uuid)` | `content.comment_visible_to`, `content.visible_to` |
 | `content.url_hash(text)` | none |
@@ -947,11 +953,18 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
+| `sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean)` | `kv:invalid` |
+| `sources.record_feed_sync(uuid, jsonb, text, text, text, boolean)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
 | `sources.record_import(text, jsonb, text)` | `library.upsert_resource('title', 'type', 'description', 'url', 'image_url')`, `kv:invalid x3`, `kv:not_found` |
+| `sources.record_missing(sources.feeds, uuid, text[])` | none |
 | `sources.record_sync(text, jsonb, text)` | `sources.ingest_articles`, `kv:not_found` |
+| `sources.refresh_story(uuid)` | none |
+| `sources.register_feed(text, text, text, text, text, text, boolean, integer, integer)` | `kv:invalid` |
 | `sources.register_source(text, uuid, text, jsonb)` | `kv:invalid x2` |
 | `sources.row_contact(jsonb)` | none |
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |
+| `sources.set_feed_state(uuid, text)` | `kv:invalid`, `kv:not_found` |
 | `sources.start_import(text)` | `kv:not_found` |
+| `sources.story_preview(uuid)` | none |
 | `sources.sync_request(text)` | none |
 | `sources.sync_tick()` | none |
