@@ -14,13 +14,13 @@ Supabase makes the backups. This repo adds none for the database.
 | Point-in-time recovery | A paid add-on that can go back to within about two minutes, and that replaces the daily backups ([same page](https://supabase.com/docs/guides/platform/backups)). The plan is to use free tools only, so don't count on it |
 | A deleted project | Nothing. Its backups go with it, and Supabase can't bring it back ([Deleting your project](https://supabase.com/docs/guides/platform/delete-project)). Never delete dev or live to fix a problem |
 
-Only the dashboard shows whether the backups are there. Look at **Database**, **Backups**, on live, before each release and once a month, and write it down:
+The dashboard shows whether the backups are there; no check in this repo does. Look at **Database**, **Backups**, on live, before each release. Once a month is a sensible habit too. Write it down:
 
 | Last checked | Project | Plan | Newest backup (UTC) | Point-in-time recovery | By |
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 
-If the newest backup is more than a day old, or the list is empty, write to Supabase support, and make no risky change until there is a new one.
+If the newest backup is more than a day old, or the list is empty, make no risky change until there is a new one. Writing to Supabase support is the suggested next step.
 
 ## What is lost
 
@@ -52,22 +52,21 @@ Do this before `migrate` on live, and before any statement in live's SQL editor 
 
 ## Restore
 
-First ask whether you need one. If only a few rows are wrong, correct those: a restore also takes away everything else since the backup. To get deleted rows back, Supabase suggests restoring to a new project and copying them from there ([Restore to a new project](https://supabase.com/docs/guides/platform/clone-project)). That new project costs money, and only Logan makes it.
+First ask whether you need one. If only a few rows are wrong, correct those: a restore also takes away everything else since the backup. To get deleted rows back, Supabase suggests restoring to a new project and copying them from there ([Restore to a new project](https://supabase.com/docs/guides/platform/clone-project)). That new project costs money, and only Logan makes it. For a copy of live, do steps 2, 3 and 5 under "To a new project" in [Rehearse a restore](#rehearse-a-restore), with live in place of dev: the copy's scheduled jobs start by themselves and call live's functions.
 
 An agent doesn't restore a project ([Hosted jobs](../agents/hosted-jobs.md#rules), rule 3). These steps are Logan's.
 
 1. Stop what does the damage. Start no job on the project and no other statement.
-2. If the database still answers, save this list on your own computer. The backup doesn't know what changed since, and nothing else lists it:
+2. If the database still answers, save this list on your own computer, and nowhere else: not in a chat, an issue or a pull request. The backup doesn't know what changed since, and nothing else lists it:
 
    ```sql
    select account_id, access_state, purge_at, state_changed_at
-   from identity.accounts
-   where access_state in ('deletion_pending', 'suspended');
+   from identity.accounts;
    ```
 
 3. In the dashboard, open **Database**, **Backups**. Pick the newest backup from before the damage.
 4. Start the restore and confirm. The app doesn't work until it ends, and a larger database takes longer. The dashboard says when it is done ([Database backups](https://supabase.com/docs/guides/platform/backups)).
-5. Do every step of the next section.
+5. Do every step of the next section. Do step 4 before the next 09:00 UTC, when the daily run erases accounts.
 
 Supabase's page also says to drop subscriptions and replication slots first, and to set the passwords of custom roles again afterward. The migrations make none of these. If you made one by hand, do it.
 
@@ -79,20 +78,22 @@ Supabase's page also says to drop subscriptions and replication slots first, and
 2. **Health.** Run `select * from api.health_checks();`. A `job_` check can fail at first, because the newest run it knows of is as old as the backup. It should pass after the job's next run. If not, see [cron job failure](job-failure.md).
 3. **Scheduled jobs.** Run `select jobname, schedule, active from cron.job order by jobname;` and compare with the [list of jobs](job-failure.md#what-it-means). If `kernel.job_runs` gets no new `dispatch-events` row within a few minutes, run the `cron-secret` job: the secret was perhaps replaced after the backup.
 4. **Accounts that were being deleted.** Run the query from step 2 of [Restore](#restore) again.
-   - An account erased since the backup is normally back as `deletion_pending`, because members wait 14 days and a backup is at most 7 days old. The daily run at 09:00 UTC erases it again once `purge_at` has passed. Check the next day that it is gone ([purge failure](purge-failure.md)).
+   - An account that is `deletion_pending` now and is on your list in another state cancelled its deletion after the backup, and the daily run would erase it for good. Cancel again for each one, before 09:00 UTC: `update identity.accounts set purge_at = now() + interval '1 day' where account_id = '<account id>' and access_state = 'deletion_pending';`, and then `select identity.cancel_deletion('<account id>');`. The second is refused while `purge_at` has passed, so run the first one first.
+   - An account that is `deletion_pending` now and isn't on your list was erased since the backup. That is normal, because members wait 14 days and a backup is at most 7 days old. The daily run at 09:00 UTC erases it again once `purge_at` has passed. Check that it is gone the day after its `purge_at` ([purge failure](purge-failure.md)).
    - An account whose deletion was asked for after the backup is back as a normal account. Request it again for each account on your list that isn't waiting now ([Remove a member](../operations.md#remove-a-member)). An account that asked after the backup and that you erased early, by ending its wait, isn't on your list: request that one again too.
-   - Suspend again who was suspended since the backup ([Moderation duty](moderation-duty.md)).
-   - With no list, look for deletion requests that reached you by mail. Then delete the list from your computer.
+   - Suspend again who is `suspended` on your list and not now, and reinstate who is `suspended` now and was `active` on your list ([Moderation duty](moderation-duty.md)).
+   - With no list, look for deletion requests and cancellations that reached you by mail.
+   - When you are done, delete the list from your computer.
 5. **Photos.** Once no account is past its `purge_at`, [put lost photos back](photo-backup.md#put-lost-photos-back), all its steps.
 6. **Settings.** Set again what was changed in `kernel.config` or loaded with the `library` job since the backup. In the dashboard, compare the sign-in settings with [Sign-in setup](../setup/auth.md).
 7. **The app.** Sign in, then write and delete a post ([Check a release](../deployment.md#check-a-release)).
-8. Tell members which hours were lost. Whoever joined in that time has to sign up again.
+8. Tell members which hours were lost, and that what they deleted, blocked or reported in that time has to be done again. Whoever joined in that time has to sign up again, with a new join code if theirs was made since the backup. Hide again what moderators hid since ([Moderation duty](moderation-duty.md)).
 
-If you restored to a new project instead, its address, keys, functions, secrets and sign-in settings are new too. Follow "If the whole Supabase project is lost" in [Photo backup](photo-backup.md#put-lost-photos-back), and then this list.
+If you restored to a new project instead, its address, keys, functions, secrets and sign-in settings are new too. Installed apps still call the old project, so members need a new build ([Deployment](../deployment.md#build-the-mobile-apps)). Follow "If the whole Supabase project is lost" in [Photo backup](photo-backup.md#put-lost-photos-back), and then this list.
 
 ## Rehearse a restore
 
-A backup that was never restored is a guess. Rehearse on dev, never on live: once before launch, and then once a year. Agents never create a hosted project, so both ways are Logan's to do.
+A backup that was never restored is a guess. Rehearse on dev, never on live. A sensible rhythm: once before launch, and then once a year. Agents never create a hosted project, so both ways are Logan's to do.
 
 **On dev itself.** Supabase's page names no charge for this. Dev is down meanwhile, and testers lose what they did since the backup, so tell them first.
 
@@ -104,7 +105,7 @@ A backup that was never restored is a guess. Rehearse on dev, never on live: onc
 **To a new project.** Dev stays as it is, but the copy costs money each month until you delete it. The dashboard shows the price before you start ([Restore to a new project](https://supabase.com/docs/guides/platform/clone-project)). The copy's scheduled jobs start by themselves, and its Vault still has dev's address and secret, so they call dev's functions.
 
 1. In dev's **Database**, **Backups**, open **Restore to a New Project**, pick a backup and start.
-2. Right after that, run the `cron-secret` job on dev. The copy keeps the old secret, so dev's functions refuse it ([Supabase's advice](https://supabase.com/kb/troubleshooting/how-to-stop-pg_cron-jobs-from-running-on-a-restored-project-or-branch)).
+2. Right after that, run the `cron-secret` job on dev. If the job says to run it again, do it at once. The copy keeps the old secret, so dev's functions refuse it ([Supabase's advice](https://supabase.com/kb/troubleshooting/how-to-stop-pg_cron-jobs-from-running-on-a-restored-project-or-branch)).
 3. When the copy is ready, stop its jobs in its own SQL editor: `select cron.alter_job(jobid, active := false) from cron.job;`.
 4. In the copy, check that `select max(version) from supabase_migrations.schema_migrations;` and `select count(*) from identity.accounts;` give what you expect for that day.
 5. Delete the copy: it holds members' data, and it costs money. Read its name twice before you confirm.
