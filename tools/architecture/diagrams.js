@@ -1,13 +1,13 @@
 /**
- * Finds hand-drawn diagrams in the docs whose code changed after somebody last compared the two.
+ * Finds hand-drawn diagrams in docs/ whose code changed after somebody last compared the two.
  *
- * Every mermaid diagram has a comment above it that names what it was drawn from, and a hash of it:
+ * Every mermaid diagram there has a comment above it that names what it was drawn from, and a hash of it:
  *
  *   <!-- Drawn from: sql content.visible_to; ts packages/media/src/index.ts uploadPhoto. Compared: 0123abcd -->
  *
  * - `sql <schema>.<function>`: the function's newest version in the migrations
  * - `ts <file> <name>`: a function or a constant in that file
- * - `jobs <file>`: the names of a workflow's jobs, and the choices it offers
+ * - `jobs <file>`: what starts a workflow, its jobs and their order, and the choices it offers
  *
  * Comments and layout don't count. What this can't notice is a change outside what the comment names,
  * or whether whoever wrote the new hash really looked.
@@ -52,11 +52,12 @@ function tsPart(text, name) {
   return node && printer.printNode(ts.EmitHint.Unspecified, node, file);
 }
 
-function jobNames(text) {
+function workflow(text) {
   const jobs = text.split(/^jobs:\n/m)[1] ?? '';
-  const names = [...jobs.matchAll(/^ {2}([\w-]+):/gm)].map(([, name]) => name);
+  const names = [...jobs.matchAll(/^ {2}([\w-]+:)|^ {4}(needs:.*)$/gm)].map(([line]) => line);
+  const starts = /^on:\n(?:[ #].*\n)*/m.exec(text)?.[0].replace(/#.*/g, '') ?? '';
   const choices = [...text.matchAll(/^ +options: *(.+)$/gm)].map(([, list]) => list);
-  return names.length ? [...names, ...choices].join('\n') : undefined;
+  return names.length ? [starts, ...names, ...choices].join('\n') : undefined;
 }
 
 /** One line for each diagram that somebody has to look at. `changes` stands in for files. */
@@ -76,21 +77,23 @@ function staleDiagrams(root, changes = {}) {
   ].sort();
   const functions = sqlFunctions(
     migrations
-      .map((file) => read(file).replace(/'(?:[^']|'')*'|--.*/g, (s) => (s[0] === "'" ? s : '')))
+      .map((file) =>
+        read(file).replace(/'(?:[^']|'')*'|--.*|\/\*[^]*?\*\//g, (s) => (s[0] === "'" ? s : ' ')),
+      )
       .join('\n;\n'),
   );
   const source = (item) => {
     const [kind, where, name] = item.split(/\s+/);
     if (kind === 'sql') return functions.get(where) ?? undefined;
     if (kind === 'ts') return tsPart(read(where), name);
-    return kind === 'jobs' ? jobNames(read(where)) : undefined;
+    return kind === 'jobs' ? workflow(read(where)) : undefined;
   };
 
   const problems = [];
   const docs = new Set([...markdown(root), ...under('docs').filter((f) => f.endsWith('.md'))]);
   for (const file of docs) {
     const text = read(file);
-    for (const { index } of text.matchAll(/^```mermaid$/gm)) {
+    for (const { index } of text.matchAll(/^ *```mermaid$/gm)) {
       const before = text.slice(0, index);
       const line = before.split('\n').length;
       const heading = before

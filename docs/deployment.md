@@ -8,7 +8,7 @@ Nothing deploys on its own. CI checks each pull request, and merging to `main` d
 
 The following diagram shows the path of a change to the hosted development project:
 
-<!-- Drawn from: jobs .github/workflows/ci.yml; jobs .github/workflows/pr-gates.yml; jobs .github/workflows/owner-review.yml; jobs .github/workflows/hosted.yml. Compared: ed0c722c -->
+<!-- Drawn from: jobs .github/workflows/ci.yml; jobs .github/workflows/pr-gates.yml; jobs .github/workflows/owner-review.yml; jobs .github/workflows/fix-proof.yml; jobs .github/workflows/hosted.yml. Compared: 0a20fb93 -->
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ flowchart TD
   guard --> functions["functions:<br/>the server code"]
 ```
 
-- New code needs a new review, and the checks run again. Most changes don't wait for the owner. For the kinds that do, see [Changes that wait for the owner](agents/owner-review.md).
+- A fix has one more check, `fix-proof`. New code needs a new review, and the checks run again. Most changes don't wait for the owner. For the kinds that do, see [Changes that wait for the owner](agents/owner-review.md).
 - Each job is a run of its own, and has its own `guard`. When a change needs both jobs, `migrate` comes first. For all the jobs, see [Run the steps from GitHub](#run-the-steps-from-github).
 - The app on a phone changes only with a new build. See [Build the mobile apps](#build-the-mobile-apps).
 - On the live project, the same jobs also wait for the owner's approval, each time.

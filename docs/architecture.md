@@ -57,7 +57,7 @@ stateDiagram-v2
   deletion_pending --> [*]: 14 days later, erased
 ```
 
-A person can ask to delete the account from any state except `age_ineligible`, and canceling takes them back to the state they came from. Before the first step, the app asks for a language. After `active`, it offers the profile step and the suggestions step once each. `identity.advance` in the database makes every change of state, and refuses any other.
+A person can ask to delete the account from any state except `age_ineligible`, and canceling takes them back to the state they came from. The last admin can't ask. An account is also erased when no invite code follows within 7 days, when an admin turns the person down, or 30 days after the age check fails. Before the first step, the app asks for a language. After `active`, it offers the profile step and the suggestions step once each. `identity.advance` in the database makes every change of state, and refuses any other.
 
 The server owns the state. A controller in `apps/mobile/src/gate/controller.ts` reads it and decides which screen to show, and both route layouts follow that decision.
 
@@ -130,7 +130,7 @@ A read takes one of two paths:
 
 Both paths use the same rule for posts. `content.visible_to` checks the reader's account, the post's state, its author, blocks and mutes, moderation, and group membership:
 
-<!-- Drawn from: sql content.visible_to; sql identity.participation_problem; sql graph.hidden_between; sql groups.sees_past_block; sql graph.sees_past_block; sql graph.hides; sql groups.can_view. Compared: eae34ecf -->
+<!-- Drawn from: sql content.visible_to; sql identity.participation_problem; sql graph.hidden_between; sql groups.sees_past_block; sql graph.sees_past_block; sql graph.hides; sql groups.can_view; sql moderation.is_hidden. Compared: 52bc6235 -->
 
 ```mermaid
 flowchart TD
@@ -138,14 +138,14 @@ flowchart TD
   reader -->|yes| state["Is the post published,<br/>or held and their own?"]
   state -->|yes| author["Is the author's<br/>account active?"]
   author -->|yes| block["Is there a block between<br/>them, or did the reader<br/>mute the author?"]
-  block -->|no| hidden["Did a moderator<br/>hide the post?"]
+  block -->|no| hidden["Did moderation<br/>hide the post?"]
   block -->|yes| staff["Is the reader staff, and did<br/>only the author block?"]
   staff -->|yes| hidden
   hidden -->|no| group["Is it in no group, a public<br/>one, or one they're in?"]
   group -->|yes| shown(["The database returns it"])
 ```
 
-Any other answer leaves the post out, and the app never learns that it exists. Staff here means moderators, admins, and the organizers of the post's group. A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
+Any other answer leaves the post out, and the app never learns that it exists. Staff here means moderators, admins, and the organizers of the post's group. Moderation is a moderator, an organizer, or automatic screening. Two rules aren't drawn: a post in a group that's no longer active is left out, and so are the posts of [robots](#robots). A block that the author made doesn't hide posts from moderators, admins, or the organizers of the post's group. Everything that shows posts to members applies this rule, almost always through the view `content.posts_visible`. See [ADR 0002](adr/0002-content-visible-to.md).
 
 ### Robots
 
@@ -262,7 +262,7 @@ The migrations schedule every job with `pg_cron`. Some jobs run SQL only, such a
 
 Each member's app listens on one private Realtime channel, `inbox:<account ID>`. When someone sends the member a message, the database broadcasts the message's IDs and time on that channel, never its text. The app then fetches the message through `api`, where the usual rules apply:
 
-<!-- Drawn from: sql api.send; sql messaging.send; sql messaging.channel_events; sql messaging.broadcast_message; sql messaging.may_join; ts packages/messaging/src/index.ts watchConversation. Compared: 4ca64652 -->
+<!-- Drawn from: sql api.send; sql messaging.send; sql messaging.channel_events; sql messaging.broadcast_message; sql messaging.may_join; sql api.list_messages; sql messaging.visible_to; ts packages/messaging/src/index.ts join; ts packages/messaging/src/index.ts watchConversation. Compared: 8ae7b966 -->
 
 ```mermaid
 sequenceDiagram

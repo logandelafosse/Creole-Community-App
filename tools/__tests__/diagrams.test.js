@@ -33,6 +33,7 @@ test('a new version of a database function asks for a look at its diagram only',
     ),
   ]);
   expect(after({ [NEXT]: `-- ${sql('select true')}` })).toEqual([]);
+  expect(after({ [NEXT]: `/* ${sql('select true')} */` })).toEqual([]);
 });
 
 test('a dropped or renamed source is named', () => {
@@ -53,11 +54,13 @@ test('client code counts, and a comment or a neighbor in the same file does not'
   ).toEqual([]);
 });
 
-test("a workflow's jobs and choices count, and the version of an action does not", () => {
+test("a workflow's start, jobs, order and choices count, and the version of an action does not", () => {
   expect(
     after(swap(HOSTED, 'options: [check, migrate,', 'options: [check, seed, migrate,')),
   ).toEqual([expect.stringContaining('(From a pull request to dev)')]);
   expect(after(swap(HOSTED, '  guard:', '  keeper:'))).toHaveLength(1);
+  expect(after(swap(HOSTED, '    needs: guard\n', ''))).toHaveLength(1);
+  expect(after(swap(HOSTED, 'on:\n', 'on:\n  push:\n'))).toHaveLength(1);
   expect(after(swap(HOSTED, 'actions/checkout@3d3c', 'actions/checkout@4d3c'))).toEqual([]);
 });
 
