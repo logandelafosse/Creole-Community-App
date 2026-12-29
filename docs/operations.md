@@ -56,6 +56,7 @@ The public `health` function answers `GET https://<project ref>.supabase.co/func
 | Content was hidden by mistake | [Restoring hidden content](runbook/restore-hidden-content.md) |
 | A wave of spam accounts | [Pausing sign-ups](runbook/pause-sign-ups.md) |
 | A member was deleted with **Delete user** in the Supabase dashboard | [After a dashboard delete](runbook/purge-failure.md#after-a-dashboard-delete) |
+| Data in the database is lost or damaged | [Database backup](runbook/database-backup.md#restore) |
 | A secret may have leaked | [Rotating secrets](runbook/rotate-secrets.md) |
 
 For everyday moderation work, see [Moderation duty](runbook/moderation-duty.md).
@@ -147,6 +148,8 @@ select key, value from kernel.config order by key;
 Most new values take effect without a new app version. The exceptions are `content.max_photos`, `media.max_bytes`, `actors.claim_max_photos`, `events.max_days_ahead`, and `events.max_length_days`. The app has its own copy of these limits, so change both. Some examples are the daily feedback limit and how often outside feeds are read. A new waiting time for account deletion applies only to requests made after the change.
 
 If you raise a limit on photos, posts, or page claims, also raise `moderation.limit_photo_new`, `moderation.limit_photo_standard`, and `moderation.limit_photo_low`, the number of photos an account can upload in a day.
+
+The table refuses a value of another kind, such as text where there was a number, and a time zone that isn't spelt as `pg_timezone_names` lists it, such as `America/Chicago`. The error is `kv:invalid`, its detail says what is wrong, and the setting stays as it was. Text can be emptied to `null` and set again. A new row isn't checked for its kind, so if a setting ever holds the wrong kind, delete the row and insert it again with the right one.
 
 Limits for health checks are in `ops.expectations`. Change those with a migration.
 

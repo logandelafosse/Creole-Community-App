@@ -355,6 +355,7 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `identity.accounts` | `accounts_guard_access_state` | `BEFORE INSERT OR UPDATE ON identity.accounts FOR EACH ROW EXECUTE FUNCTION identity.guard_access_state()` | on | `71747864` |
 | `identity.accounts` | `accounts_member_actor` | `AFTER UPDATE OF access_state ON identity.accounts FOR EACH ROW WHEN ((old.access_state IS DISTINCT FROM new.access_state)) EXECUTE FUNCTION actors.on_account_state()` | on | `b0d566ec` |
 | `identity.apple_tokens` | `apple_token_gone` | `AFTER DELETE ON identity.apple_tokens FOR EACH ROW EXECUTE FUNCTION identity.apple_token_gone()` | on | `8f6a4960` |
+| `kernel.config` | `guard_config` | `BEFORE INSERT OR UPDATE OF key, value ON kernel.config FOR EACH ROW EXECUTE FUNCTION kernel.guard_config()` | on | `f5e1e0fd` |
 | `messaging.messages` | `messages_broadcast` | `AFTER INSERT OR UPDATE OF state ON messaging.messages FOR EACH ROW EXECUTE FUNCTION messaging.broadcast_message()` | on | `17107952` |
 | `moderation.actions` | `actions_append_only` | `BEFORE DELETE OR UPDATE ON moderation.actions FOR EACH ROW EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
 | `moderation.actions` | `actions_no_truncate` | `BEFORE TRUNCATE ON moderation.actions FOR EACH STATEMENT EXECUTE FUNCTION moderation.actions_append_only()` | on | `908acc42` |
@@ -793,6 +794,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `kernel.finish_job(bigint, text, jsonb, text)` | none |
 | `kernel.first_result(uuid, text, uuid, jsonb)` | `kv:repeat_differs` |
 | `kernel.forget(uuid)` | none |
+| `kernel.guard_config()` | `kv:invalid x2` |
 | `kernel.keep_result(uuid, text, uuid, jsonb)` | none |
 | `kernel.mark_delivered(bigint[])` | none |
 | `kernel.mark_failed(bigint, text)` | none |
