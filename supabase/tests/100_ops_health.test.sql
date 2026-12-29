@@ -61,7 +61,8 @@ select is(
   'cron job failures are declared, one watched row per job whose runs can show a failure');
 select is(
   array(select e.key from ops.expectations e where not e.watched order by 1),
-  array['job_events_reminders', 'job_robot_block', 'job_robot_home', 'job_robot_leak',
+  array['job_events_reminders', 'job_robot_block', 'job_robot_comment', 'job_robot_home',
+        'job_robot_leak', 'job_robot_message', 'job_robot_photo', 'job_robot_post',
         'job_robot_sign_in'],
   'event reminders are declared but not checked yet, nor the robots until they are on');
 select is(
@@ -137,8 +138,10 @@ select is(
         'job_moderation_prune_rate_counters:warn:never_ran',
         'job_notifications_prune:warn:never_ran', 'job_ops_prune:warn:never_ran',
         'job_ops_sli_daily:warn:never_ran', 'job_photo_backup:warn:never_ran',
-        'job_robot_block:skip:not_recorded', 'job_robot_home:skip:not_recorded',
-        'job_robot_leak:skip:not_recorded', 'job_robot_sign_in:skip:not_recorded',
+        'job_robot_block:skip:not_recorded', 'job_robot_comment:skip:not_recorded',
+        'job_robot_home:skip:not_recorded', 'job_robot_leak:skip:not_recorded',
+        'job_robot_message:skip:not_recorded', 'job_robot_photo:skip:not_recorded',
+        'job_robot_post:skip:not_recorded', 'job_robot_sign_in:skip:not_recorded',
         'job_screening_sweep:warn:never_ran', 'job_send_push:warn:never_ran',
         'sync_sources:warn:failing_sources'],
   'a fresh database: jobs that never ran and the feed never synced warn');

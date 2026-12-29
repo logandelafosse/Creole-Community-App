@@ -18,7 +18,8 @@
 // Alerts come first: numbers Sentry doesn't take never make a run fail, they only show as
 // "metrics": 0 in the run's record.
 //
-// With {"test": true} it sends one test alert to every channel instead.
+// With {"test": true} it sends one test alert to every channel instead, and writes one warning,
+// which must show in Sentry's logs.
 // The words here are for the operator, in English, so they don't come from the
 // catalog. They hold check names, codes and counts, never member data.
 
@@ -86,6 +87,8 @@ export interface HealthWatchAdapter {
   now(): Date;
   /** How long the numbers may take before the run ends without them. */
   numbersMs: number;
+  /** Writes the warning of a test. */
+  logTest(): void;
   startRun(): Promise<Result<number>>;
   alerts(): Promise<Result<Alert[]>>;
   mark(taken: Taken[]): Promise<Result<number>>;
@@ -169,6 +172,7 @@ export function phoneMessage(
 }
 
 async function sendTest(adapter: HealthWatchAdapter): Promise<Result<HealthWatchOutput>> {
+  adapter.logTest();
   const { environment } = adapter;
   const at = adapter.now().toISOString();
   const title = `Nouzòt ${environment}: test alert`;

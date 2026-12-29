@@ -1,4 +1,5 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
+import { FIELDS } from '../_shared/log-report.ts';
 import { err, ok } from '../_shared/result.ts';
 import { type AuthAdmin, makeAdapter, type MemberApi, type RobotDeps } from './adapter.ts';
 
@@ -15,17 +16,23 @@ interface Answer {
   error: { code?: string; message?: string } | null;
 }
 
+interface StorageAnswer {
+  error: { message: string; statusCode?: string } | null;
+}
+
 function setup(
   over: {
     admin?: Partial<AuthAdmin>;
     verifiedId?: string;
     answers?: Record<string, Answer>;
     deps?: Partial<RobotDeps>;
+    storage?: { upload?: StorageAnswer; download?: StorageAnswer & { data: Blob | null } };
   } = {},
 ) {
   const calls: unknown[][] = [];
   const sent: string[] = [];
   const logs: unknown[] = [];
+  const pictures: Uint8Array[] = [];
   const answer = (name: string): Answer => over.answers?.[name] ?? { data: [], error: null };
   let made = 0;
   const admin: AuthAdmin = {
@@ -76,6 +83,25 @@ function setup(
           },
         }),
       }),
+      storage: {
+        from: (bucket) => ({
+          upload: (name, body, { contentType }) => {
+            calls.push([
+              'upload',
+              bucket,
+              name.replace(/\/[0-9a-f-]{36}\//, '/<uuid>/'),
+              contentType,
+            ]);
+            pictures.push(body);
+            return Promise.resolve(over.storage?.upload ?? { error: null });
+          },
+          download: (name) => {
+            calls.push(['download', bucket, name]);
+            const data = new Blob([pictures[0] as BlobPart]);
+            return Promise.resolve(over.storage?.download ?? { data, error: null });
+          },
+        }),
+      },
     };
   };
   const adapter = makeAdapter({
@@ -103,7 +129,7 @@ function setup(
     log: (...args) => logs.push(args),
     ...over.deps,
   });
-  return { adapter, calls, sent, logs };
+  return { adapter, calls, sent, logs, pictures };
 }
 
 Deno.test('a robot signs in with a one-time code that no mail carries, and leaves', async () => {
@@ -305,4 +331,125 @@ Deno.test('a story’s record holds its step and code', async () => {
   assertEquals(calls, [
     ['job_finish', { run_id: 7, status: 'failed', stats: { ms: 3 }, error: 'load:forbidden' }],
   ]);
+});
+
+async function enter(over: Parameters<typeof setup>[0] = {}) {
+  const t = setup(over);
+  const done = await t.adapter.signIn(robot);
+  if (!done.ok) throw new Error('not signed in');
+  t.calls.length = 0;
+  return { ...t, me: done.value };
+}
+const data = (value: unknown): Answer => ({ data: value, error: null });
+
+Deno.test('a robot writes the way the app does, and asks for ids only', async () => {
+  const { me, calls } = await enter({
+    answers: {
+      create_post: data([{ post_id: 'p' }]),
+      add_comment: data([{ comment_id: 'c' }]),
+      list_comments: data([{ comment_id: 'b' }, { comment_id: 'c' }]),
+      open_direct: data('t'),
+      send: data('m'),
+      list_messages: data([{ message_id: 'm' }]),
+    },
+  });
+  assertEquals(await me.post('w', 'g', 'T', 'photo'), ok('p'));
+  assertEquals(await me.deletePost('p'), ok(null));
+  assertEquals(await me.comment('r', 'p', 'T'), ok('c'));
+  assertEquals(await me.seesComment('p', 'c'), ok(true));
+  assertEquals(await me.seesComment('p', 'x'), ok(false));
+  assertEquals(await me.deleteComment('c'), ok(null));
+  assertEquals(await me.openTalk('r'), ok('t'));
+  assertEquals(await me.say('t', 'T'), ok('m'));
+  assertEquals(await me.hears('t', 'm'), ok(true));
+  assertEquals(calls, [
+    [
+      'create_post',
+      { acting_as: 'w', content_language: 'en', text: 'T', group: 'g', photo_ids: ['photo'] },
+    ],
+    ['delete_post', { post: 'p' }],
+    ['add_comment', { post: 'p', text: 'T', acting_as: 'r' }],
+    ['list_comments', { post: 'p' }],
+    ['columns', 'comment_id'],
+    ['list_comments', { post: 'p' }],
+    ['columns', 'comment_id'],
+    ['delete_comment', { comment: 'c' }],
+    ['open_direct', { actor: 'r' }],
+    ['send', { conversation: 't', text: 'T' }],
+    ['list_messages', { conversation: 't' }],
+    ['columns', 'message_id'],
+  ]);
+});
+
+Deno.test('an answer without an id is no success', async () => {
+  const { me } = await enter({ answers: { send: data(null), create_post: data([]) } });
+  assertEquals(await me.say('t', 'T'), err('unknown'));
+  assertEquals(await me.post('w', 'g', 'T'), err('unknown'));
+});
+
+Deno.test('a picture goes up in two sizes, is named, and opens whole', async () => {
+  const { me, calls, pictures } = await enter({ answers: { register_media: data('photo') } });
+  assertEquals(await me.sendPhoto(), ok('photo'));
+  assertEquals(calls.slice(0, 2), [
+    ['upload', 'posts', `${ID}/<uuid>/thumb.jpg`, 'image/jpeg'],
+    ['upload', 'posts', `${ID}/<uuid>/feed.jpg`, 'image/jpeg'],
+  ]);
+  const [name, args] = calls[2] as [string, Record<string, unknown>];
+  assertEquals(name, 'register_media');
+  assertEquals(
+    { ...args, media_id: '' },
+    {
+      media_id: '',
+      purpose: 'post',
+      width: 8,
+      height: 8,
+      bytes: pictures[0]?.length,
+    },
+  );
+  assertEquals([...(pictures[0] ?? [])].slice(0, 2), [0xff, 0xd8]);
+  assertEquals(await me.opensPhoto(OTHER, 'x'), ok(true));
+  assertEquals(calls.at(-1), ['download', 'posts', `${OTHER}/x/feed.jpg`]);
+});
+
+Deno.test('trouble with a picture is a code', async () => {
+  for (const [error, code] of [
+    [{ message: 'new row violates row-level security policy', statusCode: '403' }, 'forbidden'],
+    [{ message: 'fetch failed' }, 'network'],
+    [{ message: EMAIL }, 'unknown'],
+  ] as const) {
+    const { me, calls } = await enter({ storage: { upload: { error } } });
+    assertEquals(await me.sendPhoto(), err(code));
+    assertEquals(calls.length, 1);
+  }
+  const download = (error: { message: string; statusCode?: string } | null, blob?: Blob) =>
+    enter({ storage: { download: { data: blob ?? null, error } } });
+  // Storage says "not found" for a picture that one may not see.
+  const hidden = await download({ message: 'Object not found', statusCode: '404' });
+  assertEquals(await hidden.me.opensPhoto(OTHER, 'x'), ok(false));
+  const down = await download({ message: 'fetch failed' });
+  assertEquals(await down.me.opensPhoto(OTHER, 'x'), err('network'));
+  const cut = await download(null, new Blob(['x']));
+  assertEquals(await cut.me.opensPhoto(OTHER, 'x'), ok(false));
+});
+
+Deno.test('clearing away that fails is only a line in the log', async () => {
+  const good = setup({ answers: { robots_tidy: data(3) } });
+  await good.adapter.tidy();
+  assertEquals([good.calls, good.logs], [[['robots_tidy', {}]], []]);
+  const bad = setup({ answers: { robots_tidy: { data: null, error: { code: '42501' } } } });
+  await bad.adapter.tidy();
+  assertEquals(bad.logs, [['warn', 'robots_not_tidied', { code: 'forbidden' }]]);
+});
+
+Deno.test('a story that failed is a line whose fields Sentry takes', () => {
+  const { adapter, logs } = setup();
+  adapter.storyFailed('sign_in', 'writer:gate:rules_not_accepted');
+  assertEquals(logs, [
+    ['warn', 'story_failed', { story: 'sign_in', code: 'writer:gate:rules_not_accepted' }],
+  ]);
+  const [, , fields] = logs[0] as [string, string, Record<string, unknown>];
+  for (const [name, value] of Object.entries(fields)) {
+    const allowed = FIELDS[name];
+    assertEquals([name, allowed instanceof RegExp && allowed.test(String(value))], [name, true]);
+  }
 });

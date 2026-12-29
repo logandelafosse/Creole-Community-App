@@ -59,6 +59,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
     mailOn: Boolean(dsnText),
     now: deps.now,
     numbersMs: NUMBERS_MS,
+    logTest: () => deps.log('warn', 'test_warning'),
     startRun: () => callRpc<number>(deps.service, 'job_start', { job: 'health-watch' }),
     alerts: async () => {
       const rows = await callRpc<Alert[] | null>(deps.service, 'health_alerts');

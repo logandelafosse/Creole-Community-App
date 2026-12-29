@@ -18,6 +18,8 @@ import type { Robot, RobotAdapter, Robots, SignedIn } from './handler.ts';
 /** The goal's own limit (monitoring plan): no answer in 30 seconds is a failure. */
 export const STORY_MS = 30_000;
 export const RECORD_MS = 5_000;
+/** With one story after it and the goodbyes, a run stays under the server's 150 seconds. */
+export const WRITES_MS = 80_000;
 
 const JOB_NAMES = ['writer', 'reader', 'keeper'] as const;
 const ADDRESS = /^robot-(writer|reader|keeper)-[0-9a-f-]{36}@robots\.invalid$/;
@@ -29,6 +31,10 @@ interface Answer {
 interface AuthError {
   status?: number | undefined;
   name?: string | undefined;
+}
+interface StorageError {
+  message: string;
+  statusCode?: string | undefined;
 }
 interface AuthUser {
   id: string;
@@ -60,6 +66,16 @@ export interface MemberApi {
   ): PromiseLike<Answer> & { select(columns: string): PromiseLike<Answer> };
   from(view: string): {
     select(columns: string): { eq(column: string, value: string): PromiseLike<Answer> };
+  };
+  storage: {
+    from(bucket: string): {
+      upload(
+        name: string,
+        body: Uint8Array,
+        options: { contentType: string },
+      ): Promise<{ error: StorageError | null }>;
+      download(name: string): Promise<{ data: Blob | null; error: StorageError | null }>;
+    };
   };
 }
 
@@ -99,11 +115,42 @@ async function rows(query: PromiseLike<Answer>): Promise<Result<unknown[]>> {
   }
 }
 
-function signedIn(api: MemberApi, signOut: () => Promise<void>): SignedIn {
+/** A gray JPEG of 8 by 8. */
+const PICTURE = Uint8Array.from(
+  atob(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z',
+  ),
+  (c) => c.charCodeAt(0),
+);
+
+function storageCode({ statusCode, message }: StorageError): string {
+  if (statusCode === '403' || /row-level security/i.test(message)) return 'forbidden';
+  if (statusCode === '404' || /not found/i.test(message)) return 'not_found';
+  return /fetch failed|network/i.test(message) ? 'network' : 'unknown';
+}
+
+function signedIn(account: string, api: MemberApi, signOut: () => Promise<void>): SignedIn {
+  const posts = () => api.storage.from('posts');
   const call: RpcCall = (fn, args) => api.rpc(fn, args);
   const nothing = async (fn: string, args: Record<string, unknown>): Promise<Result<null>> => {
     const done = await callRpc<unknown>(call, fn, args);
     return done.ok ? ok(null) : done;
+  };
+  /** Makes something, and gives the ID that the answer holds. */
+  const made = async (fn: string, args: Record<string, unknown>, column?: string) => {
+    const done = await callRpc<unknown>(call, fn, args);
+    if (!done.ok) return done;
+    const id = column
+      ? (done.value as Record<string, unknown>[] | null)?.[0]?.[column]
+      : done.value;
+    return typeof id === 'string' && id ? ok(id) : err<string>('unknown');
+  };
+  /** Whether a list holds this ID. It asks for the IDs alone, so nobody's words come along. */
+  const lists = async (fn: string, args: Record<string, unknown>, column: string, id: string) => {
+    const found = await rows(api.rpc(fn, args).select(column));
+    return found.ok
+      ? ok(found.value.some((row) => (row as Record<string, unknown>)[column] === id))
+      : found;
   };
   return {
     gate: async () => {
@@ -130,17 +177,50 @@ function signedIn(api: MemberApi, signOut: () => Promise<void>): SignedIn {
     },
     block: (actor) => nothing('block', { actor }),
     unblock: (actor) => nothing('unblock', { actor }),
-    post: async (as, group, text) => {
-      const made = await callRpc<{ post_id: string }[]>(call, 'create_post', {
-        acting_as: as,
-        content_language: 'en',
-        text,
-        group,
+    post: (as, group, text, photo) =>
+      made(
+        'create_post',
+        {
+          acting_as: as,
+          content_language: 'en',
+          text,
+          group,
+          ...(photo ? { photo_ids: [photo] } : {}),
+        },
+        'post_id',
+      ),
+    deletePost: (post) => nothing('delete_post', { post }),
+    sendPhoto: async () => {
+      const id = crypto.randomUUID();
+      // The two sizes that the app sends (packages/media).
+      for (const size of ['thumb', 'feed']) {
+        const { error } = await posts().upload(`${account}/${id}/${size}.jpg`, PICTURE, {
+          contentType: 'image/jpeg',
+        });
+        if (error) return err(storageCode(error));
+      }
+      return await made('register_media', {
+        media_id: id,
+        purpose: 'post',
+        width: 8,
+        height: 8,
+        bytes: PICTURE.length,
       });
-      if (!made.ok) return made;
-      const id = made.value[0]?.post_id;
-      return id ? ok(id) : err('unknown');
     },
+    opensPhoto: async (owner, photo) => {
+      const { data, error } = await posts().download(`${owner}/${photo}/feed.jpg`);
+      if (error) {
+        const code = storageCode(error);
+        return code === 'not_found' || code === 'forbidden' ? ok(false) : err(code);
+      }
+      return ok(data?.size === PICTURE.length);
+    },
+    comment: (as, post, text) => made('add_comment', { post, text, acting_as: as }, 'comment_id'),
+    seesComment: (post, comment) => lists('list_comments', { post }, 'comment_id', comment),
+    deleteComment: (comment) => nothing('delete_comment', { comment }),
+    openTalk: (actor) => made('open_direct', { actor }),
+    say: (talk, text) => made('send', { conversation: talk, text }),
+    hears: (talk, message) => lists('list_messages', { conversation: talk }, 'message_id', message),
     signOut,
   };
 }
@@ -208,17 +288,22 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
       await signOut();
       return err('forbidden');
     }
-    return ok(signedIn(deps.member(token), signOut));
+    return ok(signedIn(account_id, deps.member(token), signOut));
   };
 
   return {
     storyMs: STORY_MS,
+    writesMs: WRITES_MS,
     recordMs: RECORD_MS,
     clock: deps.clock,
     robots: () => callRpc<Robots>(deps.service, 'robots'),
     // supabase-js answers with an error rather than throwing, except for a few.
     makeRobots: () => makeRobots().catch(() => err('unknown')),
     signIn: (robot) => signIn(robot).catch(() => err('unknown')),
+    tidy: async () => {
+      const done = await callRpc<number>(deps.service, 'robots_tidy');
+      if (!done.ok) log('warn', 'robots_not_tidied', { code: done.code });
+    },
     startRun: (job) => callRpc<number>(deps.service, 'job_start', { job }),
     finishRun: async (run, code, stats) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {

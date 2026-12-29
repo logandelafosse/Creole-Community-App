@@ -9,7 +9,10 @@
 // Not sent, because it says nothing about our health and others decide how often it happens:
 // a caller or a body that was refused, how a visitor's request ended, and how a member's
 // ended, unless it failed on our side.
+//
+// A function that threw also becomes an error in Sentry, with the file and line (crash.ts).
 
+import { crashEvent, KIND, makeCrashLimit, PLACE } from './crash.ts';
 import type { LogLevel, Logger } from './log.ts';
 import { makePost } from './post.ts';
 import {
@@ -44,8 +47,10 @@ export const FIELDS: Readonly<Record<string, RegExp | 'number' | 'boolean'>> = {
   count: 'number',
   days: 'number',
   event_type: /^[a-z_]+\.[a-z_]+$/,
+  kind: KIND,
   left: 'number',
   list: NAME,
+  place: PLACE,
   reason: CODE,
   refused: 'number',
   status: 'number',
@@ -154,20 +159,22 @@ const real: ReportDeps = {
 export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = real): Logger {
   let kept = new Map<string, Line>();
   let leftOut = 0;
+  let crashes: string[] = [];
+  const mayCrash = makeCrashLimit(fn);
+  const environment = () => deps.env('KV_ENVIRONMENT')?.trim() ?? '';
 
   const send = async (dsn: Dsn) => {
     await deps.gather();
     const lines = [...kept.values()];
     if (leftOut > 0) log('warn', 'logs_left_out', { count: leftOut });
+    const bodies = [logsEnvelope(fn, lines, environment(), deps.now()), ...crashes];
     kept = new Map();
     leftOut = 0;
-    const now = deps.now();
-    await makePost({ fetch: deps.fetch, log })(
-      'sentry_logs',
-      envelopeUrl(dsn),
-      envelopeHeaders(dsn, `nouzot-${fn}`),
-      logsEnvelope(fn, lines, deps.env('KV_ENVIRONMENT')?.trim() ?? '', now),
-      'logs_not_sent',
+    crashes = [];
+    const post = makePost({ fetch: deps.fetch, log });
+    const headers = envelopeHeaders(dsn, `nouzot-${fn}`);
+    await Promise.all(
+      bodies.map((body) => post('sentry_logs', envelopeUrl(dsn), headers, body, 'logs_not_sent')),
     );
   };
 
@@ -181,6 +188,10 @@ export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = real):
       for (const [name, value] of Object.entries(fields)) {
         const safe = sendable(name, value);
         if (safe !== null) clean[name] = safe;
+      }
+      if (event === 'handler_threw') {
+        const crash = crashEvent(fn, fields, environment(), deps.now());
+        if (mayCrash(crash.key, deps.now())) crashes.push(crash.body);
       }
       const key = JSON.stringify([level, event, clean]);
       const same = kept.get(key);

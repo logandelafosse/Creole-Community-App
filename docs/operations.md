@@ -23,7 +23,7 @@ It returns one row for each check, with the worst first. Each row has a status, 
 
 Each check also has a level. A `page` check covers something that members notice within minutes, such as push notifications. A `ticket` check can wait until the next day.
 
-Three robot accounts also try the app every 15 minutes on the projects where they're turned on, and their checks (`job_robot_*`) say which part stopped working. See [Robots](runbook/robot-check.md).
+Three robot accounts also try the app on the projects where they're turned on, signing in, Home and blocking every 15 minutes, and posting, photos, comments and messages once a day, and their checks (`job_robot_*`) say which part stopped working. See [Robots](runbook/robot-check.md).
 
 The `health-watch` function reads these checks every five minutes, and sends an alert to a phone and by email when one starts to fail. It isn't turned on for any hosted project yet, so until then someone has to run the query. For how it works and how to turn it on, see [Alerts](runbook/alerts.md).
 
@@ -135,7 +135,7 @@ Both reports hold only counts and percentages. They never include text that a me
 
 Edge Functions write one line of JSON for each event. A line has an event name, IDs, and short codes. It never has post text, email addresses, or tokens. To read the logs, open the function in the Supabase dashboard.
 
-Most warnings and errors also go to Sentry, under **Explore**, **Logs**, where you can search all functions at once. Search for `function:send-push` or `event:run_not_recorded`. A line there has no IDs, and `times` says how often one run wrote it within about a second. Refused callers, visitors' requests, and members' requests that a rule or a slow website stopped are only in the Supabase dashboard. The full line, with its IDs, is in the Supabase dashboard at the same time.
+Most warnings and errors also go to Sentry, under **Explore**, **Logs**, where you can search all functions at once. Search for `function:send-push` or `event:run_not_recorded`. A line there has no IDs, and `times` says how often one run wrote it within about a second. Refused callers, visitors' requests, and members' requests that a rule, a missing setting, or a slow answer stopped are only in the Supabase dashboard. When a function breaks, Sentry also shows an error with the file and line, under **Issues**; its message is only in Supabase. The full line, with its IDs, is in the Supabase dashboard at the same time.
 
 The phone app's crash reports go to Sentry once a build has its settings. See [Error reporting](integrations.md#error-reporting).
 

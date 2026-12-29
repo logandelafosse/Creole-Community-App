@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { crashFields, makeCrashLimit } from './crash.ts';
 import { FIELDS, makeLogReport, MAX_LINES, type ReportDeps } from './log-report.ts';
 import { type LogLevel, makeLogger } from './log.ts';
 
@@ -35,7 +36,7 @@ function setup(env: Record<string, string> = {}, answer: () => Promise<Response>
       gathered();
       await Promise.all(work);
     },
-    lines: () => sent.flatMap(({ body }) => JSON.parse(body.split('\n')[2] ?? '').items),
+    lines: () => sent.flatMap(({ body }) => JSON.parse(body.split('\n')[2] ?? '').items ?? []),
   };
 }
 const okay = () => Promise.resolve(new Response('{}'));
@@ -97,7 +98,8 @@ Deno.test('nothing about a member goes out, under any field', async () => {
   // The whole list, so that a new field is looked at here too: can it hold an ID or a name?
   const listed = [
     ...['apple_error', 'bad_token', 'bucket', 'caller', 'channel', 'code', 'codes', 'count'],
-    ...['days', 'event_type', 'left', 'list', 'reason', 'refused', 'status', 'step', 'story'],
+    ...['days', 'event_type', 'kind', 'left', 'list', 'place', 'reason', 'refused', 'status'],
+    ...['step', 'story'],
   ];
   assertEquals(Object.keys(FIELDS).sort(), listed);
   // And the ones our functions log today that stay here, and an unknown one.
@@ -263,5 +265,90 @@ Deno.test('every function’s logger reports, and asks the runtime to wait for i
       ['handled', undefined],
       ['run_not_recorded', 7],
     ],
+  );
+});
+
+const boom = (message: string, make: (m: string) => unknown = (m) => new TypeError(m)) => {
+  try {
+    throw make(message);
+  } catch (e) {
+    return crashFields(e);
+  }
+};
+const errors = (sent: { body: string }[]) =>
+  sent
+    .map(({ body }) => body.split('\n').map((l) => JSON.parse(l)))
+    .filter(([, item]) => item.type === 'event')
+    .map(([head, , event]) => ({ head, event }));
+
+Deno.test('a function that threw is an error with our file and line, and no message', async () => {
+  const t = setup();
+  t.report('error', 'handler_threw', boom('Marie wrote\n    at evil (file:///x/a/b.ts:1:2)'));
+  await t.flush();
+  const [{ head, event }] = errors(t.sent) as [ReturnType<typeof errors>[number]];
+  assertEquals(head.event_id, event.event_id);
+  assertEquals(event.exception.values.length, 1);
+  const { type, stacktrace } = event.exception.values[0];
+  assertEquals(type, 'TypeError');
+  const inner = stacktrace.frames.at(-1);
+  assertEquals(
+    [inner.filename, inner.function, inner.in_app],
+    ['_shared/log-report_test.ts', 'make', true],
+  );
+  assertEquals(event.fingerprint, ['send-push', 'TypeError', '_shared/log-report_test.ts', 'make']);
+  assertEquals([event.environment, event.tags], ['dev', { function: 'send-push' }]);
+  // An error that says nothing still has its place.
+  assertEquals(String(boom('').place).startsWith('_shared/log-report_test.ts:'), true);
+  // The line in the log says what and where as well.
+  const line = values(t.lines()[0]);
+  assertEquals([line.kind, line.place], ['TypeError', `${inner.filename}:${inner.lineno}`]);
+  const out = t.sent.map(({ body }) => body).join();
+  assertEquals([/Marie|evil|a\/b\.ts/.test(out)], [false]);
+});
+
+Deno.test('what can’t be told from the message leaves no place, and no word of it', async () => {
+  const t = setup();
+  const odd = Object.assign(new Error('before'), { name: 'Marie Laveau', message: 'after' });
+  t.report('error', 'handler_threw', crashFields(odd));
+  t.report('error', 'handler_threw', crashFields('Marie wrote this'));
+  t.report('error', 'handler_threw', {
+    kind: 'X',
+    stack: ['Marie', 'a/b.ts:1:2 what I wrote, all'],
+  });
+  await t.flush();
+  assertEquals(
+    errors(t.sent).map(({ event }) => [event.exception.values[0].type, event.fingerprint.length]),
+    [
+      ['Error', 2],
+      ['Thrown', 2],
+      ['X', 2],
+    ],
+  );
+  assertEquals(
+    t.sent.some(({ body }) => /Marie|wrote/.test(body)),
+    false,
+  );
+});
+
+Deno.test('the same crash is one error an hour, and a job of every minute sends few', () => {
+  const at = (time: string) => new Date(`2026-12-29T${time}Z`);
+  const seldom = makeCrashLimit('unfurl-link');
+  assertEquals(
+    [
+      seldom('a', at('10:30:00')),
+      seldom('a', at('11:29:59')),
+      seldom('b', at('11:29:59')),
+      seldom('a', at('11:30:00')),
+    ],
+    [true, false, true, true],
+  );
+  // A new worker each time: only the minute holds these back.
+  const minutes = (fn: string, every: number) =>
+    Array.from({ length: 60 / every }, (_, i) =>
+      makeCrashLimit(fn)('a', new Date(Date.UTC(2026, 11, 29, 10, i * every))),
+    ).filter(Boolean).length;
+  assertEquals(
+    [minutes('send-push', 1), minutes('dispatch-events', 1), minutes('health-watch', 5)],
+    [1, 1, 1],
   );
 });

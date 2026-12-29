@@ -37,7 +37,7 @@ The free plan has 20 monitors for numbers, and one for an address. That one chec
 
 ## Fix
 
-- Send a test to every channel, from the SQL editor: `select ops.health_watch_tick(true);`. The answer is in `select status_code, content from net._http_response order by id desc limit 1;` a few seconds later, one word per channel (`ok`, `off`, or a code). A test does not touch real alerts.
+- Send a test to every channel, from the SQL editor: `select ops.health_watch_tick(true);`. The answer is in `select status_code, content from net._http_response order by id desc limit 1;` a few seconds later, one word per channel (`ok`, `off`, or a code). A test does not touch real alerts. It also writes one warning, `health-watch: test_warning`, which shows in Sentry's logs within a minute.
 - `phone:http_429`: ntfy's public server counts messages without a token by the sender's IP address, which hosted functions share with other projects. Make a free ntfy account, make an access token, and set it as `KV_NTFY_TOKEN`.
 - A wrong secret: set it again ([setup](#turning-alerts-on)). The next run reads it.
 - What a channel refused is sent to it again by the next run; there is nothing to replay.
@@ -55,4 +55,4 @@ Per hosted project, dev first. All of it works from a phone's browser. Secret va
 5. Start the scheduled jobs, last, so that the first runs find their channels: run the `cron-secret` job. It makes the secret, stores it as `KV_CRON_SECRET` and in Vault with the functions' address, and restarts the clock for jobs that never ran, so that they don't all fail at once. This turns on every scheduled function, not only the alerts. On dev it was done on 2026-12-27.
 6. Send a test (above). Each channel should say `ok`, and the alert should reach the phone and the mail.
 
-Sentry's free plan has one cron monitor. When prod is on, unset `KV_SENTRY_DSN` on dev, or mute the monitor's `dev` environment.
+Sentry's free plan has one cron monitor. When prod is on, mute the monitor's `dev` environment. Unsetting `KV_SENTRY_DSN` on dev works too, but dev then sends Sentry no numbers, log lines or errors either.

@@ -2,19 +2,22 @@
 // (monitoring plan, "The robot member"). Cron calls it at the pace set, and it does nothing
 // until ops.robots_every(15).
 //
-// One run, three stories, each with its own record (kernel.job_runs), its own health check
-// and its own numbers in Sentry:
+// Each story has its own record (kernel.job_runs), its own health check and its own numbers in
+// Sentry. The three quick ones:
 // - sign_in: the reader and the writer sign in and the app lets them in.
 // - home: the reader loads Home, and it isn't empty when it shouldn't be.
 // - block: the reader blocks the writer, neither sees the other, and the block is undone.
-// When signing in fails the other two aren't tried. A block that hides nothing is a leak:
-// robot-leak fails too, and that alert is urgent.
+// When signing in fails no other is tried. A block that hides nothing is a leak: robot-leak
+// fails too, and that alert is urgent.
+// The four that write (writes.ts) run when {"stories": [...]} names them: the database does so
+// once a day, and whoever put an update on the server does so after it.
 //
 // A robot sees members' posts on Home. The adapter counts them and passes on the count only.
 
 import { err, ok, type Result } from '../_shared/result.ts';
-import { storyCode, type Metric, type Outcome, type Story } from '../_shared/sentry.ts';
+import { STORIES, storyCode, type Metric, type Outcome, type Story } from '../_shared/sentry.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
+import { type Scene, type Writer, WRITES } from './writes.ts';
 
 export interface Robot {
   account_id: string;
@@ -36,25 +39,24 @@ export type Robots =
     };
 
 /** A robot that is signed in. Every call goes the way the app's does. */
-export interface SignedIn {
+export interface SignedIn extends Writer {
   /** ok when the app would open: an active account with the rules accepted. */
   gate(): Promise<Result<null>>;
   /** How many posts Home shows. */
   home(): Promise<Result<number>>;
   seesProfile(actor: string): Promise<Result<boolean>>;
-  seesPost(post: string): Promise<Result<boolean>>;
   block(actor: string): Promise<Result<null>>;
   unblock(actor: string): Promise<Result<null>>;
-  /** Posts to the robots' group and returns the post. */
-  post(as: string, group: string, text: string): Promise<Result<string>>;
   signOut(): Promise<void>;
 }
 
-export type Job = 'robot-sign-in' | 'robot-home' | 'robot-block' | 'robot-leak';
+export type Job = 'robot-sign-in' | `robot-${Exclude<Story, 'sign_in'>}` | 'robot-leak';
 
 export interface RobotAdapter {
   /** How long one story may take: after this a person would have given up. */
   storyMs: number;
+  /** After this long no other writing story is begun: the server ends a run at 150 s. */
+  writesMs: number;
   /** How long reading or writing a run's record may take. */
   recordMs: number;
   /** Milliseconds, to time a step. */
@@ -63,6 +65,8 @@ export interface RobotAdapter {
   /** Makes three new accounts and puts them on the list. */
   makeRobots(): Promise<Result<null>>;
   signIn(robot: Robot): Promise<Result<SignedIn>>;
+  /** Clears away what robots wrote before today. A failure only goes to the log. */
+  tidy(): Promise<void>;
   startRun(job: Job): Promise<Result<number>>;
   finishRun(run: number, code: string | null, stats: Record<string, number>): Promise<void>;
   /** Tells the logs where a story broke. */
@@ -77,15 +81,20 @@ export type RobotOutput = { enabled: false } | { enabled: true; stories: Record<
 /** Only robots ever see it (0154). */
 export const STANDING_POST = 'Robot check. This post stays here to test blocks.';
 
-const JOBS: Record<Story, Job> = {
-  sign_in: 'robot-sign-in',
-  home: 'robot-home',
-  block: 'robot-block',
-};
+const jobOf = (story: Story): Job => (story === 'sign_in' ? 'robot-sign-in' : `robot-${story}`);
 
-export function parse(body: unknown): Result<null> {
-  const empty = body === null || (typeof body === 'object' && Object.keys(body).length === 0);
-  return empty && !Array.isArray(body) ? ok(null) : err('invalid');
+const QUICK: readonly Story[] = ['sign_in', 'home', 'block'];
+
+/** {"stories": ["home", "post"]}, or nothing for the quick three. */
+export function parse(body: unknown): Result<readonly Story[]> {
+  if (body === null) return ok(QUICK);
+  if (typeof body !== 'object' || Array.isArray(body)) return err('invalid');
+  const { stories = QUICK, ...rest } = body as { stories?: unknown };
+  const known =
+    Array.isArray(stories) &&
+    stories.length > 0 &&
+    stories.every((s) => (STORIES as readonly unknown[]).includes(s));
+  return known && Object.keys(rest).length === 0 ? ok(stories as Story[]) : err('invalid');
 }
 
 /**
@@ -168,6 +177,8 @@ async function tryBlock(
   late: () => boolean,
   /** What the first look saw, for when there is no time for a second. */
   firstSaw: string[],
+  /** Told the post that stays, when this makes it. */
+  stays: (post: string) => void,
 ): Promise<Result<Blocked>> {
   // A run that was cut short leaves its block behind.
   const clean = await step('clean', pair.reader.unblock(pair.writerActor));
@@ -178,6 +189,7 @@ async function tryBlock(
     const made = await step('post', pair.writer.post(pair.writerActor, group, STANDING_POST));
     if (!made.ok) return made;
     post = made.value;
+    stays(post);
   }
   // Without this, a block that hides nothing new would pass.
   const before = await look(pair, post);
@@ -208,7 +220,10 @@ async function tryBlock(
   return ok({ ms, leaks, retried: true });
 }
 
-export async function handle(_input: null, adapter: RobotAdapter): Promise<Result<RobotOutput>> {
+export async function handle(
+  wanted: readonly Story[],
+  adapter: RobotAdapter,
+): Promise<Result<RobotOutput>> {
   const stories: Record<string, string> = {};
   const metrics: Metric[] = [];
   const signedIn: SignedIn[] = [];
@@ -233,18 +248,22 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     story: Story,
     work: () => Promise<Result<T>>,
   ): Promise<T | null> => {
-    const run = await start(JOBS[story]);
+    const run = await start(jobOf(story));
     const done = await work();
     const code = done.ok ? null : done.code;
     stories[story] = code ?? 'ok';
-    if (code !== null) adapter.storyFailed(story, code);
     const reason = code === null ? 'none' : storyCode(bare(code));
-    count(
-      story,
-      code === null ? 'worked' : reason === 'rate_limited' ? 'refused' : 'failed',
-      reason,
-    );
+    const refused = reason === 'rate_limited';
+    if (code !== null && !refused) adapter.storyFailed(story, code);
+    count(story, code === null ? 'worked' : refused ? 'refused' : 'failed', reason);
     const stats: Record<string, number> = {};
+    // A daily limit on writing did its job, so the run is no failed one. The quick stories
+    // have no such limit: there it is trouble.
+    if (refused && story in WRITES) {
+      stats.refused = 1;
+      await finish(run, null, stats);
+      return null;
+    }
     if (done.ok) {
       stats.ms = Math.round(done.value.ms);
       metrics.push({ name: 'story.time', value: stats.ms, words: { story, source: 'robot' } });
@@ -255,10 +274,11 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
 
   /** What must be there before a story. Still a failed run, so that it is heard. */
   const notReady = async (code: string): Promise<Result<RobotOutput>> => {
-    await finish(await start(JOBS.sign_in), `setup:${code}`, {});
+    await finish(await start(jobOf('sign_in')), `setup:${code}`, {});
     return err(code);
   };
 
+  const began = adapter.clock();
   const ask = () => within(adapter.storyMs, () => adapter.robots());
   let told = await ask();
   if (told.ok && told.value.enabled && told.value.robots === null) {
@@ -311,22 +331,25 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
       writerActor: writerRobot.actor_id,
     };
 
-    await tell('home', () =>
-      within(adapter.storyMs, async () => {
-        const from = adapter.clock();
-        const home = await step('load', pair.reader.home());
-        if (!home.ok) return home;
-        if (home.value === 0 && home_has_posts) return err('load:empty');
-        return ok({ ms: adapter.clock() - from });
-      }),
-    );
+    if (wanted.includes('home')) {
+      await tell('home', () =>
+        within(adapter.storyMs, async () => {
+          const from = adapter.clock();
+          const home = await step('load', pair.reader.home());
+          if (!home.ok) return home;
+          if (home.value === 0 && home_has_posts) return err('load:empty');
+          return ok({ ms: adapter.clock() - from });
+        }),
+      );
+    }
 
     // null: the check didn't get to its end, so it says nothing about a leak.
     const check: { done: Blocked | null } = { done: null };
-    await tell('block', async () => {
+    let standing = post_id;
+    const tryIt = async (): Promise<Result<Blocked>> => {
       const firstSaw: string[] = [];
       const tried = await within(adapter.storyMs, (late) =>
-        tryBlock(adapter, pair, group_id, post_id, late, firstSaw),
+        tryBlock(adapter, pair, group_id, standing, late, firstSaw, (post) => (standing = post)),
       );
       // Whatever happened, the two must see each other again.
       const undone = await step(
@@ -340,7 +363,8 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
       check.done = tried.value;
       if (tried.value.leaks.length > 0) return err('check:leak');
       return undone.ok ? tried : undone;
-    });
+    };
+    if (wanted.includes('block')) await tell('block', tryIt);
     if (check.done !== null) {
       const { leaks, retried } = check.done;
       const code = leaks.length > 0 ? `still_seen:${leaks.join('+')}` : null;
@@ -348,6 +372,23 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
         seen: leaks.length,
         retried: Number(retried),
       });
+    }
+
+    const writes = Object.entries(WRITES).filter(([story]) => wanted.includes(story as Story));
+    if (writes.length > 0) {
+      await within(adapter.storyMs, () => adapter.tidy().then(() => ok(null)));
+      const scene: Scene = {
+        ...pair,
+        writerAccount: writerRobot.account_id,
+        group: group_id,
+        standing,
+        clock: () => adapter.clock(),
+      };
+      for (const [story, write] of writes) {
+        // It has no record then, so the next run tries it.
+        if (adapter.clock() - began > adapter.writesMs) break;
+        await tell(story as Story, () => within(adapter.storyMs, () => write(scene)));
+      }
     }
     return ok({ enabled: true, stories });
   } finally {
@@ -360,7 +401,7 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
   }
 }
 
-export const spec: FunctionSpec<null, RobotOutput, RobotAdapter> = {
+export const spec: FunctionSpec<readonly Story[], RobotOutput, RobotAdapter> = {
   name: 'robot-check',
   callers: ['cron', 'service'],
   parse,
