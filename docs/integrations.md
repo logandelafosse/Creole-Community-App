@@ -20,7 +20,7 @@ The following table shows the state of each integration on December 24, 2026.
 | [Expo](#expo) | Builds and push notifications | Built, no build yet |
 | [Content screening](#content-screening) | Checking posts and comments for harmful text | Built, no provider confirmed |
 | [Link previews](#link-previews) | Showing the title and picture of a link | Built, not deployed |
-| [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, waiting for the feed addresses |
+| [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, with every feed switched off |
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
@@ -44,7 +44,7 @@ Each kind of setting has one place:
 | Function secrets | Supabase function secrets | `KV_CRON_SECRET`, `KV_SCREENING_API_KEY` |
 | Addresses for scheduled jobs | Supabase Vault | `kv_functions_url`, `kv_cron_secret` |
 | Limits and switches | Rows in `kernel.config` | `sources.sync_interval_minutes` |
-| Feed addresses | The `config` column of `sources.sources` | `feed_url`, `export_url` |
+| Feed addresses | The `sources.feeds` table, and the `config` column of `sources.sources` | `feed_url`, `export_url` |
 
 A value in an `EXPO_PUBLIC_` variable ends up inside the app, where anyone can read it. Never put a secret there. The build check in `tools/release/check-export.js` fails if a server key gets into the app.
 
@@ -164,15 +164,15 @@ The function refuses addresses on private networks, and checks again after each 
 
 ## Jou Jòrdi
 
-Jou Jòrdi is an outside publication. Its headlines fill the News tab, and its events join the app's events. Each new article or event becomes a post from Jou Jòrdi's page in the app.
+Jou Jòrdi is an outside publication. Its headlines fill the News tab. Each new article, in one language or both, becomes one post from Jou Jòrdi's page in the app.
 
-- **Service:** an RSS feed for articles, and an iCalendar feed for events.
+- **Service:** 16 RSS feeds: each of the eight sections has one in Kouri-Vini and one in English. The app can also read an iCalendar feed of events, but Jou Jòrdi has none.
 - **Data exchanged:** the app only reads. It keeps each article's headline, teaser, author, date, picture address, section, and link. It never stores the article's text. Reading an article opens Jou Jòrdi's site in the browser. Pictures aren't copied. Each reader's device loads them from the site that hosts them, and that site can see the reader's IP address.
 - **Code:** `supabase/functions/sync-sources/` for the server, and `packages/sources/` and `packages/events/` for the client.
-- **Settings:** `feed_url` and `events_url` in the source's row in `sources.sources`, and `sources.sync_interval_minutes` in `kernel.config`, which is 30 minutes. Both addresses must start with `https://`.
-- **Status:** built. The addresses in the database are placeholders at `example.com` until the real ones are set. If scheduled jobs are turned on before then, each sync fails and a health check reports it.
+- **Settings:** the rows of `sources.feeds`, one for each feed, and `sources.sync_interval_minutes` and `sources.feed_backoff_max_minutes` in `kernel.config`. Each feed is read hourly, and less often while it fails. Addresses must start with `https://`.
+- **Status:** built. The feeds are registered, and all of them are off. A person switches each one on. See [News feeds](runbook/news-feeds.md).
 
-The first sync of events adds them without announcing them, so that members don't get a feed full of old news.
+The first read of each feed adds its stories to the News tab without announcing them, so that members don't get a feed full of old news. The same holds for the first sync of events.
 
 ## Nouzòt catalog
 

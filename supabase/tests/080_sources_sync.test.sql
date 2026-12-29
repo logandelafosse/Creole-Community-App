@@ -2,7 +2,7 @@
 -- sources.sync_interval_minutes; api.sync_source ingests a parsed feed or
 -- records a failed fetch in sources.sync_state.
 begin;
-select plan(25);
+select plan(24);
 
 -- api.sync_source as the server; the counts as text, or the error.
 create function pg_temp.sync(source_key text, items jsonb, error text default null) returns text
@@ -37,13 +37,13 @@ language sql as $$
 $$;
 
 select tests.make_member() as id \gset m_
+-- Jou Jordi has a list of feeds instead (0163); this is a source with one feed in its config.
+update sources.sources set config = config || '{"feed_url": "https://example.com/feed.xml"}'
+where source_key = 'jou_jordi';
 
 -- Setup ---------------------------------------------------------------------------------
-select is(kernel.config_int('sources.sync_interval_minutes', 0), 30,
-  'the sync interval is in kernel.config (placeholder 30 minutes)');
-select ok(
-  (select config ->> 'feed_url' from sources.sources where source_key = 'jou_jordi') ~ '^https://',
-  'the Jou Jordi source names its feed');
+select is(kernel.config_int('sources.sync_interval_minutes', 0), 60,
+  'the sync interval is in kernel.config');
 select is(
   (select row(d.source_key, d.feed_url)::text from sources.due_sources() d
    where d.source_key = 'jou_jordi'),
@@ -91,14 +91,14 @@ select is(pg_temp.sync('jou_jordi', jsonb_build_array(
 
 -- The interval -------------------------------------------------------------------------------
 select ok(not pg_temp.due('jou_jordi'), 'just synced: not due');
-select pg_temp.ran_ago('jou_jordi', 29);
-select ok(not pg_temp.due('jou_jordi'), '29 minutes after a run: not due');
-select pg_temp.ran_ago('jou_jordi', 30);
-select ok(pg_temp.due('jou_jordi'), '30 minutes after a run: due, so a new article is in within the window');
+select pg_temp.ran_ago('jou_jordi', 59);
+select ok(not pg_temp.due('jou_jordi'), '59 minutes after a run: not due');
+select pg_temp.ran_ago('jou_jordi', 60);
+select ok(pg_temp.due('jou_jordi'), '60 minutes after a run: due, so a new article is in within the window');
 update kernel.config set value = '10' where key = 'sources.sync_interval_minutes';
 select pg_temp.ran_ago('jou_jordi', 11);
 select ok(pg_temp.due('jou_jordi'), 'the interval is read from kernel.config');
-update kernel.config set value = '30' where key = 'sources.sync_interval_minutes';
+update kernel.config set value = '60' where key = 'sources.sync_interval_minutes';
 select sources.register_source('test_feedless',
   actors.upsert_organization('test', 'feedless', 'Test page', organization_type => 'media'),
   'rss', '{"content_language": "en"}');
@@ -115,7 +115,7 @@ select is(
   row(true, true, 'fetch:timeout')::text,
   'a failure records last_error and last_run_at and keeps last_ok_at');
 select ok(not pg_temp.due('jou_jordi'), 'after a failure the source waits for the next run');
-select pg_temp.ran_ago('jou_jordi', 30);
+select pg_temp.ran_ago('jou_jordi', 60);
 select ok(pg_temp.due('jou_jordi'), 'and is retried on the next run');
 select is(pg_temp.sync('nope', '[]'), 'kv:not_found', 'an unknown source is refused');
 
