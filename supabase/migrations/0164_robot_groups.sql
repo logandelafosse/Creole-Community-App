@@ -1,4 +1,4 @@
--- 0163 ops: the robots also ask to join their group, go to an event and report a post
+-- 0164 ops: the robots also ask to join their group, go to an event and report a post
 -- (monitoring plan, part 6 of 8). Once a day, like the four of 0161.
 --
 -- * join_group: the reader leaves the robots' group and asks to come back, and the keeper lets it in.

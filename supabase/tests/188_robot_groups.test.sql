@@ -1,4 +1,4 @@
--- 0163: what the robots do together (join, going, report) works by the app's own rules, and
+-- 0164: what the robots do together (join, going, report) works by the app's own rules, and
 -- what a try leaves behind is put right.
 begin;
 select plan(19);
