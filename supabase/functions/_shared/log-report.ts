@@ -7,7 +7,8 @@
 // member, a post or a message, or text that a person or another site wrote.
 //
 // Not sent, because it says nothing about our health and others decide how often it happens:
-// a caller or a body that was refused, and a member's request that a rule turned down.
+// a caller or a body that was refused, how a visitor's request ended, and how a member's
+// ended, unless it failed on our side.
 
 import type { LogLevel, Logger } from './log.ts';
 import { makePost } from './post.ts';
