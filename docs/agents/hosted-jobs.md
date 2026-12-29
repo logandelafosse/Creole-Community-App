@@ -23,6 +23,7 @@ Everything that used to need a command on Logan's computer, and how an agent in 
 | Make the scheduled jobs' secret, or replace it | GitHub, `cron-secret` | Approval |
 | See what differs in Sentry from `tools/sentry/definition.mjs` | GitHub, `sentry-check`, on `dev` only | |
 | Make Sentry's dashboard and alerts match that file | GitHub, `sentry`, on `dev` only | |
+| Set how often the robots try, or turn them off | Connector: `select ops.robots_every(15);` or `(0)` ([runbook](../runbook/robot-check.md)) | His yes |
 | Join codes | Connector: `select identity.bootstrap_invite_codes(<count>, <uses each>);` or Logan, on the admin screen | His yes |
 | First admin | Connector: the two calls below | His yes |
 | Any other function secret | Connector: `create_edge_function_secret` opens the page where Logan types the value | Logan |

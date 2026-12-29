@@ -107,13 +107,13 @@ Both paths use the same rule for posts. `content.visible_to` checks the post's s
 
 ### Robots
 
-A robot is one of three accounts of our own that try the app on a real server, so that we hear when posting, blocking, or loading Home stops working. They're listed in `identity.robots`, and only the server can add one, from an account that hasn't started to sign up. No robot exists until the function that runs them does.
+A robot is one of three accounts of our own that try the app on a real server, so that we hear when signing in, loading Home, or blocking stops working. They're listed in `identity.robots`, and only the server can add one, from an account that hasn't started to sign up. The `robot-check` function makes them on its first run, after someone turns it on for the project. It signs them in with one-time codes that it asks Supabase Auth for, and it refuses any account that isn't on the list. It keeps nothing that a robot reads. See [the runbook page](runbook/robot-check.md).
 
 Nobody who isn't a robot meets one: not in a list, a search, a member count, a notice, the review queue, the action log, or the weekly report. Moderators and admins are no exception. The rule is `actors.hidden_robot`, which the functions that check blocks ask too, so a read that respects blocks also leaves robots out. The robots' group has its own check, `groups.hidden_from`. A case about a robot is marked when it opens (`moderation.cases.robot`), so it stays out of sight after the robots are deleted. The robot that keeps the group decides the cases in it. No person can close a case about a robot outside the group, such as one about its profile, so the robots only report posts in the group.
 
 Between a robot and a member, the rule works like a block in both directions, except that a robot sees members' posts, as anyone does on Home. A robot can't join or make another group, go to a member's event, report a member, or claim a page. It could comment on or like a member's post, but nobody would see that or have it counted. The goals for background work do count robots' posts and events, because the same work handles them.
 
-To replace the robots, delete all three accounts and enroll three new ones. The old group stays hidden.
+To replace the robots, delete all three accounts, and the next run makes new ones. The old group stays hidden.
 
 `supabase/tests/182_robots_out_of_sight.test.sql` calls every read that a member can make. When you add one, add it there too.
 
@@ -199,6 +199,7 @@ Edge Functions are in `supabase/functions/`. They exist only for work that needs
 | `media-cleanup` | Deletes unused uploads | Daily |
 | `photo-backup` | Copies photos to a second company, and puts lost ones back | Daily |
 | `ping` | Answers with the time, to test a deployment | On request |
+| `robot-check` | Signs in as our robots, loads Home, and checks that a block works | Every 15 minutes, once turned on |
 | `screen-content` | Sends a post or comment to a screening provider | After an event, and every 15 minutes for anything missed |
 | `send-feedback` | Files feedback as an issue in the private repository | When a person sends feedback |
 | `send-push` | Sends push notifications | After an event, and each minute for anything missed |

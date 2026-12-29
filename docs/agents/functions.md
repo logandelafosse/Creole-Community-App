@@ -41,6 +41,15 @@ Each 5 minutes pg_cron runs `ops.health_watch_tick()`, which posts to `health-wa
 
 `health` (caller: `visitor`; `GET` and `HEAD`, through `spec.methods`) calls `api.health_pulse()` and answers 200, or 503 `watch_late` when `health-watch` ran before and has had no good run within its `fail_after`. `KV_DEPLOY_SHA`, when set at deploy, is returned as `version`.
 
+## Robots (`robot-check`)
+
+Each 5 minutes pg_cron runs `ops.robot_check_tick()`, which posts to `robot-check` (callers: `cron`, `service`) when `ops.robot_due()` says so: at the pace set with `ops.robots_every(minutes)` (0 is off), and once more right after a story's first failure. The function reads `api.robots()`, makes the three accounts when there are none (`api.enroll_robots()`), and tries three stories: `sign_in`, `home` and `block`. Each has its own `kernel.job_runs` job, so its own check, and its own numbers in Sentry (`story` and `story.time` in `METRICS`).
+
+- `deps.ts` holds the real outside calls, so `tools/local/robots.mjs` runs them against the local stack. The CI job `local-stack` does that, breaks Home and blocking on purpose, and expects the check to name them.
+- `signIn()` can make a session for any account it is given. It takes only what `api.robots()` lists, and checks the address, the code's owner and the session's owner. Keep all three.
+- What a robot reads stays in `adapter.ts`: pass on counts, yes or no, and codes.
+- A new story: add its name to `STORIES` and any new code to `STORY_CODES` (`_shared/sentry.ts`), its row to `ops.expectations`, its widget to `tools/sentry/definition.mjs`, and its steps to `docs/runbook/robot-check.md`.
+
 ## Outbox dispatcher (`dispatch-events`)
 
 `kernel.emit()` writes events to `kernel.domain_events` in the writer's transaction. Each minute pg_cron runs `kernel.dispatch_tick()`, which posts to `dispatch-events` with the cron secret. The function records a `kernel.job_runs` row, claims a batch with `api.outbox_claim` (rows are leased with `for update skip locked`, so two runs never share a row), calls every route for each event, then calls `api.outbox_delivered` or `api.outbox_failed`.

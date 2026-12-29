@@ -173,4 +173,6 @@ Job `local-stack` (`.github/workflows/local-stack.yml`) starts this stack and
 signs up an account end to end with `tools/local/e2e.mjs` whenever the config,
 seed, migrations, photo code or these scripts change. It then builds the web app
 against the stack and runs `tools/local/photos.mjs`: posts with photos, a file
-that is no picture, a dropped connection, and a page claim with proof.
+that is no picture, a dropped connection, and a page claim with proof. Before
+that, `tools/local/robots.mjs` runs the robot check: whole, with Home broken on
+purpose, and with blocking broken.

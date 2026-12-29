@@ -1,0 +1,52 @@
+# A robot can't do what a member does
+
+Checks `job_robot_sign_in`, `job_robot_home`, `job_robot_block` (level ticket) and `job_robot_leak` (level page). Owner: Logan. The first three fail after 2 failed tries in a row; the second comes about 5 minutes after the first. `job_robot_sign_in` also fails after 3 missed runs (50 minutes, at a run every 15 minutes). `job_robot_leak` fails the first time. A run that was cut off and didn't get a second try in time shows as `stuck_run`, until the next one ends.
+
+## What it means
+
+The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes, or at the pace you set ([Changing the pace](#changing-the-pace)). Two of our [robots](../architecture.md#robots) try what members do, the way the app does it. The check that fails names what broke, so take it as "members can't do this either" until you know better.
+
+| Check | What the robots try | `job_runs` name |
+| --- | --- | --- |
+| `job_robot_sign_in` | Two robots sign in, and the app would let them in. When this fails, nothing else is tried | `robot-sign-in` |
+| `job_robot_home` | A robot loads Home, and Home isn't empty when a member has posted | `robot-home` |
+| `job_robot_block` | A robot blocks another, neither sees the other after, and the block is undone | `robot-block` |
+| `job_robot_leak` | Only the middle of the block check: what still showed although one blocked the other | `robot-leak` |
+
+A story that takes longer than 30 seconds has failed. Mails from the sign-in code aren't tried: the robots sign in with a one-time code that the server makes for them.
+
+## First checks
+
+1. The last runs: `select job, started_at, status, error, stats from kernel.job_runs where job like 'robot-%' order by id desc limit 12;`. `error` is the step and the code, such as `load:forbidden`. `timeout` alone means that the whole story took more than 30 seconds.
+   - `setup:...`: the robots couldn't be made or read; `robots_missing` means that one or two of them were deleted. With `network`, `timeout` or `unknown`, the server didn't answer, or not with sense, so members probably can't get in either: try it on a phone. With another code, nothing is known about members.
+   - `reader:...` and `writer:...`: that robot couldn't sign in. `rate_limited` is Supabase Auth's limit on token verifications, `gate:not_active` means that someone suspended or deleted a robot, and `forbidden` means that an account on the list isn't one of ours.
+   - `load:empty`: Home answered with no posts, though a member has posted.
+   - `before:not_seen`: the two didn't see each other before the block, so it was not tried. The post that stays in the robots' group may be hidden or held.
+   - `clean:...`, `post:...` and `block:...`: the reader couldn't clear an old block, the writer couldn't make the post that stays, or the block itself was refused.
+   - `check:...`: after the block, a look at the profiles or the post got no answer.
+   - `check:leak`: see `robot-leak`, whose `error` lists what still showed: `writer` or `reader` (the profile), or `post`. `retried` 0 in `stats` means that there was no time for a second look, so if someone had started a run by hand at the same moment, it may be a false alarm.
+   - `undo:...`: the block couldn't be taken back. The next run tries again.
+2. The function's log says `robots_not_made` with `left` above 0: that many new accounts could be neither listed nor deleted. After `setup:timeout` there may be some too, with no line in the log. No member sees them. Find them with `select id, created_at from auth.users where email like 'robot-%@robots.invalid' and id not in (select account_id from identity.robots);` and delete them in the dashboard.
+3. No runs at all: [cron job failure](job-failure.md), step 3.
+4. Sign in on a phone and try the same thing.
+
+## Fix
+
+- A leak: blocking doesn't protect members now. Look at what changed last in `graph.blocked_between`, `content.visible_to` or `api.actor_view`, and take it back.
+- Home or blocking fails with `forbidden` or `unknown`: the last migration is the first suspect, then the project's Postgres logs.
+- To stop the robots while you work, or for good: `select ops.robots_every(0);`. That also ends their alerts, so look at the runs you need first. `select ops.robots_every(15);` starts them again. It also clears the robots' old runs, so that nothing from before the break sends an alert.
+- To replace the robots, delete the three accounts of `identity.robots` in the Supabase dashboard, under Authentication. The next run makes new ones.
+
+## Changing the pace
+
+`select ops.robots_every(60);` makes it once an hour. Any number of minutes from 5 to 1440 works, in steps of 5, and 0 turns the robots off. The time after which missing runs alert moves with it, to 3 paces and 5 minutes. When you make the robots faster, that check can fail once until the next run.
+
+The more members use the app, the more their own use tells us, and the slower the robots can go. A slower pace means that you hear of a break later, at most one pace and about 7 minutes. After a story's first failure the next try comes 5 minutes later at any pace, and 5 to 10 minutes after a run that was cut off. While signing in fails, a story that failed once before can keep the tries at every 5 minutes. To try again right after a fix, turn the robots off and on.
+
+## Turning the robots on
+
+Off on every project until this is done. The project needs its scheduled jobs on ([Alerts](alerts.md#turning-alerts-on)).
+
+1. Run the `migrate` job, then the `functions` job.
+2. In the SQL editor: `select ops.robots_every(15);`. The first run makes the robots.
+3. Seven minutes later, step 1 of the first checks shows `ok` for all four, and Sentry's dashboard shows the first numbers ([SLO report](slo-report.md)).
