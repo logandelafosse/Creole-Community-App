@@ -2,7 +2,7 @@
 -- matching, announcing and withdrawing (0158). All text is an English placeholder, also in
 -- the versions of other languages.
 begin;
-select plan(147);
+select plan(158);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -564,14 +564,15 @@ $$;
 select is(pg_temp.lit('fr', pg_temp.use('fr', s, 'old', 400)), '(1,0,0,0)',
   s || ', only in one language')
 from unnest(array['fr-last', 'fr-first']) s;
-select is(pg_temp.lit('en', pg_temp.use('en', 'fr-last', 'new', 1)), '(1,0,0,0)',
-  'a year later the slug comes back in the other language: a story of its own');
+select is(pg_temp.lit('en', pg_temp.use('en', 'fr-last', 'new', 1)), '(0,1,0,0)',
+  'a year later the slug comes back in the language the story lacks: taken for its translation');
 select is(pg_temp.lit('fr', pg_temp.use('fr', 'fr-last', 'new', 3)), '(0,1,0,0)', 'then in the first');
-select is(pg_temp.uses('fr-last'), '1: old fr | 2: new en, new fr', 'which joins the new story');
+select is(pg_temp.uses('fr-last'), '1: new en, new fr',
+  'which replaces its version there: the accepted cost, one story where there were two');
 select is(pg_temp.lit('fr', pg_temp.use('fr', 'fr-first', 'new', 3)), '(1,0,0,0)',
   'the other way round: first the language that had it');
 select is(pg_temp.lit('en', pg_temp.use('en', 'fr-first', 'new', 1)), '(0,1,0,0)', 'then the other');
-select is(pg_temp.uses('fr-first'), '1: old fr | 2: new en, new fr', 'gives the same two stories');
+select is(pg_temp.uses('fr-first'), '1: old fr | 2: new en, new fr', 'gives two stories');
 select is(pg_temp.lit('en', pg_temp.use('en', 'fr-first', 'new', 1),
     pg_temp.use('en', 'fr-first', 'old', 401)), '(0,1,1,0)', 'an old item found late');
 select is(pg_temp.uses('fr-first'), '1: old en, old fr | 2: new en, new fr',
@@ -580,6 +581,40 @@ select is(pg_temp.lit('fr', pg_temp.use('fr', 'fr-first', 'edge', 0) ||
     jsonb_build_object('published_at', now() + interval '1 hour')), '(0,1,0,0)',
   'an item with no usable date replaces the version in the newest story');
 select is(pg_temp.uses('fr-first'), '1: old en, old fr | 2: new en, edge fr', 'and no other');
+
+-- A translation that comes months after the first language.
+select pg_temp.lit('fr', pg_temp.use('fr', 'late', 'old', 90)) \g /dev/null
+select is(
+  pg_temp.as_account(:'m_id', format('select c.state from api.add_comment(%L, %L, %L) c',
+    (pg_temp.post('late', 'literature')).post_id, 'Early talk', actors.actor_of(:'m_id'))),
+  'published', 'a member comments on a story in one language');
+select pg_temp.events() as n, pg_temp.posts() as posts, pg_temp.shown(:'m_id') as shown \gset late_
+select is(pg_temp.lit('en', pg_temp.use('en', 'late', 'new', 1)), '(0,1,0,0)',
+  'its translation, dated 89 days later, is no new story');
+select is(pg_temp.uses('late'), '1: new en, old fr', 'it joins the first language');
+select is(
+  row(pg_temp.events() - :late_n, pg_temp.posts() - :late_posts, pg_temp.shown(:'m_id'))::text,
+  row(0, 0, :'late_shown')::text, 'quietly: no event, no post, nothing new in the timeline');
+select is(
+  pg_temp.as_account(:'o_id', format('select t.comment_count::text from api.get_post(%L) t',
+    (select a.post_id from sources.article_versions v join sources.articles a using (article_id)
+     where v.external_id = 'en:latenew'))),
+  '1', 'and whoever reads the translation finds the first language''s comments');
+select pg_temp.lit('fr', pg_temp.use('fr', 'left', 'old', 90)) \g /dev/null
+update sources.articles set withdrawn_at = now() where pair_key = 'literature/left';
+select is(pg_temp.lit('en', pg_temp.use('en', 'left', 'new', 1)), '(1,0,0,0)',
+  'a withdrawn story takes no translation from another time');
+select is(pg_temp.uses('left'), '1: old fr | 2: new en', 'it is a story of its own');
+
+-- The 30 days, for a slug used again in a language the story has.
+select pg_temp.lit('fr', pg_temp.use('fr', 'in-30', 'old', 400),
+  pg_temp.use('fr', 'over-30', 'old', 400)) \g /dev/null
+select is(pg_temp.lit('fr', pg_temp.use('fr', 'in-30', 'new', 370)), '(0,1,0,0)',
+  'the slug again in the same language 30 days later: a new version of the story');
+select is(pg_temp.uses('in-30'), '1: new fr', 'in its place');
+select is(pg_temp.lit('fr', pg_temp.use('fr', 'over-30', 'new', 369.99)), '(1,0,0,0)',
+  'a little more than 30 days later: another story');
+select is(pg_temp.uses('over-30'), '1: old fr | 2: new fr', 'beside the first');
 
 -- Three languages, each gone or not --------------------------------------------------------------
 select pg_temp.feed('trio-' || l, l, 'trio') from unnest(array['lou', 'en', 'fr']) l \g /dev/null

@@ -1,6 +1,6 @@
 // Checks the limits that count writes, and that a source's old path and its feeds exclude
-// each other, with real parallel connections, which one pgTAP session can't show. It commits, so it only runs on a throwaway local
-// database; scripts/db/test-local.sh runs it after pgTAP.
+// each other, with real parallel connections, which one pgTAP session can't show. It commits, so
+// it only runs on a throwaway local database; scripts/db/test-local.sh runs it after pgTAP.
 //   node scripts/db/test-parallel.mjs <local database url>
 import pg from 'pg';
 import { isLocalUrl } from '../../tools/db/migrate-lib.mjs';
