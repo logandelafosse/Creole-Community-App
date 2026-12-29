@@ -31,7 +31,7 @@ A new local database has no articles and no resources, so fill it first, from th
 - Library: `SUPABASE_LOCAL_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres node scripts/db/import-library.mjs --env local`.
 - News: `sql "select * from sources.ingest_articles('jou_jordi', '[{\"external_id\": \"test-1\", \"headline\": \"Test story one\", \"teaser\": \"A short teaser.\", \"url\": \"https://example.com/one\", \"section\": \"news\", \"language\": \"en\"}]')"`. It answers with 1 under `ingested`.
 
-1. `ann open /news`. The newest story is on top as "Top story". A section with nothing in it says "No articles in this section yet".
+1. `ann open /news`. The newest story is on top as "Top story". Only a section with a story in it is offered.
 2. `ann tap "#news-lead"` opens the story. `ann fill "Add a comment" "Good read"` and `ann tap "button:Send"`: the comment shows. `ben open /home` has the story with 1 comment.
 3. `ben open /library`, then `ben fill "Search the library" gumbo`. Only what matches stays. `ben tap "#resource-row"` opens it, and `ben back` returns to the same search.
 4. `ben fill "Search the library" zzz` says that nothing matches. `ben tap "button:Clear search"` brings everything back.

@@ -63,6 +63,7 @@ flowchart BT
     p_moderation --> p_identity
     p_notifications --> p_actors
     p_notifications --> p_content
+    p_sources --> p_content
   end
   subgraph foundation["Foundation: layer 0"]
     p_catalogs["catalogs"]
@@ -94,7 +95,7 @@ flowchart BT
 | 6 | `feed` | Timelines and sign-up suggestions | `content`, `groups`, `kernel` |
 | 6 | `library` | Learning resources | `kernel`, `localization`, `ui` |
 | 7 | `notifications` | The notification list, its settings, and push registration | `actors`, `content`, `kernel`, `localization`, `ui` |
-| 7 | `sources` | News articles from outside feeds | `kernel`, `localization`, `ui` |
+| 7 | `sources` | News articles from outside feeds | `content`, `kernel`, `localization`, `ui` |
 
 ## Work in the background
 
