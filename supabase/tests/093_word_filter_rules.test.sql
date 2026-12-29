@@ -3,26 +3,20 @@
 begin;
 select plan(39);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.filter(account uuid, patch jsonb) returns text language sql as $$
-  select pg_temp.as_account(account, format('select api.update_word_filter(%L)::text', patch)) $$;
+  select tests.as_account(account, format('select api.update_word_filter(%L)::text', patch)) $$;
 -- The filter as the admin reads it: term:list:version, by term.
 create function pg_temp.terms(account uuid) returns text language sql as $$
-  select pg_temp.as_account(account,
+  select tests.as_account(account,
     $q$select coalesce(string_agg(term || ':' || list || ':' || version, ' ' order by term), '')
        from api.list_word_filter() where term like 'zzk%'$q$) $$;
 -- A post's state, or the error.
 create function pg_temp.post(account uuid, body text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select state from api.create_post(acting_as => %L, content_language => ''en'', text => %L)',
     actors.actor_of(account), body)) $$;
 create function pg_temp.comment(account uuid, post uuid, body text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.add_comment(%L, %L, %L)::text', post, body, actors.actor_of(account))) $$;
 create function pg_temp.logged(action text) returns integer language sql as $$
   select count(*)::integer from moderation.actions a where a.action = logged.action $$;
@@ -40,9 +34,9 @@ select is(pg_temp.filter(:'x_id', '{"block": ["zzkone"]}'), 'kv:forbidden',
   'a member cannot change the word filter');
 select is(pg_temp.filter(:'m_id', '{"block": ["zzkone"]}'), 'kv:forbidden',
   'a moderator cannot change the word filter');
-select is(pg_temp.as_account(:'x_id', 'select count(*)::text from api.list_word_filter()'),
+select is(tests.as_account(:'x_id', 'select count(*)::text from api.list_word_filter()'),
   'kv:forbidden', 'a member cannot read the word filter');
-select is(pg_temp.as_account(:'m_id', 'select count(*)::text from api.list_word_filter()'),
+select is(tests.as_account(:'m_id', 'select count(*)::text from api.list_word_filter()'),
   'kv:forbidden', 'a moderator cannot read it either');
 select ok(not has_function_privilege('anon', 'api.update_word_filter(jsonb)', 'execute')
       and not has_function_privilege('anon', 'api.list_word_filter()', 'execute'),
@@ -82,7 +76,7 @@ select is(
     'changed', 2),
   'word_filter.updated carries the action id and a count, no terms');
 select is(
-  pg_temp.as_account(:'ad_id', $$select row(action, subject_type, note)::text
+  tests.as_account(:'ad_id', $$select row(action, subject_type, note)::text
     from api.list_actions() where action = 'update_word_filter'$$),
   '(update_word_filter,community,"block: zzkone; hold: zzktwo")',
   'the admin sees the change in the action log');
@@ -125,9 +119,9 @@ select is(
 select is(pg_temp.terms(:'ad_id'), 'zzktwo:block:2', 'no refused patch changed the filter');
 select is(
   array[
-    pg_temp.as_account(:'x_id', $$select api.report('community',
+    tests.as_account(:'x_id', $$select api.report('community',
       '00000000-0000-0000-0000-000000000000', 'spam')::text$$),
-    pg_temp.as_account(:'ad_id', $$select api.act(jsonb_build_object('subject_type', 'community',
+    tests.as_account(:'ad_id', $$select api.act(jsonb_build_object('subject_type', 'community',
       'subject_id', '00000000-0000-0000-0000-000000000000'), 'hide', 'why')::text$$)
   ],
   array['kv:not_found', 'kv:not_found'],
@@ -136,13 +130,13 @@ select is(
 -- Publishing a new rules version ------------------------------------------------------------
 
 select identity.current_rules_version() as v \gset old_
-select is(pg_temp.as_account(:'x_id', $$select api.publish_rules('member rules')$$),
+select is(tests.as_account(:'x_id', $$select api.publish_rules('member rules')$$),
   'kv:forbidden', 'a member cannot publish rules');
-select is(pg_temp.as_account(:'m_id', $$select api.publish_rules('moderator rules')$$),
+select is(tests.as_account(:'m_id', $$select api.publish_rules('moderator rules')$$),
   'kv:forbidden', 'a moderator cannot publish rules');
 select is(identity.current_rules_version(), :'old_v'::integer, 'no refused call published');
 
-select is(pg_temp.as_account(:'ad_id', $$select api.publish_rules(E'Rule one.\nRule two.')$$),
+select is(tests.as_account(:'ad_id', $$select api.publish_rules(E'Rule one.\nRule two.')$$),
   (:'old_v'::integer + 1)::text, 'an admin publishes the next version');
 select is(
   (select row(body_en, body_fr, body_lou, published_by)::text
@@ -161,12 +155,12 @@ select is(
     'action_id', (select action_id from moderation.actions where action = 'publish_rules')),
   'rules.published carries the version and the action id');
 
-select is(pg_temp.as_account(:'x_id', 'select row(state, rules_version_due)::text from api.get_gate()'),
+select is(tests.as_account(:'x_id', 'select row(state, rules_version_due)::text from api.get_gate()'),
   format('(active,%s)', :'old_v'::integer + 1),
   'the gate shows the rules step: the new version is due');
 select is(pg_temp.post(:'x_id', 'still here'), 'kv:rules_not_accepted',
   'a member cannot post until they accept again');
-select is(pg_temp.as_account(:'x_id', format('select api.accept_rules(%s)', :'old_v'::integer + 1)),
+select is(tests.as_account(:'x_id', format('select api.accept_rules(%s)', :'old_v'::integer + 1)),
   'active', 'the member accepts the new version');
 select is(pg_temp.post(:'x_id', 'back again'), 'published', 'and can post again');
 

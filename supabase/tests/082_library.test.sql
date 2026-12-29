@@ -4,20 +4,6 @@
 begin;
 select plan(64);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.as_anon(sql text) returns text
 language plpgsql as $$
 declare
@@ -56,7 +42,7 @@ create function pg_temp.titles(account uuid, type text default null, search text
                                cur text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(t.title, '','' order by t.ordinality), '''')
      from api.search_resources(%L, %L, %L) with ordinality t', type, search, cur))
 $$;
@@ -96,7 +82,7 @@ select ok(
     'library.upsert_resource(text,text,text,text,text,text,boolean,text,text,text[])', 'execute'),
   'only the service role can upsert');
 select matches(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select library.upsert_resource('x', 'X', 'book', null, 'https://example.com/x')::text$$),
   'permission denied', 'a member calling upsert_resource is refused');
 select ok(
@@ -185,32 +171,32 @@ select is(pg_temp.titles(:'m_id', type => 'video', search => 'cafe'), 'Garden wa
 select is(pg_temp.titles(:'m_id', search => '%'), '', 'a wildcard is searched as itself');
 select is(pg_temp.titles(:'m_id', type => 'shop'), 'kv:invalid', 'an unknown type is refused');
 select is(
-  pg_temp.as_account(:'m_id', $$select string_agg(title, ',') from api.list_learning_resources()$$),
+  tests.as_account(:'m_id', $$select string_agg(title, ',') from api.list_learning_resources()$$),
   'Cafe notes', 'the learning list holds only learning resources');
 
 -- One resource ---------------------------------------------------------------------------------
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select row(r.type_code, r.title, r.url, r.post_id is not null)::text
       from api.get_resource(%L) r$$, :'r5_id')),
   row('video', 'Story hour live', 'https://example.com/r/r5', true)::text,
   'get_resource returns the resource and its post');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select (r.post_id is null)::text from api.get_resource(%L) r$$, :'r1_id')),
   'true', 'a resource that was never announced has no post');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select count(*)::text from api.get_resource(%L)$$, gen_random_uuid())),
   'kv:not_found', 'an unknown resource is not found');
 update content.posts set state = 'deleted', deleted_at = now()
 where post_id = (select post_id from library.resources where resource_id = :'r5_id');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select (r.post_id is null)::text from api.get_resource(%L) r$$, :'r5_id')),
   'true', 'a post the member may not see is not handed out');
 select is(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select string_agg(title || ':' || (post_id is null)::text, ',')
       from api.search_resources(null, 'story', null)$$),
   'Story hour live:true', 'a resource whose post was deleted is still listed, with no post');
@@ -223,11 +209,11 @@ select is(
   (select string_agg('Page item ' || lpad(i::text, 2, '0'), ',' order by i)
    from generate_series(1, 20) i),
   'a page holds 20 resources in title order');
-select pg_temp.as_account(:'m_id',
+select tests.as_account(:'m_id',
   $$select next_cursor from api.search_resources('book', 'page item', null) offset 19$$) as c \gset p1_
 select ok(:'p1_c' ~ '^[A-Za-z0-9_-]+$', 'the last row of a full page carries a cursor');
 select is(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select count(*)::text from api.search_resources('book', 'page item', null)
       where next_cursor is not null$$),
   '1', 'only the last row carries it');
@@ -236,7 +222,7 @@ select is(
   'Page item 21,Page item 22,Page item 23,Page item 24,Page item 25',
   'the cursor gives the next page with no repeats');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select count(*)::text from api.search_resources('book', 'page item', %L)
       where next_cursor is not null$$, :'p1_c')),
   '0', 'the last page carries no cursor');
@@ -247,15 +233,15 @@ select count(pg_temp.upsert('t' || i, 'Tie ' || lpad(i::text, 2, '0'), 'music'))
 from generate_series(1, 19) i \gset tie_
 select pg_temp.upsert('ta', 'Tie café', 'music') as id \gset ta_
 select pg_temp.upsert('tb', 'tie cafe', 'music') as id \gset tb_
-select pg_temp.as_account(:'m_id',
+select tests.as_account(:'m_id',
   $$select next_cursor from api.search_resources('music', 'tie', null) offset 19$$) as c \gset t1_
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select count(*)::text from api.search_resources('music', 'tie', null)
       where resource_id in (%L, %L)$$, :'ta_id', :'tb_id')),
   '1', 'the page boundary falls between two titles that normalize alike');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select count(*) || ',' || count(distinct resource_id) from (
         select resource_id from api.search_resources('music', 'tie', null)
         union all
@@ -280,7 +266,7 @@ end $$;
 create function pg_temp.in_language(account uuid, language text, type text default null,
                                     search text default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(t.title, '','' order by t.ordinality), '''')
      from api.search_resources(%L, %L, null, %L) with ordinality t', type, search, language))
 $$;
@@ -307,14 +293,14 @@ select is(pg_temp.in_language(:'m_id', 'louisiana_french', 'learning', 'lessons'
   'language, type and search combine');
 select is(pg_temp.in_language(:'m_id', 'es'), 'kv:invalid', 'an unknown language filter is refused');
 select is(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select string_agg(title, ',') from api.list_learning_resources(null, 'louisiana_spanish')$$),
   'Lang songs', 'the learning list filters by language');
 select is(
-  pg_temp.as_account(:'m_id', format($$select languages::text from api.get_resource(%L)$$, :'l1_id')),
+  tests.as_account(:'m_id', format($$select languages::text from api.get_resource(%L)$$, :'l1_id')),
   '{kouri_vini,louisiana_french}', 'get_resource returns the languages');
 select is(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select languages::text from api.search_resources(search => 'lang lessons')$$),
   '{louisiana_french}', 'a search returns them too');
 select pg_temp.upsert_langs('l2', 'Lang lessons', 'learning', '{kouri_vini}') as id \gset l2b_

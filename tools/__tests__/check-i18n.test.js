@@ -1,19 +1,10 @@
-const { spawnSync } = require('node:child_process');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 const script = path.join(root, 'scripts/check-i18n.mjs');
 
-// The script is ESM; run it in a child Node process and return the JSON result.
-function call(fn, ...args) {
-  const code = `import * as m from ${JSON.stringify(script)};
-    process.stdout.write(JSON.stringify(m[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (fn, ...args) => callEsm(script, fn, args);
 
 // Fixture catalogs use made-up placeholder text, never real French or Kouri-Vini.
 const en = { feed: { empty: 'Nothing yet', count: '{{count}} posts by {{name}}' } };

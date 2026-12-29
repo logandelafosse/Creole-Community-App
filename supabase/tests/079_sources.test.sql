@@ -3,20 +3,6 @@
 begin;
 select plan(50);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.as_anon(sql text) returns text
 language plpgsql as $$
 declare
@@ -51,7 +37,7 @@ end $$;
 create function pg_temp.heads(account uuid, section text default null, cur text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(t.headline, '','' order by t.ordinality), '''')
      from api.list_articles(%L, %L) with ordinality t', section, cur))
 $$;
@@ -101,7 +87,7 @@ select ok(
   and has_function_privilege('service_role', 'sources.ingest_articles(text,jsonb)', 'execute'),
   'only the service role can ingest');
 select matches(
-  pg_temp.as_account(:'m_id', $$select (sources.ingest_articles('jou_jordi', '[]')).ingested::text$$),
+  tests.as_account(:'m_id', $$select (sources.ingest_articles('jou_jordi', '[]')).ingested::text$$),
   'permission denied', 'a member calling ingest_articles is refused');
 select ok(
   not has_function_privilege('anon', 'api.list_articles(text,text)', 'execute')
@@ -230,16 +216,16 @@ select is(pg_temp.ingest('jou_jordi', '{}'), 'kv:invalid', 'items must be an arr
 -- The article's post is a post -----------------------------------------------------------
 select post_id as id from sources.articles where external_id = 'a1' \gset p1_
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select c.state from api.add_comment(%L, %L, %L) c', :'p1_id', 'Nice piece',
     actors.actor_of(:'m_id'))),
   'published', 'a member comments on an article''s post');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select 'ok' from api.react('post', %L, 'like')$$, :'p1_id')),
   'ok', 'and reacts to it');
 select is(
-  pg_temp.as_account(:'o_id', format(
+  tests.as_account(:'o_id', format(
     $$select row(t.comment_count, t.reaction_counts ->> 'like')::text
       from api.get_timeline('actor', %L) t where t.post_id = %L$$, :'jj_id', :'p1_id')),
   row(1, '1')::text, 'another member sees the comment and the reaction counted on it');
@@ -251,17 +237,17 @@ select is(pg_temp.heads(:'m_id'), 'Good,Two, revised,One', 'newest first');
 select is(pg_temp.heads(:'m_id', 'news'), 'One', 'filtered by section code');
 select is(pg_temp.heads(:'m_id', 'podcast'), '', 'an empty section is an empty page');
 select is(
-  pg_temp.as_account(:'m_id', $$select string_agg(t.post_id::text || '/' || t.section_code, ',')
+  tests.as_account(:'m_id', $$select string_agg(t.post_id::text || '/' || t.section_code, ',')
     from api.list_articles('news', null) t$$),
   :'p1_id' || '/news', 'an article carries its post id and section code');
 
 select is(pg_temp.ingest('jou_jordi', (select jsonb_agg(pg_temp.item('c' || i, 'C' || i,
     jsonb_build_object('published_at', '2026-12-01T00:00:00Z'::timestamptz + i * interval '1 minute')))
   from generate_series(1, 20) i)), '(20,0,0,0)', 'twenty more');
-select pg_temp.as_account(:'m_id', $$select t.next_cursor from api.list_articles(null, null)
+select tests.as_account(:'m_id', $$select t.next_cursor from api.list_articles(null, null)
   with ordinality t order by t.ordinality desc limit 1$$) as c \gset cur_
 select is(
-  pg_temp.as_account(:'m_id', $$select count(*)::text || '/' || count(t.next_cursor)::text
+  tests.as_account(:'m_id', $$select count(*)::text || '/' || count(t.next_cursor)::text
     from api.list_articles(null, null) t$$),
   '20/1', 'a page holds 20 and only its last row carries the cursor');
 select is(pg_temp.heads(:'m_id', null, :'cur_c'), 'C3,C2,C1', 'the cursor gives the rest');
@@ -272,7 +258,7 @@ select is(pg_temp.heads(:'m_id', 'news'), '',
   'an article whose post a moderator hid leaves the list');
 
 -- Subscribe ----------------------------------------------------------------------------------
-select is(pg_temp.as_account(:'m_id', 'select coalesce(api.get_subscribe_url(), ''none'')'),
+select is(tests.as_account(:'m_id', 'select coalesce(api.get_subscribe_url(), ''none'')'),
   'none', 'no subscribe link is set until K74, so members read null');
 
 -- The source cap counts posts by source page ----------------------------------------------
@@ -292,7 +278,7 @@ update content.posts set created_at = '2026-12-16 09:00Z'::timestamptz + random(
 where author_actor_id in (:'s1_id', :'s2_id');
 update kernel.config set value = '2' where key = 'feed.source_daily_cap';
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     $$select count(*) filter (where t.author_actor_id = %L) || '/'
           || count(*) filter (where t.author_actor_id = %L)
       from api.get_timeline('everyone') t$$, :'s1_id', :'s2_id')),

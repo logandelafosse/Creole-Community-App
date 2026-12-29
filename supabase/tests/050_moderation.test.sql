@@ -26,20 +26,6 @@ exception when others then
   return sqlerrm;
 end $$;
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 select tests.make_member() as id \gset a_
 select tests.make_member() as id \gset b_
 select tests.make_member() as id \gset s_
@@ -121,16 +107,16 @@ select throws_ok(
 -- Writes pass the gate -------------------------------------------------------
 
 select is(
-  pg_temp.as_account(:'s_id', format($$select 'ok' from (select api.follow(%L)) x$$, :'ba_id')),
+  tests.as_account(:'s_id', format($$select 'ok' from (select api.follow(%L)) x$$, :'ba_id')),
   'kv:suspended', 'a suspended member cannot follow');
 select is(
-  pg_temp.as_account(:'s_id', format($$select 'ok' from (select api.block(%L)) x$$, :'ba_id')),
+  tests.as_account(:'s_id', format($$select 'ok' from (select api.block(%L)) x$$, :'ba_id')),
   'ok', 'a suspended member can still block');
 select is(
-  pg_temp.as_account(:'a_id', $$select 'ok' from (select api.update_my_profile('{"bio":"so iffy"}')) x$$),
+  tests.as_account(:'a_id', $$select 'ok' from (select api.update_my_profile('{"bio":"so iffy"}')) x$$),
   'ok', 'a held term in a profile still saves');
 select is(
-  pg_temp.as_account(:'a_id', $$select 'ok' from (select api.update_my_profile('{"display_name":"Mr Badword"}')) x$$),
+  tests.as_account(:'a_id', $$select 'ok' from (select api.update_my_profile('{"display_name":"Mr Badword"}')) x$$),
   'kv:blocked_term', 'a blocked term in a profile is refused');
 select ok(
   (select coalesce(display_name, '') not ilike '%badword%' from actors.member_profiles

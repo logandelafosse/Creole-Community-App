@@ -3,20 +3,6 @@
 begin;
 select plan(58);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- Labels for posts, so a timeline reads as a list of names.
 create temp table names (post_id uuid primary key, label text not null);
 
@@ -24,7 +10,7 @@ create temp table names (post_id uuid primary key, label text not null);
 create function pg_temp.ids(account uuid, kind text, id uuid default null, cur text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(array_agg(t.post_id order by t.ordinality), ''{}'')::text
      from api.get_timeline(%L, %L, %L) with ordinality t', kind, id, cur))
 $$;
@@ -48,7 +34,7 @@ end $$;
 create function pg_temp.cur(account uuid, kind text, id uuid default null, cur text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select t.next_cursor from api.get_timeline(%L, %L, %L) with ordinality t
      order by t.ordinality desc limit 1', kind, id, cur))
 $$;
@@ -57,7 +43,7 @@ $$;
 create function pg_temp.cursors(account uuid, kind text, id uuid default null, cur text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(t.next_cursor)::text from api.get_timeline(%L, %L, %L) t', kind, id, cur))
 $$;
 
@@ -203,14 +189,14 @@ select 'post', post_id, :'va_id', 'like' from names where label = 'a1';
 insert into content.comments (post_id, author_actor_id, account_id, text)
 select post_id, :'oa_id', :'o_id', 'Nice' from names where label = 'a1';
 select is(
-  pg_temp.as_account(:'v_id',
+  tests.as_account(:'v_id',
     'select row(author_actor_id, author_kind, author_name, comment_count, reaction_counts,
                 my_reaction, mine, state)::text
      from api.get_timeline(''following'') where text = ''post a1'''),
   row(:'aa_id'::uuid, 'member', 'Ada', 1, '{"like": 1}'::jsonb, 'like', false, 'published')::text,
   'an item carries its author, counts and my reaction');
 select is(
-  pg_temp.as_account(:'v_id',
+  tests.as_account(:'v_id',
     'select row(author_kind, author_name, subject_type, mine)::text
      from api.get_timeline(''actor'', ' || quote_literal(:'page_id') || ') limit 1'),
   row('page', 'Source One', 'article', false)::text, 'a page''s item names the page');
@@ -234,7 +220,7 @@ update actors.member_profiles set avatar_media_id = :'avatar_id' where actor_id 
 create function pg_temp.author(account uuid, kind text, label text, id uuid default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(t.author_actor_id, t.author_name, t.author_avatar_media_id is not null,
                 t.author_hidden)::text
      from api.get_timeline(%L, %L) t where t.text = %L or t.subject_id is not null and %L = ''page''',
@@ -358,7 +344,7 @@ insert into content.comments (post_id, author_actor_id, account_id, text)
 select post_id, :'ba_id', :'b_id', 'Blocked' from names where label = 'a1';
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('profile', :'ra_id');
 select is(
-  pg_temp.as_account(:'v_id',
+  tests.as_account(:'v_id',
     'select row(comment_count, reaction_counts)::text
      from api.get_timeline(''following'') where text = ''post a1'''),
   row(1, '{"like": 1, "sad": 1}'::jsonb)::text,

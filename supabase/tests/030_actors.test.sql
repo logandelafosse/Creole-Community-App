@@ -2,20 +2,6 @@
 begin;
 select plan(20);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- A member actor and an empty profile appear when an account becomes active.
 select tests.make_account() as id \gset gate_
 select is(actors.actor_of(:'gate_id'), null, 'an account at the gate has no actor');
@@ -49,22 +35,22 @@ select is(actors.can_act_as(:'gate_id', :'p1_id'), false, 'an account at the gat
 
 -- What members read.
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select row(kind, name, claimed)::text from api.actor_view where actor_id = %L', :'p1_id')),
   '(page,"Page One",f)', 'a member reads a page');
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select count(*)::text from api.actor_view where actor_id in (%L, %L)', :'a_actor_id', :'p3_id')),
   '1', 'a member reads other members, but not inactive pages');
 select is(
-  pg_temp.as_account(:'a_id',
+  tests.as_account(:'a_id',
     'select string_agg(kind || coalesce(''/'' || name, ''''), '','' order by kind, name) from api.my_actors'),
   'member,page/Page One', 'my_actors is self plus the active pages I manage');
 select is(
-  pg_temp.as_account(:'b_id', 'select count(*)::text from actors.page_roles'),
+  tests.as_account(:'b_id', 'select count(*)::text from actors.page_roles'),
   '0', 'a member cannot see who manages pages');
 select is(
-  pg_temp.as_account(:'gate_id', 'select count(*)::text from api.actor_view'),
+  tests.as_account(:'gate_id', 'select count(*)::text from api.actor_view'),
   '0', 'an account still at the gate reads no profiles');
 
 select tests.set_anon();
@@ -72,13 +58,13 @@ select throws_ok('select * from api.actor_view', '42501', null, 'anon cannot rea
 select tests.reset_role();
 
 select is(
-  pg_temp.as_account(:'a_id', $$insert into actors.actors (kind) values ('page') returning actor_id::text$$),
+  tests.as_account(:'a_id', $$insert into actors.actors (kind) values ('page') returning actor_id::text$$),
   'permission denied for table actors', 'actors cannot be written directly');
 
 -- Deletion hides the member everywhere; cancelling brings the same actor back.
 select identity.advance(:'a_id', 'request_deletion');
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select count(*)::text from api.actor_view where actor_id = %L', :'a_actor_id')),
   '0', 'a deletion_pending member is not returned by actor_view');
 select is(actors.can_act_as(:'a_id', :'p1_id'), false, 'and cannot act as their pages');

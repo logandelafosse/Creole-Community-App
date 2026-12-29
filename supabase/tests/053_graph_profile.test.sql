@@ -2,35 +2,21 @@
 begin;
 select plan(19);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.counts(account uuid, actor uuid) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select row(followers, following)::text from api.follow_counts(%L)', actor)), 'none')
 $$;
 
 create function pg_temp.call(account uuid, fn text, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
+  select tests.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
 $$;
 
 -- Whether api.actor_view gives the account this profile: '1' or '0'.
 create function pg_temp.profile(account uuid, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from api.actor_view where actor_id = %L', actor))
 $$;
 
@@ -81,7 +67,7 @@ select pg_temp.call(:'a_id', 'mute', :'da_id') as done \gset
 select is(pg_temp.counts(:'a_id', :'da_id'), '(0,1)', 'a muted profile still has counts');
 select is(pg_temp.profile(:'a_id', :'da_id'), '1', 'and stays in actor_view');
 select is(
-  pg_temp.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'da_id')),
+  tests.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'da_id')),
   '1', 'and its lists still read');
 
 -- An actor that left has no counts.

@@ -2,22 +2,16 @@
 begin;
 select plan(43);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.act(account uuid, id uuid, action text, until timestamptz default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select api.act(%L, %L, ''A note'', %L)::text',
+  select tests.as_account(account, format('select api.act(%L, %L, ''A note'', %L)::text',
     jsonb_build_object('subject_type', 'profile', 'subject_id', id), action, until)) $$;
 create function pg_temp.undo(account uuid, id bigint, note text default 'A mistake') returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select api.undo_action(%L, %L)::text', id, note)) $$;
+  select tests.as_account(account, format('select api.undo_action(%L, %L)::text', id, note)) $$;
 -- What the log says can be taken back about one action.
 create function pg_temp.log(account uuid, id bigint) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select concat_ws('' '', coalesce(undo, ''-''), (suspended_until at time zone ''UTC'')::date)
      from api.list_actions() where action_id = %s', id)) $$;
 create function pg_temp.standing(id uuid) returns text language sql as $$
@@ -62,7 +56,7 @@ select is(pg_temp.standing(:'b_id'), 'suspended', 'so the member is still suspen
 
 select is(pg_temp.undo(:'ad_id', :s2_id, ' Wrong member '), 'true', 'an admin ends it');
 select is(pg_temp.standing(:'b_id'), 'active', 'the member can take part again');
-select is(pg_temp.as_account(:'b_id', 'select decision from moderation.admit(''follow'')'), 'allow',
+select is(tests.as_account(:'b_id', 'select decision from moderation.admit(''follow'')'), 'allow',
   'and write, though the other suspension was longer');
 select is(
   (select count(*)::integer from moderation.sanctions
@@ -102,10 +96,10 @@ select is(pg_temp.standing(:'m_id'), 'active', 'who is back');
 -- The member asked for deletion while suspended.
 select pg_temp.act(:'m_id', actors.actor_of(:'c_id'), 'suspend', '2031-03-01') as id \gset s5_
 select pg_temp.begun(:'c_id');
-select pg_temp.as_account(:'c_id', 'select api.request_deletion()::text') as done \gset
+select tests.as_account(:'c_id', 'select api.request_deletion()::text') as done \gset
 select is(pg_temp.undo(:'ad_id', :s5_id), 'true', 'a suspension of an account that is leaving is ended');
 select is(pg_temp.standing(:'c_id'), 'deletion_pending', 'the account still leaves');
-select pg_temp.as_account(:'c_id', 'select api.cancel_deletion()::text') as done \gset
+select tests.as_account(:'c_id', 'select api.cancel_deletion()::text') as done \gset
 select moderation.end_suspensions() as done \gset
 select is(pg_temp.standing(:'c_id'), 'active', 'and if it stays after all, it isn''t suspended');
 
@@ -116,9 +110,9 @@ insert into actors.pages (actor_id, name, organization_type) values (:'pg', 'Por
   (select organization_type from actors.pages where organization_type is not null
    union all select 'other' limit 1));
 create function pg_temp.claim(account uuid, page uuid) returns uuid language sql as $$
-  select pg_temp.as_account(account, format('select api.submit_claim(%L, ''I run it'')::text', page))::uuid $$;
+  select tests.as_account(account, format('select api.submit_claim(%L, ''I run it'')::text', page))::uuid $$;
 create function pg_temp.approve(account uuid, claim uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.decide_claim(%L, true, null)) x', claim)) $$;
+  select tests.as_account(account, format('select ''ok'' from (select api.decide_claim(%L, true, null)) x', claim)) $$;
 create function pg_temp.newest(what text) returns bigint language sql as $$
   select max(action_id) from moderation.actions where action = what $$;
 select pg_temp.claim(:'c_id', :'pg') as id \gset cl1_
@@ -127,10 +121,10 @@ select pg_temp.newest('approve_claim') as id \gset a1_
 select is(actors.can_act_as(:'c_id', :'pg'), true, 'fixture: its member manages the page');
 select is(pg_temp.log(:'ad_id', :a1_id), 'remove_manager', 'the log says the manager can be removed');
 select is(
-  pg_temp.as_account(:'ad_id', format('select subject_name from api.list_actions() where action_id = %s', :a1_id)),
+  tests.as_account(:'ad_id', format('select subject_name from api.list_actions() where action_id = %s', :a1_id)),
   'Porch Radio', 'and which page it is');
 select is(
-  pg_temp.as_account(:'ad_id', format('select coalesce(subject_name, ''-'') from api.list_actions() where action_id = %s', :s4_id)),
+  tests.as_account(:'ad_id', format('select coalesce(subject_name, ''-'') from api.list_actions() where action_id = %s', :s4_id)),
   (select coalesce(display_name, '-') from actors.member_profiles where actor_id = :'ma_id'),
   'a member''s row has the member''s name, as before');
 select is(pg_temp.undo(:'m_id', :a1_id), 'kv:forbidden', 'not by a moderator');
@@ -164,7 +158,7 @@ select ok(
   and not has_function_privilege('anon', 'api.list_actions(jsonb,text)', 'execute')
   and has_function_privilege('authenticated', 'api.list_actions(jsonb,text)', 'execute'),
   'a visitor can''t call either; the admin''s log still opens');
-select is(pg_temp.as_account(:'m_id', 'select count(*)::text from api.list_actions()'), 'kv:forbidden',
+select is(tests.as_account(:'m_id', 'select count(*)::text from api.list_actions()'), 'kv:forbidden',
   'and only an admin reads the log');
 
 select * from finish();

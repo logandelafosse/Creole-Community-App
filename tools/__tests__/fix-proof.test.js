@@ -2,20 +2,12 @@ const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 
-/** Calls a function of the ESM library in a child Node process. */
-function call(fn, ...args) {
-  const lib = path.join(root, 'tools/ci/fix-proof-lib.mjs');
-  const code = `import * as lib from ${JSON.stringify(lib)};
-    process.stdout.write(JSON.stringify(lib[${JSON.stringify(fn)}](...${JSON.stringify(args)}) ?? null));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (fn, ...args) =>
+  callEsm(path.join(root, 'tools/ci/fix-proof-lib.mjs'), fn, args, { undefinedAsNull: true });
 
 describe('what counts as a test', () => {
   test.each([

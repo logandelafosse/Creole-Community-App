@@ -3,20 +3,12 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 
-function call(file, fn, ...args) {
-  const mod = path.join(root, file);
-  const code = `import * as m from ${JSON.stringify(mod)};
-    const out = m[${JSON.stringify(fn)}](...${JSON.stringify(args)});
-    process.stdout.write(JSON.stringify(out === undefined ? null : out));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (file, fn, ...args) =>
+  callEsm(path.join(root, file), fn, args, { undefinedAsNull: true });
 
 const migration = `
 create function groups.leave(account uuid, "group" uuid) returns void language plpgsql as $$

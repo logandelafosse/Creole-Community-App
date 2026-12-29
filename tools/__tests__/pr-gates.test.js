@@ -2,21 +2,12 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 const rules = path.join(root, '.agents/scripts/lib/pr-rules.mjs');
 
-// The rules are ESM; run them in a child Node process and return the JSON result.
-function call(fn, ...args) {
-  const code = `import * as r from ${JSON.stringify(rules)};
-    const out = r[${JSON.stringify(fn)}](...${JSON.stringify(args)});
-    process.stdout.write(JSON.stringify(out === undefined ? null : out));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (fn, ...args) => callEsm(rules, fn, args, { undefinedAsNull: true });
 
 const tree = [
   'packages/a/src/a.test.ts',

@@ -2,20 +2,6 @@
 begin;
 select plan(52);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- Run `sql` as the role that runs migrations, with `account` as auth.uid(),
 -- the way a definer function called by that member sees it.
 create function pg_temp.as_claims(account uuid, sql text) returns text
@@ -39,7 +25,7 @@ create function pg_temp.post(
   photos uuid[] default null, lang text default 'en', link text default null
 ) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => %L,
        text => %L, photo_ids => %L, link => %L, "group" => %L)',
     acting_as, lang, body, photos, link, grp))
@@ -48,13 +34,13 @@ $$;
 -- get_post's refusal (reason and group id); a delete ('ok' or the error); how
 -- many rows of the table itself the account sees for the post.
 create function pg_temp.why(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(unavailable, group_id)::text from api.get_post(%L)', post)) $$;
 create function pg_temp.del(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.delete_post(%L)) x', post)) $$;
 create function pg_temp.table_rows(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from content.posts where post_id = %L', post)) $$;
 
 -- What post_snapshot gives each viewer: 'snap' or '-'.
@@ -69,7 +55,7 @@ $$;
 -- What a viewer gets on both read paths: the view, then get_post.
 create function pg_temp.sees(account uuid, post uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce((select ''view'' from content.posts_visible where post_id = %1$L), ''-'')
        || ''/'' || (select coalesce(unavailable, ''post'') from api.get_post(%1$L))', post))
 $$;
@@ -131,7 +117,7 @@ select is(pg_temp.matrix(:'viewers_v', :'pubpost_id'),
   array['view/post', 'view/post', 'view/post', '-/gone', '-/gone', '-/gone', 'view/post'],
   'a public post: everyone but those blocked either way and the muter');
 select is(
-  pg_temp.as_account(:'n_id', format(
+  tests.as_account(:'n_id', format(
     'select group_id::text from api.get_post(%L)', :'privpost_id')),
   :'priv_id', 'private_group comes with the group id');
 select is(pg_temp.table_rows(:'n_id', :'privpost_id'), '0',
@@ -149,14 +135,14 @@ select is(
     'select coalesce(unavailable, ''post'') from content.get_post(%L, %L)', :'a_id', :'pubpost_id')),
   'kv:forbidden', 'get_post answers only for the caller');
 select is(
-  pg_temp.as_account(:'n_id', format(
+  tests.as_account(:'n_id', format(
     'select row(text, author_actor_id)::text from api.get_post(%L)', :'privpost_id')),
   '(,)', 'an unavailable post carries no content');
 
 -- Held ---------------------------------------------------------------------------
 insert into moderation.word_filter (term, list) values ('zzheld', 'hold');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select row(state, reason)::text from api.create_post(acting_as => %L,
        content_language => ''en'', text => ''zzheld words'')', :'aa_id')),
   '(held,held_term)', 'a held term holds the post and says why');
@@ -176,7 +162,7 @@ select is(pg_temp.snaps(array[:'a_id', :'m_id']::uuid[], :'heldpriv_id'), array[
 select tests.make_member() as id \gset w_
 insert into moderation.sanctions (account_id, kind) values (:'w_id', 'warning');
 select is(
-  pg_temp.as_account(:'w_id', format(
+  tests.as_account(:'w_id', format(
     'select row(state, reason)::text from api.create_post(acting_as => %L,
        content_language => ''en'', text => ''Hello'')', actors.actor_of(:'w_id'))),
   '(held,held_for_review)', 'a low trust tier holds the post for review');
@@ -213,7 +199,7 @@ select is(
   row(:'page_id'::uuid, :'m_id'::uuid)::text,
   'a member posts as a page they manage; the row records the account behind it');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select row(author_actor_id, mine)::text from api.get_post(%L)', :'pagepost_id')),
   row(:'page_id'::uuid, true)::text, 'get_post shows the page as author');
 
