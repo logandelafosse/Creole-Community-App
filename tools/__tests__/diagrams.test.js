@@ -13,7 +13,9 @@ const MEDIA = 'packages/media/src/index.ts';
 
 const now = staleDiagrams(root);
 /** What a change adds, so a diagram that is out of date already fails only the first test. */
-const after = (changes) => staleDiagrams(root, changes).filter((line) => !now.includes(line));
+const added = (changes) => staleDiagrams(root, changes).filter((line) => !now.includes(line));
+/** The same without the patterns page, which draws much of the same code a second time. */
+const after = (changes) => added(changes).filter((line) => !line.startsWith('docs/patterns.md:'));
 const swap = (file, from, to) => {
   const text = read(file);
   expect(text).toContain(from);
@@ -34,6 +36,13 @@ test('a new version of a database function asks for a look at its diagram only',
   ]);
   expect(after({ [NEXT]: `-- ${sql('select true')}` })).toEqual([]);
   expect(after({ [NEXT]: `/* ${sql('select true')} */` })).toEqual([]);
+});
+
+test('a change names every page that shows the code', () => {
+  expect(added({ [NEXT]: 'drop function messaging.may_join(text);' })).toEqual([
+    expect.stringMatching(/^docs\/architecture\.md:/),
+    expect.stringMatching(/^docs\/patterns\.md:/),
+  ]);
 });
 
 test('a dropped or renamed source is named', () => {

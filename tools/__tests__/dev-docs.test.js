@@ -10,6 +10,7 @@ const DOCS = [
   'README.md',
   'docs/getting-started.md',
   'docs/architecture.md',
+  'docs/patterns.md',
   'docs/integrations.md',
   'docs/data-and-security.md',
   'docs/deployment.md',
