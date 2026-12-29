@@ -57,8 +57,8 @@ select actors.actor_of(:'o_id') as id \gset oa_
 select is(
   (select string_agg(column_name::text, ',' order by column_name::text)
    from information_schema.columns where table_schema = 'sources' and table_name = 'articles'),
-  'article_id,author,created_at,external_id,headline,image_url,post_id,published_at,section,'
-  'source_key,teaser,updated_at,url',
+  'article_id,author,created_at,external_id,headline,image_url,language,pair_key,'
+  'pair_number,post_id,published_at,section,source_key,teaser,updated_at,url,withdrawn_at,withdrawn_in_feed',
   'articles hold metadata only: no column for the body');
 select has_table('sources', 'sync_state', 'sync_state exists');
 select is(

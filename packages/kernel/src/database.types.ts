@@ -678,6 +678,11 @@ export type Database = {
               "past": number,"skipped": number,"synced": number
             }[]
                            },
+"sync_feed":
+{ Args: { "error"?: string,"etag"?: string,"feed_id": string,"items": Json,"last_modified"?: string,"not_modified"?: boolean }; Returns: {
+              "ingested": number,"skipped": number,"unchanged": number,"updated": number
+            }[]
+                           },
 "sync_source":
 { Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
               "ingested": number,"skipped": number,"unchanged": number,"updated": number
