@@ -146,6 +146,8 @@ Most new values take effect without a new app version. The exceptions are `conte
 
 If you raise a limit on photos, posts, or page claims, also raise `moderation.limit_photo_new`, `moderation.limit_photo_standard`, and `moderation.limit_photo_low`, the number of photos an account can upload in a day.
 
+The table refuses a value of another kind, such as text where there was a number, and a time zone that doesn't exist. The error is `kv:invalid`, its detail says what is wrong, and the setting stays as it was.
+
 Limits for health checks are in `ops.expectations`. Change those with a migration.
 
 ## Add a job, a queue, or a sync
