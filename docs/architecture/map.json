@@ -1,0 +1,87 @@
+{
+  "$comment": "The words on docs/architecture/map.md that the code can't give: what each timed job and each outside service is for. `hosts` are the addresses that code calls or opens for a service, and `links` are addresses it only shows. `npm run map` says what is missing.",
+  "links": {
+    "github.com": "The link to the runbook in an alert"
+  },
+  "jobs": {
+    "kv-delete-account": "Erases accounts whose waiting period is over",
+    "kv-dispatch-events": "Delivers what happened to notifications, screening and pushes",
+    "kv-events-reminders": "Reminds people of events that start soon",
+    "kv-feedback-erase": "Erases a deleted account's feedback from the private repository",
+    "kv-feedback-prune": "Deletes feedback details that are past their time",
+    "kv-health-watch": "Reads the health checks, and raises an alert when one fails",
+    "kv-identity-cleanup-pending": "Removes sign-ups that nobody finished",
+    "kv-media-cleanup": "Deletes uploads that nothing uses",
+    "kv-moderation-end-suspensions": "Lets members back in when their suspension is over",
+    "kv-moderation-expire-evidence": "Deletes the copies in old reports",
+    "kv-moderation-prune-rate-counters": "Deletes old counts of who did how much",
+    "kv-notifications-prune": "Deletes old notifications",
+    "kv-ops-prune": "Deletes old job records, daily figures and delivered events",
+    "kv-ops-sli-daily": "Works out yesterday's service figures",
+    "kv-photo-backup": "Copies new photos to a second company",
+    "kv-screening-sweep": "Screens posts and comments that were missed",
+    "kv-send-push": "Sends pushes that were missed",
+    "kv-sources-sync": "Starts the outside feeds that are due"
+  },
+  "services": {
+    "Apple sign-in": {
+      "what": "Signing in, and ending the link when an account is deleted",
+      "hosts": ["appleid.apple.com"],
+      "usedBy": ["apple-token", "delete-account", "packages/identity"]
+    },
+    "Google sign-in": {
+      "what": "Signing in",
+      "usedBy": ["packages/identity"]
+    },
+    "Calendars": {
+      "what": "Adding an event to a person's own calendar",
+      "hosts": ["calendar.google.com"],
+      "usedBy": ["packages/events"]
+    },
+    "Backblaze": {
+      "what": "The second copy of photos",
+      "hosts": ["api.backblazeb2.com"],
+      "usedBy": ["photo-backup"]
+    },
+    "OpenAI moderation": {
+      "what": "Screening posts and comments for harmful text",
+      "hosts": ["api.openai.com"],
+      "usedBy": ["screen-content"]
+    },
+    "Expo push": {
+      "what": "Sending push notifications to phones",
+      "hosts": ["exp.host"],
+      "usedBy": ["send-push", "packages/notifications"]
+    },
+    "ntfy": {
+      "what": "Alerts on the operator's phone",
+      "hosts": ["ntfy.sh"],
+      "usedBy": ["health-watch"]
+    },
+    "GitHub": {
+      "what": "The private repository that receives feedback",
+      "hosts": ["api.github.com"],
+      "usedBy": ["send-feedback", "feedback-erase"]
+    },
+    "Outside feeds": {
+      "what": "News, events and learning resources from Jou Jòrdi and Nouzòt",
+      "usedBy": ["sync-sources"]
+    },
+    "Linked web pages": {
+      "what": "The title and picture of a link in a post",
+      "usedBy": ["unfurl-link"]
+    },
+    "Sentry": {
+      "what": "Crashes, errors and service figures",
+      "usedBy": ["apps/mobile", "health-watch"]
+    },
+    "Email": {
+      "what": "Sign-in codes, sent by Supabase",
+      "usedBy": ["packages/identity"]
+    },
+    "App store age signals": {
+      "what": "Checking that a person is an adult",
+      "usedBy": ["packages/identity"]
+    }
+  }
+}

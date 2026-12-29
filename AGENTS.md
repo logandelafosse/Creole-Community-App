@@ -28,7 +28,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 - `packages/ui`: the UI kit. `packages/catalogs`: string catalogs (English source).
 - `supabase/migrations/`, `supabase/tests/` (pgTAP), `supabase/functions/` (Edge Functions).
 - `README.md` and the pages directly in `docs/` (all but `testing.md`): docs for outside developers, in the Google developer documentation style. Update them in the PR that changes what they describe; `tools/__tests__/dev-docs.test.js` checks their links and paths.
-- `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map.
+- `docs/adr/`: decisions. `docs/agents/`: domain rules, SQL conventions, Edge Function layout (`functions.md`), tracker rules, session facts. `docs/architecture/layers.json`: the layer map. `docs/architecture/map.md`: the whole app, drawn from the code.
 
 ## Read and write paths
 
@@ -101,6 +101,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 | `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
 | `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
 | `npm run types:gen` | `database.types.ts` and `docs/security/access-rules.md` (who can see and do what) from the branch's migrations, on this machine (no Docker needed); `pr-ready` checks both. `types:pull` takes the types from the branch's CI `db` job instead. Never edit either file by hand |
+| `npm run map` | `docs/architecture/map.md`, the whole app on one page, from the code. A new package or Edge Function needs a row in `docs/architecture.md`; a new timed job or outside service, an entry in `docs/architecture/map.json`. `npm test` fails until then |
 
 `docs/testing.md` lists every check and its CI job.
 
