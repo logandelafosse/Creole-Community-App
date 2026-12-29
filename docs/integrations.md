@@ -241,8 +241,8 @@ The web app sends no reports: Sentry would add more than half to what a browser 
 Every five minutes, the `health-watch` function reads the project's health checks and tells the operator when one starts to fail.
 
 - **Service:** [ntfy](https://ntfy.sh/), for notifications on the operator's phone, and [Sentry](https://sentry.io/), for email, for noticing that the checks stopped running, and for charts of how often things work.
-- **Data it receives:** the names of the failing checks, short codes, and counts. Sentry also gets daily totals, such as how many event reminders went out on time. No member data: only the numbers and words on a fixed list can be sent.
-- **Code:** `supabase/functions/health-watch/`. The fixed list is in `supabase/functions/_shared/sentry.ts`.
+- **Data it receives:** the names of the failing checks, short codes, and counts. Sentry also gets daily totals, such as how many event reminders went out on time, and whether our own robots could sign in, load Home, and block each other. No member data: only the numbers and words on a fixed list can be sent.
+- **Code:** `supabase/functions/health-watch/` and `supabase/functions/robot-check/`. The fixed list is in `supabase/functions/_shared/sentry.ts`.
 - **Settings:** the function secrets `KV_ENVIRONMENT`, `KV_NTFY_TOPIC`, `KV_NTFY_TOKEN`, and `KV_SENTRY_DSN`. See [Alerts](runbook/alerts.md#turning-alerts-on).
 - **Status:** on for the dev project, with Sentry only. Each service is off until its secret is set.
 

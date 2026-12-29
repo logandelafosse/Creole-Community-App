@@ -9,6 +9,10 @@
 // sends (@sentry/core, metrics/envelope). It adds up counters and has no way to replace
 // one, so whoever sends a counter must not send it twice.
 
+import type { Logger } from './log.ts';
+import type { Post } from './post.ts';
+import { err, ok, type Result } from './result.ts';
+
 export interface Dsn {
   origin: string;
   project: string;
@@ -43,13 +47,62 @@ export function envelope(...lines: unknown[]): string {
 /** The rows of ops.slis; a new one is added in both places. */
 const GOALS = ['outbox_fresh', 'reminders_on_time', 'screening_timely'] as const;
 
+/** What a person comes to do (monitoring plan, "The stories"). */
+export const STORIES = ['sign_in', 'home', 'block'] as const;
+export type Story = (typeof STORIES)[number];
+
+/** refused: a rule did its job, such as a daily limit. It counts neither way. */
+export const OUTCOMES = ['worked', 'failed', 'refused'] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+/** Why a story didn't work. storyCode() makes any other code `other`. */
+const STORY_CODES = [
+  'none',
+  'other',
+  'empty',
+  'forbidden',
+  'gone',
+  'invalid',
+  'leak',
+  'network',
+  'not_active',
+  'not_found',
+  'not_seen',
+  'rate_limited',
+  'retry',
+  'rules_not_accepted',
+  'timeout',
+  'unauthenticated',
+  'unknown',
+] as const;
+
+export function storyCode(code: string): string {
+  return (STORY_CODES as readonly string[]).includes(code) ? code : 'other';
+}
+
+const SOURCES = ['robot'] as const;
+
 const METRICS = {
   /** Events of one goal that met it, and all of them, for one day (api.take_sli_days). */
   'goal.good': { type: 'counter', words: { goal: GOALS } },
   'goal.total': { type: 'counter', words: { goal: GOALS } },
   /** Health checks failing at this run of health-watch. */
   'health.failing': { type: 'gauge', words: {} },
-} as const;
+  /** One try of one story. */
+  story: {
+    type: 'counter',
+    words: { story: STORIES, outcome: OUTCOMES, code: STORY_CODES, source: SOURCES },
+  },
+  /** How long a story that worked took, in milliseconds. */
+  'story.time': {
+    type: 'distribution',
+    unit: 'millisecond',
+    words: { story: STORIES, source: SOURCES },
+  },
+} as const satisfies Record<
+  string,
+  { type: string; unit?: string; words: Record<string, readonly string[]> }
+>;
 
 /** What KV_ENVIRONMENT may be; anything else goes as unknown. */
 const ENVIRONMENTS = ['dev', 'prod'];
@@ -90,6 +143,7 @@ export function metricsEnvelope(
     trace_id,
     name,
     type: METRICS[name].type,
+    ...('unit' in METRICS[name] ? { unit: METRICS[name].unit } : {}),
     value,
     attributes: {
       'sentry.environment': text(ENVIRONMENTS.includes(environment) ? environment : 'unknown'),
@@ -102,4 +156,34 @@ export function metricsEnvelope(
     content_type: 'application/vnd.sentry.items.trace-metric+json',
   };
   return { body: envelope({ sent_at: now.toISOString() }, item, { version: 2, items }), refused };
+}
+
+export interface MetricsSender {
+  /** null when KV_SENTRY_DSN can't be read. */
+  dsn: Dsn | null;
+  environment: string;
+  /** Names the sender, such as nouzot-health-watch. */
+  client: string;
+  post: Post;
+  log: Logger;
+}
+
+/** Sends the listed numbers. not_listed: the rest was sent, and some may not be. */
+export async function sendMetrics(
+  { dsn, environment, client, post, log }: MetricsSender,
+  metrics: readonly Metric[],
+  now: Date,
+): Promise<Result<null>> {
+  if (!dsn) return err('bad_dsn');
+  const { body, refused } = metricsEnvelope(metrics, environment, now);
+  if (refused > 0) log('error', 'metrics_not_listed', { refused });
+  if (body === null) return refused > 0 ? err('not_listed') : ok(null);
+  const sent = await post(
+    'sentry_metrics',
+    envelopeUrl(dsn),
+    envelopeHeaders(dsn, client),
+    body,
+    'metrics_not_sent',
+  );
+  return sent.ok && refused > 0 ? err('not_listed') : sent;
 }

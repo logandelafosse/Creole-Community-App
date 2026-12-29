@@ -41,6 +41,14 @@ export function memberClient(env: Env, authorization: string) {
   });
 }
 
+/** A client with the public key and no account, as the app has before someone signs in. */
+export function visitorClient(env: Env) {
+  return createClient(requireEnv(env, 'SUPABASE_URL'), requireEnv(env, 'SUPABASE_ANON_KEY'), {
+    db: { schema: 'api' },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 export function callerDeps(env: Env, client: ServiceClient): CallerDeps {
   return {
     cronSecret: env.get('KV_CRON_SECRET'),
