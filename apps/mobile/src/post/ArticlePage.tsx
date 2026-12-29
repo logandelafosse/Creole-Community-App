@@ -83,13 +83,16 @@ function Page({ url, onOutsideLink, onFailed }: ArticlePageProps) {
     if (!back || done.current.wentBack) return onFailed('failed');
     done.current.wentBack = true;
     left.current = site;
+    clearTimeout(backTimer.current);
     backTimer.current = setTimeout(() => onFailed('failed'), BACK_MS);
     view.current?.goBack();
   };
 
-  // Once a page shows, only the publisher's own error takes its place.
+  // Once a page shows, only the publisher's own error takes its place. False for another's.
   const failedAt = (at: string, why: 'offline' | 'failed') => {
-    if (!landed.current || pageLink(at, source.uri) === 'inside') onFailed(why);
+    const ours = !landed.current || pageLink(at, source.uri) === 'inside';
+    if (ours) onFailed(why);
+    return ours;
   };
 
   // Android's Back button: back in the page first, then out of the screen. Only while this
@@ -143,8 +146,12 @@ function Page({ url, onOutsideLink, onFailed }: ArticlePageProps) {
           landed.current = true;
           setLoading(false);
         }}
-        onError={({ nativeEvent: e }) => failedAt(e.url, isOffline(e) ? 'offline' : 'failed')}
-        onHttpError={({ nativeEvent: e }) => failedAt(e.url, 'failed')}
+        onError={(event) => {
+          const e = event.nativeEvent;
+          // Else the package draws its own error panel over the page.
+          if (!failedAt(e.url, isOffline(e) ? 'offline' : 'failed')) event.preventDefault();
+        }}
+        onHttpError={({ nativeEvent: e }) => void failedAt(e.url, 'failed')}
         // The phone ended the page's process, for memory: it would stay blank.
         onRenderProcessGone={() => onFailed('failed')}
         onContentProcessDidTerminate={() => onFailed('failed')}

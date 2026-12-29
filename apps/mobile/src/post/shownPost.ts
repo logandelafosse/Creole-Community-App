@@ -46,14 +46,17 @@ export type Story<T> = {
 /**
  * The article on its own screen, null for any other post. It starts in the
  * version for the app's language and keeps to it until the reader picks
- * another, so that a refresh never puts another page under them.
+ * another, so that a refresh never puts another page under them, not even one
+ * that no longer has that version.
  */
 export function useStory<T extends Post>(post: T | null): Story<T> | null {
   const reader = useUiLanguage();
-  const [language, setLanguage] = useState<ContentLanguage | null>(null);
+  const [open, setOpen] = useState<ShownVersion | null>(null);
   const article = useMemo(() => post && articleOf(post), [post]);
   if (!post || !article) return null;
-  const shown = pickVersion(article, language ?? reader);
-  if (!language && shown.language) setLanguage(shown.language);
+  const setLanguage = (language: ContentLanguage) => setOpen(pickVersion(article, language));
+  const now = pickVersion(article, open?.language ?? reader);
+  const shown = open && now.language !== open.language ? open : now;
+  if (!open && shown.language) setOpen(shown);
   return { article, shown, post: withVersion(post, shown), setLanguage };
 }

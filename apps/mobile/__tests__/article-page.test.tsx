@@ -26,7 +26,10 @@ type PageProps = Record<string, unknown> & {
   onLoadStart: (e: { nativeEvent: { url: string; canGoBack: boolean } }) => void;
   onNavigationStateChange: (s: { canGoBack: boolean }) => void;
   onLoadEnd: () => void;
-  onError: (e: { nativeEvent: { url: string; code: number; description: string } }) => void;
+  onError: (e: {
+    nativeEvent: { url: string; code: number; description: string };
+    preventDefault: () => void;
+  }) => void;
   onHttpError: (e: { nativeEvent: { url: string; statusCode: number } }) => void;
   onRenderProcessGone: () => void;
 };
@@ -109,7 +112,8 @@ const comment = {
   my_reaction: null,
 };
 
-function fake(preview: object = BOTH) {
+function fake(first: object = BOTH) {
+  let preview = first;
   const calls: [string, unknown][] = [];
   /** Calls that find no connection. */
   const failing = new Set<string>();
@@ -128,11 +132,13 @@ function fake(preview: object = BOTH) {
   const me = { actor_id: 'me', kind: 'member', name: 'Ada Broussard', avatar_media_id: null };
   const view = async (name: string) => ok(name === 'my_actors' ? [me] : []);
   const sent = (name: string) => calls.filter(([n]) => n === name).map(([, args]) => args);
-  return { client: { rpc, view } as unknown as Client, sent, failing };
+  /** What the server says of the article from now on. */
+  const serve = (next: object) => void (preview = next);
+  return { client: { rpc, view } as unknown as Client, sent, failing, serve };
 }
 
 async function open({ preview = BOTH as object, read = true } = {}) {
-  const { client, sent, failing } = fake(preview);
+  const { client, sent, failing, serve } = fake(preview);
   const nav = { onBack: jest.fn(), onOpenAuthor: jest.fn(), onDeleted: jest.fn() };
   if (read) openFromCard('p1');
   const view = await render(
@@ -142,7 +148,7 @@ async function open({ preview = BOTH as object, read = true } = {}) {
     </>,
   );
   await screen.findByText(read && !('withdrawn' in preview) ? 'Parish Paper' : /^Headline/);
-  return { sent, nav, view, failing };
+  return { sent, nav, view, failing, serve };
 }
 
 /** The page shows this address: as Android tells it, when it replaces the page before. */
@@ -170,8 +176,14 @@ const page = () => {
   return mockPage;
 };
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
-const fail = (code: number, description = '', url = '') =>
-  act(async () => page().onError({ nativeEvent: { url, code, description } }));
+/** Answers whether the package was told not to draw its own error panel. */
+async function fail(code: number, description = '', url = '') {
+  const preventDefault = jest.fn();
+  await act(async () =>
+    page().onError({ nativeEvent: { url, code, description }, preventDefault }),
+  );
+  return preventDefault.mock.calls.length > 0;
+}
 /** A finger on the page: whatever the page does next may be the member's doing. */
 const touch = () => fireEvent(screen.getByTestId('web-view'), 'touchStart');
 const HOME = 'https://www.paper.example/en/1';
@@ -376,10 +388,23 @@ describe('a page that shows an address the rule was not asked about, or refused 
     expect(screen.getByText(FAILED)).toBeTruthy();
   });
 
+  test('a site left before another no longer counts against the page once it is back', async () => {
+    await opened();
+    jest.useFakeTimers();
+    await land('https://other.example/', true);
+    await touch();
+    await land('https://third.example/', true);
+    await land(HOME);
+    await act(async () => jest.advanceTimersByTime(5000));
+    jest.useRealTimers();
+    expect(screen.getByTestId('web-view')).toBeTruthy();
+  });
+
   test("another site's error leaves the article; the publisher's own does not", async () => {
     await opened();
     await ask('https://other.example/');
-    await fail(-6, 'net::ERR_CONNECTION_REFUSED', 'https://other.example/');
+    // Else the package draws its own error panel over the article.
+    expect(await fail(-6, 'net::ERR_CONNECTION_REFUSED', 'https://other.example/')).toBe(true);
     await act(async () =>
       page().onHttpError({ nativeEvent: { url: 'https://other.example/', statusCode: 500 } }),
     );
@@ -527,6 +552,22 @@ describe('our bars', () => {
     await pull();
     expect(screen.queryByText(/You seem to be offline/)).toBeNull();
     expect(mockLoads).toHaveLength(1);
+  });
+
+  test('a refresh that no longer has the language being read keeps its page; a tap loads another', async () => {
+    const { serve } = await opened();
+    await press('Comments 1');
+    serve({ ...version('lou'), versions: { lou: version('lou'), fr: version('fr') } });
+    await act(async () =>
+      screen.getByTestId('post-comments').props.refreshControl.props.onRefresh(),
+    );
+    expect(screen.queryByRole('radio', { name: 'English' })).toBeNull();
+    expect(mockLoads).toEqual([HOME]);
+    await press('Close');
+    await press('Open in browser');
+    expect(outside).toHaveBeenCalledWith(HOME);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Kouri-Vini' }));
+    expect(mockLoads).toEqual([HOME, 'https://www.paper.example/lou/1']);
   });
 
   test('opens the page in the browser, and keeps the report menu', async () => {
