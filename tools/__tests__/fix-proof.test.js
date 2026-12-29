@@ -1,4 +1,4 @@
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -96,6 +96,7 @@ describe('the results of a run', () => {
     expect(proof([hung], [passed]).ok).toBe(true);
     expect(proof([hung], [passed, { ...failed, name: 'y' }]).ok).toBe(false);
     expect(proof([hung], [hung]).ok).toBe(false);
+    expect(proof([hung], [{ ...passed, state: 'todo' }]).ok).toBe(false);
   });
 
   test('nothing else is', () => {
@@ -235,6 +236,36 @@ describe('on a small project of its own', () => {
     const { status, out } = check({ ...fixed, 'src/__tests__/once.test.js': once });
     expect(out).toContain("don't pass on the new code");
     expect(status).toBe(1);
+  });
+
+  test('stops when told to, and leaves nothing behind', async () => {
+    const slow = "test('slow', () => new Promise((done) => setTimeout(done, 20_000)), 30_000);\n";
+    git('checkout', '-q', '--detach', 'origin/main');
+    write('src/__tests__/slow.test.js', slow);
+    git('add', '-A');
+    git('commit', '-qm', 'fix');
+    const tmp = path.join(dir, '.git/tmp');
+    fs.mkdirSync(tmp);
+    const env = { ...process.env, TMPDIR: tmp };
+    delete env.GITHUB_EVENT_PATH;
+    // A group of its own, so that the signal reaches Jest too, as Ctrl-C does.
+    const child = spawn(process.execPath, ['tools/ci/fix-proof.mjs'], {
+      cwd: dir,
+      env,
+      detached: true,
+      stdio: 'ignore',
+    });
+    const ended = new Promise((resolve) => child.on('exit', resolve));
+    // Both folders are there: the first run has started, or is about to.
+    const ready = () =>
+      fs
+        .readdirSync(tmp)
+        .some((name) => fs.existsSync(path.join(tmp, name, 'now/node_modules/@kv')));
+    while (!ready()) await new Promise((resolve) => setTimeout(resolve, 50));
+    process.kill(-child.pid, 'SIGINT');
+    expect(await ended).toBe(2);
+    expect(fs.readdirSync(tmp).filter((name) => name.startsWith('fix-proof-'))).toEqual([]);
+    expect(git('worktree', 'list').split('\n')).toHaveLength(1);
   });
 
   test('a fix with no test needs a reason', () => {

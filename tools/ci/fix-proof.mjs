@@ -99,11 +99,12 @@ function checkout(name, old) {
   return dir;
 }
 
-// Node hears of a Ctrl-C only between two commands. Listening keeps it alive to clean up.
+// Node hears of a signal only while it waits, so `run` waits a moment after each command. Listening
+// keeps it alive to clean up.
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (stopping = true));
 
-function run(command, args, cwd, env = {}) {
+async function run(command, args, cwd, env = {}) {
   const res = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
@@ -112,6 +113,7 @@ function run(command, args, cwd, env = {}) {
     timeout: 5 * 60_000,
     env: { ...process.env, ...env },
   });
+  await new Promise((resolve) => setTimeout(resolve, 5));
   const late = res.error?.code === 'ETIMEDOUT';
   if (stopping || (!late && ['SIGINT', 'SIGTERM'].includes(res.signal)))
     throw new Error('Stopped.');
@@ -126,19 +128,19 @@ const tookTooLong = (file) => ({ file, state: 'hung', why: 'still running after 
 // Databases of this run alone: another branch may be checked on the same server at the same time.
 const databases = [];
 let server = process.env.DATABASE_URL;
-function database(dir) {
+async function database(dir) {
   const known = databases.find((d) => d.dir === dir);
   if (known) return known.url;
   if (!server) {
     // Started from the caller's folder: without Docker, up.sh keeps the server's files beside itself.
     const name = `kv_fix_${process.pid}_server`;
-    const started = run('bash', ['scripts/db/up.sh'], root, { KV_DB_NAME: name });
+    const started = await run('bash', ['scripts/db/up.sh'], root, { KV_DB_NAME: name });
     server = /export DATABASE_URL='([^']+)'/.exec(started.stdout)?.[1];
     databases.push({ name });
   }
   const name = `kv_fix_${process.pid}_${path.basename(dir)}`;
   databases.push({ name });
-  const up = run('bash', ['scripts/db/up.sh'], dir, {
+  const up = await run('bash', ['scripts/db/up.sh'], dir, {
     KV_DB_NAME: name,
     ...(server ? { DATABASE_URL: server } : {}),
   });
@@ -151,14 +153,28 @@ function database(dir) {
   return url;
 }
 
+async function eachFile(list, results) {
+  const all = [];
+  for (const file of list) all.push(await results(file));
+  return all.flat();
+}
+
 const RUNNERS = {
-  jest(dir, list) {
+  async jest(dir, list) {
     const out = path.join(temp, 'jest.json');
     fs.rmSync(out, { force: true });
     const reporter = path.join(root, 'tools/ci/fix-proof-reporter.js');
-    const res = run(
+    const res = await run(
       path.join(dir, 'node_modules/.bin/jest'),
-      ['--ci', `--reporters=${reporter}`, '--runTestsByPath', ...list],
+      // In one process, which the time limit can stop, and without waiting for a forgotten timer.
+      [
+        '--ci',
+        '--runInBand',
+        '--forceExit',
+        `--reporters=${reporter}`,
+        '--runTestsByPath',
+        ...list,
+      ],
       dir,
       { FIX_PROOF_OUT: out },
     );
@@ -169,41 +185,45 @@ const RUNNERS = {
     if (!fs.existsSync(out)) throw new Error(`Jest gave no result:\n${res.stderr.slice(-2000)}`);
     return readJest(JSON.parse(fs.readFileSync(out, 'utf8')), dir);
   },
-  database(dir, list) {
-    const url = database(dir);
-    return list.flatMap((file) => {
+  async database(dir, list) {
+    const url = await database(dir);
+    return eachFile(list, async (file) => {
       const args = [url, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-f', file];
-      const res = run('psql', args, dir);
+      const res = await run('psql', args, dir);
       return res.late ? tookTooLong(file) : readTap(`${res.stdout}\n${res.stderr}`, file);
     });
   },
-  functions(dir, list) {
+  async functions(dir, list) {
     const cwd = path.join(dir, 'supabase/functions');
-    return list.flatMap((file) => {
+    return eachFile(list, async (file) => {
       const args = ['test', '--no-check', '--allow-read=.', '--reporter=tap'];
-      const res = run('deno', [...args, path.relative('supabase/functions', file)], cwd);
+      const res = await run('deno', [...args, path.relative('supabase/functions', file)], cwd);
       return res.late ? tookTooLong(file) : readTap(`${res.stdout}\n${res.stderr}`, file);
     });
   },
 };
 
 /** The results of these test files in one of the two folders. */
-const resultsOf = (dir, list) =>
-  Object.entries(RUNNERS).flatMap(([kind, runner]) => {
+async function resultsOf(dir, list) {
+  const all = [];
+  for (const [kind, runner] of Object.entries(RUNNERS)) {
     const mine = list.filter((file) => testKind(file).run === kind);
-    return mine.length ? runner(dir, mine) : [];
-  });
+    if (mine.length) all.push(...(await runner(dir, mine)));
+  }
+  return all;
+}
 
 let proof;
 let problem;
 try {
   const [old, now] = [checkout('old', true), checkout('now', false)];
   const list = tests.map(([, file]) => file);
-  const results = { now: resultsOf(now, list), old: resultsOf(old, list) };
+  const results = { now: await resultsOf(now, list) };
+  results.old = await resultsOf(old, list);
   proof = proofFrom(results);
   if (proof.ok) {
     // Once more on the new code: a test that now fails was upset by the run before it.
-    results.now = resultsOf(now, [...new Set(proof.shown.map((r) => r.file))]);
+    results.now = await resultsOf(now, [...new Set(proof.shown.map((r) => r.file))]);
     proof = proofFrom(results);
   }
 } catch (error) {

@@ -98,7 +98,9 @@ export function proofFrom({ old, now }) {
   const broken = now.filter((r) => ['failed', 'stopped', 'hung'].includes(r.state));
   // Two tests can have one name.
   for (const r of broken) passes.delete(key(r));
-  const whole = (file) => now.some((r) => r.file === file) && !broken.some((r) => r.file === file);
+  const whole = (file) =>
+    now.some((r) => r.file === file && r.state === 'passed') &&
+    !broken.some((r) => r.file === file);
   const shown = old.filter(
     (r) =>
       (r.name && r.state === 'failed' && passes.has(key(r))) ||
