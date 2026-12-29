@@ -223,6 +223,12 @@ $$;`;
     expect(drawn({ [NEXT]: `${made} drop function ops.greet();` })).toBe(now);
   });
 
+  test('a function without quotes around its body hides nothing after it', () => {
+    const sql = `create function ops.sum(a integer) returns integer begin atomic select a; end;
+create or replace function kernel.dispatch_tick() returns void as $$ select 1 $$;`;
+    expect(drawn({ [NEXT]: sql })).not.toContain('j_kv_dispatch_events --> f_dispatch_events');
+  });
+
   test('a drop takes away only the version it names', () => {
     const body = "as $$ begin perform net.http_post(url := base || '/ping'); end $$;";
     const made = `create function ops.greet(a numeric(3, 1), b text default 'x') returns void ${body}`;

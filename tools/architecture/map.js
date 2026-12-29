@@ -159,7 +159,7 @@ function parameters(list) {
 function posts(sql, functions, problems) {
   const bodies = new Map();
   const statement =
-    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*(\([^]*?)\bas\s+(\$\w*\$)([^]*?)\3|\bdrop\s+function\s+(?:if\s+exists\s+)?([^;]*)/gi;
+    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*(\([^;]*?)\bas\s+(\$\w*\$)([^]*?)\3|\bdrop\s+function\s+(?:if\s+exists\s+)?([^;]*)/gi;
   const rest = sql.replace(statement, (all, name, head, tag, body, dropped) => {
     if (name) bodies.set(name.toLowerCase(), { body, count: parameters(head) });
     for (const [, gone, list] of (dropped ?? '').matchAll(/([\w.]+)\s*(\([^)]*\))?(?:,|\s|$)/g)) {
