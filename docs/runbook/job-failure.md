@@ -11,6 +11,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_dispatch_events` | `kv-dispatch-events` | `dispatch-events` | each minute | Notifications, screening, push (see [outbox lag](outbox-lag.md)) |
 | `job_identity_cleanup_pending` | `kv-identity-cleanup-pending` | `identity_cleanup_pending` | 09:15 UTC | Unfinished sign-ups are not removed |
 | `job_media_cleanup` | `kv-media-cleanup` | `media-cleanup` | 09:30 UTC | Unused and never-registered uploads are not deleted |
+| `job_photo_backup` | `kv-photo-backup` | `photo-backup` | 10:00 UTC | New photos get no copy outside Supabase, and old copies are not deleted (see [photo backup](photo-backup.md)) |
 | `job_moderation_prune_rate_counters` | `kv-moderation-prune-rate-counters` | `moderation_prune_rate_counters` | 09:30 UTC | Old rate-limit counters pile up |
 | `job_events_reminders` | `kv-events-reminders` | `events_scan_reminders`, only when it reminds (`skip`) | each minute | Event reminders |
 | `job_moderation_end_suspensions` | `kv-moderation-end-suspensions` | `moderation_end_suspensions` | every 5 minutes | Suspended members are not reinstated on time |
@@ -33,7 +34,7 @@ Run records are kept 90 days (`ops.job_runs_keep_days`), daily SLO figures 13 mo
 
 1. The runs: `select id, started_at, finished_at, status, stats, error from kernel.job_runs where job = '<job_runs name>' order by id desc limit 10;`
 2. The cron ticks: `select status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = '<cron job>') order by start_time desc limit 5;` A SQL job's error is in `return_message`.
-3. Jobs that call a function (`dispatch-events`, `media-cleanup`, `delete-account`, `send-push`, the sweep): the HTTP answer in `net._http_response` and the function's logs in the Supabase dashboard.
+3. Jobs that call a function (`dispatch-events`, `media-cleanup`, `photo-backup`, `delete-account`, `send-push`, the sweep): the HTTP answer in `net._http_response` and the function's logs in the Supabase dashboard.
 4. The job is active: `select jobname, schedule, active from cron.job order by jobname;`
 
 ## Fix

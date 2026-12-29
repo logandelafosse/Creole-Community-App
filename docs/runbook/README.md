@@ -18,6 +18,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `outbox_parked` | Events given up after 8 failed tries (parked) that nobody has put back or acknowledged yet | | any | ticket | [outbox-lag.md](outbox-lag.md) |
 | `job_dispatch_events` | `dispatch-events` runs (each minute) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
 | `job_*` (daily jobs) | `kernel.job_runs` per job | 25 h without a run | 28 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
+| `job_photo_backup` | `photo-backup` runs (10:00 UTC). A run fails too when a photo has had no copy for a day, a copy is days late to be deleted, or a photo is gone from Storage | 25 h without a run | 28 h, or 1 failed run | ticket | [photo-backup.md](photo-backup.md) |
 | `job_feedback_erase` | `feedback-erase` runs (09:10 and 21:10 UTC) | 13 h without a run | 16 h, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_moderation_end_suspensions` | Each 5 minutes | 15 min | 30 min, or 1 failed run | ticket | [job-failure.md](job-failure.md) |
 | `job_send_push` | `send-push` runs (each minute, and after a delivery) | 5 min without a run, or 1 failed run | 10 min, or 3 failed runs in a row | page | [job-failure.md](job-failure.md) |
@@ -54,6 +55,7 @@ Alerts:
 - [Purge failure](purge-failure.md)
 - [Moderation queue too old](moderation-queue.md)
 - [Feedback not sent](feedback.md)
+- [Photo backup fails, or photos are lost](photo-backup.md)
 - [Alerts don't arrive, or need setting up](alerts.md)
 
 Tasks:

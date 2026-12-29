@@ -65,6 +65,7 @@ We do not sell your data.
 - **An outside screening provider** [TODO(owner): provider name] checks the text of new and edited **posts and comments** (including the text of an event you create, which is screened through its announcement post) for harmful content. The text is sent to this provider. **Private messages are never sent to screening.** Until a provider is switched on, no text is sent.
 - **Link previews and outside images.** When you add a link to a post, our server visits that web page to read its title, picture and site name. The page's owner may see a visit from our server. The picture itself is not copied: your phone loads it straight from the other site when a preview, an outside article or a library resource is shown. That site can then see your IP address and your device. The same is true for readers of your post.
 - **Sentry** receives the phone app's crash and error reports (section 1), in the United States. [TODO(owner): confirm that crash reporting is on at launch, that Sentry does not store IP addresses, and how long it keeps reports.]
+- **Backblaze** keeps a backup copy of profile, page, group and post photos, in a private store in the United States. Claim proof photos and feedback screenshots are not copied. [TODO(owner): confirm that the backup is on at launch, and the region.]
 
 [TODO(owner): list any other service added before launch.]
 
@@ -99,7 +100,8 @@ When an account is erased:
 | Sign-in service sessions and audit log; server function logs | Audit log rows naming your account are erased with it. [TODO(owner): how long sessions and logs are kept, and the hosting provider's own logs] |
 | Notifications in your in-app inbox | 90 days |
 | Internal event log | 90 days after an entry has been handled. An entry that could not be handled stays until we fix it. When your account is erased, your account identifier in it is replaced by an empty one |
-| Backups | [TODO(owner): backup period at our hosting plan; confirm with Supabase] |
+| Backup copies of photos | About 15 days after the photo itself is erased, then deleted |
+| Database backups | [TODO(owner): backup period at our hosting plan; confirm with Supabase] |
 
 ## 7. Deleting your account
 
