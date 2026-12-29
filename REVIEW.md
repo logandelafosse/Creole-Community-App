@@ -48,7 +48,7 @@ These words are for the change under review. For a problem that is already on `m
 
 ## Proof
 
-A claim in a PR is backed by a test, a command output, or a screenshot. "Works on my machine" is not proof. UI changes by agents show before and after screenshots, in light and dark, in the PR description, including changes to theme tokens, styles, icons and images (AGENTS.md, Design).
+A claim in a PR is backed by a test, a command output, or a screenshot. The gate checks that each criterion has a proof; the reviewer checks that the proof shows it. "Works on my machine" is not proof. UI changes by agents show before and after screenshots, in light and dark, in the PR description, including changes to theme tokens, styles, icons and images (AGENTS.md, Design).
 
 ## Paths that need a person
 

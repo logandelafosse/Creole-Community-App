@@ -15,7 +15,7 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 | Edge Functions: `deno lint`, `deno check`, `deno test` | `cd supabase/functions && deno lint && deno test --allow-read=.` | `functions` |
 | Secret scan of the history of `main` and the pull request (gitleaks) | `gitleaks git --config .gitleaks.toml --ignore-gitleaks-allow --log-opts="--full-history --remerge-diff --text HEAD --" .` | `secrets` |
 | Local Supabase stack starts, signs up end to end, and posts photos in the web app with real Storage (when config, seed, migrations, `tools/local/` or the photo code change) | `npm run local:start`, then the commands at the top of `tools/local/e2e.mjs` and `tools/local/photos.mjs` | `local-stack` (own workflow), not required |
-| PR shape, judged by `main`'s copy of the gates: template headings, UI evidence, design line, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
+| PR shape, judged by `main`'s copy of the gates: template headings, a proof for each acceptance criterion, UI evidence, design line, production and test line limits | `npm run pr-gates -- --body-file pr.md` | `pr-gates` (own workflow) |
 | The owner's approval, for the changes in [Changes that wait for the owner](agents/owner-review.md) | `npm run pr-gates` says whether a change waits | `owner-review` (own workflow) |
 | Refusal coverage and query-plan coverage (`tools/db/check-refusals.mjs`, `tools/db/check-plan-coverage.mjs`) | `npm run lint:db` (part of `npm run lint`) | `lint` |
 | Sign-up and the core journeys on an Android emulator (Maestro), not required | see [Device tests](#device-tests) | `smoke` (own workflow) |
@@ -103,6 +103,7 @@ Shown text comes from `packages/catalogs/en.json` through `<Term>`, `term()` or 
 The production line limit is 1,000 changed lines in `apps/`, `packages/` and `supabase/` (generated files and tests excluded), with a warning over 250; test lines there have a limit of 2,000. Change them in `.agents/scripts/lib/pr-rules.mjs`.
 - Locally the base is the branch this one is stacked on, if any (the closest unmerged remote branch in its history), else `origin/main`; `--base` overrides it. In CI it is the PR's base.
 - In Claude Code, a hook (`.agents/scripts/hook-pr-description.mjs`) runs the same gates on the description before the PR opens, and refuses the call when one would fail. When it cannot read the description from the call, CI decides.
+- Each row under `## Acceptance` needs a proof that a reviewer can open or run again: a file that is on the branch or a command and what it printed, in backticks, a link, or `By hand:` with what was done and seen. `npm run pr-ready` alone doesn't count, because every pull request runs it. The owner's form has the same table as `## End goal`, in plain words.
 - An agent PR that changes UI needs a `Design:` line naming the part of `docs/design/README.md` it follows.
 - Dependabot PRs skip the template, UI evidence and design checks; the line limits still apply.
 - `npm run restack -- <parent-branch>` moves a stacked branch onto `main` after its parent merged. It refuses a dirty tree rather than stash.

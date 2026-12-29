@@ -104,7 +104,7 @@ Qualified speakers supply that text. If you're one and want to help, open an iss
 
 1. Push your branch to your fork, and open a pull request against `main`.
 2. Use a title like the ones in the history, such as `feat(content): offer Spanish as the language of a post or event`.
-3. Fill in every section of the template. A check fails if one is empty. In the comment at the top, put your GitHub issue number.
+3. Fill in every section of the template. A check fails if one is empty, or if a row under **Acceptance** has no proof. In the comment at the top, put your GitHub issue number.
 4. If members can see the change, add screenshots from before and after, in light and dark mode, under **Verification**. For a tool that takes them, see [UI screenshots](testing.md#ui-screenshots).
 
 Keep pull requests small, with one topic in each. A check warns above 250 changed lines of production code and fails above 1,000. Test code has its own limit of 2,000 lines.

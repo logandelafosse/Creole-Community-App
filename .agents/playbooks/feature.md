@@ -7,7 +7,7 @@ when: A change adds or changes something a member, a moderator or another module
 
 Read "Using a playbook" in `docs/agents/pstack.md` first.
 
-- **Before** "Trace the affected subsystem" write the acceptance criteria from the issue, each as something a test or a screenshot can show. If the issue has none, propose them in the brief before any code.
+- **Before** "Trace the affected subsystem" write the acceptance criteria from the issue, each as something a test or a screenshot can show. If the issue has none, propose them in the brief before any code. They become the rows of the `## Acceptance` table.
 - **After** "Trace the affected subsystem" name which of the five invariants (`AGENTS.md`) the change touches, and which layer it belongs to (`docs/architecture/layers.json`).
 - **In** "for the shape" skip `architect` when the change follows a pattern the repo already has: a migration (`add-migration`), a module (`add-module`), a subject type (`add-subject-type`). Use that skill instead.
 - **Replace** "Delegate code-writing to a subagent" with one `coding-specialist` per issue. It writes the tests from the acceptance criteria first and shows them failing once. No `arena` unless the coordinator asks for one. If the change would pass about 600 production lines, split the issue first.

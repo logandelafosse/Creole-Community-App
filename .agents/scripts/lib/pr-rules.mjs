@@ -1,5 +1,5 @@
 // PR shape rules. Change limits here only.
-import { describeKinds, ownerKinds, ownerTemplateProblems } from './owner-review.mjs';
+import { describeKinds, ownerKinds, ownerTemplateProblems, says } from './owner-review.mjs';
 import {
   PRODUCTION_DIRS,
   isGeneratedPath,
@@ -16,6 +16,7 @@ export const TEST_LINE_LIMIT = 2000;
 export const REQUIRED_HEADINGS = [
   'Why',
   'What changed',
+  'Acceptance',
   'Scope',
   'Tradeoffs',
   'Blast Radius',
@@ -85,17 +86,125 @@ function sections(body) {
 
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').trim();
 
-export function checkTemplate(body) {
+// A heading, a quote, a list or a folded part.
+const NEW_BLOCK = /^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s|<\/?details|<\/?summary)/i;
+
+const cellsOf = (line) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
+
+/**
+ * The filled rows of the tables with a column "Proof", as { criterion, proof, tooMany }, and `stray`:
+ * the first row that belongs to no such table, which would otherwise go unread.
+ */
+function provenRows(section) {
+  // What stands in a code block is no table.
+  const lines = section.replace(/^ *(```|~~~)[^]*?^ *\1.*$/gm, '').split(/\r?\n/);
+  const isRule = (line = '') =>
+    line.includes('|') && cellsOf(line).every((cell) => /^:?-+:?$/.test(cell));
+  const found = [];
+  let stray;
+  for (let i = 0; i < lines.length; i++) {
+    const header = cellsOf(lines[i]);
+    const starts = isRule(lines[i + 1]) && lines[i].includes('|');
+    const proof = starts ? header.findIndex((cell) => /^\W*proofs?\b/i.test(cell)) : -1;
+    if (proof === -1) {
+      if (starts || lines[i].trim().startsWith('|')) stray ??= lines[i].trim();
+      continue;
+    }
+    const named = header.findIndex((cell) => /^\W*done when\b/i.test(cell));
+    const criterion = named === -1 ? Math.abs(proof - 1) : named;
+    // As on GitHub, a table ends at an empty line or where something else starts.
+    for (i++; lines[i + 1]?.trim() && !NEW_BLOCK.test(lines[i + 1]);) {
+      const row = cellsOf(lines[++i]);
+      if (row.some(says)) {
+        found.push({
+          criterion: row[criterion] ?? '',
+          proof: row[proof] ?? '',
+          tooMany: row.length > header.length,
+        });
+      }
+    }
+  }
+  return { found, stray };
+}
+
+const CHECKS_ANYWAY = /\bnpm run (-s |--silent )?pr-ready\b/;
+
+/**
+ * Why a proof shows nothing, or undefined. It points at something a reviewer can open or run again;
+ * whether that shows the criterion is the reviewer's to say. `tree` is every file on the branch.
+ */
+export function proofProblem(proof, tree) {
+  const quoted = [...proof.matchAll(/`([^`]+)`/g)].map(([, text]) => text.trim());
+  const isThere = (text) => {
+    if (text.length > 300) return false;
+    // `./a.test.ts:14`, `a.test.ts#L20` and `a.test.ts › opens` all name a.test.ts.
+    const file = text
+      .replace(/^\.\//, '')
+      .replace(/\s+[›>].*$/s, '')
+      .replace(/(:\d[\d:-]*|#L\d[\dL-]*)$/, '');
+    return file !== '' && tree.some((path) => path === file || path.endsWith(`/${file}`));
+  };
+  const paths = proof
+    .split(/[\s`(),;*"'“”‘’]+/)
+    .filter((word) => word.length <= 300)
+    .map((word) => word.replace(/^_|[._:]+$/g, ''))
+    .filter((word) => /[/.]\w/.test(word));
+  if (/https:\/\/[^\s)]+/.test(proof) || [...quoted, ...paths].some(isThere)) return undefined;
+  const command = quoted.find((text) => /\S\s+\S/.test(text) && !CHECKS_ANYWAY.test(text));
+  if (command && says(proof.replace(command, ''))) return undefined;
+  const seen = /^\W*by hand\W+(.*)$/is.exec(proof)?.[1] ?? '';
+  if (seen.split(/\s+/).filter(says).length >= 4) return undefined;
+  if (command) return "doesn't say what the command printed";
+  if (CHECKS_ANYWAY.test(proof)) return 'is a command that every pull request runs';
+  const missing = quoted.find((text) => /^\S+\.\w{1,5}([:#]\S*)?$/.test(text));
+  if (missing) return `names \`${missing}\`, which isn't on this branch`;
+  return 'points at nothing a reviewer can check';
+}
+
+function acceptanceProblems(section, tree) {
+  const { found, stray } = provenRows(section);
+  if (stray) {
+    return [
+      `"${stray}" under "## Acceptance" is in no table with a column "Proof". Keep the rows in one ` +
+        'table: a header, a line of dashes, and no empty line between rows.',
+    ];
+  }
+  if (!found.length) {
+    return ['"## Acceptance" needs a table with the columns "Done when" and "Proof", filled in.'];
+  }
+  const problems = found.flatMap(({ criterion, proof, tooMany }) => {
+    if (tooMany) return [`The row "${criterion}" has a cell too many. Write a | in a cell as \\|.`];
+    if (!says(criterion)) return ['A row under "## Acceptance" has a proof and no criterion.'];
+    const problem = says(proof) ? proofProblem(proof, tree) : 'is empty';
+    return problem ? [`The proof for "${criterion}" ${problem}.`] : [];
+  });
+  return problems.length
+    ? [
+        ...problems,
+        'A proof is a file on this branch in backticks, a command in backticks and what it ' +
+          'printed, a link, or "By hand:" with what you did and saw.',
+      ]
+    : [];
+}
+
+export function checkTemplate(body, tree) {
   const found = sections(body);
   const problems = [];
   for (const heading of REQUIRED_HEADINGS) {
     const lines = found.get(heading.toLowerCase());
     if (!lines) problems.push(`Missing heading "## ${heading}".`);
-    else if (!stripComments(lines.join('\n'))) problems.push(`"## ${heading}" is empty.`);
+    else if (heading === 'Acceptance') {
+      problems.push(...acceptanceProblems(stripComments(lines.join('\n')), tree));
+    } else if (!stripComments(lines.join('\n'))) problems.push(`"## ${heading}" is empty.`);
   }
   return problems.length
     ? { level: 'error', message: problems.join(' ') }
-    : { level: 'ok', message: 'Template headings present.' };
+    : { level: 'ok', message: 'Every part filled in, and each criterion has a proof.' };
 }
 
 // Screenshots in a PR description: markdown images, <img> tags and linked
@@ -164,10 +273,10 @@ export function checkUiEvidence(body, files, { isAgent }) {
  * A change that waits for the owner is written for him: his own template, filled in. The others may
  * use either form.
  */
-export function checkDescription(body, kinds) {
+export function checkDescription(body, kinds, tree) {
   const problems = ownerTemplateProblems(body);
   if (!kinds.length) {
-    const shorter = checkTemplate(body);
+    const shorter = checkTemplate(body, tree);
     return shorter.level === 'ok' || problems.length ? shorter : OWNER_FORM;
   }
   if (!problems.length) return OWNER_FORM;
@@ -210,7 +319,8 @@ export function isDependabot(author = '') {
   return /^dependabot(\[bot\])?$/i.test(author);
 }
 
-export function runGates({ body, files, branch, author, checkBody = true }) {
+/** `tree` is every file on the branch (filesAt in stack.mjs); only a check of the body reads it. */
+export function runGates({ body, files, tree, branch, author, checkBody = true }) {
   const kinds = ownerKinds({ files, body, branch });
   const results = [
     ['Line limit', checkLineLimit(files)],
@@ -231,7 +341,7 @@ export function runGates({ body, files, branch, author, checkBody = true }) {
     return results;
   }
   if (checkBody) {
-    results.push(['Template', checkDescription(body, kinds)]);
+    results.push(['Template', checkDescription(body, kinds, tree)]);
     results.push([
       'UI evidence',
       checkUiEvidence(body, files, { isAgent: isAgentPr({ branch, author }) }),

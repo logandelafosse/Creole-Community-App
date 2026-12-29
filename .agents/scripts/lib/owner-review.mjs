@@ -118,7 +118,7 @@ const stripComments = (text) => (text ?? '').replace(/<!--[^]*?-->/g, '');
 const NOT_AN_ANSWER = /^(tbd|todo|to do|pending|later|unknown|wip|n\/?a|\?+)\W*$/i;
 
 /** Whether somebody wrote something here: a word or a number, and not a stand-in for one. */
-function says(text) {
+export function says(text) {
   const plain = (text ?? '')
     .replace(/&#?\w+;/g, ' ')
     .replace(/[*_`#>|~-]/g, ' ')
