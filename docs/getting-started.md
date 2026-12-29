@@ -70,7 +70,7 @@ This starts Supabase on your computer with every migration applied, so you can s
 
 The local database starts with a few pages and groups, and no posts.
 
-The local stack doesn't run Edge Functions. Notifications, link previews, content screening, feedback, outside feeds, photo cleanup, and account erasure don't work there. To work on a function, run its tests. See [Edge Function tests](testing.md#edge-function-tests).
+`npm run local:start` doesn't run the Edge Functions (`npm run member -- start` does, see [Local app](setup/local.md#use-it-like-a-member-from-the-command-line)). Without them, notifications, link previews, content screening, feedback, outside feeds, photo cleanup, and account erasure don't work. To work on a function, run its tests. See [Edge Function tests](testing.md#edge-function-tests).
 
 The following commands manage the local stack:
 

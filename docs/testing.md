@@ -25,6 +25,15 @@ Every pull request runs the same checks in CI. Run them locally before you open 
 Merge a pull request only when all ten jobs (`lint`, `typecheck`, `i18n`, `test`, `build`, `db`, `functions`, `secrets`, `pr-gates`, `owner-review`) are green, and `fix-proof` too when it's a fix. The first eight run again on `main` after each merge, and every one of those runs finishes, so the history of `main` shows which merge broke something.
 `build` fails if any one of the three platform exports fails; the log names the platform.
 
+## Using the app as a member
+
+`npm run member` runs the web app against a real server on your machine, and an agent or a person can
+use it as any of five members from the command line. A second agent does that for every change to what
+people can do (the `verify-app` skill). It is no check in CI: it finds what nobody wrote a test for, and
+each thing it finds then gets one. `tools/__tests__/member.test.js` keeps its map of features complete:
+a new screen without a feature fails there. It doesn't show how a phone behaves (see
+[Device tests](#device-tests)).
+
 ## Tests that fail at random
 
 A test that fails now and then with nothing wrong stops somebody's pull request, and teaches people to run checks again until they pass.

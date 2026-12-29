@@ -23,6 +23,8 @@
     "lint:cycles": "depcruise apps packages --config .dependency-cruiser.cjs",
     "lint:db": "node tools/db/check-refusals.mjs && node tools/db/check-plan-coverage.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",
+    "map": "node tools/architecture/map.js",
+    "member": "node tools/member/member.mjs",
     "test:changed": "jest --changedSince=origin/main",
     "build": "npm run export -w @kv/mobile && node tools/release/check-export.js",
     "pr-ready": "node .agents/scripts/pr-ready.mjs",
