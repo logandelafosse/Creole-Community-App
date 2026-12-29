@@ -136,14 +136,20 @@ test.each([
   expect(check(text)).toEqual({ status: 1, out: expect.stringContaining(message) });
 });
 
-test.each([['pass'], ['pass.'], ['**pass**, in two rounds'], ['Passed; they tried two pushes']])(
-  '"%s" is a pass',
-  (verdict) => {
-    expect(check(body(line(), verdict)).status).toBe(0);
-    expect(check(body(line(), verdict).replace("Reviewer's", 'Reviewer’s')).status).toBe(0);
-    expect(check(body(line(), verdict).replaceAll('\n', '\r\n')).status).toBe(0);
-  },
-);
+test.each([
+  ['pass'],
+  ['pass.'],
+  ['**pass**, in two rounds'],
+  ['Passed; they tried two pushes'],
+  ['pass - no findings'],
+  ['Pass (second round)'],
+  ['pass after fixes'],
+  ['pass, after three rounds. The first one said fix first, but it is closed'],
+])('"%s" is a pass', (verdict) => {
+  expect(check(body(line(), verdict)).status).toBe(0);
+  expect(check(body(line(), verdict).replace("Reviewer's", 'Reviewer’s')).status).toBe(0);
+  expect(check(body(line(), verdict).replaceAll('\n', '\r\n')).status).toBe(0);
+});
 
 test.each([
   ['pass once the two Major findings are fixed'],
@@ -152,6 +158,12 @@ test.each([
   ['Passed: no'],
   ['not a pass'],
   ['password'],
+  ['pass, once the two findings are fixed'],
+  ['pass, but fix the leak before merging'],
+  ['pass, if CI is green'],
+  ['pass; do not merge'],
+  ["pass, but don't merge"],
+  ['pass, fix-first'],
 ])('"%s" is none', (verdict) => {
   expect(check(body(line(), verdict)).out).toContain('No reviewer has passed this yet');
 });
@@ -160,11 +172,15 @@ test('two verdicts, two lines or lines nobody sees are no pass', () => {
   const own = body(line());
   const verdict = "**Reviewer's verdict:** fix first. It leaks.\n";
   expect(check(own + verdict).out).toContain('more than once');
+  expect(check(`${own}1. ${verdict}`).out).toContain('more than once');
+  expect(check(`${own}### Reviewer's verdict: fix first\n`).out).toContain('more than once');
   expect(check(`${own}\n${line()}\n`).out).toContain('more than once');
   expect(check(own.replace('Ran it.', '```\nRan it.').concat('```\n')).status).toBe(1);
   expect(check(own.replace('Ran it.', '~~~\nRan it.')).status).toBe(1);
   expect(check(own.replace('Ran it.', '<!-- Ran it.')).status).toBe(1);
-  expect(check(own.replace('Ran it.', '```\nnpm test\n```\n<!-- a -->')).status).toBe(0);
+  for (const seen of ['```\nnpm test\n```\n<!-- a -->', '- ```sh\n  a\n  ```\n', '```x``` ran.']) {
+    expect(check(own.replace('Ran it.', seen)).status).toBe(0);
+  }
 });
 
 test("the reviewer's own git settings don't change the line", () => {
@@ -190,6 +206,12 @@ test("the reviewer's own git settings don't change the line", () => {
   }
   fs.writeFileSync(path.join(dir, '.git/attributes'), '*.mjs -diff\n');
   expect(line()).toBe(before);
+  const env = {
+    GIT_DIFF_OPTS: '--unified=3',
+    GIT_LITERAL_PATHSPECS: '1',
+    GIT_ICASE_PATHSPECS: '0',
+  };
+  expect(run(['--base', 'main'], env).out).toContain(before);
   expect(check(body(before)).status).toBe(0);
   fs.writeFileSync(path.join(dir, 'c.bin'), Buffer.from([0, 1, 3, 255, 10, 0]));
   git('commit', '-qam', 'x');

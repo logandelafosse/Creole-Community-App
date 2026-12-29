@@ -153,7 +153,11 @@ function changedText(start, head, path) {
 }
 
 /** What git prints, byte for byte: latin1 keeps each byte as one character. */
-const bytes = (...args) => execFileSync('git', args, { encoding: 'latin1', maxBuffer: MAX });
+const bytes = (...args) =>
+  execFileSync('git', args, { encoding: 'latin1', maxBuffer: MAX, env: PLAIN });
+const PLAIN = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_(DIFF_OPTS|\w+_PATHSPECS)$/.test(name)),
+);
 
 /**
  * One hash for what a branch changes, whatever main did meanwhile elsewhere: each file's diff with

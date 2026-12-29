@@ -233,17 +233,25 @@ export const besidesLabels = (section, labels) =>
   );
 
 const linesFor = (section, label) =>
-  section.match(new RegExp(`^[\\s>*_-]*${label}[*_]*:.*$`, 'gim')) ?? [];
+  section.match(new RegExp(`^[\\s>*_#\\d.)-]*${label}[*_]*\\s*:.*$`, 'gim')) ?? [];
+
+/** Words that turn a pass into a condition, or into its opposite. */
+const NOT_YET =
+  /\b(once|until|unless|if|when|but|except|pending|not|fix[\s-]+first)\b|n['’]t\b|\W+no\W*$/i;
 
 /** Why a section gives no clear pass, or ''. "pass once this is fixed" is none. */
 function verdictProblem(section) {
   if (linesFor(section, VERDICT).length > 1) {
     return `"${VERDICT}:" stands there more than once. Keep the newest.`;
   }
-  const verdict = lineAfter(section, VERDICT) ?? '';
-  return /^[*_`]*pass(ed)?[*_`]*($|[.,;(])/i.test(verdict) && !/\bfix first\b/i.test(verdict)
-    ? ''
-    : `"${VERDICT}:" under "## Verification" must start with "pass" and a comma or a full stop.`;
+  const [first] = (lineAfter(section, VERDICT) ?? '').split(/\.\s/);
+  if (!/^[*_`]*pass(ed)?\b/i.test(first)) {
+    return `"${VERDICT}:" under "## Verification" must start with "pass".`;
+  }
+  const condition = NOT_YET.exec(first)?.[0].trim();
+  return condition
+    ? `The first sentence after "${VERDICT}:" says "${condition}", which reads like a condition. Say "pass." and put the rest in sentences after it.`
+    : '';
 }
 
 /** What is missing from a description the owner would read. Empty when it is ready for him. */
@@ -291,7 +299,10 @@ export const changeId = (hash) => hash.slice(0, 12);
  */
 export function reviewProblem(body, hash) {
   // What GitHub shows as code, or hides after an open comment, is no pass.
-  const shown = (body ?? '').replace(/^ *(```|~~~)[^]*?(^ *\1.*$|$(?![^]))/gm, '');
+  const shown = (body ?? '').replace(
+    /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(```|~~~)[^`\n]*$[^]*?(^[ \t>]*\1.*$|$(?![^]))/gm,
+    '',
+  );
   const section = sections(shown.replace(/<!--(?![^]*?-->)[^]*$/, '')).get('verification') ?? '';
   const verdict = verdictProblem(section);
   if (verdict) return `No reviewer has passed this yet. ${verdict}`;
