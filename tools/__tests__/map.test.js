@@ -223,7 +223,24 @@ $$;`;
     expect(drawn({ [NEXT]: `${made} drop function ops.greet();` })).toBe(now);
   });
 
+  test('a drop takes away only the version it names', () => {
+    const body = "as $$ begin perform net.http_post(url := base || '/ping'); end $$;";
+    const made = `create function ops.greet(a numeric(3, 1), b text default 'x') returns void ${body}`;
+    const other = 'create function ops.other() returns void as $$ select 1 $$;';
+    const left = (drop) => problems({ [NEXT]: `${made}\n${other}\n${drop}` }).length;
+    expect(left('drop function ops.greet(text);')).toBe(1);
+    expect(left('drop function ops.greet(numeric, text);')).toBe(0);
+    expect(left('drop function if exists ops.other(), ops.greet(numeric, text) cascade;')).toBe(0);
+    expect(left('drop function ops.greet;')).toBe(0);
+    const old = 'drop function kernel.dispatch_tick(integer);';
+    expect(drawn({ [NEXT]: `${old} revoke all on function net.http_post(text) from x;` })).toBe(
+      now,
+    );
+  });
+
   test('a job has to run a database function', () => {
+    const digits = "select cron.schedule('kv-ops-prune', '* * * * *', 'select ops.prune_90d()');";
+    expect(drawn({ [NEXT]: digits })).toContain('`ops.prune_90d` in the database');
     for (const run of ["net.http_post(url := b || ''/ping'')", 'delete from ops.x']) {
       const sql = `select cron.schedule('kv-ops-prune', '* * * * *', '${run}');`;
       expect(problems({ [NEXT]: sql })).toContain(
@@ -285,6 +302,8 @@ describe('photo buckets', () => {
       insert('(new_id, new_name, false)'),
       insert("('a', 'a')", 'do nothing', '(id, name)'),
       insert("('a', 'a', not false)"),
+      insert("('a', 'a', false), ('b', b_name, true)"),
+      insert("('a', 'a', false), ( 'b', 'b', true)"),
       insert("('a', 'a', false), ('b.b', 'b', x)"),
       'update only storage.buckets set public = true;',
       insert("('claims', 'claims', false)", 'do update set public = true'),
@@ -300,6 +319,8 @@ describe('photo buckets', () => {
 
 test('schemas', () => {
   expect(drawn({ [NEXT]: 'create schema "games";' })).toContain('`games`');
+  const inBlock = 'do $$ begin if true then create schema games; end if; end $$;';
+  expect(drawn({ [NEXT]: inBlock })).toContain('`games`');
   expect(drawn({ [NEXT]: 'drop schema if exists feed cascade;' })).not.toContain(
     '`events`, `feed`,',
   );

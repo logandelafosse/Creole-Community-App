@@ -142,24 +142,41 @@ function described(text, heading, name, about) {
   );
 }
 
+/** How many parameters a list has. The commas inside a type or a default don't count. */
+function parameters(list) {
+  let depth = 0;
+  let commas = 0;
+  let i = 0;
+  do {
+    if (list[i] === '(') depth++;
+    else if (list[i] === ')') depth--;
+    else if (list[i] === ',' && depth === 1) commas++;
+  } while (++i < list.length && depth);
+  return /^\(\s*\)/.test(list) ? 0 : commas + 1;
+}
+
 /** The database functions that post to an Edge Function, by the newest body of each. */
 function posts(sql, functions, problems) {
   const bodies = new Map();
-  const definition =
-    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\2|\bdrop\s+function\s+(?:if\s+exists\s+)?([\w.]+)/gi;
-  const rest = sql.replace(definition, (all, name, tag, body, dropped) => {
-    if (dropped) bodies.delete(dropped.toLowerCase());
-    else bodies.set(name.toLowerCase(), body);
+  const statement =
+    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*(\([^]*?)\bas\s+(\$\w*\$)([^]*?)\3|\bdrop\s+function\s+(?:if\s+exists\s+)?([^;]*)/gi;
+  const rest = sql.replace(statement, (all, name, head, tag, body, dropped) => {
+    if (name) bodies.set(name.toLowerCase(), { body, count: parameters(head) });
+    for (const [, gone, list] of (dropped ?? '').matchAll(/([\w.]+)\s*(\([^)]*\))?(?:,|\s|$)/g)) {
+      // One with other parameters is an older version, and the newest stays.
+      const key = gone.toLowerCase();
+      if (!list || bodies.get(key)?.count === parameters(list)) bodies.delete(key);
+    }
     return ' ';
   });
-  const post = /\bhttp_(?:post|get|delete)\s*\(/i;
+  const post = /(?<!\bfunction\s+net\.)\bhttp_(?:post|get|delete)\s*\(/i;
   const unread = (where) =>
     problems.push(
       `${where} calls an address, and this can't read which Edge Function it is. Call it from a database function, with the name in one text, as in base_url || '/send-push'.`,
     );
   if (post.test(rest)) unread('A migration');
   const found = new Map();
-  for (const [name, body] of bodies) {
+  for (const [name, { body }] of bodies) {
     const to = functions.filter((fn) => new RegExp(`/${fn}['?]`).test(body));
     if (to.length) found.set(name, to);
     else if (post.test(body)) unread(`The database function ${name}`);
@@ -188,7 +205,7 @@ function jobs(sql, posting, problems) {
     );
   }
   for (const job of found.values()) {
-    job.sql = /\b([a-z_]+\.[a-z_]+)\s*\(/i.exec(job.runs)?.[1];
+    job.sql = /\b([a-z_]\w*\.\w+)\s*\(/i.exec(job.runs)?.[1];
     job.calls = posting.get(job.sql) ?? [];
     if (!job.sql || job.sql.startsWith('net.')) {
       problems.push(`The job ${job.name} has to run one database function, as 'select x.y()'.`);
@@ -200,7 +217,7 @@ function jobs(sql, posting, problems) {
 function schemas(sql, problems) {
   const found = new Set();
   const statement =
-    /(?<=^|;)\s*(create|drop|alter)\s+schema\s+(?:if\s+(?:not\s+)?exists\s+)?(\w+)([^;]*)/gi;
+    /(?<=^|;|\b(?:begin|then|else)\b)\s*(create|drop|alter)\s+schema\s+(?:if\s+(?:not\s+)?exists\s+)?(\w+)([^;]*)/gi;
   for (const [, verb, name, rest] of sql.matchAll(statement)) {
     if (/create/i.test(verb) && !/^authorization$/i.test(name)) found.add(name);
     else if (/drop/i.test(verb) && !rest.includes(',')) found.delete(name);
@@ -227,7 +244,10 @@ function buckets(sql, problems) {
     if (/^insert/i.test(statement)) {
       const [rows, conflict = ''] = statement.split(/\bon\s+conflict\b/i);
       const values = [...rows.matchAll(/\('([^']+)',\s*'[^']+'(?:,\s*(true|false)\b)?/gi)];
-      if (!/buckets\s*\(id, name(, public|\))/i.test(rows) || !values.length) unread('adds');
+      // A row that is written another way would be left out, so the rows are counted too.
+      const rowCount = [...rows.matchAll(/(?:\bvalues|\),)\s*\(/gi)].length || 1;
+      if (!/buckets\s*\(id, name(, public|\))/i.test(rows) || values.length !== rowCount)
+        unread('adds');
       else if (/\bpublic\b/i.test(conflict)) unread('changes');
       for (const [, name, open] of values) {
         named.add(name);
