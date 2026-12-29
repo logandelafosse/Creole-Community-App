@@ -2,7 +2,7 @@
 
 This document shows how the Nouzòt app does what [Architecture](architecture.md) describes: the technology behind each part, and the code patterns that you meet when you change it. Read [Architecture](architecture.md) first.
 
-Each section has a drawing, the patterns in it with the reason for each, and the files to open. A reason marked with \* isn't written down anywhere else: it's what the code suggests. The others come from a design decision, or from a comment in the code. For the outside services, see [Integrations](integrations.md). For the reasons behind the patterns, see the [design decisions](adr).
+Each section has a drawing, the patterns in it with the reason for each, and the files to open. The reasons come from a design decision, another page in `docs/`, or a comment in the code. For a reason marked with \*, we found no record: it's what the code suggests. For the outside services, see [Integrations](integrations.md). For the reasons behind the patterns, see the [design decisions](adr).
 
 ## The technology
 
@@ -31,21 +31,21 @@ flowchart TD
 
 | Technology | What it does here | Why |
 | --- | --- | --- |
-| [Supabase](https://supabase.com/docs) | Runs the database, sign-in, files, live messages, and Edge Functions | Rules in Postgres cover tables, files, and live channels alike\* |
+| [Supabase](https://supabase.com/docs) | Runs the database, sign-in, files, live messages, and Edge Functions | Policies in Postgres can guard tables, files, and live channels alike\* |
 | [Expo](https://docs.expo.dev/) and React Native | One code base for iOS, Android, and the web | One code base is cheaper for a small team than a separate web app ([ADR 0010](adr/0010-expo-web.md)) |
-| Expo Router | Turns the files in `apps/mobile/app/` into screens | The app's addresses and its files match, so a shared link leads to a file\* |
+| Expo Router | Turns the files in `apps/mobile/app/` into screens | A screen's address comes from its file, so there's no separate list of routes to keep in step\* |
 | NativeWind | Styles components with the design tokens in `packages/ui/tailwind.config.js` | Phones and the web take their colors and sizes from the same tokens\* |
-| supabase-js | Talks to every part of Supabase. In the app, only `packages/kernel/src/supabase.ts` imports it. The Edge Functions and some test tools do too | With one place to call from, nobody writes to a table around the rules ([ADR 0006](adr/0006-views-and-rpcs.md)) |
+| supabase-js | Talks to every part of Supabase. In the app, only `packages/kernel/src/supabase.ts` imports it. The Edge Functions and some test tools do too | The wrapper leaves out table writes, so the app's code has to go through the rules in the database ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | PostgREST | Turns the views and functions of the `api` schema into HTTP calls | Only the `api` schema is exposed, so the tables stay private ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | Postgres | Holds the data and the rules | The rules live next to the data, so a mistake in the client can't get round them ([ADR 0006](adr/0006-views-and-rpcs.md)) |
-| `pg_cron`, `pg_net`, and Vault | Start work on a schedule, call an Edge Function over HTTP, and keep the secret for that call | The migrations set up the jobs, and a local or new project stays quiet until its secrets are stored\* |
+| `pg_cron`, `pg_net`, and Vault | Start work on a schedule, call an Edge Function over HTTP, and keep the secret for that call | The migrations set up the jobs along with the tables. Jobs that call a function do nothing until the project has its secrets, so a new or local database stays quiet |
 | Deno | Runs the Edge Functions | It's what Supabase runs functions on\* |
-| Jest, pgTAP, and Deno's test runner | Test the client, the database, and the functions | Each pull request builds the database from zero in a container, which costs less than a hosted database for each one ([ADR 0011](adr/0011-no-database-per-pr.md)) |
+| Jest, pgTAP, and Deno's test runner | Test the client, the database, and the functions | Each part is tested with the tool made for it\*. pgTAP runs in a container that builds the database from zero for each pull request, because a hosted database for each one would cost money ([ADR 0011](adr/0011-no-database-per-pr.md)) |
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
 | **One typed client** | The client offers `rpc`, `view`, `invoke`, `auth`, `storage`, and `realtime`, and nothing that writes to a table. Its types come from the database, in `packages/kernel/src/database.types.ts` | A write to a table from the client is a type error ([ADR 0006](adr/0006-views-and-rpcs.md)) |
-| **Errors are values** | `rpc`, `view`, `invoke`, uploads, and signed links return a `Result` instead of throwing. The code that a database function raises as `kv:<code>` arrives as `code` | The code is stable, and picks the message that the member reads |
+| **Errors are values** | `rpc`, `view`, `invoke`, uploads, and signed links return a `Result` instead of throwing. The code that a database function raises as `kv:<code>` arrives as `code` | Each failure has a stable code, which picks the message that the member reads |
 | **What differs is passed in** | The app gives the client its storage, so the same client keeps the session in the secure store on a phone and in `localStorage` in a browser. Tests pass a stand-in for `fetch` | The package needs no React Native, so another web app could use it ([ADR 0010](adr/0010-expo-web.md)) |
 
 **Start in** `packages/kernel/src/supabase.ts`, `packages/kernel/src/result.ts`, and `apps/mobile/src/session.ts`.
@@ -82,7 +82,7 @@ sequenceDiagram
 | **Thin wrapper** | The function in `api` finds the caller and handles the key. The function in the module's own schema holds the rules | Only `api` is exposed, and the rules stay with their module ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | **Privileges of the owner** | The write functions in `api` that members call are `security definer`, so members need no rights on the tables. Each one sets an empty `search_path`, so its code names the schema of every table and function | One way to write makes the database the place where the rules live ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | **Guard first** | `moderation.require(moderation.admit(...))` raises the refusal before anything is saved | The community rules, the limits, and the word filter are one call instead of many copies ([ADR 0003](adr/0003-moderation-admit.md)) |
-| **One transaction** | The row, its event, and the kept answer are saved together or not at all | A rollback removes the event too ([ADR 0004](adr/0004-domain-events-outbox.md)) |
+| **One transaction** | The row, its event, and the kept answer are saved together or not at all | No event tells of a change that was undone ([ADR 0004](adr/0004-domain-events-outbox.md)), and a send that was refused can be tried again |
 
 **Start in** `packages/kernel/src/sendKey.ts` and `supabase/migrations/0150_repeat_sends_once.sql`. For a template, see [SQL conventions](agents/sql.md).
 
@@ -104,7 +104,7 @@ flowchart TD
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
-| **Epoch counter** | The gate counts up when the screen closes or the account changes. A result that was asked for under an older number is dropped. With `shared`, the caller gets the promise itself and applies the result with `latest` or `serial` | Late results caused most second review rounds: a sheet changed after it closed, or a draft came back after sign-out |
+| **Epoch counter** | The gate counts up when the screen closes or the account changes. A result that was asked for under an older number is dropped. With `shared`, the caller gets the promise itself and applies the result with `latest` or `serial` | Late results caused real bugs: a sheet changed after it closed, or a draft came back after sign-out |
 
 **Start in** `packages/kernel/src/requests.ts`. For the tests that go with it, see [Requests that finish late](testing.md#requests-that-finish-late).
 
@@ -128,7 +128,7 @@ flowchart TD
 | Pattern | How it works | Why |
 | --- | --- | --- |
 | **Transactional outbox** | The event is a row in the same transaction, so a saved change can't lose its event | A lower module can tell higher ones what happened without importing them ([ADR 0004](adr/0004-domain-events-outbox.md)) |
-| **Lease** | A claimed row is locked for a time. Two runs never take the same row, and a run that dies gives its rows back when the lease ends | Without it, two runs at once could deliver the same row |
+| **Lease** | A claimed row is locked for a time. Two runs never take the same row, and a run that dies gives its rows back when the lease ends | A run starts each minute and can last longer than that, so two can overlap |
 | **At least once** | A route can run twice for one event, so each route must be idempotent | A run can be cut short after it delivered an event and before it marked the row |
 | **Circuit breaker** | When a route's service is down, the run stops calling that route, and the events wait for their retry | A function may run only about 150 seconds, so it can't wait on one outage for every event |
 
@@ -153,7 +153,7 @@ flowchart TD
 | Pattern | How it works | Why |
 | --- | --- | --- |
 | **Ports and adapters** | `handler.ts` decides what to do and knows only an interface. `adapter.ts` makes the real calls. Tests give the handler a stand-in | The decisions can be tested without the outside service |
-| **One entry** | Every function goes through `serve`, which checks the caller before it reads the body | A caller who may not use the function is turned away before anything else runs |
+| **One entry** | Every function goes through `serve`, which checks the caller before it reads the body | No function can forget the check: a test fails one that doesn't use `serve` or doesn't say who may call it |
 | **No rules** | The function calls `api`, and the database decides | The rules live in the database ([ADR 0006](adr/0006-views-and-rpcs.md)). A function is for a secret or an outside call |
 
 **Start in** `supabase/functions/_shared/serve.ts` and [Edge Functions](agents/functions.md).
@@ -197,7 +197,7 @@ flowchart TD
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
-| **State machine in one function** | Only `identity.advance` changes the state. It locks the account's row, so two steps at once can't both count. The trigger `guard_access_state` refuses a change from anywhere else | No other function can let an account skip a step |
+| **State machine in one function** | Only `identity.advance` changes the state. It locks the account's row, so two steps at once can't both count. The trigger `guard_access_state` refuses a change from anywhere else | The order of the steps is in one place, so no call from the app can skip one |
 | **Observable store** | The controller holds the state outside React. The layouts read it through `useSyncExternalStore` | All layouts read one decision, and it can change while the app is open, as when new rules come out |
 | **Pure decision** | `nextGateStep` maps the state to a screen and has no side effects | It can be tested without a screen or a database\* |
 
@@ -250,10 +250,10 @@ flowchart TD
 | Pattern | How it works | Why |
 | --- | --- | --- |
 | **Upload, then register** | The file goes to Storage first. The database lists it only if the files are there | Files and rows can't share a transaction, and this order never lists a photo that isn't there\* |
-| **The path is the permission to upload** | The first folder is the account's ID, so a policy can compare it with `auth.uid()` | One comparison decides, and erasing an account means removing its folder\* |
+| **The path is the permission to upload** | The first folder is the account's ID, so a policy can compare it with `auth.uid()` | Everything that an account uploaded is in one folder, so erasing the account can remove that folder ([ADR 0005](adr/0005-registries.md)) |
 | **The post is the permission to look** | Before Storage signs a link to a post's photo, a policy asks whether the member uploaded it, can see a post that has it, or can open a moderation case that names it | A photo in a private group has to be as private as the post |
 | **Reference by ID** | Other modules keep only the photo's ID, and ask `@kv/media` for its address | Photos have one home, so the privacy rule has one home too |
-| **Garbage collection** | A photo that no registered column names is deleted after a day. A new column that holds photo IDs needs a row in `media.referrers`, or its photos are deleted | Some photos are uploaded for a post that's never sent\* |
+| **Garbage collection** | A photo that no registered column names is deleted after a day. A new column that holds photo IDs needs a row in `media.referrers`, or its photos are deleted | Some photos are uploaded for a post that's never sent |
 
 **Start in** `packages/media/src/index.ts`, `packages/media/src/native.ts`, and `supabase/functions/media-cleanup/handler.ts`.
 
@@ -305,12 +305,12 @@ flowchart TD
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
-| **The gate isn't in the change** | `pr-gates.yml` and `owner-review.yml` start on `pull_request_target`, which runs the copy on `main`. `ci.yml` runs the branch's own copy, so a change to a workflow file is one of the changes that wait for the owner | A pull request can't change these two checks for itself |
-| **Approval is an environment** | When the owner must approve, a job in `owner-review.yml` waits on a GitHub environment that has the owner as its reviewer | GitHub counts a skipped job as passed, so the job itself has to wait |
-| **Content hash** | The review names the change by a hash of its content. A push that changes the content changes the hash, and the check turns red | A changed line needs a new review, and bringing the branch up to date doesn't |
+| **The gate isn't in the change** | `pr-gates.yml` and `owner-review.yml` start on `pull_request_target`, which runs the copy on `main`. `ci.yml` runs the branch's own copy, so a change to a workflow file is one of the changes that wait for the owner | A pull request can't change these two workflows for itself |
+| **Approval is an environment** | When the owner must approve, a job in `owner-review.yml` waits on a GitHub environment that has the owner as its reviewer | The required check has to wait itself. Otherwise an older green result on the same commit could stand in for the approval |
+| **Content hash** | The review names the change by a hash of its content. A push that changes the content changes the hash, and the check turns red | A changed line needs a new review. Bringing the branch up to date doesn't, unless `main` changed the lines next to it |
 | **Forward-only migrations** | `scripts/db/migrate.mjs` keeps the text of each migration it applied, and stops if a file changed later | Every database is built by the same steps\* |
 | **Guard job** | Before any secret is in reach, `guard` checks that the environment still allows only `main` | GitHub makes a missing environment by itself, without any rules |
-| **Secrets stay with the job** | The hosted project's secrets are in a GitHub environment that only `main` can use, and each job gets only the ones it needs | Nothing here runs for a pull request, so a fork never meets a secret |
+| **Secrets stay with the job** | The hosted project's secrets are in a GitHub environment that only `main` can use, and each job gets only the ones it needs | `hosted.yml` never runs for a pull request, so a fork never meets a secret |
 
 **Start in** `.github/workflows/`, `.agents/scripts/`, and `tools/hosted/run.mjs`.
 
