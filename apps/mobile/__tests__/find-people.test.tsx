@@ -51,7 +51,12 @@ describe('FindPeople', () => {
       ok([
         person('p1', 'Rosa'),
         person('p2', 'Amos', { kv_level: null, place: null, professions: ['cook', 'wizard'] }),
-        person('p3', 'Dee', { kv_level: null, languages: ['en'], place: null, professions: ['welder'] }),
+        person('p3', 'Dee', {
+          kv_level: null,
+          languages: ['en'],
+          place: null,
+          professions: ['welder'],
+        }),
       ]),
     );
     await show(client, onOpen);
