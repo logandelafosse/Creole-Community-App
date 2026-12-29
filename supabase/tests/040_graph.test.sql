@@ -2,34 +2,20 @@
 begin;
 select plan(40);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.call(account uuid, fn text, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
+  select tests.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
 $$;
 
 create function pg_temp.rel(account uuid, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(following, followed_by, blocking, muting)::text from api.relationship(%L)', actor))
 $$;
 
 create function pg_temp.names(account uuid, sql text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select coalesce(string_agg(name, '','' order by name), '''') from (%s) x', sql))
+  select tests.as_account(account, format('select coalesce(string_agg(name, '','' order by name), '''') from (%s) x', sql))
 $$;
 
 select tests.make_member() as id \gset a_
@@ -76,11 +62,11 @@ select is(pg_temp.rel(:'d_id', :'aa_id'), 'kv:rules_not_accepted',
 
 -- Paging.
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select count(*)::text from api.followers(%L, page_size => 1)', :'ba_id')),
   '1', 'page size limits rows');
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select count(*)::text from api.followers(%L, now(), null)', :'ba_id')),
   'kv:invalid', 'a cursor needs both parts');
 
@@ -114,7 +100,7 @@ select is(pg_temp.names(:'b_id', format('select * from api.following(%L)', :'ca_
 
 -- Only the people involved can ask the predicates.
 select is(
-  pg_temp.as_account(:'c_id', format('select graph.blocked_between(%L, %L)::text', :'aa_id', :'ba_id')),
+  tests.as_account(:'c_id', format('select graph.blocked_between(%L, %L)::text', :'aa_id', :'ba_id')),
   'false', 'a third member cannot test for a block between two others');
 
 select is(pg_temp.call(:'a_id', 'unblock', :'ba_id'), 'ok', 'unblock');

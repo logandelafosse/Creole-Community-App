@@ -10,17 +10,17 @@
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
-import { err, ok, type Result } from '../_shared/result.ts';
+import { makePost } from '../_shared/post.ts';
+import { err, ok } from '../_shared/result.ts';
 import {
   envelope,
   envelopeHeaders,
   envelopeUrl,
-  metricsEnvelope,
   parseDsn,
+  sendMetrics,
 } from '../_shared/sentry.ts';
 import type { Alert, GoalDay, HealthWatchAdapter } from './handler.ts';
 
-export const TIMEOUT_MS = 10_000;
 /** For the numbers as a whole: take the days, send, give back. */
 export const NUMBERS_MS = 12_000;
 export const MONITOR = 'health-watch';
@@ -50,32 +50,7 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
   const dsnText = deps.sentryDsn?.trim();
   const dsn = dsnText ? parseDsn(dsnText) : null;
 
-  const post = async (
-    channel: string,
-    url: string,
-    headers: Record<string, string>,
-    body: string,
-    event = 'alert_not_sent',
-  ): Promise<Result<null>> => {
-    let code: string;
-    try {
-      const res = await deps.fetch(url, {
-        method: 'POST',
-        headers,
-        body,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      // The answer's text is not needed, and trouble dropping it is not a failed send.
-      await res.body?.cancel().catch(() => {});
-      if (res.ok) return ok(null);
-      code = `http_${res.status}`;
-    } catch (e) {
-      const name = (e as { name?: unknown } | null)?.name;
-      code = name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network';
-    }
-    deps.log('error', event, { channel, code });
-    return err(code);
-  };
+  const post = makePost(deps);
 
   return {
     environment,
@@ -166,20 +141,8 @@ export function makeAdapter(deps: WatchDeps): HealthWatchAdapter {
       if (!back.ok) deps.log('error', 'goal_days_lost', { code: back.code, days: days.length });
       return back;
     },
-    sendMetrics: async (metrics) => {
-      if (!dsn) return err('bad_dsn');
-      const { body, refused } = metricsEnvelope(metrics, environment, deps.now());
-      if (refused > 0) deps.log('error', 'metrics_not_listed', { refused });
-      if (body === null) return refused > 0 ? err('not_listed') : ok(null);
-      const sent = await post(
-        'sentry_metrics',
-        envelopeUrl(dsn),
-        envelopeHeaders(dsn, CLIENT),
-        body,
-        'metrics_not_sent',
-      );
-      return sent.ok && refused > 0 ? err('not_listed') : sent;
-    },
+    sendMetrics: (metrics) =>
+      sendMetrics({ dsn, environment, client: CLIENT, post, log: deps.log }, metrics, deps.now()),
     finishRun: async (runId, status, stats, error) => {
       const done = await callRpc<null>(deps.service, 'job_finish', {
         run_id: runId,

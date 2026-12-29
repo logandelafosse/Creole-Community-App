@@ -2,36 +2,22 @@
 begin;
 select plan(17);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.post(account uuid, body text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L)', actors.actor_of(account), body))
 $$;
 
 create function pg_temp.comment(account uuid, post uuid, body text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(post => %L, text => %L, acting_as => %L)',
     post, body, actors.actor_of(account)))
 $$;
 
 create function pg_temp.edit(account uuid, post uuid, body text, lang text default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select state from api.edit_post(post => %L, text => %L, content_language => %L)',
     post, body, lang))
 $$;

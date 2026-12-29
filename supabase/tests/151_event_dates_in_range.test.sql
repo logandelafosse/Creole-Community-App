@@ -2,12 +2,6 @@
 begin;
 select plan(20);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 -- A time `days` from now, in the event's zone.
 create function pg_temp.at(days numeric) returns text language sql as $$
   select to_char(now() + days * interval '24 hours', 'YYYY-MM-DD"T"HH24:MI:SSOF') $$;
@@ -17,10 +11,10 @@ create function pg_temp.input(title text, starts text, ends text) returns jsonb 
     'content_language', 'en') $$;
 create function pg_temp.mk(account uuid, title text, starts text, ends text default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select state from api.create_event(%L)',
+  select tests.as_account(account, format('select state from api.create_event(%L)',
     pg_temp.input(title, starts, ends))) $$;
 create function pg_temp.upd(account uuid, title text, patch jsonb) returns text language sql as $$
-  select pg_temp.as_account(account, format('select state from api.update_event(%L, %L)',
+  select tests.as_account(account, format('select state from api.update_event(%L, %L)',
     (select event_id from events.events e where e.title = upd.title), patch)) $$;
 
 select tests.make_member() as id \gset o_
@@ -119,10 +113,10 @@ exception when others then perform tests.reset_role(); return sqlerrm;
 end $$;
 select is(pg_temp.pages(:'o_id'), '4 pages, 76 rows, 76 events, in order: true',
   'every page follows, with each event once');
-select is(pg_temp.as_account(:'o_id',
+select is(tests.as_account(:'o_id',
   'select count(*)::text from api.list_events(cursor => ''--1_00000000-0000-0000-0000-000000000000'')'),
   'kv:invalid', 'a cursor that is no cursor is still refused');
-select is(pg_temp.as_account(:'o_id', format(
+select is(tests.as_account(:'o_id', format(
   'select count(*)::text from api.list_events(cursor => ''-%s_00000000-0000-0000-0000-000000000000'')',
   repeat('9', 18))), 'kv:invalid', 'and so is one from before any date there is');
 

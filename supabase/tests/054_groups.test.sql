@@ -5,20 +5,6 @@ select plan(62);
 -- Search counts every group: start without the two that 0061 seeds.
 delete from groups.groups where group_id = any (groups.seed_group_ids());
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- Signed in as `authenticated` with no account, like 050's admit(null, ...).
 create function pg_temp.as_nobody(sql text) returns text
 language plpgsql as $$
@@ -37,17 +23,17 @@ end $$;
 
 create function pg_temp.join_group(account uuid, g uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select api.join(%L)', g))
+  select tests.as_account(account, format('select api.join(%L)', g))
 $$;
 
 create function pg_temp.leave_group(account uuid, g uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.leave(%L)) x', g))
+  select tests.as_account(account, format('select ''ok'' from (select api.leave(%L)) x', g))
 $$;
 
 create function pg_temp.card(account uuid, g uuid) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select row(name, description, photo_media_id, visibility, join_policy, member_count,
                 my_role, requested)::text
      from api.get_group(%L)', g)), 'none')
@@ -55,7 +41,7 @@ $$;
 
 create function pg_temp.found(account uuid, search text) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account, format(
+  select coalesce(tests.as_account(account, format(
     'select string_agg(name, '','' order by name) from api.search_groups(%L)', search)), '')
 $$;
 
@@ -131,18 +117,18 @@ select is(cardinality(array(select groups.member_group_ids(:'x_id'))), 0,
 
 -- A member can't test someone else's membership through the predicates.
 select is(
-  pg_temp.as_account(:'n_id', format('select groups.can_view(%L, %L)::text', :'m_id', :'priv_id')),
+  tests.as_account(:'n_id', format('select groups.can_view(%L, %L)::text', :'m_id', :'priv_id')),
   'false', 'the predicates answer only about the caller');
 select is(
-  pg_temp.as_account(:'m_id', format('select groups.can_view(%L, %L)::text', :'m_id', :'priv_id')),
+  tests.as_account(:'m_id', format('select groups.can_view(%L, %L)::text', :'m_id', :'priv_id')),
   'true', 'and do answer about the caller');
 select is(
-  pg_temp.as_account(:'n_id', format(
+  tests.as_account(:'n_id', format(
     'select array[groups.is_organizer(%L, %L), groups.can_post(%L, %L)]::text',
     :'o_id', :'priv_id', :'m_id', :'priv_id')),
   '{f,f}', 'is_organizer and can_post answer false about someone else');
 select is(
-  pg_temp.as_account(:'n_id', format(
+  tests.as_account(:'n_id', format(
     'select count(*)::text from groups.member_group_ids(%L)', :'m_id')),
   '0', 'member_group_ids lists nothing for someone else');
 
@@ -155,24 +141,24 @@ select is(pg_temp.card(:'r_id', :'priv_id'),
          :'photo_id'),
   'a member sees their own role');
 select is(
-  array[pg_temp.as_account(:'r_id', format('select may_post::text from api.get_group(%L)', :'priv_id')),
-        pg_temp.as_account(:'n_id', format('select may_post::text from api.get_group(%L)', :'priv_id'))],
+  array[tests.as_account(:'r_id', format('select may_post::text from api.get_group(%L)', :'priv_id')),
+        tests.as_account(:'n_id', format('select may_post::text from api.get_group(%L)', :'priv_id'))],
   array['true', 'false'], 'the card says whether I may post: a member yes, a non-member no');
 select is(pg_temp.card(:'n_id', gen_random_uuid()), 'none', 'an unknown group has no card');
 select is(
-  pg_temp.as_account(:'n_id', 'select count(*)::text from groups.memberships'),
+  tests.as_account(:'n_id', 'select count(*)::text from groups.memberships'),
   'permission denied for table memberships', 'a non-member cannot read the member list');
 select is(
-  pg_temp.as_account(:'m_id', 'select count(*)::text from groups.memberships'),
+  tests.as_account(:'m_id', 'select count(*)::text from groups.memberships'),
   'permission denied for table memberships', 'members read no table directly either');
 select is(
-  pg_temp.as_account(:'m_id', 'select count(*)::text from groups.join_requests'),
+  tests.as_account(:'m_id', 'select count(*)::text from groups.join_requests'),
   'permission denied for table join_requests', 'nor the join requests');
 select is(
-  pg_temp.as_account(:'n_id', 'select count(*)::text from groups.groups'),
+  tests.as_account(:'n_id', 'select count(*)::text from groups.groups'),
   'permission denied for table groups', 'nor the groups table');
 select is(
-  pg_temp.as_account(:'n_id',
+  tests.as_account(:'n_id',
     'select row(name, member_count, my_role)::text from api.search_groups(''owls'')'),
   '("Night Owls",3,)', 'search lists a private group''s card with its count and no members');
 
@@ -271,7 +257,7 @@ select is(pg_temp.found(:'n_id', 'Chloë'), 'Chloe Garden Club',
 select is(pg_temp.found(:'n_id', 'EVENING'), 'Night Owls',
   'search reads descriptions, ignores case, and lists private groups');
 select is(
-  pg_temp.as_account(:'n_id', format(
+  tests.as_account(:'n_id', format(
     'select string_agg(name, '','') from api.search_groups(null, %L, %L, 1)',
     'Chloe Garden Club', :'other_id')),
   'Night Owls', 'search pages on from the last name and id');
@@ -291,12 +277,12 @@ select is(
 select tests.make_member() as id \gset q_
 insert into groups.memberships (group_id, actor_id) values (:'other_id', actors.actor_of(:'q_id'));
 select is(
-  pg_temp.as_account(:'n_id', format('select member_count::text from api.get_group(%L)', :'other_id')),
+  tests.as_account(:'n_id', format('select member_count::text from api.get_group(%L)', :'other_id')),
   '2', 'the owner and a new member are counted');
 update actors.actors set status = 'inactive' where account_id = :'q_id';
 select is(
-  array[pg_temp.as_account(:'n_id', format('select member_count::text from api.get_group(%L)', :'other_id')),
-        pg_temp.as_account(:'n_id', 'select member_count::text from api.search_groups(''garden'')')],
+  array[tests.as_account(:'n_id', format('select member_count::text from api.get_group(%L)', :'other_id')),
+        tests.as_account(:'n_id', 'select member_count::text from api.search_groups(''garden'')')],
   array['1', '1'], 'an inactive member is not counted on the card or in search');
 
 -- A deleted group is gone -------------------------------------------------------------

@@ -3,38 +3,24 @@
 begin;
 select plan(7);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 select tests.make_account() as id \gset new_
 select is(
-  pg_temp.as_account(:'new_id', $$select api.save_ui_language('es')::text$$),
+  tests.as_account(:'new_id', $$select api.save_ui_language('es')::text$$),
   '', 'an account can save Spanish');
 select is(
-  pg_temp.as_account(:'new_id', 'select ui_language from api.get_gate()'),
+  tests.as_account(:'new_id', 'select ui_language from api.get_gate()'),
   'es', 'and the gate reports it');
 select is(
-  pg_temp.as_account(:'new_id', $$select api.save_ui_language('de')::text$$),
+  tests.as_account(:'new_id', $$select api.save_ui_language('de')::text$$),
   'kv:invalid', 'an unknown language is still refused');
 
 select identity.advance(:'new_id', 'age_adult');
 select is(
-  pg_temp.as_account(:'new_id', $$select row(version, body_lang)::text from api.get_rules('es')$$),
+  tests.as_account(:'new_id', $$select row(version, body_lang)::text from api.get_rules('es')$$),
   (select format('(%s,en)', identity.current_rules_version())),
   'the rules in Spanish come back in English');
 select is(
-  pg_temp.as_account(:'new_id', $$select body from api.get_rules('es')$$),
+  tests.as_account(:'new_id', $$select body from api.get_rules('es')$$),
   (select body_en from identity.rules_versions where version = identity.current_rules_version()),
   'with the English body');
 

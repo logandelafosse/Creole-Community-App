@@ -26,20 +26,6 @@ exception when others then
   return sqlerrm;
 end $$;
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.res(id text, title text, type text default 'book') returns jsonb
 language sql as $$
   select jsonb_build_object('external_id', id, 'title', title, 'type', type,
@@ -224,7 +210,7 @@ select is(pg_temp.run('{"resources": [], "organizations": []}', null, 'jou_jordi
 select is(pg_temp.run('{"resources": [], "organizations": []}', null, 'nope'), 'kv:not_found',
   'an unknown source');
 select matches(
-  pg_temp.as_account(:'m_id',
+  tests.as_account(:'m_id',
     $$select (api.import_source('nouzot', '{"resources": [], "organizations": []}')).resources::text$$),
   'permission denied', 'a member calling import_source is refused');
 

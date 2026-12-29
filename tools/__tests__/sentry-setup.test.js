@@ -31,14 +31,13 @@ const definition = run(`print({ ...definition, monitors: definition.monitors('${
 describe('the definition', () => {
   const text = JSON.stringify(definition);
 
-  test('uses only numbers that health-watch may send, as the kind it sends', () => {
+  test('uses only numbers our functions may send, as the kind and unit they send', () => {
     const list = fs.readFileSync(path.join(root, 'supabase/functions/_shared/sentry.ts'), 'utf8');
-    const sent = Object.fromEntries(
-      [...list.matchAll(/'([a-z.]+)': \{ type: '(counter|gauge)'/g)].map((m) => [m[1], m[2]]),
-    );
-    const used = [...text.matchAll(/\(value,([^,]+),([^,]+),-\)/g)].map((m) => [m[1], m[2]]);
-    expect(used.length).toBeGreaterThan(0);
-    for (const [name, kind] of used) expect([name, sent[name]]).toEqual([name, kind]);
+    const kinds = /^ {2}'?([a-z.]+)'?: \{\s+type: '([a-z]+)',(?:\s+unit: '([a-z]+)',)?/gm;
+    const sent = [...list.matchAll(kinds)].map((m) => `${m[1]},${m[2]},${m[3] ?? '-'}`);
+    const used = [...text.matchAll(/[(,]value,([^,]+,[^,]+,[^,)]+)\)/g)].map((m) => m[1]);
+    expect(new Set(used).size).toBe(sent.length);
+    for (const number of used) expect(sent).toContain(number);
   });
 
   test('has no two widgets of one name, none that overlap, and none past the edge', () => {

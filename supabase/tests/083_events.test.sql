@@ -4,20 +4,6 @@ select plan(63);
 -- The events here are years ahead.
 update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- An event input: online in Chicago on 10 January 2030 unless `extra` says otherwise.
 create function pg_temp.input(title text, extra jsonb default '{}') returns jsonb
 language sql as $$
@@ -30,7 +16,7 @@ $$;
 -- create_event as `account`: the result row as text, or the error.
 create function pg_temp.mk(account uuid, input jsonb) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(c.state, c.reason)::text from api.create_event(%L) c', input))
 $$;
 
@@ -42,7 +28,7 @@ language sql as $$ select event_id from events.events where events.title = ev.ti
 create function pg_temp.titles(account uuid, mode text default null, grp uuid default null,
   cur text default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(t.title, '','' order by t.ordinality), '''')
      from api.list_events(%L, %L, %L) with ordinality t', mode, grp, cur))
 $$;
@@ -201,7 +187,7 @@ select is(pg_temp.titles(:'o_id'),
   'Supper,Wall clock,Zzheld night,In person,Owls only,Club night',
   'the organizer sees their held event');
 select is(
-  pg_temp.as_account(:'m_id', format('select count(*)::text from api.get_event(%L)',
+  tests.as_account(:'m_id', format('select count(*)::text from api.get_event(%L)',
     pg_temp.ev('Zzheld night'))), '0', 'get_event gives nobody but the organizer a held event');
 select is(pg_temp.titles(:'m_id', 'hybrid'), 'kv:invalid', 'an unknown mode is refused');
 select is(pg_temp.titles(:'x_id'), 'Supper,Wall clock,In person',
@@ -216,39 +202,39 @@ select 'post', post_id from events.events where event_id = pg_temp.ev('In person
 select is(pg_temp.titles(:'x_id'), 'Supper,Wall clock',
   'an event whose announcing post a moderator hid is not listed');
 select is(
-  pg_temp.as_account(:'x_id', format('select count(*)::text from api.get_event(%L)',
+  tests.as_account(:'x_id', format('select count(*)::text from api.get_event(%L)',
     pg_temp.ev('Owls only'))), '0', 'get_event gives a non-member nothing for a private event');
 select is(pg_temp.titles(:'gate_id'), 'kv:not_active', 'an account at the gate cannot list');
 
 -- Going ----------------------------------------------------------------------------------
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Supper'))), '1', 'a member says they are going; the count comes back');
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Supper'))), '1', 'saying it again changes nothing');
 select is(
   (select count(*)::integer from kernel.domain_events
    where event_type = 'event.going' and payload ->> 'event_id' = pg_temp.ev('Supper')::text), 1,
   'one event.going for the one change');
-select is(pg_temp.as_account(:'m_id', format(
+select is(tests.as_account(:'m_id', format(
   'select row(e.going_count, e.going, e.mine)::text from api.get_event(%L) e', pg_temp.ev('Supper'))),
   '(1,t,f)', 'reads carry the going count and my going');
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, false)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, false)::text',
   pg_temp.ev('Supper'))), '0', 'a member takes it back');
-select is(pg_temp.as_account(:'x_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'x_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Owls only'))), 'kv:not_found', 'nobody goes to an event they cannot see');
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, null)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, null)::text',
   pg_temp.ev('Supper'))), 'kv:invalid', 'going must be true or false');
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Owls only'))), '1', 'a group member goes to a group event');
 delete from groups.memberships where group_id = :'priv_id' and actor_id = :'ma_id';
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, false)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, false)::text',
   pg_temp.ev('Owls only'))), '0', 'an RSVP can be taken back from an event no longer seen');
 select is((select count(*)::integer from events.rsvps where event_id = pg_temp.ev('Owls only')),
   0, 'and it is gone');
 update events.events set state = 'cancelled' where event_id = pg_temp.ev('Wall clock');
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Wall clock'))), 'kv:invalid', 'nobody goes to a cancelled event');
-select is(pg_temp.as_account(:'gate_id', format('select api.set_going(%L, true)::text',
+select is(tests.as_account(:'gate_id', format('select api.set_going(%L, true)::text',
   pg_temp.ev('Supper'))), 'kv:not_active', 'admit refuses an account at the gate');
 
 -- Imports --------------------------------------------------------------------------------
@@ -277,7 +263,7 @@ select is(pg_temp.external('cal', 'e2', :'oa_id', pg_temp.input('By a member')),
 select pg_temp.external('cal', 'old', :'page_id', pg_temp.input('Old',
   jsonb_build_object('starts_at', to_char(now() - interval '3 days', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
     'ends_at', null))) as id \gset old_
-select is(pg_temp.as_account(:'m_id', format('select api.set_going(%L, true)::text', :'old_id')),
+select is(tests.as_account(:'m_id', format('select api.set_going(%L, true)::text', :'old_id')),
   'kv:invalid', 'nobody says they are going to an event that is over');
 select pg_temp.external('cal', 'now', :'page_id', pg_temp.input('Started', jsonb_build_object(
   'starts_at', to_char(now() - interval '30 minutes', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
@@ -297,7 +283,7 @@ select is(
        'starts_at', '2031-01-01T00:00:00Z'::timestamptz + make_interval(hours => i),
        'ends_at', null))) ~ '^[0-9a-f-]{36}$'),
   25, 'importing 25 events');
-select pg_temp.as_account(:'x_id',
+select tests.as_account(:'x_id',
   'select next_cursor from api.list_events(null, null, null) offset 19') as id \gset cur_
 select is(
   (select row(count(*), count(distinct t))::text from (

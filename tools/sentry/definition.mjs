@@ -2,9 +2,10 @@
 // tools/sentry/sync.mjs makes Sentry match this file (the hosted jobs `sentry-check` and
 // `sentry`), so a target changes here, in a pull request, and not by hand in Sentry.
 //
-// Numbers come from health-watch (METRICS in supabase/functions/_shared/sentry.ts; a test
-// checks that every name used here is on that list). A number is written the way Sentry
-// writes it: function(value, name, type, unit), with "-" for no unit.
+// Numbers come from health-watch and robot-check (METRICS in
+// supabase/functions/_shared/sentry.ts; a test checks that every name used here is on that
+// list). A number is written the way Sentry writes it: function(value, name, type, unit),
+// with "-" for no unit, and sum_if() takes a search first.
 //
 // Sentry finds things by name. After renaming one here, delete the old one in Sentry.
 
@@ -16,6 +17,18 @@ export const ENVIRONMENT = 'dev';
 const good = 'sum(value,goal.good,counter,-)';
 const total = 'sum(value,goal.total,counter,-)';
 const failing = 'max(value,health.failing,gauge,-)';
+
+const stories = (outcome) => `sum_if(\`outcome:${outcome}\`,value,story,counter,-)`;
+const homeTime = 'p95(value,story.time,distribution,millisecond)';
+
+/** What the robots try, at the pace set with ops.robots_every(). A refused try, such as a daily limit, isn't counted. */
+const STORIES = [
+  ['sign_in', 'Signing in works, %', 'Tried by two of our robots. Target: 99.5%.'],
+  ['home', 'Home loads, %', 'Tried by one of our robots. Target: 99.5%.'],
+  ['block', 'Blocking works, %', 'One robot blocks another. Neither may see the other after.'],
+];
+/** How far down the background goals start. */
+const BELOW = 4;
 
 /** The background goals, in the order shown. Targets: ops.slis. */
 const GOALS = [
@@ -53,11 +66,47 @@ export const dashboard = {
   period: '28d',
   environment: [ENVIRONMENT],
   widgets: [
+    ...STORIES.map(([story, title, description], i) =>
+      widget(
+        title,
+        description,
+        { x: i * 2, y: 0, w: 2, h: 2 },
+        'big_number',
+        'tracemetrics',
+        {
+          aggregates: [
+            `equation|100 * ${stories('worked')} / (${stories('worked')} + ${stories('failed')})`,
+          ],
+          conditions: `story:${story}`,
+        },
+        // Red below 99, yellow to 99.5, green from there.
+        {
+          thresholds: { max_values: { max1: 99, max2: 99.5 }, unit: null, preferred_polarity: '+' },
+        },
+      ),
+    ),
+    widget(
+      'Stories that failed, by day',
+      'With the reason. "leak" means a block hid nothing.',
+      { x: 0, y: 2, w: 3, h: 2 },
+      'bar',
+      'tracemetrics',
+      { aggregates: [stories('failed')], columns: ['story', 'code'], conditions: 'outcome:failed' },
+      { limit: 10 },
+    ),
+    widget(
+      'Time to load Home, ms',
+      '95 of 100 tries were faster. From server to server, so a phone adds its network.',
+      { x: 3, y: 2, w: 3, h: 2 },
+      'line',
+      'tracemetrics',
+      { aggregates: [homeTime], conditions: 'story:home' },
+    ),
     ...GOALS.map(([goal, title, description], i) =>
       widget(
         `${title}, %`,
         `${description} Under 200 a month, read the counts below instead.`,
-        { x: i * 2, y: 0, w: 2, h: 2 },
+        { x: i * 2, y: BELOW, w: 2, h: 2 },
         'big_number',
         'tracemetrics',
         { aggregates: [`equation|100 * ${good} / ${total}`], conditions: `goal:${goal}` },
@@ -70,7 +119,7 @@ export const dashboard = {
     widget(
       'Late or missed, by day',
       'Counted the morning after.',
-      { x: 0, y: 2, w: 3, h: 2 },
+      { x: 0, y: BELOW + 2, w: 3, h: 2 },
       'bar',
       'tracemetrics',
       { aggregates: [`equation|${total} - ${good}`], columns: ['goal'] },
@@ -79,7 +128,7 @@ export const dashboard = {
     widget(
       'Handled in all, by day',
       'Notices, reminders and screened posts.',
-      { x: 3, y: 2, w: 3, h: 2 },
+      { x: 3, y: BELOW + 2, w: 3, h: 2 },
       'bar',
       'tracemetrics',
       { aggregates: [total], columns: ['goal'] },
@@ -88,7 +137,7 @@ export const dashboard = {
     widget(
       'Health checks failing',
       'The most at one time. Zero is good.',
-      { x: 0, y: 4, w: 3, h: 2 },
+      { x: 0, y: BELOW + 4, w: 3, h: 2 },
       'line',
       'tracemetrics',
       { aggregates: [failing] },
@@ -96,7 +145,7 @@ export const dashboard = {
     widget(
       'Errors',
       'From the app and the server.',
-      { x: 3, y: 4, w: 3, h: 2 },
+      { x: 3, y: BELOW + 4, w: 3, h: 2 },
       'bar',
       'error-events',
       { aggregates: ['count()'] },
@@ -104,7 +153,7 @@ export const dashboard = {
     widget(
       'Uses of the app without a crash, %',
       'Phone app only.',
-      { x: 0, y: 6, w: 2, h: 2 },
+      { x: 0, y: BELOW + 6, w: 2, h: 2 },
       'big_number',
       'metrics',
       { aggregates: ['crash_free_rate(session)'] },
@@ -112,7 +161,7 @@ export const dashboard = {
     widget(
       'Open problems',
       'Newest first.',
-      { x: 2, y: 6, w: 4, h: 3 },
+      { x: 2, y: BELOW + 6, w: 4, h: 3 },
       'table',
       'issue',
       {

@@ -16,8 +16,8 @@ flowchart TB
     shared[("kernel: settings, events, job records<br/>ops: health checks, service goals")]
     photos[["Photo storage: claims, feedback, media, posts"]]
     auth["Sign-in and live updates"]
-    functions["14 Edge Functions"]
-    jobs{{"18 timed jobs"}}
+    functions["15 Edge Functions"]
+    jobs{{"19 timed jobs"}}
   end
   outside["<b>Services that functions use</b><br/>Apple sign-in<br/>Content screening<br/>Expo<br/>GitHub<br/>Health alerts<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Photo backup"]
   appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Share links"]
@@ -108,6 +108,7 @@ flowchart LR
   j_kv_health_watch{{"kv-health-watch<br/>every 5 minutes"}}
   j_kv_media_cleanup{{"kv-media-cleanup<br/>daily at 09:30 UTC"}}
   j_kv_photo_backup{{"kv-photo-backup<br/>daily at 10:00 UTC"}}
+  j_kv_robot_check{{"kv-robot-check<br/>`3-58/5 * * * *`"}}
   j_kv_screening_sweep{{"kv-screening-sweep<br/>every 15 minutes"}}
   j_kv_send_push{{"kv-send-push<br/>each minute"}}
   j_kv_sources_sync{{"kv-sources-sync<br/>each minute"}}
@@ -119,6 +120,7 @@ flowchart LR
   f_health_watch["health-watch"]
   f_media_cleanup["media-cleanup"]
   f_photo_backup["photo-backup"]
+  f_robot_check["robot-check"]
   f_screen_content["screen-content"]
   f_send_feedback["send-feedback"]
   f_send_push["send-push"]
@@ -140,6 +142,7 @@ flowchart LR
   j_kv_health_watch --> f_health_watch
   j_kv_media_cleanup --> f_media_cleanup
   j_kv_photo_backup --> f_photo_backup
+  j_kv_robot_check --> f_robot_check
   j_kv_screening_sweep --> f_screen_content
   j_kv_send_push --> f_send_push
   j_kv_sources_sync --> f_sync_sources
@@ -159,6 +162,7 @@ flowchart LR
   f_feedback_erase --> s_GitHub
   f_send_feedback --> s_GitHub
   f_health_watch --> s_Health_alerts
+  f_robot_check --> s_Health_alerts
   f_photo_backup --> s_Photo_backup
 ```
 
@@ -173,6 +177,7 @@ flowchart LR
 | `media-cleanup` | Deletes unused uploads | a timed job, the server | None |
 | `photo-backup` | Copies photos to a second company, and puts lost ones back | a timed job, the server | Photo backup |
 | `ping` | Answers with the time, to test a deployment | the server | None |
+| `robot-check` | Signs in as our robots, loads Home, and checks that a block works | a timed job, the server | Health alerts |
 | `screen-content` | Sends a post or comment to a screening provider | the server, a timed job | Content screening |
 | `send-feedback` | Files feedback as an issue in the private repository | a signed-in person, anyone | GitHub |
 | `send-push` | Sends push notifications | the server, a timed job | Expo |
@@ -196,11 +201,12 @@ flowchart LR
 | `kv-ops-prune` | daily at 07:40 UTC | Deletes old job records, daily figures and delivered events | `ops.prune_tick` in the database |
 | `kv-ops-sli-daily` | daily at 07:10 UTC | Works out yesterday's service figures | `ops.sli_daily_tick` in the database |
 | `kv-photo-backup` | daily at 10:00 UTC | Copies new photos to a second company | `photo-backup` |
+| `kv-robot-check` | `3-58/5 * * * *` | Has our robots sign in, load Home and block each other, when a try is due | `robot-check` |
 | `kv-screening-sweep` | every 15 minutes | Screens posts and comments that were missed | `screen-content` |
 | `kv-send-push` | each minute | Sends pushes that were missed | `send-push` |
 | `kv-sources-sync` | each minute | Starts the outside feeds that are due | `sync-sources` |
 
-9 jobs call an Edge Function, and 9 stay in the database.
+10 jobs call an Edge Function, and 9 stay in the database.
 `sources.start_import` in the database also calls `sync-sources`: an operator runs it to import a catalog.
 
 ## The database and photos
@@ -230,7 +236,7 @@ A test notices a new address in the code. It does not notice a new npm package t
 | [Nouzòt catalog](../integrations.md#nouzòt-catalog) | Learning resources and directory pages | `sync-sources`, `packages/library` |
 | [GitHub](../integrations.md#github-for-feedback) | Receiving feedback from the app | `feedback-erase`, `send-feedback` |
 | [Calendars](../integrations.md#calendars) | Adding an event to a calendar | `apps/mobile`, `packages/events` |
-| [Health alerts](../integrations.md#health-alerts) | Telling the operator that something stopped | `health-watch` |
+| [Health alerts](../integrations.md#health-alerts) | Telling the operator that something stopped | `health-watch`, `robot-check` |
 | [Photo backup](../integrations.md#photo-backup) | Keeping a second copy of photos | `photo-backup` |
 | [Error reporting](../integrations.md#error-reporting) | Reporting crashes and errors of the phone app | `apps/mobile` |
 | [Share links](../integrations.md#share-links) | Opening a shared post in the app | `packages/kernel` |

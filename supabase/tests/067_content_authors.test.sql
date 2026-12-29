@@ -6,30 +6,16 @@
 begin;
 select plan(21);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.post(account uuid, body text, acting_as uuid default null) returns uuid
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L)', coalesce(acting_as, actors.actor_of(account)), body))::uuid
 $$;
 
 create function pg_temp.comment(account uuid, post uuid, body text, acting_as uuid default null)
 returns uuid language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(post => %L, text => %L, acting_as => %L)',
     post, body, coalesce(acting_as, actors.actor_of(account))))::uuid
 $$;
@@ -37,7 +23,7 @@ $$;
 -- The post's author as get_post gives it: (kind, name, has a picture, hidden).
 create function pg_temp.post_author(account uuid, post uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(author_kind, author_name, author_avatar_media_id is not null, author_hidden)::text
      from api.get_post(%L)', post))
 $$;
@@ -45,7 +31,7 @@ $$;
 -- Each comment's text and author as list_comments gives them, in order.
 create function pg_temp.comment_authors(account uuid, post uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select string_agg(row(text, author_kind, author_name, author_avatar_media_id is not null,
          author_hidden)::text, '';'' order by ord)
      from api.list_comments(%L) with ordinality c(comment_id, author_actor_id, author_kind,
@@ -56,7 +42,7 @@ $$;
 -- Whether actor_view shows the actor to the account.
 create function pg_temp.sees(account uuid, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from api.actor_view where actor_id = %L', actor))
 $$;
 
@@ -132,7 +118,7 @@ select is(pg_temp.post_author(:'v_id', :'post_id'), '(member,Ada,t,f)',
   'and so do its name and picture');
 
 -- A post that is gone has no author ------------------------------------------------------
-select is(pg_temp.as_account(:'v_id', format(
+select is(tests.as_account(:'v_id', format(
     'select row(unavailable, author_kind, author_name)::text from api.get_post(%L)',
     gen_random_uuid())), '(gone,,)', 'a missing post carries no author');
 

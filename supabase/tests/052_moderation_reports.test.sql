@@ -2,24 +2,10 @@
 begin;
 select plan(20);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.report(account uuid, type text, subject uuid, reason text, note text default null)
 returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.report(%L, %L, %L, %L)) x', type, subject, reason, note))
 $$;
 

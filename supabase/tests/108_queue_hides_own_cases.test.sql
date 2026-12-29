@@ -4,24 +4,18 @@
 begin;
 select plan(17);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.in_queue(account uuid, kind text, scope uuid, id uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select (count(*) filter (where case_id = %L) > 0)::text from api.list_queue(%L, %L)',
     id, kind, scope)) $$;
 create function pg_temp.case_of(id uuid) returns uuid language sql as $$
   select case_id from moderation.cases where subject_id = id order by opened_at desc limit 1 $$;
 create function pg_temp.report(account uuid, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''reported'' from (select api.report(''post'', %L, ''spam'', null)) x', id)) $$;
 create function pg_temp.post(account uuid, grp uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => ''a post'', "group" => %L)', actors.actor_of(account), grp)) $$;
 
@@ -88,7 +82,7 @@ select message_id as id from messaging.messages where text = 'admin message' \gs
 select message_id as id from messaging.messages where text = 'member message' \gset rm_
 
 create function pg_temp.report_as(account uuid, kind text, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''reported'' from (select api.report(%L, %L, ''spam'', null)) x', kind, id)) $$;
 select pg_temp.report_as(:'r_id', 'comment', :'oc_id') as done \gset
 select pg_temp.report_as(:'r_id', 'comment', :'ac_id') as done \gset
