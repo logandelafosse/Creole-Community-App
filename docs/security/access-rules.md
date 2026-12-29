@@ -366,6 +366,7 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `moderation.cases` | `mark_robot_case` | `BEFORE INSERT ON moderation.cases FOR EACH ROW EXECUTE FUNCTION moderation.mark_robot_case()` | on | `2318ec2c` |
 | `moderation.evidence` | `evidence_account` | `BEFORE INSERT ON moderation.evidence FOR EACH ROW EXECUTE FUNCTION moderation.evidence_account()` | on | `cff0d0c1` |
 | `notifications.notifications` | `queue_push` | `AFTER INSERT OR UPDATE OF created_at ON notifications.notifications FOR EACH ROW EXECUTE FUNCTION notifications.queue_push()` | on | `3d8ecb7a` |
+| `sources.articles` | `keep_feed_story` | `BEFORE INSERT ON sources.articles FOR EACH ROW WHEN ((new.pair_key IS NULL)) EXECUTE FUNCTION sources.keep_feed_story()` | on | `da1f49d1` |
 
 ## Functions behind the API that members' own rights can run
 
@@ -637,6 +638,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `content.screening_backlog(interval, integer)` | none |
 | `content.shareable(uuid)` | none |
 | `content.switch_subject_in_feed(uuid, text, uuid, boolean)` | none |
+| `content.switch_subject_language(uuid, text, uuid, text)` | none |
 | `content.target_open_to(uuid, text, uuid)` | `content.comment_visible_to`, `content.visible_to` |
 | `content.url_hash(text)` | none |
 | `content.visible_comment_count(uuid, uuid)` | `actors.actor_of`, `content.visible_to`, `graph.hidden_between`, `groups.sees_past_block`, `moderation.is_hidden('profile')` |
@@ -952,6 +954,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.import_row_text(jsonb, text)` | none |
 | `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
+| `sources.keep_feed_story()` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
 | `sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean)` | `kv:invalid` |
 | `sources.record_feed_sync(uuid, jsonb, text, text, text, boolean)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |

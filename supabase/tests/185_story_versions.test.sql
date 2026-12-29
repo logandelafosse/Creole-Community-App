@@ -2,7 +2,7 @@
 -- matching, announcing and withdrawing (0158). All text is an English placeholder, also in
 -- the versions of other languages.
 begin;
-select plan(86);
+select plan(115);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -122,7 +122,8 @@ select is(
      'sources.record_missing(sources.feeds,uuid,text[])',
      'sources.register_feed(text,text,text,text,text,text,boolean,integer,integer)',
      'sources.switch_feed(uuid,text)', 'sources.story_preview(uuid)',
-     'sources.refresh_story(uuid)', 'content.switch_subject_in_feed(uuid,text,uuid,boolean)']) f
+     'sources.refresh_story(uuid)', 'content.switch_subject_in_feed(uuid,text,uuid,boolean)',
+     'content.switch_subject_language(uuid,text,uuid,text)']) f
    where has_function_privilege('authenticated', f, 'execute')
       or has_function_privilege('anon', f, 'execute')
       or not has_function_privilege('service_role', f, 'execute')),
@@ -182,6 +183,10 @@ select is(
   row(null::text, 0, true, null::timestamptz)::text,
   'is a good run, but not the first read of the stories');
 
+select is(pg_temp.sync(:'kr_id', '[]'), '(0,0,0,0)', 'an empty read is a good run');
+select is((select backfilled_at from sources.feed_state where feed_id = :'kr_id'), null,
+  'but not the first read of the stories either');
+
 -- The first good read announces nothing, whichever language runs first ------------------------
 select is(pg_temp.sync(:'kr_id',
     jsonb_build_array(pg_temp.item('lou', 'fresh', 1, '{"body": "BODYTEXT", "content": "BODYTEXT"}'),
@@ -194,6 +199,16 @@ select is(
   row('tag1', 'yesterday', 3, true)::text, 'the answer''s headers and size are kept');
 select is(pg_temp.shown(:'m_id'), '', 'nothing is announced, not even yesterday''s story');
 select is(pg_temp.listed(:'m_id'), 'fresh,old,oldest', 'but the News tab lists them');
+select pg_temp.sync(:'kr_id', '[]', $$, 'fetch:timeout'$$) \g /dev/null
+select is(
+  (select row(etag, last_modified, failures)::text from sources.feed_state where feed_id = :'kr_id'),
+  row('tag1', 'yesterday', 1)::text, 'a failure keeps the headers of the last good answer');
+update content.posts set state = 'held' where post_id = (pg_temp.post('old')).post_id;
+update content.posts set state = 'deleted', deleted_at = now()
+where post_id = (pg_temp.post('oldest')).post_id;
+select is(pg_temp.listed(:'m_id'), 'fresh', 'a held or deleted post leaves the News tab');
+update content.posts set state = 'published', deleted_at = null
+where post_id in ((pg_temp.post('old')).post_id, (pg_temp.post('oldest')).post_id);
 select pg_temp.events() as n \gset before_
 select is(pg_temp.sync(:'en_id', jsonb_build_array(pg_temp.item('en', 'only-en', 1),
     pg_temp.item('en', 'fresh', 1), pg_temp.item('en', 'oldest', 401))),
@@ -283,6 +298,22 @@ select is(
       (pg_temp.post('today')).subject_preview ->> 'headline',
       pg_temp.posts(), pg_temp.events() - :before_n)::text,
   row('lou:again', 'today again', 7, 0)::text, 'in place: no new post, nothing announced');
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(
+    pg_temp.item('lou', 'old', 0, '{"external_id": "lou:reused", "headline": "reused lou"}'))),
+  '(1,0,0,0)', 'a new id on the slug of a story more than 30 days older is a story of its own');
+select is(
+  (select row(a.pair_key, a.headline, v.language)::text
+   from sources.article_versions v join sources.articles a using (article_id)
+   where v.external_id = 'lou:reused'),
+  row('news/' || :'kr_id' || '/lou:reused', 'reused lou', 'lou')::text, 'its key is its id');
+select is((pg_temp.story('old')).headline, 'old lou', 'and the old story keeps its own words');
+select is(pg_temp.sync(:'kr_id', jsonb_build_array(
+    pg_temp.item('lou', 'old', 0, '{"external_id": "lou:reused", "headline": "reused lou"}'))),
+  '(0,0,1,0)', 'the next read finds it by its id');
+select a.article_id as id, a.post_id from sources.article_versions v
+join sources.articles a using (article_id) where v.external_id = 'lou:reused' \gset reused_
+delete from sources.articles where article_id = :'reused_id';
+delete from content.posts where post_id = :'reused_post_id';
 
 -- Malformed items ---------------------------------------------------------------------------
 select is(pg_temp.sync(:'kr_id', jsonb_build_array(
@@ -297,6 +328,24 @@ select is(pg_temp.sync(:'kr_id', jsonb_build_array(
 select is((pg_temp.story('future')).published_at, now(), 'counts from the day it was seen');
 
 -- Gone and withdrawn ------------------------------------------------------------------------
+-- Twenty of 23 stories in the window: the older three are only out of sight.
+select pg_temp.feed('recipes', 'en', 'recipe') as id \gset win_
+select pg_temp.as_server(format($$select sources.switch_feed(%L, 'active')$$, :'win_id')) \g /dev/null
+create function pg_temp.window_read(feed uuid, stories integer) returns text
+language sql as $$
+  select pg_temp.sync(feed, (select jsonb_agg(pg_temp.item('en', 'dish' || i, 10 + i))
+                             from generate_series(1, stories) i))
+$$;
+select is(pg_temp.window_read(:'win_id', 23), '(23,0,0,0)', '23 stories stored');
+select is(pg_temp.window_read(:'win_id', 20) || pg_temp.window_read(:'win_id', 20),
+  '(0,0,20,0)(0,0,20,0)', 'then two reads of the newest 20');
+select is(
+  (select row(count(*), max(v.missed_reads), count(a.withdrawn_at))::text
+   from sources.article_versions v join sources.articles a using (article_id)
+   where v.feed_id = :'win_id'),
+  row(23, 0, 0)::text, 'withdraw nothing');
+delete from sources.articles where section = 'recipe';
+
 -- A section of its own: aa and bb announced (aa in two languages), cc quiet, zz the oldest.
 select pg_temp.feed('press-en', 'en', 'press') as id \gset pen_
 select pg_temp.feed('press-fr', 'fr', 'press') as id \gset pfr_
@@ -330,7 +379,14 @@ select is(pg_temp.missed('en', 'bb'), 1, '"not modified" and a failure don''t co
 select pg_temp.sync(:'pen_id', jsonb_build_array(pg_temp.item('en', 'zz', 30),
   pg_temp.item('en', 'nameless', 0, '{"external_id": " "}'))) \g /dev/null
 select is(pg_temp.missed('en', 'bb'), 1, 'nor does a read with an item that has no id');
-select is(pg_temp.press('en', 'bb', 'zz'), '(0,1,1,0)', 'bb is back');
+select is(pg_temp.sync(:'pen_id', jsonb_build_array(pg_temp.item('en', 'zz', 30), '{}'::jsonb)),
+  '(0,0,1,1)', 'an empty item is skipped');
+select is(pg_temp.missed('en', 'bb'), 1, 'and that read counts nothing as missing');
+select is(pg_temp.sync(:'pen_id', jsonb_build_array(pg_temp.item('en', 'zz', 30),
+    '{"external_id": "en:bb"}'::jsonb)),
+  '(0,0,1,1)', 'an item with an id alone is skipped');
+select is(pg_temp.missed('en', 'bb'), 0, 'but bb was seen');
+select is(pg_temp.press('en', 'bb', 'zz'), '(0,0,2,0)', 'bb is back');
 select is(pg_temp.press('en', 'zz'), '(0,0,1,0)', 'and gone again');
 select is(
   row(pg_temp.missed('en', 'bb'), (pg_temp.story('bb', 'press')).withdrawn_at is null,
@@ -365,6 +421,57 @@ select is(
       (pg_temp.story('bb', 'press')).withdrawn_at, pg_temp.shown(:'m_id'))::text,
   row(true, false, null::timestamptz, 'aa,aged,bb,future,today')::text,
   'bb gets its place back, and cc stays out of the timeline as before');
+
+-- The answer's headers wait until a missing story is settled --------------------------------
+create function pg_temp.tagged(slugs text[], tag text) returns text
+language sql as $$
+  select pg_temp.sync(f.feed_id,
+    (select jsonb_agg(pg_temp.item('en', s, case s when 'zz' then 30 else 1 end))
+     from unnest(slugs) s),
+    format($e$, etag => %L, last_modified => 'then'$e$, tag))
+  from sources.feeds f where f.section_code = 'press' and f.language = 'en'
+$$;
+create function pg_temp.kept() returns text
+language sql as $$
+  select row(st.etag, st.last_modified)::text
+  from sources.feed_state st join sources.feeds f using (feed_id)
+  where f.section_code = 'press' and f.language = 'en'
+$$;
+select pg_temp.tagged('{aa,bb,cc,zz}', 'all') \g /dev/null
+select is(pg_temp.kept(), row('all', 'then')::text, 'a read that misses nothing keeps its headers');
+select pg_temp.tagged('{aa,cc,zz}', 'less') \g /dev/null
+select is(pg_temp.kept(), row(null::text, null::text)::text,
+  'one that newly misses a story keeps none, so that the next is full, not "not modified"');
+select pg_temp.tagged('{aa,cc,zz}', 'less') \g /dev/null
+select is(pg_temp.kept() || ((pg_temp.story('bb', 'press')).withdrawn_at is not null),
+  row('less', 'then')::text || 'true', 'the next withdraws it and keeps them again');
+
+-- The primary version is gone, another is still there ---------------------------------------
+create function pg_temp.main(slug text) returns text
+language sql as $$
+  select row(s.language, s.headline, s.url, p.content_language, p.subject_preview ->> 'headline',
+             p.subject_preview ->> 'url',
+             (select string_agg(k, '+' order by k)
+              from jsonb_object_keys(p.subject_preview -> 'versions') k))::text
+  from pg_temp.story(slug, 'press') s, pg_temp.post(slug, 'press') p
+$$;
+select pg_temp.press('en', 'aa', 'zz') \g /dev/null
+select is(pg_temp.main('aa'), row('fr', 'aa fr', 'https://example.com/fr/aa', 'fr', 'aa fr',
+  'https://example.com/fr/aa', 'en+fr')::text, 'aa opens the version that was left when the other went, above');
+select pg_temp.press('fr', 'zz') from generate_series(1, 2) \g /dev/null
+select is(pg_temp.main('aa'), row('en', 'aa en', 'https://example.com/en/aa', 'en', 'aa en',
+  'https://example.com/en/aa', 'en')::text,
+  'once that is gone, the article, the preview and the post''s language are the other one''s');
+select is((pg_temp.story('aa', 'press')).withdrawn_at, null, 'the story stays');
+select pg_temp.press('fr', 'aa', 'zz') \g /dev/null
+select is(pg_temp.main('aa'), row('en', 'aa en', 'https://example.com/en/aa', 'en', 'aa en',
+  'https://example.com/en/aa', 'en+fr')::text, 'that one comes back as a second language');
+select pg_temp.press(l, 'zz') from unnest(array['fr', 'fr', 'en', 'en']) l \g /dev/null
+select is((pg_temp.story('aa', 'press')).withdrawn_at is not null, true, 'both gone: withdrawn');
+select pg_temp.press('fr', 'aa', 'zz') \g /dev/null
+select is(pg_temp.main('aa') || ((pg_temp.story('aa', 'press')).withdrawn_at is null),
+  row('fr', 'aa fr', 'https://example.com/fr/aa', 'fr', 'aa fr', 'https://example.com/fr/aa',
+      'fr')::text || 'true', 'a story that returns in one language opens that one');
 
 -- Feeds that never announce, items without a slug, and one id in two feeds ---------------------
 select pg_temp.feed('podcast', 'en', 'podcast', $$, 'rss', false$$) as id \gset pod_
@@ -407,6 +514,29 @@ select is(
 select ok(pg_temp.listed(:'m_id') like '%plain%'
   and (select a.pair_key is null and a.language is null from sources.articles a
        where a.external_id = 'plain'), 'and is listed, with no pair key');
+select post_id as id from sources.articles where external_id = 'plain' \gset plain_
+select pg_temp.posts() as n \gset posts_
+select is(pg_temp.sync(:'mus_id', jsonb_build_array(
+    pg_temp.item('en', 'plain', 1, '{"external_id": "plain"}'))),
+  '(0,1,0,0)', 'a feed that has that article takes it over');
+select is(
+  (select row(a.post_id, a.pair_key, a.language, a.section, a.headline, p.content_language,
+              p.subject_preview #>> '{versions,en,headline}')::text
+   from sources.articles a join content.posts p using (post_id) where a.external_id = 'plain'),
+  row(:'plain_id', 'music/plain', 'en', 'music', 'plain en', 'en', 'plain en')::text,
+  'with its post, now in the feed''s language');
+select is(pg_temp.posts(), :posts_n, 'and makes no second one');
+select is(
+  pg_temp.as_server($$select row(i.ingested, i.updated, i.unchanged, i.skipped)::text
+    from sources.ingest_articles('jou_jordi', '[{"external_id": "plain", "headline": "other",
+      "url": "https://example.com/other", "section": "news"}]') i$$),
+  '(0,0,1,0)', 'from then on the old path counts it as unchanged');
+select is(
+  (select row(a.headline, a.url, a.section, p.subject_preview ->> 'headline',
+              p.subject_preview ? 'versions')::text
+   from sources.articles a join content.posts p using (post_id) where a.external_id = 'plain'),
+  row('plain en', 'https://example.com/en/plain', 'music', 'plain en', true)::text,
+  'and leaves the article and its preview alone');
 
 select * from finish();
 rollback;

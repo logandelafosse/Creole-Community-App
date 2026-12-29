@@ -4,11 +4,13 @@
 -- * sources.feeds has one row per feed: its language, its section and its adapter.
 --   api.sync_feed (service only) takes one read of one feed.
 -- * An item finds its story by (feed, external_id), then by its pair key, which is
---   section_code || '/' || slug (without a slug, the external_id). Otherwise it is a new
---   story, and the source's page publishes one post for it. A second language joins the
---   story quietly: same post, same comments, no event.
--- * The language a story is first seen in stays its primary one (articles.language, and the
---   post's content_language). The old columns of sources.articles copy that version, so
+--   section_code || '/' || slug (without a slug, the external_id), then an article that
+--   sources.ingest_articles stored under its external_id, which the feed takes over with its
+--   post. Otherwise it is a new story, and the source's page publishes one post for it. A
+--   second language joins the story quietly: same post, same comments, no event.
+-- * The language a story is first seen in is its primary one (articles.language, and the
+--   post's content_language), until that version is gone and another is not: then the oldest
+--   one left takes its place, for good. The old columns of sources.articles copy that version, so
 --   sources.ingest_articles, api.list_articles and older app builds work as before; only
 --   external_id stays as first seen. The post's preview adds
 --   versions: {"<language>": {headline, teaser, url, image_url, published_at, section_name}}.
@@ -17,7 +19,8 @@
 --   Nothing announces a known story later.
 -- * Gone: a full read that lacks a version but holds an older item. The newest page of a feed
 --   may leave out old items, so the oldest item, and the only item of a feed, never count as
---   gone. Once two such reads in a row lack every version, the story is withdrawn: its post
+--   gone. The answer's etag isn't kept while a story is newly missing, so the next read is
+--   full too. Once two such reads in a row lack every version, the story is withdrawn: its post
 --   leaves the timelines and api.list_articles, and its comments stay. It comes back with the
 --   in_feed it had. A version two reads have lacked leaves the preview's versions.
 -- * Metadata only, as in 0042: only the named keys of an item are read, never a body.
@@ -90,6 +93,25 @@ create table sources.article_versions (
   unique (feed_id, external_id)
 );
 
+-- The old path leaves a feed's story alone: sources.ingest_articles counts it as unchanged.
+create function sources.keep_feed_story()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if exists (select from sources.articles a
+             where a.source_key = new.source_key and a.external_id = new.external_id
+               and a.pair_key is not null) then
+    return null;
+  end if;
+  return new;
+end
+$$;
+-- Before the insert, so its "on conflict do update" never runs.
+create trigger keep_feed_story before insert on sources.articles
+for each row when (new.pair_key is null) execute function sources.keep_feed_story();
+
 alter table sources.feeds enable row level security;
 alter table sources.feed_state enable row level security;
 alter table sources.article_versions enable row level security;
@@ -123,6 +145,22 @@ as $$
   returning old.in_feed
 $$;
 
+-- The post's own language, when its subject's changes. Server only.
+create function content.switch_subject_language(
+  page_actor uuid, subject_type text, subject_id uuid, lang text
+)
+returns void
+language sql
+set search_path = ''
+as $$
+  update content.posts p
+  set content_language = switch_subject_language.lang
+  where p.author_actor_id = switch_subject_language.page_actor
+    and p.subject_type = switch_subject_language.subject_type
+    and p.subject_id = switch_subject_language.subject_id
+    and p.state <> 'deleted' and p.content_language <> switch_subject_language.lang
+$$;
+
 -- Feeds ---------------------------------------------------------------------------------
 
 -- What a story's post shows: the primary version, then every version by language.
@@ -147,13 +185,26 @@ as $$
   where a.article_id = story_preview.article_id
 $$;
 
+-- Brings the post up to date. A primary version that is gone first gives its place to one that
+-- isn't, so that nothing opens a dead link; the author, which versions don't have, stays.
 create function sources.refresh_story(article_id uuid)
 returns void
 language sql
 set search_path = ''
 as $$
-  select content.refresh_subject_preview(
-    s.page_actor_id, 'article', a.article_id, sources.story_preview(a.article_id))
+  update sources.articles a
+  set language = v.language, headline = v.headline, teaser = v.teaser, url = v.url,
+      image_url = v.image_url, published_at = v.published_at, updated_at = now()
+  from (select l.* from sources.article_versions l
+        where l.article_id = refresh_story.article_id and l.missed_reads < 2
+        order by l.first_seen_at, l.language limit 1) v
+  where a.article_id = v.article_id and not exists (
+    select from sources.article_versions p
+    where p.article_id = a.article_id and p.language = a.language and p.missed_reads < 2);
+
+  select content.switch_subject_language(s.page_actor_id, 'article', a.article_id, a.language),
+    content.refresh_subject_preview(
+      s.page_actor_id, 'article', a.article_id, sources.story_preview(a.article_id))
   from sources.articles a
   join sources.sources s on s.source_key = a.source_key
   where a.article_id = refresh_story.article_id
@@ -268,11 +319,20 @@ begin
     where a.source_key = feed.source_key and a.pair_key = key;
     select * into ver from sources.article_versions v
     where v.article_id = story and v.language = feed.language;
-    -- Taken by another item of this very read: two articles, not one that was replaced.
-    if ver.external_id = any(seen) then
+    -- Another item has the slug. One of this very read, or one from more than 30 days before,
+    -- is another article, whose words and comments must stay its own: this one gets a key
+    -- from its id. Otherwise the publisher replaced the item, and it is the same story.
+    if ver.external_id = any(seen) or pub_at > ver.published_at + interval '30 days' then
       key := feed.section_code || '/' || feed.feed_id || '/' || ext_id;
       story := null;
     end if;
+  end if;
+
+  if story is null then
+    update sources.articles a
+    set pair_key = key, language = feed.language, section = feed.section_code
+    where a.source_key = feed.source_key and a.external_id = ext_id and a.pair_key is null
+    returning a.article_id into story;
   end if;
 
   if story is null then
@@ -336,17 +396,28 @@ begin
 end
 $$;
 
--- Counts the versions a full read lacks, and withdraws the stories with none left.
+-- Counts the versions a full read lacks, and withdraws the stories with none left. Returns
+-- whether a version is newly missing, so that the next read must be full too. An item without
+-- an id (a null in `seen`) could be any story, so then `<> all(seen)` is true for none.
+-- Known limit: "older" goes by the publisher's dates, so a story whose date was moved back past
+-- the window's oldest item, or an old one left out while an older one stays, can be withdrawn
+-- while it is still online. It returns when a read has it again.
 create function sources.record_missing(feed sources.feeds, page_actor uuid, seen text[])
-returns void
+returns boolean
 language plpgsql
 set search_path = ''
 as $$
 #variable_conflict use_column
 declare
   story uuid;
+  misses integer;
+  newly boolean := false;
 begin
-  for story in
+  -- Seen, though perhaps skipped: the two reads must be in a row.
+  update sources.article_versions v set missed_reads = 0, gone_at = null
+  where v.feed_id = feed.feed_id and v.external_id = any(seen) and v.missed_reads = 1;
+
+  for story, misses in
     with missed as (
       update sources.article_versions v
       set missed_reads = v.missed_reads + 1, gone_at = coalesce(v.gone_at, now())
@@ -355,8 +426,12 @@ begin
           select min(o.published_at) from sources.article_versions o
           where o.feed_id = feed.feed_id and o.external_id = any(seen))
       returning v.article_id, v.missed_reads)
-    select m.article_id from missed m where m.missed_reads = 2
+    select m.article_id, m.missed_reads from missed m
   loop
+    if misses = 1 then
+      newly := true;
+      continue;
+    end if;
     update sources.articles a
     set withdrawn_at = now(),
         withdrawn_in_feed = content.switch_subject_in_feed(page_actor, 'article', story, false)
@@ -367,6 +442,7 @@ begin
     end if;
     perform sources.refresh_story(story);
   end loop;
+  return newly;
 end
 $$;
 
@@ -389,6 +465,7 @@ declare
   item jsonb;
   seen text[];
   announce boolean;
+  newly_missing boolean;
 begin
   -- One read of a source at a time: two languages of a new story may arrive together.
   perform from sources.sources s
@@ -447,16 +524,18 @@ begin
         skipped := skipped + 1;
     end;
   end loop;
-  -- An item without an id could be any story, so nothing is missing for sure.
-  if array_position(seen, null) is null then
-    perform sources.record_missing(feed, page_actor, seen);
-  end if;
+  newly_missing := sources.record_missing(feed, page_actor, seen);
 
   update sources.feed_state st
   set last_run_at = now(), last_ok_at = now(), last_error = null, failures = 0,
-      etag = record_feed_sync.etag, last_modified = record_feed_sync.last_modified,
+      -- Without them the next answer is full, never "not modified": a story newly missing
+      -- needs that second read.
+      etag = case when not newly_missing then record_feed_sync.etag end,
+      last_modified = case when not newly_missing then record_feed_sync.last_modified end,
       last_item_count = jsonb_array_length(record_feed_sync.items),
-      backfilled_at = coalesce(st.backfilled_at, now())
+      -- A read without a story to store isn't the first good one.
+      backfilled_at = case when ingested + updated + unchanged > 0
+                           then coalesce(st.backfilled_at, now()) else st.backfilled_at end
   where st.feed_id = feed.feed_id;
   return next;
 end
@@ -527,7 +606,8 @@ end
 $$;
 
 revoke execute on function
-  content.switch_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
+  content.switch_subject_in_feed(uuid, text, uuid, boolean),
+  content.switch_subject_language(uuid, text, uuid, text), sources.story_preview(uuid),
   sources.refresh_story(uuid),
   sources.register_feed(text, text, text, text, text, text, boolean, integer, integer),
   sources.switch_feed(uuid, text),
@@ -537,7 +617,8 @@ revoke execute on function
   api.sync_feed(uuid, jsonb, text, text, text, boolean)
 from public, anon, authenticated;
 grant execute on function
-  content.switch_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
+  content.switch_subject_in_feed(uuid, text, uuid, boolean),
+  content.switch_subject_language(uuid, text, uuid, text), sources.story_preview(uuid),
   sources.refresh_story(uuid),
   sources.register_feed(text, text, text, text, text, text, boolean, integer, integer),
   sources.switch_feed(uuid, text),
