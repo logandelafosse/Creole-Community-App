@@ -99,8 +99,11 @@ describe('packages and functions', () => {
 
   test('a call to a function that is not there is refused', () => {
     expect(problems({ [LIBRARY]: "client.invoke<T>('gone', {})" })).toEqual([
-      'packages/library calls "gone", and no Edge Function has that name.',
+      expect.stringMatching(
+        /^packages\/library calls "gone", and no Edge Function has that name\./,
+      ),
     ]);
+    expect(problems({ [LIBRARY]: 'fetch(`${base}/functions/v1/gone`)' })).toHaveLength(1);
   });
 });
 
@@ -203,6 +206,32 @@ $$;`;
     expect(drawn({ ...other, [WORDS]: said })).toContain('o_ops_greet --> f_ping');
   });
 
+  test('a post that cannot be read is refused', () => {
+    const fn = (body) =>
+      `create function ops.greet() returns void language plpgsql as $$ begin ${body} end $$;`;
+    for (const sql of [
+      "do $$ begin perform net.http_post(url := base || '/ping'); end $$;",
+      fn("perform net.http_post(url := base || '/gone');"),
+      fn("perform net.http_post(url := 'https://api.weather.dev');"),
+    ]) {
+      expect(problems({ [NEXT]: sql })).toEqual([
+        expect.stringMatching(/calls an address, and this can't read which Edge Function/),
+      ]);
+    }
+    const made = fn("perform net.http_post(url := base || '/ping?x=1');");
+    expect(problems({ [NEXT]: made })).toHaveLength(1);
+    expect(drawn({ [NEXT]: `${made} drop function ops.greet();` })).toBe(now);
+  });
+
+  test('a job has to run a database function', () => {
+    for (const run of ["net.http_post(url := b || ''/ping'')", 'delete from ops.x']) {
+      const sql = `select cron.schedule('kv-ops-prune', '* * * * *', '${run}');`;
+      expect(problems({ [NEXT]: sql })).toContain(
+        "The job kv-ops-prune has to run one database function, as 'select x.y()'.",
+      );
+    }
+  });
+
   test('a form that cannot be read is refused, not left out', () => {
     for (const sql of [
       "select cron.schedule(job, '* * * * *', 'select 1');",
@@ -254,6 +283,10 @@ describe('photo buckets', () => {
     for (const sql of [
       insert("('a', 'a', false)", 'do nothing', '(name, id, public)'),
       insert('(new_id, new_name, false)'),
+      insert("('a', 'a')", 'do nothing', '(id, name)'),
+      insert("('a', 'a', not false)"),
+      insert("('a', 'a', false), ('b.b', 'b', x)"),
+      'update only storage.buckets set public = true;',
       insert("('claims', 'claims', false)", 'do update set public = true'),
       'update storage.buckets set public = true;',
       "delete from storage.buckets where id = 'claims';",
@@ -272,4 +305,6 @@ test('schemas', () => {
   );
   expect(problems({ [NEXT]: 'alter schema feed rename to home;' })).toHaveLength(1);
   expect(problems({ [NEXT]: 'drop schema feed, events;' })).toHaveLength(1);
+  expect(problems({ [NEXT]: 'create schema authorization postgres;' })).toHaveLength(1);
+  expect(drawn({ [NEXT]: "comment on table x is 'create schema later';" })).toBe(now);
 });

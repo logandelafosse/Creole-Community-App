@@ -55,7 +55,7 @@
       "usedBy": ["sync-sources", "packages/sources"]
     },
     "Nouzòt catalog": {
-      "usedBy": ["sync-sources"]
+      "usedBy": ["sync-sources", "packages/library"]
     },
     "GitHub": {
       "signs": ["api.github.com"]

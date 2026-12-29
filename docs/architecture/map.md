@@ -20,7 +20,7 @@ flowchart TB
     jobs{{"18 timed jobs"}}
   end
   outside["<b>Services that functions use</b><br/>Apple sign-in<br/>Content screening<br/>Expo<br/>GitHub<br/>Health alerts<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Photo backup"]
-  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Share links"]
+  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Share links"]
   packages -->|reads and writes| api
   packages -->|photos| photos
   packages --> auth
@@ -98,7 +98,7 @@ flowchart BT
 
 ## Work in the background
 
-Timed jobs start most Edge Functions, and the app calls some. Neither calls `health` or `ping`, so the diagram leaves them out.
+Timed jobs start most Edge Functions, and the app calls some. Nothing here calls `health` or `ping`, so the diagram has no place for it.
 
 ```mermaid
 flowchart LR
@@ -215,7 +215,7 @@ flowchart LR
 
 ## Outside services
 
-An address that comes from a setting shows here only when `map.json` names who uses it. For what each service receives and whether it is on, see [Integrations](../integrations.md).
+A test notices a new address in the code. It does not notice a new npm package that calls a service, or an address put together from a setting or a variable: `map.json` has to name those. For what each service receives and whether it is on, see [Integrations](../integrations.md).
 
 | Service | What for | Used by |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ An address that comes from a setting shows here only when `map.json` names who u
 | [Content screening](../integrations.md#content-screening) | Checking posts and comments for harmful text | `screen-content` |
 | [Link previews](../integrations.md#link-previews) | Showing the title and picture of a link | `unfurl-link`, `packages/content` |
 | [Jou Jòrdi](../integrations.md#jou-jòrdi) | News articles and events | `sync-sources`, `packages/sources` |
-| [Nouzòt catalog](../integrations.md#nouzòt-catalog) | Learning resources and directory pages | `sync-sources` |
+| [Nouzòt catalog](../integrations.md#nouzòt-catalog) | Learning resources and directory pages | `sync-sources`, `packages/library` |
 | [GitHub](../integrations.md#github-for-feedback) | Receiving feedback from the app | `feedback-erase`, `send-feedback` |
 | [Calendars](../integrations.md#calendars) | Adding an event to a calendar | `apps/mobile`, `packages/events` |
 | [Health alerts](../integrations.md#health-alerts) | Telling the operator that something stopped | `health-watch` |

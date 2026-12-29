@@ -7,7 +7,8 @@
  * a sign of an outside service. Written by hand: what each is for (the tables in
  * docs/architecture.md and docs/integrations.md), what a job is for and which signs a service has
  * (docs/architecture/map.json). A part of the app with no words, or words for a part that is gone, is
- * a problem, and so is a form that this can't read: it is never left out in silence.
+ * a problem, and so is a form of one of these that this can't read. What it can't notice is a new npm
+ * package that calls a service, or an address put together from a setting or a variable.
  */
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -142,16 +143,28 @@ function described(text, heading, name, about) {
 }
 
 /** The database functions that post to an Edge Function, by the newest body of each. */
-function posts(sql, functions) {
+function posts(sql, functions, problems) {
   const bodies = new Map();
   const definition =
-    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\2/gi;
-  for (const [, name, , body] of sql.matchAll(definition)) bodies.set(name.toLowerCase(), body);
-  return new Map(
-    [...bodies]
-      .map(([name, body]) => [name, functions.filter((to) => body.includes(`/${to}'`))])
-      .filter(([, to]) => to.length),
-  );
+    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\2|\bdrop\s+function\s+(?:if\s+exists\s+)?([\w.]+)/gi;
+  const rest = sql.replace(definition, (all, name, tag, body, dropped) => {
+    if (dropped) bodies.delete(dropped.toLowerCase());
+    else bodies.set(name.toLowerCase(), body);
+    return ' ';
+  });
+  const post = /\bhttp_(?:post|get|delete)\s*\(/i;
+  const unread = (where) =>
+    problems.push(
+      `${where} calls an address, and this can't read which Edge Function it is. Call it from a database function, with the name in one text, as in base_url || '/send-push'.`,
+    );
+  if (post.test(rest)) unread('A migration');
+  const found = new Map();
+  for (const [name, body] of bodies) {
+    const to = functions.filter((fn) => new RegExp(`/${fn}['?]`).test(body));
+    if (to.length) found.set(name, to);
+    else if (post.test(body)) unread(`The database function ${name}`);
+  }
+  return found;
 }
 
 /** The timed jobs that are left after every migration has run, and what each one runs. */
@@ -177,19 +190,23 @@ function jobs(sql, posting, problems) {
   for (const job of found.values()) {
     job.sql = /\b([a-z_]+\.[a-z_]+)\s*\(/i.exec(job.runs)?.[1];
     job.calls = posting.get(job.sql) ?? [];
+    if (!job.sql || job.sql.startsWith('net.')) {
+      problems.push(`The job ${job.name} has to run one database function, as 'select x.y()'.`);
+    }
   }
   return [...found.values()].sort((a, b) => order(a.name, b.name));
 }
 
 function schemas(sql, problems) {
   const found = new Set();
-  const statement = /\b(create|drop|alter)\s+schema\s+(?:if\s+(?:not\s+)?exists\s+)?(\w+)([^;]*)/gi;
+  const statement =
+    /(?<=^|;)\s*(create|drop|alter)\s+schema\s+(?:if\s+(?:not\s+)?exists\s+)?(\w+)([^;]*)/gi;
   for (const [, verb, name, rest] of sql.matchAll(statement)) {
-    if (/create/i.test(verb)) found.add(name);
+    if (/create/i.test(verb) && !/^authorization$/i.test(name)) found.add(name);
     else if (/drop/i.test(verb) && !rest.includes(',')) found.delete(name);
     else if (!/^\s*owner\b/i.test(rest)) {
       problems.push(
-        `A migration changes the schema ${name} in a way this can't read. Create the new one and drop the old one, one to a statement.`,
+        `A migration changes the schema ${name} in a way this can't read. Write create schema x, or drop schema x, one to a statement.`,
       );
     }
   }
@@ -199,19 +216,21 @@ function schemas(sql, problems) {
 /** The photo buckets, and whether anyone who has a photo's address can open it. */
 function buckets(sql, problems) {
   const found = new Map();
+  const named = new Set();
   const unread = (what) =>
     problems.push(
       `A migration ${what} a photo bucket in a way this can't read. Write insert into storage.buckets (id, name, public) values ('x', 'x', false) on conflict (id) do nothing, or update storage.buckets set public = true where id = 'x'.`,
     );
   for (const [statement] of sql.matchAll(
-    /\b(?:insert\s+into|update|delete\s+from)\s+storage\.buckets\b[^;]*/gi,
+    /\b(?:insert\s+into|update(?:\s+only)?|delete\s+from)\s+storage\.buckets\b[^;]*/gi,
   )) {
     if (/^insert/i.test(statement)) {
       const [rows, conflict = ''] = statement.split(/\bon\s+conflict\b/i);
-      const values = [...rows.matchAll(/\('([\w-]+)',\s*'[\w-]+'(?:,\s*(true|false))?/gi)];
+      const values = [...rows.matchAll(/\('([^']+)',\s*'[^']+'(?:,\s*(true|false)\b)?/gi)];
       if (!/buckets\s*\(id, name(, public|\))/i.test(rows) || !values.length) unread('adds');
       else if (/\bpublic\b/i.test(conflict)) unread('changes');
       for (const [, name, open] of values) {
+        named.add(name);
         // Without `public` it is for the bare database that tests use. A second insert changes nothing.
         if (open && !found.has(name)) found.set(name, /true/i.test(open));
       }
@@ -225,6 +244,7 @@ function buckets(sql, problems) {
       else unread('changes');
     }
   }
+  if ([...named].some((name) => !found.has(name))) unread('adds');
   return [...found].map(([name, open]) => ({ name, open })).sort((a, b) => order(a.name, b.name));
 }
 
@@ -318,13 +338,16 @@ function readApp(root, changes = {}) {
       .filter(({ file }) => file !== 'packages/kernel/src/supabase.ts')
       .flatMap((c) => c.calls)
       .map(({ name, constant }) => name ?? constants[constant] ?? constant);
-    for (const to of called.filter((name) => !functions.includes(name))) {
-      problems.push(`${part.name} calls "${to}", and no Edge Function has that name.`);
-    }
     const byAddress = part.code
       .flatMap((c) => c.strings)
       .flatMap((text) => /\/functions\/v1\/([\w-]+)/.exec(text)?.[1] ?? []);
-    return unique([...called, ...byAddress].filter((name) => functions.includes(name)));
+    const all = [...called, ...byAddress];
+    for (const to of all.filter((name) => !functions.includes(name))) {
+      problems.push(
+        `${part.name} calls "${to}", and no Edge Function has that name. Give invoke() the name, or a constant that holds only the name.`,
+      );
+    }
+    return unique(all.filter((name) => functions.includes(name)));
   };
 
   const packages = names.map((name) => {
@@ -353,7 +376,7 @@ function readApp(root, changes = {}) {
     }
     return { name, part, about: tasks[name], callers, calls: asks(part) };
   });
-  const posting = posts(sql, functions);
+  const posting = posts(sql, functions, problems);
   const timed = jobs(sql, posting, problems).map((job) => ({
     ...job,
     about: words.jobs[job.name],
@@ -523,14 +546,14 @@ function page({
     '| Layer | Package | What it owns | Imports |',
     '| --- | --- | --- | --- |',
     ...[...packages]
-      .sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name))
+      .sort((a, b) => a.layer - b.layer || order(a.name, b.name))
       .map(
         (p) => `| ${p.layer} | \`${p.name}\` | ${p.about} | ${inCode(p.imports) || 'Nothing'} |`,
       ),
     '',
     '## Work in the background',
     '',
-    `Timed jobs start most Edge Functions, and the app calls some.${alone.length ? ` Neither calls ${inCode(alone).replaceAll(', ', ' or ')}, so the diagram leaves them out.` : ''}`,
+    `Timed jobs start most Edge Functions, and the app calls some.${alone.length ? ` Nothing here calls ${inCode(alone).replaceAll(', ', ' or ')}, so the diagram has no place for it.` : ''}`,
     '',
     '```mermaid',
     'flowchart LR',
@@ -583,7 +606,7 @@ function page({
     '',
     '## Outside services',
     '',
-    'An address that comes from a setting shows here only when `map.json` names who uses it. For what each service receives and whether it is on, see [Integrations](../integrations.md).',
+    'A test notices a new address in the code. It does not notice a new npm package that calls a service, or an address put together from a setting or a variable: `map.json` has to name those. For what each service receives and whether it is on, see [Integrations](../integrations.md).',
     '',
     '| Service | What for | Used by |',
     '| --- | --- | --- |',
