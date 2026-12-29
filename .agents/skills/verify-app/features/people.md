@@ -22,7 +22,7 @@ Each member has a profile. A page is the profile of an organization, a business 
 - A profile that is hidden, suspended or about to be deleted is not available, and gives no name, photo or list.
 - Follow counts match the lists that the same reader can open.
 - A profile lists a private group only for people who are in it too.
-- Only a page's managers edit it and post as it. Nobody follows, messages or reports themselves or a page they manage.
+- Only a page's managers edit it and post as it. Nobody messages or reports themselves or a page they manage, and the app offers no Follow there.
 - Only moderators and the sender read a claim. A page with a manager can't be claimed. The answer to a claim comes as a notice, without the moderator's name.
 
 ## Drive it

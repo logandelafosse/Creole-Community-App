@@ -8,9 +8,8 @@ People write posts, with photos or a link, to everyone or to a group. Others rea
 - Post as themselves, or as a page that they run.
 - Post to everyone or to a group they are in.
 - Switch Home between Everyone and Following.
-- Like a post, comment on it, and answer a comment.
-- Edit or delete their own post or comment. An edited one says so.
-- Share a post to their followers or to a group.
+- Like a post and comment on it. Comments are one list: nobody answers a single comment.
+- Edit or delete their own post, which then says it was edited. Delete their own comment; a comment can't be edited.
 - Report a post or comment that isn't theirs.
 
 ## What has to stay true

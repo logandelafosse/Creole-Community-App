@@ -23,8 +23,8 @@ Admins decide who can join, name moderators and other admins, set the word filte
 - A new sign-up mode counts for the next person who signs up. Letting anyone join asks first.
 - Every role change, word filter change, new version of the rules and undo is in the log, with who did it. Nobody can edit the log.
 - An undo needs a note, happens once, and says so when it was already over.
-- A blocked term refuses a post, comment or message. A held term keeps it out of sight until a moderator decides. A change counts from the next one written.
-- After a new version of the rules, everyone has to accept it before they post, comment or message again. They can still read.
+- A blocked term refuses a post, comment or message. A held term keeps a post or comment out of sight until a moderator decides. A message it holds stays with its sender and opens no case. A change counts from the next one written.
+- After a new version of the rules, everyone has to accept it before they go on: the app opens the rules, and nothing loads until they agree.
 
 ## Drive it
 

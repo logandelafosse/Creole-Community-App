@@ -17,7 +17,7 @@ Members report what breaks the rules. Moderators read each case, decide it with 
 - The reported member never learns who reported them. A group's organizers see the report without the reporter.
 - Reports on the same thing join one open case. The same member counts once in it.
 - The case keeps what was reported as it was at the first report, even if the author deletes it.
-- Every decision needs a note, and goes in a record that nobody can edit.
+- Every decision on a case needs a note, and goes in a record that nobody can edit.
 - Nobody sees or decides a case about themselves or a page they manage. Nobody warns or suspends an admin.
 - A hidden post or comment is gone for everyone, its author too. A hidden profile still shows to its owner, and a hidden message to its sender. Restoring brings each one back.
 - The author of a hidden post or comment, and a warned member, get a notice. It doesn't say who decided, and it can't be turned off.

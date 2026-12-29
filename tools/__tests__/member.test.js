@@ -56,36 +56,37 @@ describe('the map of features', () => {
       .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__'))
       .map(read)
       .join('\n');
-    const unknown = rows.flatMap(({ file }) =>
-      [...read(`${FEATURES}/${file}`).matchAll(/"#([\w-]+)/g)]
-        .map(([, id]) => id)
-        // Either end of an ID can be put on in code, as in `group-${id}` and `${id}-note`.
-        .filter(
-          (id) =>
-            !code.includes(id) &&
-            !id
-              .split('-')
-              .some(
-                (_, n, parts) =>
-                  n > 0 &&
-                  (code.includes(`${parts.slice(0, n).join('-')}-\${`) ||
-                    code.includes(`}-${parts.slice(n).join('-')}\``)),
-              ),
-        )
-        .map((id) => `${file}: ${id}`),
+    // Some are put together, as in `group-${id}` and `${id}-note`: what is put in can be anything.
+    const patterns = [...new Set(code.match(/`[\w-]*(?:\$\{[^}`]+\}[\w-]*)+`/g))]
+      .filter((text) => /[\w-]{3}/.test(text.replace(/\$\{[^}]+\}/g, '')))
+      .map((text) => new RegExp(`^${text.slice(1, -1).replace(/\$\{[^}]+\}/g, '[\\w-]+')}$`));
+    const named = rows.flatMap(({ file }) =>
+      [...read(`${FEATURES}/${file}`).matchAll(/["`]#([a-z][\w-]+)/g)].map(([, id]) => [file, id]),
     );
-    expect(unknown).toEqual([]);
+    expect(named.length).toBeGreaterThan(50);
+    expect(
+      named.filter(
+        ([, id]) =>
+          !code.includes(`'${id}'`) &&
+          !code.includes(`"${id}"`) &&
+          !patterns.some((p) => p.test(id)),
+      ),
+    ).toEqual([]);
   });
 
   test('every step that a file shows is one the tool has', () => {
     const verbs = new Set(lib('Object.keys(m.VERBS)'));
-    const people = lib('Object.keys(m.CAST)');
-    const wrong = rows.flatMap(({ file }) =>
-      [...read(`${FEATURES}/${file}`).matchAll(new RegExp(`\`(?:${people.join('|')}) (\\w+)`, 'g'))]
-        .filter(([, verb]) => !verbs.has(verb))
-        .map(([step]) => `${file}: ${step}`),
+    const cast = lib('Object.keys(m.CAST)').join('|');
+    // Somebody new has a number, as in `one-1`.
+    const steps = rows.flatMap(({ file }) =>
+      [
+        ...read(`${FEATURES}/${file}`).matchAll(
+          new RegExp(`\`(?:${cast}|[a-z]+-\\d+) ([a-z]+)`, 'g'),
+        ),
+      ].map(([step, verb]) => ({ step: `${file}: ${step}`, verb })),
     );
-    expect(wrong).toEqual([]);
+    expect(steps.length).toBeGreaterThan(150);
+    expect(steps.filter(({ verb }) => !verbs.has(verb))).toEqual([]);
   });
 });
 

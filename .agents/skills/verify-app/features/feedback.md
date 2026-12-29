@@ -26,7 +26,7 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 ## Drive it
 
 1. `ann open /settings`, `ann tap "#feedback-settings-send"`, `ann tap "#feedback-kind-problem"`, `ann fill "#feedback-text" "The photo stays grey"`.
-2. `ann photo "Add a screenshot" 1`. It shows on the form, with a line about covering private details.
+2. `ann photo "Add a screenshot"`. It shows on the form, with a line about covering private details.
 3. `ann tap "#feedback-check"`. "Check before you send" shows the text, the screenshot, the app version, the browser, the language and the member code.
 4. `ann tap "#feedback-send"`. There is no GitHub token here, so the server answers `not_configured`. The screen says "It didn't go through", with "Try again" and "Save for later".
 5. `ann tap "Save for later"`, then `ann open /feedback/history`. It is under "Waiting to send". "Edit" brings back the text. `ann tap "Delete"`, then `ann tap "Delete@2"` takes it off the phone.

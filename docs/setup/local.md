@@ -54,7 +54,11 @@ npm run member -- stop
 
 `npm run member` alone prints every command. The map of what to try is
 `.agents/skills/verify-app/features/README.md`. It needs Docker, and a browser from
-`npx playwright install chromium`. The database keeps its data until `start --fresh`.
+`npx playwright install chromium`. It never uses a hosted project, whatever your shell or env files say.
+
+`start` adds the checkout's new migrations to the database. Use `start --fresh` for an empty one, and
+whenever you changed a migration that was already there. `stop` ends what `start` started: a stack that
+was running before goes on.
 
 ### In a cloud session
 
@@ -65,6 +69,8 @@ npm run member -- stop
   `npm install --prefix /tmp/chromium-npm @sparticuz/chromium@158.0.1`. In that folder,
   `node --input-type=module -e 'import c from "@sparticuz/chromium"; console.log(await c.executablePath())'`
   unpacks it and prints where. Set `CHROMIUM_PATH` to that path.
+- Where `NODE_EXTRA_CA_CERTS` names a certificate that the functions need too, `start` puts it into this
+  machine's copy of their image, and says so. `docker rmi` and a new `start` fetch the original again.
 
 ## On a simulator, emulator or phone
 

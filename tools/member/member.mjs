@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 
 import { readCode } from '../local/mail.mjs';
-import { CLI_VERSION, appEnv, envFile } from '../local/stack-lib.mjs';
+import { CLI_VERSION, appEnv } from '../local/stack-lib.mjs';
 import { launch } from './browser.mjs';
 import { CAST, VERBS, usage } from './lib.mjs';
 
@@ -47,6 +47,9 @@ function run(command, args, options = {}) {
   return res.stdout;
 }
 
+/** Whether the Supabase CLI could do it. */
+const could = (app, args) =>
+  spawnSync('npx', ['--yes', `supabase@${CLI_VERSION}`, ...args], { cwd: app }).status === 0;
 const supabase = (app, args) =>
   run('npx', ['--yes', `supabase@${CLI_VERSION}`, ...args], { cwd: app });
 
@@ -59,6 +62,11 @@ function sql(query) {
 
 function state(name) {
   return existsSync(file(name)) ? JSON.parse(readFileSync(file(name), 'utf8')) : null;
+}
+
+/** Notes what runs right away, so that stop finds it even when start fails halfway. */
+function note(patch) {
+  writeFileSync(file('run.json'), JSON.stringify({ ...state('run.json'), ...patch }));
 }
 
 async function phone(body) {
@@ -81,8 +89,8 @@ function leave(command, args, log, cwd) {
 /** The server functions, as the hosted project runs them. */
 async function functions(app, api) {
   writeFileSync(file('functions.env'), `KV_CRON_SECRET=${CRON_SECRET}\nKV_ENVIRONMENT=local\n`);
-  const serve = () =>
-    leave(
+  const serve = () => {
+    const served = leave(
       'npx',
       [
         '--yes',
@@ -95,6 +103,9 @@ async function functions(app, api) {
       'functions.log',
       app,
     );
+    note({ served });
+    return served;
+  };
   const answers = async (tries) => {
     for (let i = 0; i < tries; i++) {
       const res = await fetch(`${api}/functions/v1/ping`, { method: 'POST' }).catch(() => null);
@@ -104,16 +115,16 @@ async function functions(app, api) {
     }
     return false;
   };
-  let pid = serve();
-  if (await answers(30)) return pid;
+  const pid = serve();
+  if (await answers(30)) return true;
   // Behind a proxy with a certificate of its own, as in a cloud session, the runner can't fetch
   // its packages until its image has that certificate.
   const ca = process.env.NODE_EXTRA_CA_CERTS;
-  if (!ca || !/UnknownIssuer/.test(readFileSync(file('functions.log'), 'utf8'))) return null;
-  end(pid);
-  const image = run('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}'])
-    .split('\n')
-    .find((name) => name.includes('supabase/edge-runtime:'));
+  if (!ca || !/UnknownIssuer/.test(readFileSync(file('functions.log'), 'utf8'))) return false;
+  const image = run('docker', [
+    ...['inspect', '--format', '{{.Config.Image}}', `supabase_edge_runtime_${PROJECT}`],
+  ]).trim();
+  end(pid, 'functions serve');
   const folder = file('image');
   mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(folder, 'ca.crt'), readFileSync(ca));
@@ -122,8 +133,9 @@ async function functions(app, api) {
     `FROM ${image}\nCOPY ca.crt /ca.crt\nENV DENO_CERT=/ca.crt\n`,
   );
   run('docker', ['build', '-q', '-t', image, folder]);
-  pid = serve();
-  return (await answers(30)) ? pid : null;
+  console.log(`  Put the certificate of NODE_EXTRA_CA_CERTS into ${image} on this machine.`);
+  serve();
+  return answers(30);
 }
 
 /**
@@ -178,7 +190,10 @@ async function people(env, list) {
   writeFileSync(file('sessions.json'), JSON.stringify(sessions));
 }
 
-function end(pid) {
+/** Ends a program that this tool started. `is` is part of its command: the number may be another's by now. */
+function end(pid, is) {
+  const { stdout } = spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+  if (!stdout?.includes(is)) return;
   try {
     // The group, so that what it started ends too.
     process.kill(-pid);
@@ -215,7 +230,10 @@ async function start(args) {
   }
   await stop(false);
   mkdirSync(STATE, { recursive: true });
-  writeFileSync(file('run.json'), JSON.stringify({ app }));
+  // A stack that was there before is somebody else's, and stop leaves it.
+  const up = run('docker', ['ps', '--format', '{{.Names}}']).includes(`supabase_db_${PROJECT}`);
+  const theirs = running ? Boolean(running.theirs) : up;
+  writeFileSync(file('run.json'), JSON.stringify({ app, theirs }));
 
   console.log(`1 of 4: the server, from ${version(app)}`);
   supabase(app, [
@@ -223,9 +241,12 @@ async function start(args) {
     '-x',
     'studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,supavisor',
   ]);
+  // The start alone leaves a database that was there as it is, without the checkout's new migrations.
   if (args.includes('--fresh')) supabase(app, ['db', 'reset']);
+  else if (!could(app, ['migration', 'up', '--local'])) {
+    fail("The database doesn't fit this checkout's migrations. Run start --fresh for a new one.");
+  }
   const env = appEnv(JSON.parse(supabase(app, ['status', '-o', 'json'])));
-  writeFileSync(path.join(app, 'apps/mobile/.env.local'), envFile(env));
 
   console.log('2 of 4: the server functions and timed jobs');
   const served = await functions(app, env.EXPO_PUBLIC_SUPABASE_URL);
@@ -242,7 +263,16 @@ async function start(args) {
   rmSync(web, { recursive: true, force: true });
   run('npx', ['expo', 'export', '-p', 'web', '--output-dir', web], {
     cwd: path.join(app, 'apps/mobile'),
-    env: { ...process.env, EXPO_NO_TELEMETRY: '1', CI: '1' },
+    env: {
+      ...process.env,
+      // What is set here wins over the shell and over every env file, so that the app can't be built
+      // for a hosted project.
+      EXPO_PUBLIC_FAKE_ACCOUNT: '0',
+      EXPO_PUBLIC_SENTRY_DSN: '',
+      ...env,
+      EXPO_NO_TELEMETRY: '1',
+      CI: '1',
+    },
   });
 
   console.log('4 of 4: the people');
@@ -260,7 +290,7 @@ async function start(args) {
     'phone.log',
   );
   for (let i = 0; i < 40 && !existsSync(file('phone.json')); i++) await pause(500);
-  writeFileSync(file('run.json'), JSON.stringify({ app, env, version: version(app), served, pid }));
+  note({ env, version: version(app), pid });
   if (!(await phone({}))) {
     fail(`The browser didn't start:\n${readFileSync(file('phone.log'), 'utf8').slice(0, 1500)}`);
   }
@@ -270,9 +300,9 @@ async function start(args) {
 async function stop(all = true) {
   const running = state('run.json');
   await phone({ verb: 'stop' });
-  if (running?.served) end(running.served);
+  if (running?.served) end(running.served, 'functions serve');
   if (!all) return;
-  if (running) supabase(running.app, ['stop']);
+  if (running && !running.theirs) supabase(running.app, ['stop']);
   rmSync(STATE, { recursive: true, force: true });
   console.log('Stopped. The database keeps its data until start --fresh.');
 }

@@ -205,7 +205,6 @@ async function act(who, verb, args) {
   const { page } = me;
   if (page.url() === 'about:blank' && verb !== 'open') await steps.open(me, '/');
   me.calls.length = 0;
-  me.trouble.length = 0;
   let failed = '';
   if (verb === 'shot') {
     mkdirSync(config.shots, { recursive: true });
@@ -225,10 +224,12 @@ async function act(who, verb, args) {
   const wide = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
+  // Kept until somebody reads it, because an error can come after the last step was printed.
+  const trouble = me.trouble.splice(0);
   return [
     `${who} is at ${page.url().slice(base.length) || '/'}`,
     failed && `! COULD NOT DO IT: ${failed}`,
-    ...me.trouble.map((line) => `! ${line}`),
+    ...trouble.map((line) => `! ${line}`),
     me.waiting.size > 0 && `! still waiting for the server: ${me.waiting.size}`,
     wide && '! the screen is wider than the phone',
     me.calls.length > 0 && `Server calls: ${tally(me.calls)}`,
@@ -241,14 +242,14 @@ async function act(who, verb, args) {
 const server = http.createServer(async (req, res) => {
   let body = '';
   for await (const part of req) body += part;
-  const { who, verb, args } = JSON.parse(body || '{}');
-  if (verb === 'stop') {
-    res.end('ok');
-    await browser.close().catch(() => undefined);
-    process.exit(0);
-  }
-  if (!verb) return res.end('ok');
   try {
+    const { who, verb, args } = JSON.parse(body || '{}');
+    if (verb === 'stop') {
+      res.end('ok');
+      await browser.close().catch(() => undefined);
+      process.exit(0);
+    }
+    if (!verb) return res.end('ok');
     res.end(await act(who, verb, args));
   } catch (e) {
     res.statusCode = 500;
