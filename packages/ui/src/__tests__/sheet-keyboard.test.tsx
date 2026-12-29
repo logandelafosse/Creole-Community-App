@@ -42,6 +42,20 @@ test.each([
   expect(lifted()).toBe(0);
 });
 
+test('a tall sheet gives a list its own room, on the ground of a screen', async () => {
+  await render(
+    <>
+      <Sheet open onOpenChange={jest.fn()} title="Comments" tall>
+        <Button label="Send" variant="secondary" />
+      </Sheet>
+      <PortalHost />
+    </>,
+  );
+  // No scrolling part of the sheet's own around the list, and not a card: a white button there.
+  expect(screen.queryByTestId('sheet-scroll')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send' }).props.className).toContain('bg-card');
+});
+
 test('a tap on a button counts while the keyboard is up', async () => {
   await render(
     <>

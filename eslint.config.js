@@ -38,8 +38,17 @@ const phoneScheme = {
   message: 'Use useColorScheme from @kv/ui/native: it follows the light or dark choice.',
 };
 
-const restricted = (paths) => ({
-  'no-restricted-imports': ['error', { paths: [phoneScheme, ...paths], patterns: [] }],
+const webView = {
+  name: 'react-native-webview',
+  message:
+    "Only apps/mobile/src/post/ArticlePage.tsx shows a web page in the app: a publisher's article. Other links open with openExternal.",
+};
+
+const restricted = (paths, ownsWebView = false) => ({
+  'no-restricted-imports': [
+    'error',
+    { paths: [phoneScheme, ...(ownsWebView ? [] : [webView]), ...paths], patterns: [] },
+  ],
 });
 
 const reactNative = {
@@ -139,6 +148,10 @@ module.exports = defineConfig([
     rules: restricted([expoLinking, webBrowser]),
   },
   {
+    files: ['apps/mobile/src/post/ArticlePage.tsx'],
+    rules: restricted([expoLinking, webBrowser], true),
+  },
+  {
     files: ['packages/kernel/**/*.{ts,tsx}'],
     ignores: [
       'packages/kernel/src/native.ts',
@@ -214,7 +227,7 @@ module.exports = defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [phoneScheme, expoLinking, webBrowser],
+          paths: [phoneScheme, webView, expoLinking, webBrowser],
           patterns: [
             {
               group: ['@supabase/*', '**/supabase', '**/supabase/*'],

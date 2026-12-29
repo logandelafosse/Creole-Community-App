@@ -63,7 +63,17 @@
     "article": {
       "title": "Article",
       "read": "Read article",
-      "readHint": "Opens the article in your browser"
+      "readHint": "Opens the article in your browser",
+      "readHereHint": "Opens the article here in the app",
+      "languages": "Article language",
+      "openInBrowser": "Open in browser",
+      "failed": "{{publisher}}'s page could not be loaded.",
+      "withdrawn": "This article is no longer on {{publisher}}'s site.",
+      "like": "Like {{n}}",
+      "liked": "Liked {{n}}",
+      "comments": "Comments {{n}}",
+      "talk": "Talk about it in Nouzòt",
+      "talkNote": "Likes and comments stay in Nouzòt. They do not appear on {{publisher}}'s site."
     },
     "events": {
       "title": "Events",

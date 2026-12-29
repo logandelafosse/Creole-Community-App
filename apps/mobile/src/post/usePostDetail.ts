@@ -118,7 +118,10 @@ export function usePostDetail(client: Client, postId: string) {
     setActionError(null);
     // A read dropped because my comment was added or deleted meanwhile is
     // made once more, so the pull still brings the list up to date.
-    apply((await read()) ?? (await read()));
+    const next = (await read()) ?? (await read());
+    // One that failed says so and leaves what is there: an article's page would load again.
+    if (next?.kind === 'error' && latest.current.kind === 'ready') setActionError(next.code);
+    else apply(next);
     setRefreshing(false);
   }, [read, apply]);
 

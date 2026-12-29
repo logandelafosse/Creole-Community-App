@@ -155,7 +155,10 @@ export async function getSubscribeUrl(client: Client): Promise<Result<string>> {
 }
 
 /** An article as a screen shows it: what an article post's preview also holds. */
-export type ArticleSummary = Omit<Article, 'sourceKey'>;
+export type ArticleSummary = Omit<Article, 'sourceKey'> & {
+  /** The publisher took the story down (0166): its page is gone, its post and comments stay. */
+  withdrawn?: true;
+};
 
 /**
  * The article an article post's subject preview describes (the server stores
@@ -178,8 +181,16 @@ export function articleFromPreview(
     author: text(p.author),
     section: text(p.section),
     versions: byLanguage(p.versions, versionFrom),
+    ...(p.withdrawn === true ? { withdrawn: true } : {}),
   };
 }
+
+// Kouri-Vini first, as on the publisher's own pages.
+const SWITCH_ORDER: readonly ContentLanguage[] = ['lou', 'en', 'fr', 'es'];
+
+/** The languages a story can be read in, for a switch between them. */
+export const articleLanguages = ({ versions }: Pick<Article, 'versions'>): ContentLanguage[] =>
+  SWITCH_ORDER.filter((l) => versions[l]);
 
 /** The version to show; `language` is null when the server didn't say which one it is. */
 export type ShownVersion = ArticleVersion & { language: ContentLanguage | null };

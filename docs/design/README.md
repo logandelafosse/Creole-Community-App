@@ -105,7 +105,7 @@ is read instead.
 
 ## Screen tops
 
-Two kinds, and only two:
+Two kinds, and one exception:
 
 - Tab screens (Home, News, Community, Library, Messages): the app header with
   the app's name, the language, Notifications (a bell, with a dot while
@@ -117,6 +117,12 @@ Two kinds, and only two:
   Home when the screen was opened from a link. Post, chat, Learning, a resource
   and the feedback screens use it directly; forms that make something (a post,
   an event, a group, a group chat) show their name with Cancel and no Back.
+
+- An article on a phone (`ArticleReader`) is the publisher's own page between our
+  bars. On top: `ScreenTop` with the publisher's name, and the languages as chips
+  when there are two. At the bottom, on `bg-card`: Like, Comments (the main
+  action) and Open in browser. The comments open in a `tall` sheet over the page.
+  Our bars follow light and dark; the page keeps the publisher's own look.
 
 The gate's steps keep the large title with no Back. Under the step of an
 account with a session are Sign out and the link to the team.
@@ -147,6 +153,8 @@ look needs to change.
   edge of the same width, so nothing shifts.
 - `Sheet`: white, `rounded-sheet` top corners, a small grab handle. It moves above
   the keyboard; one with a text field uses `scrolls`, so its buttons can be reached.
+  `tall` is for a list with a bar under it, such as an article's comments: most of the
+  screen's height, on the ground colour.
 - `FormScroll`: the scrolling part of a screen with text fields. It ends above the
   keyboard on both phones, and one tap presses a button while the keyboard is up.
   `Placeholder` uses it, and so do the forms that draw their

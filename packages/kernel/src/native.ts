@@ -65,7 +65,7 @@ type WebWindow = { open?: (url: string, target: string, features: string) => unk
 
 /**
  * Opens a web link outside the app: in the phone's default browser
- * (Linking.openURL), never a browser view inside the app. On the web: a new
+ * (Linking.openURL), never a view inside the app. On the web: a new
  * tab with no link back to the app. It opens the site `webLink` names, whatever
  * the link's spelling. `invalid` for anything but an http(s) link;
  * `open_failed` when it can't be opened.

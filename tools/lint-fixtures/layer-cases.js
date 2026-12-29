@@ -123,6 +123,17 @@ module.exports = [
     code: "import 'expo-web-browser';",
     fails: 'no-restricted-imports',
   },
+  ...[
+    ['apps/mobile/src/post/PostDetail.tsx', 'no-restricted-imports'],
+    ['apps/mobile/app/index.tsx', 'no-restricted-imports'],
+    ['packages/sources/src/components/ArticlePreview.tsx', 'no-restricted-imports'],
+    ['apps/mobile/src/post/ArticlePage.tsx', null],
+  ].map(([file, fails]) => ({
+    name: `the web view in ${file}`,
+    file,
+    code: "import 'react-native-webview';",
+    fails,
+  })),
   {
     name: 'expo-web-browser in identity',
     file: 'packages/identity/src/signIn.ts',
