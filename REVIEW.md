@@ -41,6 +41,7 @@ These words are for the change under review. For a problem that is already on `m
 - New write RPCs have pgTAP tests for the allowed path and each refused path (`npm run lint:db` fails on a `kv:` code no test names).
 - A new api function members can call that changes state is a write RPC or listed under `write_listed` with a reason; a new api read that returns a person's name or picture is in `105_hidden_profiles.test.sql`.
 - Every request a hook or screen makes says what happens when it finishes late, out of order, twice, after the screen closed, or after another account signed in, and has tests for those cases (`useRequestGate`, `docs/testing.md`).
+- The diagrams in `docs/architecture.md` and `docs/deployment.md` still show what the code does. When a hash after `Compared:` changed, compare that diagram with the code yourself: a new hash on a diagram that no longer fits is a Major finding. So is a new path between the app, the database, a function or an outside service that no page describes.
 - Screens call one module function and never import `@supabase/*`.
 - Every control has a role and a label; touch targets are at least 44 points.
 - No literal UI text outside the English catalog.
