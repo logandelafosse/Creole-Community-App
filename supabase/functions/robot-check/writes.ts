@@ -176,7 +176,7 @@ export const WRITES: Record<
     return done.ok ? ok({ ms }) : done;
   },
 
-  join: async ({ reader, readerActor, group, clock, ...scene }, late) => {
+  join_group: async ({ reader, readerActor, group, clock, ...scene }, late) => {
     if (group === null) return err('leave:not_found');
     const keeper = await step('keeper', scene.keeper(late));
     if (!keeper.ok) return keeper;

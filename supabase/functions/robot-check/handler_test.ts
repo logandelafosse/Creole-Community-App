@@ -21,7 +21,7 @@ const ROBOTS: Robots = {
 
 const QUICK: Story[] = ['sign_in', 'home', 'block'];
 const WRITING: Story[] = ['sign_in', 'post', 'photo', 'comment', 'message'];
-const TOGETHER: Story[] = ['going', 'report', 'join'];
+const TOGETHER: Story[] = ['going', 'report', 'join_group'];
 
 const never = <T>() => new Promise<Result<T>>(() => {});
 
@@ -661,7 +661,7 @@ Deno.test('what the other robot doesn’t see, or still sees, is named', async (
   ] as [Story, World, string][]) {
     const t = setup(world);
     await handle([story], t.adapter);
-    assertEquals(t.runs.slice(1), [`robot-${story}: ${code}`]);
+    assertEquals(t.runs.slice(1), [`robot-${story.replace('_', '-')}: ${code}`]);
     assertEquals(t.broke, [`${story} ${code}`]);
     assertEquals(t.counted()[1], `${story} failed ${code.split(':').at(-1)}`);
   }
@@ -723,7 +723,7 @@ Deno.test('an event, a report and a request to join, each to its end', async () 
     'robot-sign-in: ok',
     'robot-going: ok',
     'robot-report: ok',
-    'robot-join: ok',
+    'robot-join-group: ok',
   ]);
   assertEquals(t.calls, [
     'tidies',
@@ -766,17 +766,21 @@ Deno.test('where an event, a report or a request to join stops is named', async 
     ['report', { keeper: { findCase: none } }, 'see:not_seen'],
     ['report', { keeper: { hide: down } }, 'hide:network'],
     ['report', { keeper: { hide: none } }, 'hide:still_seen'],
-    ['join', { keeper: { gate: down } }, 'keeper:gate:network'],
-    ['join', { reader: { leaveGroup: down } }, 'leave:network'],
-    ['join', { reader: { askToJoin: () => Promise.resolve(ok('joined')) } }, 'leave:still_seen'],
-    ['join', { reader: { askToJoin: down } }, 'ask:network'],
-    ['join', { keeper: { findRequest: none } }, 'see:not_seen'],
-    ['join', { keeper: { letIn: down } }, 'let_in:network'],
-    ['join', { reader: { isMember: () => Promise.resolve(ok(false)) } }, 'in:not_seen'],
+    ['join_group', { keeper: { gate: down } }, 'keeper:gate:network'],
+    ['join_group', { reader: { leaveGroup: down } }, 'leave:network'],
+    [
+      'join_group',
+      { reader: { askToJoin: () => Promise.resolve(ok('joined')) } },
+      'leave:still_seen',
+    ],
+    ['join_group', { reader: { askToJoin: down } }, 'ask:network'],
+    ['join_group', { keeper: { findRequest: none } }, 'see:not_seen'],
+    ['join_group', { keeper: { letIn: down } }, 'let_in:network'],
+    ['join_group', { reader: { isMember: () => Promise.resolve(ok(false)) } }, 'in:not_seen'],
   ] as [Story, World, string][]) {
     const t = setup(world);
     await handle([story], t.adapter);
-    assertEquals(t.runs.slice(1), [`robot-${story}: ${code}`]);
+    assertEquals(t.runs.slice(1), [`robot-${story.replace('_', '-')}: ${code}`]);
     // What was made is taken away whatever came of it.
     const made = t.calls.filter((c) => / makes | posts /.test(c)).length;
     const gone = t.calls.filter((c) => / cancels | deletes /.test(c)).length;
@@ -791,8 +795,8 @@ Deno.test('a keeper that gets in too late is signed out, and nobody leaves the g
     if (robot.account_id === 'keeper-account') await wait(60);
     return signIn(robot);
   };
-  await handle(['join'], t.adapter);
-  assertEquals(t.runs.slice(1), ['robot-join: timeout']);
+  await handle(['join_group'], t.adapter);
+  assertEquals(t.runs.slice(1), ['robot-join-group: timeout']);
   await wait(60);
   assertEquals(t.calls.at(-1), 'keeper leaves');
   assertEquals(t.calls.includes('reader leaves group'), false);
@@ -808,6 +812,6 @@ Deno.test('the keeper signs in once, and not for what doesn’t need it', async 
   };
   await handle(['post', 'going'], t.adapter);
   assertEquals(times, 0);
-  await handle(['report', 'join'], t.adapter);
+  await handle(['report', 'join_group'], t.adapter);
   assertEquals(times, 1);
 });

@@ -62,7 +62,7 @@ select is(
 select is(
   array(select e.key from ops.expectations e where not e.watched order by 1),
   array['job_events_reminders', 'job_robot_block', 'job_robot_comment', 'job_robot_going',
-        'job_robot_home', 'job_robot_join', 'job_robot_leak', 'job_robot_message', 'job_robot_photo', 'job_robot_post',
+        'job_robot_home', 'job_robot_join_group', 'job_robot_leak', 'job_robot_message', 'job_robot_photo', 'job_robot_post',
         'job_robot_report', 'job_robot_sign_in'],
   'event reminders are declared but not checked yet, nor the robots until they are on');
 select is(
@@ -140,7 +140,7 @@ select is(
         'job_ops_sli_daily:warn:never_ran', 'job_photo_backup:warn:never_ran',
         'job_robot_block:skip:not_recorded', 'job_robot_comment:skip:not_recorded',
         'job_robot_going:skip:not_recorded', 'job_robot_home:skip:not_recorded',
-        'job_robot_join:skip:not_recorded', 'job_robot_leak:skip:not_recorded',
+        'job_robot_join_group:skip:not_recorded', 'job_robot_leak:skip:not_recorded',
         'job_robot_message:skip:not_recorded', 'job_robot_photo:skip:not_recorded',
         'job_robot_post:skip:not_recorded', 'job_robot_report:skip:not_recorded',
         'job_robot_sign_in:skip:not_recorded',

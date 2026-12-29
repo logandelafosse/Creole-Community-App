@@ -1,6 +1,6 @@
 # A robot can't do what a member does
 
-Checks `job_robot_leak` (level page), and `job_robot_sign_in`, `job_robot_home`, `job_robot_block`, `job_robot_post`, `job_robot_photo`, `job_robot_comment`, `job_robot_message`, `job_robot_going`, `job_robot_report` and `job_robot_join` (level ticket). Owner: Logan. `job_robot_leak` fails the first time. The others fail after 2 failed tries in a row; the second comes about 5 minutes after the first. Each also fails when it isn't tried any more: signing in after 50 minutes, Home, the block and the leak after 2 hours 50 minutes (at a run every 15 minutes), and the seven that write after 50 hours. A run that was cut off and didn't get a second try in time shows as `stuck_run`, until the next one ends.
+Checks `job_robot_leak` (level page), and `job_robot_sign_in`, `job_robot_home`, `job_robot_block`, `job_robot_post`, `job_robot_photo`, `job_robot_comment`, `job_robot_message`, `job_robot_going`, `job_robot_report` and `job_robot_join_group` (level ticket). Owner: Logan. `job_robot_leak` fails the first time. The others fail after 2 failed tries in a row; the second comes about 5 minutes after the first. Each also fails when it isn't tried any more: signing in after 50 minutes, Home, the block and the leak after 2 hours 50 minutes (at a run every 15 minutes), and the seven that write after 50 hours. A run that was cut off and didn't get a second try in time shows as `stuck_run`, until the next one ends.
 
 ## What it means
 
@@ -17,7 +17,7 @@ The `kv-robot-check` cron job calls the `robot-check` function every 15 minutes,
 | `job_robot_message` | A robot sends another a message, and it arrives | `robot-message` |
 | `job_robot_going` | A robot makes an event for the group, another says that it goes, and the first sees one person going. The event is cancelled after | `robot-going` |
 | `job_robot_report` | A robot reports another's post, and the robot that runs the group finds the report and hides the post | `robot-report` |
-| `job_robot_join` | A robot leaves the robots' group and asks to come back, and the one that runs the group lets it in | `robot-join` |
+| `job_robot_join_group` | A robot leaves the robots' group and asks to come back, and the one that runs the group lets it in | `robot-join-group` |
 | `job_robot_leak` | Only the middle of the block check: what still showed although one blocked the other | `robot-leak` |
 
 A story that takes longer than 30 seconds has failed. A try over a daily limit is `rate_limited`: Sentry counts it as refused, neither good nor bad, but the check does fail on it, because a limit that is too low stops members too. Mails from the sign-in code aren't tried: the robots sign in with a one-time code that the server makes for them.
@@ -55,7 +55,7 @@ A story that takes longer than 30 seconds has failed. A try over a daily limit i
 Right after a migration or a function goes to a project, have the robots try what it touched:
 
 ```sql
-select ops.robots_try(array['post', 'photo', 'comment', 'message', 'going', 'report', 'join']);
+select ops.robots_try(array['post', 'photo', 'comment', 'message', 'going', 'report', 'join_group']);
 ```
 
 Name only the ones you need. Signing in, Home and the block always go first. A minute later, step 1 of the first checks shows how each went, and Sentry has the numbers. It answers `kv:invalid` for a name that isn't a story, and while the robots are off.

@@ -51,7 +51,7 @@ const adapter = makeAdapter({
 
 const QUICK = ['sign_in', 'home', 'block'];
 const WRITING = ['post', 'photo', 'comment', 'message'];
-const TOGETHER = ['going', 'report', 'join'];
+const TOGETHER = ['going', 'report', 'join_group'];
 let tried = 0;
 
 async function run(wanted = QUICK) {
@@ -170,7 +170,7 @@ check(
 for (const [broken, story, code] of [
   ['set_going(uuid, boolean)', 'going', 'go:forbidden'],
   ['report(text, uuid, text, text)', 'report', 'report:forbidden'],
-  ['decide_join_request(uuid, boolean)', 'join', 'let_in:forbidden'],
+  ['decide_join_request(uuid, boolean)', 'join_group', 'let_in:forbidden'],
 ]) {
   sql(`revoke execute on function api.${broken} from authenticated`);
   check(

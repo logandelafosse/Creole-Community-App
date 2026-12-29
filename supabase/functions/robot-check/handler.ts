@@ -50,7 +50,8 @@ export interface SignedIn extends Writer {
   signOut(): Promise<void>;
 }
 
-export type Job = 'robot-sign-in' | `robot-${Exclude<Story, 'sign_in'>}` | 'robot-leak';
+type Dashed<S extends string> = S extends `${infer A}_${infer B}` ? `${A}-${B}` : S;
+export type Job = `robot-${Dashed<Story>}` | 'robot-leak';
 
 export interface RobotAdapter {
   /** How long one story may take: after this a person would have given up. */
@@ -83,7 +84,7 @@ export type RobotOutput = { enabled: false } | { enabled: true; stories: Record<
 /** Only robots ever see it (0154). */
 export const STANDING_POST = 'Robot check. This post stays here to test blocks.';
 
-const jobOf = (story: Story): Job => (story === 'sign_in' ? 'robot-sign-in' : `robot-${story}`);
+const jobOf = (story: Story) => `robot-${story.replace('_', '-')}` as Job;
 
 const QUICK: readonly Story[] = ['sign_in', 'home', 'block'];
 

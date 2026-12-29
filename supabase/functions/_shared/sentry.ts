@@ -58,7 +58,7 @@ export const STORIES = [
   'message',
   'going',
   'report',
-  'join',
+  'join_group',
 ] as const;
 export type Story = (typeof STORIES)[number];
 

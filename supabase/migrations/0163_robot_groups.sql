@@ -1,7 +1,7 @@
 -- 0163 ops: the robots also ask to join their group, go to an event and report a post
 -- (monitoring plan, part 6 of 8). Once a day, like the four of 0161.
 --
--- * join: the reader leaves the robots' group and asks to come back, and the keeper lets it in.
+-- * join_group: the reader leaves the robots' group and asks to come back, and the keeper lets it in.
 --   If that breaks halfway, ops.robots() puts it back before the next run.
 -- * going: the writer makes an event for the group, the reader says that it goes, and the
 --   writer cancels it. The next day's clearing removes it.
@@ -10,9 +10,9 @@
 
 insert into ops.expectations
   (key, kind, subject, cron_job, watched, warn_after, fail_after, fail_count, level, owner, runbook)
-select 'job_robot_' || s, 'job', 'robot-' || s, null, kernel.config_int('ops.robot_minutes', 0) > 0,
+select 'job_robot_' || s, 'job', 'robot-' || replace(s, '_', '-'), null, kernel.config_int('ops.robot_minutes', 0) > 0,
   '26 hours', '50 hours', 2, 'ticket', 'logan', 'docs/runbook/robot-check.md'
-from unnest(array['join', 'going', 'report']) s;
+from unnest(array['join_group', 'going', 'report']) s;
 
 -- As 0158 left it, and who left the group is back in it. An event's post is never the one that stays.
 create or replace function ops.robots()
