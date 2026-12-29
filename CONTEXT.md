@@ -118,10 +118,10 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: The full text. The app never stores or shows the body (US-34).
 - **News**: The tab and the default section of Jou Jòrdi headlines.
   - Not: The feed.
-- **Section**: One of the six Jou Jòrdi categories.
+- **Section**: One of the publisher's categories, under the publisher's own name for it.
   - Not: A group.
-- **Read article**: The action that opens an article in the phone's main browser.
-  - Not: An in-app browser.
+- **Read article**: The action that opens the publisher's live page: inside the app on phones, between the app's own bars, and in a new tab on the web, where the publisher's site can't be framed. Until Dec 28, 2026 it opened the phone's main browser; Logan changed that so that members stay in the app and the publisher still gets the page view.
+  - Not: A copy of the article, or a browser for other links. We add no script or style of our own to the page and record nothing from it, though the page may see that it was opened from an app. Any other site opens in the phone's browser.
 - **Subscribe**: The link out to the Jou Jòrdi subscription page (US-36).
   - Not: A follow.
 - **Event**: A dated happening, online or in person, created by a member or imported from Jou Jòrdi.

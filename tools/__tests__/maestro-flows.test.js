@@ -46,6 +46,7 @@ const JOURNEYS = [
   'account-deletion',
   'feedback',
   'appearance',
+  'article',
 ];
 
 /** A flow file: its header (appId) and its commands. */

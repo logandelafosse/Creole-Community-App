@@ -20,6 +20,11 @@ export type SheetProps = {
    * large text size, or a text field with its buttons above the keyboard.
    */
   scrolls?: boolean;
+  /**
+   * Most of the screen's height, on the screen's ground: for a list that
+   * scrolls by itself with a bar under it, such as comments. Not with scrolls.
+   */
+  tall?: boolean;
   className?: string;
 };
 
@@ -32,6 +37,7 @@ export function Sheet({
   description,
   children,
   scrolls = false,
+  tall = false,
   className,
 }: SheetProps) {
   return (
@@ -44,6 +50,8 @@ export function Sheet({
             'absolute inset-0 justify-end bg-foreground/50 dark:bg-background-dark/70',
             // Room for the status bar or notch above a sheet as tall as the screen.
             scrolls && 'pt-16',
+            // The screen it is about stays in sight above it.
+            tall && 'pt-32',
           )}
         >
           {/* Lifts the panel above the keyboard, on both phones: Android draws edge to
@@ -61,6 +69,7 @@ export function Sheet({
               className={cn(
                 'gap-3 rounded-t-sheet bg-card px-4 pb-10 pt-2.5 dark:bg-card-dark',
                 scrolls && 'max-h-full',
+                tall && 'flex-1 bg-background dark:bg-background-dark',
                 className,
               )}
             >
@@ -85,8 +94,10 @@ export function Sheet({
                   </Text>
                 </DialogPrimitive.Description>
               ) : null}
-              <OnCardProvider value>
-                {scrolls ? (
+              <OnCardProvider value={!tall}>
+                {tall ? (
+                  <View className="flex-1">{children}</View>
+                ) : scrolls ? (
                   // One tap reaches a button while the keyboard is up.
                   <ScrollView
                     testID="sheet-scroll"

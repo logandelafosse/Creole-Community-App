@@ -62,6 +62,8 @@ describe('UI evidence screenshots', () => {
 describe('before and after screenshots for a PR', () => {
   const {
     SCREENS,
+    LANGUAGES,
+    languageButton,
     pickScreens,
     shotName,
     markdown,
@@ -79,10 +81,30 @@ describe('before and after screenshots for a PR', () => {
     expect(() => pickScreens(['news-lou-junk'])).toThrow('Unknown screen: news-lou-junk');
   });
 
+  test('each language has one button, in English and once every name says it is shown in English', () => {
+    const { language, term } = require('../../packages/catalogs/en.json');
+    for (const [code, name] of Object.entries(LANGUAGES)) {
+      expect(name).toBe(language[code]);
+      const { name: button } = languageButton(name);
+      const names = Object.values(LANGUAGES);
+      // As shownLabel (@kv/localization) writes them.
+      const marked = names.map((n) => `${n}. ${term.unchecked}`);
+      expect(names.filter((n) => button.test(n))).toEqual([name]);
+      expect(marked.filter((n) => button.test(n))).toEqual([`${name}. ${term.unchecked}`]);
+    }
+  });
+
   test('the post and chat screens point at the fake account sample rows', () => {
     // fakeUuid(0, 1) in fakeAccount.ts is the first sample post.
     expect(fakeAccount).toContain('`00000000-0000-4000-8${series}00-${String(n).padStart(12');
     expect(SCREENS.post).toBe('/post/00000000-0000-4000-8000-000000000001');
+    // The second is the sample article: the web shows its preview, not the publisher's page.
+    expect(fakeAccount).toContain('post(FAKE_POST_IDS[1], 90, {');
+    expect(SCREENS.article).toBe('/post/00000000-0000-4000-8000-000000000002');
+    expect(routes.routes).toContain(SCREENS.article);
+    // It has a Kouri-Vini version, so article-lou shows another one than article.
+    expect(fakeAccount).toContain("story(1, 'Sample article for device tests', 'lou', 'en')");
+    expect(pickScreens(['article', 'article-lou'])).toEqual(['article', 'article-lou']);
     expect(fakeAccount).toContain("'fake-chat'");
     expect(SCREENS.chat).toBe('/conversation/fake-chat');
   });

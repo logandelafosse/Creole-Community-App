@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { ProfileView } from '@/actor/ProfileView';
 import { Placeholder } from '@/components/Placeholder';
+import { openFromCard } from '@/post/cardTap';
 import { getClient } from '@/session';
 
 // A member's or page's profile (K42), with a page's details and editing (K80),
@@ -18,7 +19,7 @@ export default function ProfileScreen() {
         onFollowers={() => router.push(`/actor/followers/${id}`)}
         onFollowing={() => router.push(`/actor/following/${id}`)}
         onEdit={() => router.push('/edit-profile')}
-        onOpenPost={(postId) => router.push(`/post/${postId}`)}
+        onOpenPost={openFromCard}
         onOpenGroup={(groupId) => router.push(`/group/${groupId}`)}
         onMessage={(conversationId) => router.push(`/conversation/${conversationId}`)}
         onEditPage={() => router.push(`/actor/edit/${id}`)}

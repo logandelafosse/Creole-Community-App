@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { HomeFeed } from '@/feed/HomeFeed';
+import { openFromCard } from '@/post/cardTap';
 import { getClient } from '@/session';
 
 // The Home tab (K52). Following with no follows points to the Community tab,
@@ -11,7 +12,7 @@ export default function HomeScreen() {
     <HomeFeed
       client={getClient()}
       onCompose={() => router.push('/compose')}
-      onOpenPost={(id) => router.push(`/post/${id}`)}
+      onOpenPost={openFromCard}
       onOpenAuthor={(id) => router.push(`/actor/${id}`)}
       onFindPeople={() => router.navigate('/community')}
       onEvents={() => router.push('/events')}

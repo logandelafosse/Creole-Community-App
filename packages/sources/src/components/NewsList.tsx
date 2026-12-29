@@ -1,8 +1,9 @@
 // The News tab (K76): the source's sections, the newest story as the lead,
 // then the headlines, each in the app's language where the source prints it
 // (pickVersion). Section names are the source's own (data); All and the other
-// labels are app text. A story opens its preview; Subscribe shows only
-// when a subscribe link is set, and opens in the phone's own browser.
+// labels are app text. A story opens on its post's screen (the publisher's page
+// on a phone, its preview on the web); Subscribe shows only when a subscribe
+// link is set, and opens in the phone's own browser.
 import { CONTENT_LANGUAGE_KEYS } from '@kv/content';
 import { LanguagePill } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
@@ -78,7 +79,7 @@ function Story({ article: whole, reader, lead, onOpen }: StoryProps) {
         {lead ? <Badge label={LEAD} className="self-start" /> : null}
         <Text
           variant={lead ? 'heading' : 'title'}
-          // a11y-allow-line-cut: news row headline (the lead is never cut); the row opens the article preview, which shows it in full
+          // a11y-allow-line-cut: news row headline (the lead is never cut); the row opens the story, on the publisher's page (phones) or in its preview (web), which show it in full
           numberOfLines={lead ? undefined : 3}
         >
           {article.headline}
@@ -86,7 +87,7 @@ function Story({ article: whole, reader, lead, onOpen }: StoryProps) {
         {article.teaser ? (
           <Text
             tone={lead ? 'default' : 'muted'}
-            // a11y-allow-line-cut: news row teaser (the lead is never cut); the row opens the article preview, which shows it in full
+            // a11y-allow-line-cut: news row teaser (the lead is never cut); the row opens the whole story on a phone, and its preview with the full teaser on the web
             numberOfLines={lead ? undefined : 2}
           >
             {article.teaser}
