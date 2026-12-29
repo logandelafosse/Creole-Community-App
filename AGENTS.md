@@ -48,7 +48,7 @@ These five rules are the same in `AGENTS.md`, `REVIEW.md`, and the pstack setup.
 5. Run `npm run pr-ready` before `gh pr create`. It ends with the CI checks it did not run. Before handing off, the coding agent walks the "Always blocking" and "Always check" lists in `REVIEW.md` against its diff. It reports what it changed, what it ran, and what each check printed. The coordinator keeps that report, not the file contents.
 6. PR description follows `.github/pull_request_template.md`, or `.github/PULL_REQUEST_TEMPLATE/owner-review.md` when the change waits for the owner (`npm run pr-gates` says which). Each acceptance criterion has a row with its proof, and one without a proof fails the gate.
 7. Before the PR opens, the coordinator starts a `reviewer` agent on the branch. Its report ends with a verdict and the line `Reviewed change:`, and both go under `## Verification`. The check `reviewed` is green only while that line fits the code, so every later push needs a second review and its new line, a small one too. Merging `main` in keeps it, unless `main` changed the lines around yours. Only the reviewer runs `npm run reviewed`. Blocking and Major findings go to a `fixer` agent, with only those findings and the files and lines they name, not the whole issue. The second review checks only those findings and the diff since the first review.
-8. Merge only when the reviewer passes the PR and every check is green. `owner-review` stays open until the owner presses Approve on GitHub, for the four kinds of change he chose and every audit fix (`docs/agents/owner-review.md`). Never press it for him. Right before merging, run `npm run pre-merge` on the PR's branch: it fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
+8. Merge only when the reviewer passes the PR and every check is green. `owner-review` stays open until the owner presses Approve on GitHub, for the four kinds of change he chose and every audit fix (`docs/agents/owner-review.md`). Never press it for him. Right before merging, run `npm run pre-merge` on the PR's branch. It fails while main's own checks are red: then nothing merges but the repair (`.agents/playbooks/undo-a-merge.md`). It also fails when main gained a migration numbered the same or higher since CI ran. Then merge main in, renumber, push, and wait for CI again.
 
 ### Playbooks
 
@@ -67,6 +67,7 @@ Before you start, open the playbook for the kind of work, then this repo's add-o
 | Open the pull request, at the end of any of these | `opening-a-pr.md` | `opening-a-pr.md` |
 | Follow an open pull request until it could merge | `babysit.md` | `babysit.md` |
 | Merge it | `shipping.md` | `shipping.md` |
+| Repair a red `main`, or take back a merge that does harm | none in pstack | `undo-a-merge.md` |
 
 ### Agents
 
