@@ -2,12 +2,6 @@
 begin;
 select plan(69);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 -- Run `sql` as the migration role with `account` as auth.uid(), the way a
 -- definer function called by that member sees it.
 create function pg_temp.as_claims(account uuid, sql text) returns text language plpgsql as $$
@@ -21,7 +15,7 @@ end $$;
 
 create function pg_temp.post(account uuid, body text, grp uuid default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L, "group" => %L)', actors.actor_of(account), body, grp))
 $$;
@@ -29,31 +23,31 @@ $$;
 -- Add a comment as the member (or `acting_as`); the new id, or the error.
 create function pg_temp.comment(account uuid, post uuid, body text, acting_as uuid default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(post => %L, text => %L, acting_as => %L)',
     post, body, coalesce(acting_as, actors.actor_of(account))))
 $$;
 create function pg_temp.delc(account uuid, comment uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.delete_comment(%L)) x', comment)) $$;
 create function pg_temp.react(account uuid, ttype text, target uuid, kind text) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.react(%L, %L, %L)) x', ttype, target, kind)) $$;
 
 -- The comment ids a member sees on a post, oldest first, joined by spaces;
 -- or the error.
 create function pg_temp.seen(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(comment_id::text, '' '' order by created_at, comment_id), '''')
      from api.list_comments(%L)', post)) $$;
 -- What get_post counts for the member: (comment_count, reaction_counts, my_reaction).
 create function pg_temp.counts(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(comment_count, reaction_counts, my_reaction)::text from api.get_post(%L)', post)) $$;
 -- How many comments list_comments gives the member.
 create function pg_temp.listed(account uuid, post uuid) returns integer language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select count(*)::text from api.list_comments(%L)', post))::integer $$;
 
 -- People: author, member, non-member, someone the author blocks, a muter of
@@ -152,13 +146,13 @@ select is(
   array[pg_temp.comment(:'m_id', :'hidpost_id', 'hi'), pg_temp.react(:'m_id', 'post', :'hidpost_id', 'like')],
   array['kv:not_found', 'kv:not_found'], 'nor on a hidden post');
 select pg_temp.post(:'a_id', 'To be deleted') as id \gset delpost_
-select pg_temp.as_account(:'a_id', format('select api.delete_post(%L)::text', :'delpost_id')) as done \gset
+select tests.as_account(:'a_id', format('select api.delete_post(%L)::text', :'delpost_id')) as done \gset
 select is(
   array[pg_temp.comment(:'a_id', :'delpost_id', 'hi'), pg_temp.react(:'a_id', 'post', :'delpost_id', 'like')],
   array['kv:not_found', 'kv:not_found'], 'nor on a deleted post');
 
 -- Held and hidden comments, blocked and muted authors -------------------------------
-select is(pg_temp.as_account(:'m_id', format('select row(state, reason)::text from api.add_comment(
+select is(tests.as_account(:'m_id', format('select row(state, reason)::text from api.add_comment(
   %L, ''zzheld words'', %L)', :'pub_id', :'ma_id')), '(held,held_term)', 'a held term holds the comment and says why');
 select comment_id as id from content.comments where state = 'held' \gset heldc_
 select is(
@@ -194,25 +188,25 @@ select is(
   array[pg_temp.seen(:'n_id', :'privpost_id'), pg_temp.seen(:'m_id', :'privpost_id')],
   array['kv:not_found', :'pagec_id'], 'comments on a post the member can''t see are not found');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select string_agg(comment_id::text, '' '' order by created_at, comment_id)
      from api.list_comments(%L, page_size => 2)', :'pub_id')),
   concat_ws(' ', :'c1_id', :'heldc_id'), 'list_comments pages');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select string_agg(comment_id::text, '' '' order by created_at, comment_id)
      from api.list_comments(%L, cursor_at => %L, cursor_id => %L, page_size => 2)',
     :'pub_id', (select created_at from content.comments where comment_id = :'heldc_id'), :'heldc_id')),
   concat_ws(' ', :'zc_id', :'nc_id'), 'and goes on from the last row');
 select is(
-  array(select pg_temp.as_account(:'m_id', format(
+  array(select tests.as_account(:'m_id', format(
           'select count(*)::text from api.list_comments(%L, %s)', :'pub_id', a))
         from unnest(array['page_size => 0', 'page_size => 101', format('cursor_at => %L', now())]) a),
   array['kv:invalid', 'kv:invalid', 'kv:invalid'], 'list_comments refuses a bad page size or half a cursor');
 select is(
-  array[pg_temp.as_account(:'n_id', format(
+  array[tests.as_account(:'n_id', format(
           'select count(*)::text from content.comments where post_id = %L', :'privpost_id')),
-        pg_temp.as_account(:'n_id', format(
+        tests.as_account(:'n_id', format(
           'select count(*)::text from content.comments_visible where post_id = %L', :'pub_id'))],
   array['0', '2'], 'the table and the view show a member only the comments list_comments does');
 select ok(
@@ -272,14 +266,14 @@ select is(pg_temp.react(:'m_id', 'post', :'pub_id', null), 'ok', 'clearing twice
 
 select is(pg_temp.react(:'m_id', 'comment', :'nc_id', 'laugh'), 'ok', 'a member reacts to a comment');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select row(reaction_counts, my_reaction, mine)::text from api.list_comments(%L)
      where comment_id = %L', :'pub_id', :'nc_id')),
   '("{""laugh"": 1}",laugh,f)', 'list_comments shows each comment''s reactions');
 select pg_temp.react(:'u_id', 'comment', :'nc_id', 'laugh') as done \gset
 insert into graph.blocks (blocker_actor_id, blocked_actor_id) values (:'ma_id', actors.actor_of(:'u_id'));
 select is(
-  array(select pg_temp.as_account(v, format('select reaction_counts::text from api.list_comments(%L)
+  array(select tests.as_account(v, format('select reaction_counts::text from api.list_comments(%L)
           where comment_id = %L', :'pub_id', :'nc_id')) from unnest(array[:'m_id', :'a_id']::uuid[]) v),
   array['{"laugh": 1}', '{"laugh": 2}'], 'a comment''s counts leave out reactors hidden from the viewer');
 delete from graph.blocks where blocker_actor_id = :'ma_id';
@@ -310,7 +304,7 @@ select is(
   array['kv:invalid', 'kv:invalid', 'kv:invalid'], 'an unknown kind or target type is refused');
 select is(pg_temp.react(:'gate_id', 'post', :'pub_id', 'like'), 'kv:not_active', 'not eligible: refused');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'insert into content.reactions (target_type, target_id, actor_id, kind)
      values (''post'', %L, %L, ''like'') returning 1', :'pub_id', :'ma_id')),
   'permission denied for table reactions', 'members cannot write reactions directly');
@@ -355,9 +349,9 @@ select is(
   array['snap', 'snap', '-', 'snap'],
   'comment_snapshot follows visibility: nothing for a reporter who can''t see it; the server sees it');
 select is(
-  array[pg_temp.as_account(:'n_id', format(
+  array[tests.as_account(:'n_id', format(
           'select ''ok'' from (select api.report(''comment'', %L, ''spam'')) x', :'pagec_id')),
-        pg_temp.as_account(:'a_id', format(
+        tests.as_account(:'a_id', format(
           'select ''ok'' from (select api.report(''comment'', %L, ''spam'')) x', :'pagec_id'))],
   array['kv:not_found', 'ok'], 'only a member who can see a comment can report it');
 

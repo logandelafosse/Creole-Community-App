@@ -2,36 +2,22 @@
 begin;
 select plan(27);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.call(account uuid, fn text, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
+  select tests.as_account(account, format('select ''ok'' from (select api.%s(%L)) x', fn, actor))
 $$;
 
 -- The caller's list in the order the server gives it.
 create function pg_temp.muted(account uuid, args text default '') returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(coalesce(name, ''(none)''), '','' order by n), '''')
      from (select row_number() over () n, name from api.my_muted(%s)) x', args))
 $$;
 
 create function pg_temp.can_mute(account uuid, actor uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(muting, can_mute)::text from api.relationship(%L)', actor))
 $$;
 
@@ -55,7 +41,7 @@ select is(pg_temp.muted(:'a_id'), '', 'nobody muted yet');
 select is(pg_temp.call(:'a_id', 'follow', :'ba_id'), 'ok', 'Ada follows Bea');
 select is(pg_temp.call(:'a_id', 'mute', :'ba_id'), 'ok', 'and mutes her');
 select is(
-  pg_temp.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'aa_id')),
+  tests.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'aa_id')),
   '0', 'the Following list leaves a muted member out');
 select is(pg_temp.muted(:'a_id'), 'Bea', 'so the list of whom I mute names them');
 select is(pg_temp.call(:'a_id', 'mute', :'ca_id'), 'ok', 'a second member');
@@ -88,7 +74,7 @@ select is(pg_temp.muted(:'a_id'), 'Porch Radio,Cal,Bea', 'and is back when it is
 select is(pg_temp.call(:'a_id', 'unmute', :'ba_id'), 'ok', 'unmute from the list');
 select is(pg_temp.muted(:'a_id'), 'Porch Radio,Cal', 'takes the row away');
 select is(
-  pg_temp.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'aa_id')),
+  tests.as_account(:'a_id', format('select count(*)::text from api.following(%L)', :'aa_id')),
   '1', 'and Bea is back in Following');
 
 select is(pg_temp.muted(:'gate_id'), 'kv:not_active', 'an account at the gate has no list');

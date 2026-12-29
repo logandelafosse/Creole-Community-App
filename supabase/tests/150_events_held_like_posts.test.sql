@@ -3,15 +3,9 @@
 begin;
 select plan(40);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.mk(account uuid, title text, extra jsonb default '{}') returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(c.state, c.reason)::text from api.create_event(%L) c',
     jsonb_build_object('title', title, 'description', 'All welcome.',
       'starts_at', to_char(now() + interval '9 days', 'YYYY-MM-DD"T"HH24:MI:SSOF'),
@@ -22,25 +16,25 @@ create function pg_temp.ev(title text) returns uuid language sql as $$
 create function pg_temp.post_of(event uuid) returns uuid language sql as $$
   select post_id from events.events where event_id = post_of.event $$;
 create function pg_temp.upd(account uuid, event uuid, patch jsonb) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(u.state, u.reason)::text from api.update_event(%L, %L) u', event, patch)) $$;
 create function pg_temp.cancel(account uuid, event uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.cancel_event(%L)) x', event)) $$;
 create function pg_temp.go(account uuid, event uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format('select api.set_going(%L, true)::text', event)) $$;
+  select tests.as_account(account, format('select api.set_going(%L, true)::text', event)) $$;
 create function pg_temp.titles(account uuid) returns text language sql as $$
-  select pg_temp.as_account(account,
+  select tests.as_account(account,
     'select coalesce(string_agg(title, '','' order by title), '''') from api.list_events()') $$;
 create function pg_temp.feed(account uuid) returns text language sql as $$
-  select pg_temp.as_account(account,
+  select tests.as_account(account,
     'select coalesce(string_agg(subject_preview ->> ''title'', '','' order by subject_preview ->> ''title''), '''')
      from api.get_timeline(''everyone'') where subject_type = ''event''') $$;
 create function pg_temp.case_of(event uuid) returns uuid language sql as $$
   select case_id from moderation.cases
   where subject_id = pg_temp.post_of(case_of.event) and state = 'open' $$;
 create function pg_temp.publish(account uuid, event uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.act(%L, ''restore'', ''Fine'') is not null',
     jsonb_build_object('case_id', c, 'seen', (select max(taken_at) from moderation.evidence
                                               where case_id = c))))
@@ -74,7 +68,7 @@ select is(pg_temp.go(:'g_id', pg_temp.ev('Supper')), '1', 'and someone is going'
 
 -- After a warning.
 insert into moderation.sanctions (account_id, kind) values (:'o_id', 'warning');
-select is(pg_temp.as_account(:'o_id', format(
+select is(tests.as_account(:'o_id', format(
     'select row(state, reason)::text from api.create_post(%L, ''en'', ''Hello'')',
     actors.actor_of(:'o_id'))), '(held,held_for_review)', 'after a warning a post waits');
 select is(pg_temp.mk(:'o_id', 'Dance'), '(held,held_for_review)', 'and so does an event');
@@ -83,7 +77,7 @@ select is(array[pg_temp.titles(:'o_id'), pg_temp.titles(:'n_id')], array['Dance,
 select is(array[pg_temp.feed(:'o_id'), pg_temp.feed(:'n_id')], array['Supper', 'Supper'],
   'and, as with a held post, the feed has it for nobody');
 select is(pg_temp.go(:'n_id', pg_temp.ev('Dance')), 'kv:not_found', 'nobody else can say they are going');
-select is(pg_temp.as_account(:'m_id', 'select string_agg(case_id::text, '','') from api.list_queue(''global'')
+select is(tests.as_account(:'m_id', 'select string_agg(case_id::text, '','') from api.list_queue(''global'')
     where subject_id = ' || quote_literal(pg_temp.post_of(pg_temp.ev('Dance')))),
   pg_temp.case_of(pg_temp.ev('Dance'))::text, 'a moderator finds it in the queue');
 select is(

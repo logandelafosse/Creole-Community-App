@@ -6,23 +6,9 @@
 begin;
 select plan(9);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.post(account uuid, body text, grp uuid default null) returns uuid
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L, "group" => %L)', actors.actor_of(account), body, grp))::uuid
 $$;
@@ -30,7 +16,7 @@ $$;
 -- What get_post says about sharing: (shareable, unavailable).
 create function pg_temp.share(account uuid, post uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(shareable, unavailable)::text from api.get_post(%L)', post))
 $$;
 
@@ -51,7 +37,7 @@ select pg_temp.post(:'m_id', 'Open to all') as id \gset free_
 select pg_temp.post(:'m_id', 'In the public group', :'pub_id') as id \gset inpub_
 select pg_temp.post(:'m_id', 'In the private group', :'priv_id') as id \gset inpriv_
 select pg_temp.post(:'m_id', 'Deleted') as id \gset del_
-select pg_temp.as_account(:'m_id', format('select api.delete_post(%L)::text', :'del_id'));
+select tests.as_account(:'m_id', format('select api.delete_post(%L)::text', :'del_id'));
 
 select is(pg_temp.share(:'o_id', :'free_id'), '(t,)', 'a post with no group may be shared');
 select is(pg_temp.share(:'o_id', :'inpub_id'), '(t,)', 'a post in a public group may be shared');
@@ -73,7 +59,7 @@ update groups.groups set visibility = 'private', join_policy = 'approval' where 
 select is(pg_temp.share(:'m_id', :'inpub_id'), '(f,)',
   'a post in a group that turned private may no longer be shared');
 
-select is(pg_temp.as_account(:'o_id', format(
+select is(tests.as_account(:'o_id', format(
   'select content.shareable(%L)::text', :'priv_id')),
   'permission denied for function shareable', 'the helper is not callable by members');
 

@@ -2,20 +2,6 @@
 begin;
 select plan(27);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- Puts the files of one upload in Storage (when this database has Storage): the ones the
 -- app sends for the bucket, or those named.
 create function pg_temp.upload(account uuid, media_id uuid, bucket text, files text[] default null)
@@ -58,7 +44,7 @@ select pg_temp.upload(:'a_id', :'small_id', 'claims', array['thumb.jpg', 'feed.j
 
 -- Registering.
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''avatar'', 640, 480, 50000)::text', :'avatar_id')),
   :'avatar_id', 'a member registers an uploaded photo');
 select is(
@@ -69,7 +55,7 @@ select ok(
           where event_type = 'media.registered' and payload ->> 'media_id' = :'avatar_id'),
   'and an event is recorded');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''claim'', 800, 600, 90000)::text', :'claim_id')),
   :'claim_id', 'claim proof registers too');
 select is(
@@ -78,23 +64,23 @@ select is(
 
 -- Refusals.
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''avatar'', 640, 480, 50000)::text', :'avatar_id')),
   'kv:conflict', 'the same photo twice is refused');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''banner'', 640, 480, 50000)::text', gen_random_uuid())),
   'kv:invalid', 'an unknown purpose is refused');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''post'', 640, 480, 20000000)::text', gen_random_uuid())),
   'kv:invalid', 'a file over the size limit is refused');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''post'', 0, 480, 5000)::text', :'nowidth_id')),
   'kv:invalid', 'a photo with no width is refused');
 select is(
-  pg_temp.as_account(:'gate_id', format(
+  tests.as_account(:'gate_id', format(
     'select api.register_media(%L, ''avatar'', 640, 480, 5000)::text', gen_random_uuid())),
   'kv:not_active', 'an account at the gate cannot register photos');
 select ok(
@@ -103,57 +89,57 @@ select ok(
 select case when to_regclass('storage.objects') is null
   then skip('no Storage in this database', 1)
   else is(
-    pg_temp.as_account(:'a_id', format(
+    tests.as_account(:'a_id', format(
       'select api.register_media(%L, ''post'', 640, 480, 5000)::text', :'missing_id')),
     'kv:not_found', 'a photo whose files were never uploaded is refused')
   end;
 
 -- The files each kind of photo needs (0088).
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select api.register_media(%L, ''post'', 2048, 1536, 90000)::text', :'three_id')),
   :'three_id', 'an older app that still sends full.jpg registers too');
 select case when to_regclass('storage.objects') is null
   then skip('no Storage in this database', 3)
   else collect_tap(
-    is(pg_temp.as_account(:'a_id', format(
+    is(tests.as_account(:'a_id', format(
         'select api.register_media(%L, ''post'', 1080, 810, 5000)::text', :'half_id')),
       'kv:not_found', 'a photo without its 1080 file is refused'),
-    is(pg_temp.as_account(:'a_id', format(
+    is(tests.as_account(:'a_id', format(
         'select api.register_media(%L, ''avatar'', 1080, 810, 5000)::text', :'large_id')),
       'kv:not_found', 'a photo with only full.jpg is refused'),
-    is(pg_temp.as_account(:'a_id', format(
+    is(tests.as_account(:'a_id', format(
         'select api.register_media(%L, ''claim'', 1080, 810, 5000)::text', :'small_id')),
       'kv:not_found', 'claim proof without full.jpg is refused'))
   end;
 
 -- Reading.
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select row(purpose, width, height)::text from api.media_view where media_id = %L', :'avatar_id')),
   null, 'another member reads nothing of a photo not in use yet');
 update actors.member_profiles set avatar_media_id = :'avatar_id'
 where actor_id = actors.actor_of(:'a_id');
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select row(purpose, width, height)::text from api.media_view where media_id = %L', :'avatar_id')),
   '(avatar,640,480)', 'and its details once it is the member''s profile photo');
 update actors.member_profiles set avatar_media_id = null
 where actor_id = actors.actor_of(:'a_id');
 select is(
-  pg_temp.as_account(:'b_id', format(
+  tests.as_account(:'b_id', format(
     'select count(*)::text from api.media_view where media_id = %L', :'claim_id')),
   '0', 'but not someone else''s claim proof');
 select is(
-  pg_temp.as_account(:'a_id', format(
+  tests.as_account(:'a_id', format(
     'select count(*)::text from api.media_view where media_id = %L', :'claim_id')),
   '1', 'the owner reads their claim proof');
 select is(
-  pg_temp.as_account(:'mod_id', format(
+  tests.as_account(:'mod_id', format(
     'select count(*)::text from api.media_view where media_id = %L', :'claim_id')),
   '1', 'and so do moderators');
 select is(
-  pg_temp.as_account(:'gate_id', 'select count(*)::text from api.media_view'),
+  tests.as_account(:'gate_id', 'select count(*)::text from api.media_view'),
   '0', 'an account at the gate reads nothing');
 
 -- Cleanup.
@@ -169,7 +155,7 @@ select is(
    where media_id in (:'avatar_id', :'claim_id')),
   array[:'claim_id'::text], 'old unused uploads are orphans, a profile photo in use is not');
 select is(
-  pg_temp.as_account(:'a_id', 'select count(*)::text from api.media_orphans()'),
+  tests.as_account(:'a_id', 'select count(*)::text from api.media_orphans()'),
   'permission denied for function media_orphans', 'members cannot list orphans');
 select is(media.forget(array[:'claim_id'::uuid]), 1, 'forget removes the record');
 

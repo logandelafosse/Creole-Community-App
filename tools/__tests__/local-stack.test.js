@@ -1,22 +1,12 @@
-const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-// stack-lib is ESM; run it in a child Node process and return the JSON result.
-function call(fn, ...args) {
-  const mod = path.join(root, 'tools/local/stack-lib.mjs');
-  const code = `import * as m from ${JSON.stringify(mod)};
-    try { process.stdout.write(JSON.stringify({ ok: m[${JSON.stringify(fn)}](...${JSON.stringify(args)}) })); }
-    catch (e) { process.stdout.write(JSON.stringify({ error: e.message })); }`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (fn, ...args) =>
+  callEsm(path.join(root, 'tools/local/stack-lib.mjs'), fn, args, { outcome: true });
 
 describe('local stack helpers', () => {
   const status = { API_URL: 'http://127.0.0.1:54321', PUBLISHABLE_KEY: 'sb_publishable_x' };

@@ -3,28 +3,22 @@
 begin;
 select plan(24);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.act(account uuid, target jsonb, action text) returns text language sql as $$
-  select regexp_replace(pg_temp.as_account(account,
+  select regexp_replace(tests.as_account(account,
     format('select api.act(%L, %L, ''A note'')::text', target, action)), '^\d+$', 'done') $$;
 create function pg_temp.profile(id uuid) returns jsonb language sql as $$
   select jsonb_build_object('subject_type', 'profile', 'subject_id', id) $$;
 create function pg_temp.report(account uuid, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select ''ok'' from (select api.report(''profile'', %L, ''spam'')) x', id)) $$;
 create function pg_temp.case_of(id uuid) returns uuid language sql as $$
   select case_id from moderation.cases where subject_id = id order by opened_at desc limit 1 $$;
 create function pg_temp.in_queue(account uuid, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select (count(*) filter (where case_id = %L))::text from api.list_queue(''global'')',
     pg_temp.case_of(id))) $$;
 create function pg_temp.opens(account uuid, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format('select api.get_case(%L) ->> ''state''', pg_temp.case_of(id))) $$;
+  select tests.as_account(account, format('select api.get_case(%L) ->> ''state''', pg_temp.case_of(id))) $$;
 
 -- m and m2 moderate, ad and ad2 are admins, r reports. m manages the page pg.
 select tests.make_member() as id \gset m_

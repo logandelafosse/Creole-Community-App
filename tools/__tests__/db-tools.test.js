@@ -3,20 +3,11 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 
-// The db tools are ESM; run them in a child Node process and return the JSON result.
-function call(file, fn, ...args) {
-  const mod = path.join(root, 'tools/db', file);
-  const code = `import * as m from ${JSON.stringify(mod)};
-    process.stdout.write(JSON.stringify(m[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (file, fn, ...args) => callEsm(path.join(root, 'tools/db', file), fn, args);
 
 const tap = (output) => call('tap.mjs', 'checkTap', output);
 const migrations = (nameStatus, renames) =>

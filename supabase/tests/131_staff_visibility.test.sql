@@ -4,20 +4,6 @@
 begin;
 select plan(63);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create temp table who (name text primary key, account uuid not null, actor uuid);
 insert into who (name, account)
 select n, tests.make_member()
@@ -69,35 +55,35 @@ from unnest(array[:'thread_open', :'thread_pub']::uuid[]) t;
 -- Cal's posts as the viewer reads them, through the view and the group's timeline.
 create function pg_temp.posts(viewer text) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(viewer), format(
+  select tests.as_account(pg_temp.id(viewer), format(
     'select coalesce(string_agg(text, '','' order by text), '''') from content.posts_visible
      where author_actor_id = %L', pg_temp.actor('cal')))
 $$;
 create function pg_temp.members(viewer text, in_group uuid) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(viewer), format(
+  select tests.as_account(pg_temp.id(viewer), format(
     'select count(*)::text from api.group_members(%L) where actor_id = %L', in_group,
     pg_temp.actor('cal')))
 $$;
 -- Comments the viewer is shown on a thread, and the number its post says.
 create function pg_temp.comments(viewer text, thread uuid) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(viewer), format(
+  select tests.as_account(pg_temp.id(viewer), format(
     'select (select count(*) from api.list_comments(%1$L)) || '' of '' || comment_count
      from api.get_post(%1$L)', thread))
 $$;
 -- Rows of: the profile, its counts, and its posts or the refusal.
 create function pg_temp.profile(viewer text) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(viewer), format(
+  select tests.as_account(pg_temp.id(viewer), format(
       'select (select count(*) from api.actor_view where actor_id = %1$L)::text
          || '' '' || (select count(*) from api.follow_counts(%1$L))', pg_temp.actor('cal')))
-    || ' ' || pg_temp.as_account(pg_temp.id(viewer), format(
+    || ' ' || tests.as_account(pg_temp.id(viewer), format(
       'select count(*)::text from api.get_timeline(''actor'', %L)', pg_temp.actor('cal')))
 $$;
 create function pg_temp.call(who text, fn text, whom text) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(who), format(
+  select tests.as_account(pg_temp.id(who), format(
     'select ''ok'' from (select api.%s(%L)) x', fn, pg_temp.actor(whom)))
 $$;
 
@@ -119,31 +105,31 @@ select is(pg_temp.posts('organizer'), 'cal pub', 'so does an organizer');
 select is(pg_temp.posts('other_owner'), '', 'the owner of another group sees none of them');
 select is(pg_temp.posts('member'), '', 'an ordinary member sees none, as before');
 select is(
-  pg_temp.as_account(pg_temp.id('mod'),
+  tests.as_account(pg_temp.id('mod'),
     'select count(*)::text from api.get_timeline(''everyone'') where text like ''cal %'''),
   '2', 'the moderator''s Everyone timeline has the two public ones');
 select is(
-  pg_temp.as_account(pg_temp.id('organizer'), format(
+  tests.as_account(pg_temp.id('organizer'), format(
     'select count(*)::text from api.get_timeline(''group'', %L) where text = ''cal pub''', :'pub')),
   '1', 'and the organizer''s group timeline has the one in the group');
 select is(
-  pg_temp.as_account(pg_temp.id('admin'), format('select unavailable from api.get_post(%L)', :'open_post')),
+  tests.as_account(pg_temp.id('admin'), format('select unavailable from api.get_post(%L)', :'open_post')),
   null, 'the post opens for an admin');
 select is(
-  pg_temp.as_account(pg_temp.id('member'), format('select unavailable from api.get_post(%L)', :'open_post')),
+  tests.as_account(pg_temp.id('member'), format('select unavailable from api.get_post(%L)', :'open_post')),
   'gone', 'and is gone for a member');
 
 -- The person who blocked sees nothing of the staff member.
 select is(
-  pg_temp.as_account(pg_temp.id('cal'), format(
+  tests.as_account(pg_temp.id('cal'), format(
     'select count(*)::text from content.posts_visible where post_id = %L', :'mod_post')),
   '0', 'Cal does not see the moderator''s post');
 select is(
-  pg_temp.as_account(pg_temp.id('cal'), format(
+  tests.as_account(pg_temp.id('cal'), format(
     'select count(*)::text from api.group_members(%L) where actor_id = %L', :'pub', pg_temp.actor('mod'))),
   '0', 'nor the moderator in the member list');
 select is(
-  pg_temp.as_account(pg_temp.id('cal'), format(
+  tests.as_account(pg_temp.id('cal'), format(
     'select count(*)::text from api.actor_view where actor_id = %L', pg_temp.actor('mod'))),
   '0', 'nor the moderator''s profile');
 
@@ -171,34 +157,34 @@ select is(pg_temp.profile('admin'), '1 1 2', 'and an admin');
 select is(pg_temp.profile('owner'), '0 0 kv:not_found', 'not for a group''s owner: a profile is not in a group');
 select is(pg_temp.profile('member'), '0 0 kv:not_found', 'nor for a member');
 select is(
-  pg_temp.as_account(pg_temp.id('mod'), format(
+  tests.as_account(pg_temp.id('mod'), format(
     'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
   '3', 'a moderator sees the groups on it');
 select is(
-  pg_temp.as_account(pg_temp.id('member'), format(
+  tests.as_account(pg_temp.id('member'), format(
     'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
   '0', 'which a member of two of them does not');
 select is(
-  pg_temp.as_account(pg_temp.id('owner'), format(
+  tests.as_account(pg_temp.id('owner'), format(
     'select count(*)::text from api.actor_groups(%L)', pg_temp.actor('cal'))),
   '0', 'nor their owner');
 select pg_temp.call('cal', 'follow', 'away_mod') as done \gset
 select is(
-  pg_temp.as_account(pg_temp.id('mod'), format(
+  tests.as_account(pg_temp.id('mod'), format(
     'select count(*)::text from api.following(%L)', pg_temp.actor('cal'))),
   '1', 'and whom Cal follows');
 select is(
-  pg_temp.as_account(pg_temp.id('member'), format(
+  tests.as_account(pg_temp.id('member'), format(
     'select count(*)::text from api.following(%L)', pg_temp.actor('cal'))),
   '0', 'which a member does not');
 
 -- The rest of the block stays -----------------------------------------------------------
 
 select is(pg_temp.call('mod', 'follow', 'cal'), 'kv:not_found', 'a moderator cannot follow Cal');
-select is(pg_temp.as_account(pg_temp.id('mod'), format('select api.can_message(%L)::text', pg_temp.actor('cal'))),
+select is(tests.as_account(pg_temp.id('mod'), format('select api.can_message(%L)::text', pg_temp.actor('cal'))),
   'false', 'or message them');
 select is(
-  pg_temp.as_account(pg_temp.id('mod'), format(
+  tests.as_account(pg_temp.id('mod'), format(
     'select state from api.add_comment(%L, ''Hello'', %L)', :'open_post', pg_temp.actor('mod'))),
   'kv:not_found', 'or comment on their post');
 
@@ -210,7 +196,7 @@ values (:'page', pg_temp.id('mod')), (:'page', pg_temp.id('organizer')),
        (:'page', pg_temp.id('away_mod'));
 create function pg_temp.page_comment(who text, on_post uuid, page uuid) returns text
 language sql as $$
-  select pg_temp.as_account(pg_temp.id(who), format(
+  select tests.as_account(pg_temp.id(who), format(
     'select state from api.add_comment(%L, ''Hello'', %L)', on_post, page))
 $$;
 select is(pg_temp.page_comment('mod', :'open_post', :'page'), 'kv:not_found',
@@ -254,7 +240,7 @@ begin
   select p.post_id, as_actor, pg_temp.id(who), 'Held', 'held', 'held_term'
   from content.posts p where p.text = 'cal open'
   returning comment_id into held;
-  answer := pg_temp.as_account(pg_temp.id(restorer), format(
+  answer := tests.as_account(pg_temp.id(restorer), format(
     'select api.act(%L, ''restore'', ''A note'')::text',
     (select jsonb_build_object('case_id', k.case_id) from moderation.cases k
      where k.subject_id = held and k.state = 'open')));
@@ -303,7 +289,7 @@ select is(pg_temp.posts('former') || pg_temp.members('former', :'pub') || ' ' ||
 select identity.advance(pg_temp.id('suspended'), 'suspend') as done \gset
 select is(pg_temp.posts('suspended'), '', 'a suspended moderator sees no posts');
 select is(
-  pg_temp.as_account(pg_temp.id('suspended'), format(
+  tests.as_account(pg_temp.id('suspended'), format(
     'select count(*)::text from api.actor_view where actor_id = %L', pg_temp.actor('cal'))),
   '0', 'and no profile of someone who blocks them');
 
@@ -311,7 +297,7 @@ select is(
 insert into moderation.hidden_subjects (subject_type, subject_id) values ('post', :'open_post');
 select is(pg_temp.posts('admin'), 'cal pub', 'a hidden post stays hidden from staff');
 select is(
-  pg_temp.as_account(pg_temp.id('member'), format(
+  tests.as_account(pg_temp.id('member'), format(
     'select (graph.sees_past_block(%1$L, %2$L) or groups.sees_past_block(%1$L, %2$L, null))::text',
     pg_temp.id('admin'), pg_temp.actor('cal'))),
   'false', 'a member cannot ask on behalf of an admin');

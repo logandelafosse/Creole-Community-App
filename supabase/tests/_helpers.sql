@@ -74,6 +74,21 @@ begin
   return new_id;
 end $$;
 
+-- Run one statement as this member and return its value, or the error's message.
+create or replace function tests.as_account(account uuid, sql text) returns text
+language plpgsql as $$
+declare
+  result text;
+begin
+  perform tests.set_member(account);
+  execute sql into result;
+  perform tests.reset_role();
+  return result;
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+
 grant execute on all functions in schema tests to anon, authenticated, service_role;
 
 -- Structural invariants ----------------------------------------------------

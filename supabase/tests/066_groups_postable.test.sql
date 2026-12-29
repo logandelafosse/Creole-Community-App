@@ -2,23 +2,9 @@
 begin;
 select plan(10);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.postable(account uuid) returns text
 language sql as $$
-  select coalesce(pg_temp.as_account(account,
+  select coalesce(tests.as_account(account,
     'select string_agg(row(name, visibility, my_role)::text, '';'')
      from api.postable_groups()'), '')
 $$;
