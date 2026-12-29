@@ -8,9 +8,10 @@
 
 import { MAX_BODY_BYTES, readBody } from './body.ts';
 import { checkCaller, type Caller, type CallerDeps, type CallerKind } from './caller.ts';
+import { crashFields } from './crash.ts';
 import { corsFor, preflight, webOrigins } from './cors.ts';
-import type { Logger } from './log.ts';
-import type { Result } from './result.ts';
+import { type Logger, makeLogger } from './log.ts';
+import { err, type Result } from './result.ts';
 
 export interface FunctionSpec<I, O, A> {
   /** Must equal the function's directory name. */
@@ -64,7 +65,25 @@ const fail = (code: string) => json(statusFor(code), { ok: false, code });
 
 const methodsOf = (spec: { methods?: readonly string[] }) => spec.methods ?? ['POST'];
 
+/** Nothing a request does may end without an answer of ours, or without a line in the log. */
+function threw(log: Logger, e: unknown): Response {
+  log('error', 'handler_threw', crashFields(e));
+  return fail('unknown');
+}
+
 export async function respond<I, O, A>(
+  req: Request,
+  spec: FunctionSpec<I, O, A>,
+  deps: ServeDeps<A>,
+): Promise<Response> {
+  try {
+    return await handled(req, spec, deps);
+  } catch (e) {
+    return threw(deps.log, e);
+  }
+}
+
+async function handled<I, O, A>(
   req: Request,
   spec: FunctionSpec<I, O, A>,
   deps: ServeDeps<A>,
@@ -77,7 +96,10 @@ export async function respond<I, O, A>(
     return fail(caller.code);
   }
 
-  const text = await readBody(req, spec.maxBodyBytes ?? MAX_BODY_BYTES);
+  // A caller that hangs up halfway is no error of ours.
+  const text = await readBody(req, spec.maxBodyBytes ?? MAX_BODY_BYTES).catch(() =>
+    err<string>('body_cut'),
+  );
   if (!text.ok) {
     deps.log('warn', 'body_refused', { code: text.code });
     return fail(text.code);
@@ -93,17 +115,12 @@ export async function respond<I, O, A>(
   const input = spec.parse(body);
   if (!input.ok) return fail(input.code);
 
-  try {
-    const result = await spec.handle(input.value, deps.adapter, caller.value);
-    deps.log(result.ok ? 'info' : 'warn', 'handled', {
-      caller: caller.value.kind,
-      code: result.ok ? 'ok' : result.code,
-    });
-    return result.ok ? json(200, result) : fail(result.code);
-  } catch (e) {
-    deps.log('error', 'handler_threw', { error: e instanceof Error ? e.message : String(e) });
-    return fail('unknown');
-  }
+  const result = await spec.handle(input.value, deps.adapter, caller.value);
+  deps.log(result.ok ? 'info' : 'warn', 'handled', {
+    caller: caller.value.kind,
+    code: result.ok ? 'ok' : result.code,
+  });
+  return result.ok ? json(200, result) : fail(result.code);
 }
 
 /**
@@ -119,7 +136,13 @@ export async function answer<I, O, A>(
 ): Promise<Response> {
   const cors = corsFor(req, spec.web ? webOrigins(origins) : []);
   if (cors.allowed && req.method === 'OPTIONS') return preflight(cors.headers, methodsOf(spec));
-  const res = await respond(req, spec, makeDeps(req));
+  let res: Response;
+  try {
+    res = await respond(req, spec, makeDeps(req));
+  } catch (e) {
+    // A missing setting, before the function has a log of its own.
+    res = threw(makeLogger(spec.name), e);
+  }
   for (const [name, value] of Object.entries(cors.headers)) res.headers.set(name, value);
   return res;
 }

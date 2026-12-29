@@ -1,10 +1,15 @@
 import { assertEquals } from '@std/assert';
+import { crashFields, mayTell } from './crash.ts';
 import { FIELDS, makeLogReport, MAX_LINES, type ReportDeps } from './log-report.ts';
 import { type LogLevel, makeLogger } from './log.ts';
 
 const DSN = 'https://abc123@o42.ingest.us.sentry.io/99';
 
-function setup(env: Record<string, string> = {}, answer: () => Promise<Response> = okay) {
+function setup(
+  env: Record<string, string> = {},
+  answer: () => Promise<Response> = okay,
+  fn = 'send-push',
+) {
   const values: Record<string, string> = { KV_SENTRY_DSN: DSN, KV_ENVIRONMENT: 'dev', ...env };
   const sent: { url: string; body: string }[] = [];
   const local: string[] = [];
@@ -20,11 +25,7 @@ function setup(env: Record<string, string> = {}, answer: () => Promise<Response>
     later: (w) => work.push(w),
     gather: () => new Promise((resolve) => (gathered = resolve)),
   };
-  const report = makeLogReport(
-    'send-push',
-    (level, event) => local.push(`${level} ${event}`),
-    deps,
-  );
+  const report = makeLogReport(fn, (level, event) => local.push(`${level} ${event}`), deps);
   return {
     report,
     sent,
@@ -35,7 +36,7 @@ function setup(env: Record<string, string> = {}, answer: () => Promise<Response>
       gathered();
       await Promise.all(work);
     },
-    lines: () => sent.flatMap(({ body }) => JSON.parse(body.split('\n')[2] ?? '').items),
+    lines: () => sent.flatMap(({ body }) => JSON.parse(body.split('\n')[2] ?? '').items ?? []),
   };
 }
 const okay = () => Promise.resolve(new Response('{}'));
@@ -97,7 +98,8 @@ Deno.test('nothing about a member goes out, under any field', async () => {
   // The whole list, so that a new field is looked at here too: can it hold an ID or a name?
   const listed = [
     ...['apple_error', 'bad_token', 'bucket', 'caller', 'channel', 'code', 'codes', 'count'],
-    ...['days', 'event_type', 'left', 'list', 'reason', 'refused', 'status', 'step', 'story'],
+    ...['days', 'event_type', 'kind', 'left', 'list', 'place', 'reason', 'refused', 'status'],
+    ...['step', 'story'],
   ];
   assertEquals(Object.keys(FIELDS).sort(), listed);
   // And the ones our functions log today that stay here, and an unknown one.
@@ -264,4 +266,103 @@ Deno.test('every function’s logger reports, and asks the runtime to wait for i
       ['run_not_recorded', 7],
     ],
   );
+});
+
+const boom = (message: string, make: (m: string) => unknown = (m) => new TypeError(m)) => {
+  try {
+    throw make(message);
+  } catch (e) {
+    return crashFields(e);
+  }
+};
+const errors = (sent: { body: string }[]) =>
+  sent
+    .map(({ body }) => body.split('\n').map((l) => JSON.parse(l)))
+    .filter(([, item]) => item.type === 'event')
+    .map(([head, , event]) => ({ head, event }));
+
+Deno.test('a function that threw is an error with our file and line, and no message', async () => {
+  const t = setup();
+  t.report('error', 'handler_threw', boom('Marie wrote\n    at evil (file:///x/a/b.ts:1:2)'));
+  await t.flush();
+  const [{ head, event }] = errors(t.sent) as [ReturnType<typeof errors>[number]];
+  assertEquals(head.event_id, event.event_id);
+  assertEquals(event.exception.values.length, 1);
+  const { type, stacktrace } = event.exception.values[0];
+  assertEquals(type, 'TypeError');
+  const inner = stacktrace.frames.at(-1);
+  assertEquals(
+    [inner.filename, inner.function, inner.in_app],
+    ['_shared/log-report_test.ts', 'make', true],
+  );
+  assertEquals(event.fingerprint, ['send-push', 'TypeError', '_shared/log-report_test.ts', 'make']);
+  assertEquals([event.environment, event.tags], ['dev', { function: 'send-push' }]);
+  // An error that says nothing still has its place.
+  assertEquals(String(boom('').place).startsWith('_shared/log-report_test.ts:'), true);
+  // The line in the log says what and where as well.
+  const line = values(t.lines()[0]);
+  assertEquals([line.kind, line.place], ['TypeError', `${inner.filename}:${inner.lineno}`]);
+  const out = t.sent.map(({ body }) => body).join();
+  assertEquals([/Marie|evil|a\/b\.ts/.test(out)], [false]);
+});
+
+Deno.test('what can’t be told from the message leaves no place, and no word of it', async () => {
+  const t = setup({}, okay, 'ping');
+  const odd = Object.assign(new Error('before'), { name: 'Marie Laveau', message: 'after' });
+  t.report('error', 'handler_threw', crashFields(odd));
+  t.report('error', 'handler_threw', crashFields('Marie wrote this'));
+  t.report('error', 'handler_threw', {
+    kind: 'X',
+    stack: ['Marie', 'a/b.ts:1:2 what I wrote, all'],
+  });
+  await t.flush();
+  assertEquals(
+    errors(t.sent).map(({ event }) => [event.exception.values[0].type, event.fingerprint.length]),
+    [
+      ['Error', 2],
+      ['Thrown', 2],
+      ['X', 2],
+    ],
+  );
+  assertEquals(
+    t.sent.some(({ body }) => /Marie|wrote/.test(body)),
+    false,
+  );
+});
+
+Deno.test(
+  'the same crash is one error an hour, though each request makes its own log',
+  async () => {
+    const crash = boom('again', (m) => new RangeError(m));
+    const sent = [];
+    for (let i = 0; i < 3; i++) {
+      const t = setup({}, okay, 'unfurl-link');
+      t.report('error', 'handler_threw', crash);
+      await t.flush();
+      assertEquals(t.lines().length, 1, 'the line in the log goes each time');
+      sent.push(errors(t.sent).length);
+    }
+    assertEquals(sent, [1, 0, 0]);
+  },
+);
+
+Deno.test('after an hour it is told again, and a job of every minute tells few', () => {
+  const at = (time: string) => new Date(`2026-12-29T${time}Z`);
+  const last = new Map<string, number>();
+  const tell = (key: string, time: string) => mayTell('unfurl-link', key, at(time), last);
+  assertEquals(
+    [tell('a', '10:30:00'), tell('a', '11:29:59'), tell('b', '11:29:59'), tell('a', '11:30:00')],
+    [true, false, true, true],
+  );
+  // A new worker each time: only the minute holds these back.
+  const told = (fn: string, every: number) =>
+    Array.from({ length: 60 / every }, (_, i) =>
+      mayTell(fn, 'a', new Date(Date.UTC(2026, 11, 29, 10, i * every)), new Map()),
+    ).filter(Boolean).length;
+  assertEquals(
+    [told('send-push', 1), told('dispatch-events', 1), told('health-watch', 5), told('health', 1)],
+    [1, 1, 1, 1],
+  );
+  // The robots run every 15 minutes at a minute that nobody chose, so each crash goes.
+  assertEquals(told('robot-check', 15), 4);
 });

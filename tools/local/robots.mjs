@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the robot check (supabase/functions/robot-check) against a running local stack, with
-// the function's own code and outside calls, in Node. Then breaks Home, and then
-// blocking, on purpose, and expects the check to name what broke.
+// the function's own code and outside calls, in Node. Then breaks Home, blocking, commenting
+// and photos on purpose, one at a time, and expects the check to name what broke.
 // CI job `local-stack` runs it; it also works on your machine after `npm run local:start`,
 // with LOCAL_STATUS set to the output of `supabase status -o json`. Needs psql.
 import { spawnSync } from 'node:child_process';
@@ -49,14 +49,19 @@ const adapter = makeAdapter({
   },
 });
 
-async function run() {
+const QUICK = ['sign_in', 'home', 'block'];
+const WRITING = ['post', 'photo', 'comment', 'message'];
+let tried = 0;
+
+async function run(wanted = QUICK) {
   const from = performance.now();
-  const done = await handle(null, adapter);
+  const done = await handle(wanted, adapter);
+  if (done.value?.stories) tried += 1;
   const ms = Math.round(performance.now() - from);
   console.log(`     ${JSON.stringify(done)} in ${ms} ms`);
   return done;
 }
-const stories = async () => (await run()).value?.stories ?? {};
+const stories = async (wanted) => (await run(wanted)).value?.stories ?? {};
 const health = (key) =>
   sql(`select status from api.health_checks() where check_key = 'job_robot_${key}'`);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -122,9 +127,46 @@ sql('drop trigger lose on graph.blocks; drop function graph.lose()');
 check(same(await stories(), ALL_OK), 'blocking mended');
 check(health('leak') === 'pass', 'and the alert is over');
 
+// The four that write. Tried last, so that what they leave behind disturbs nothing above.
+const WRITTEN = Object.fromEntries(['sign_in', ...WRITING].map((story) => [story, 'ok']));
+check(same(await stories(WRITING), WRITTEN), 'a post, a photo, a comment and a message arrive');
+check(
+  sql(`select count(*) from content.posts p join identity.robots r using (account_id)
+       where p.state <> 'deleted'`) === '1' &&
+    sql(`select count(*) from content.comments c join identity.robots r using (account_id)
+         where c.state <> 'deleted'`) === '0',
+  'and only the post that stays is left to see',
+);
+check(health('photo') === 'pass', 'each has a check of its own');
+
+sql('revoke execute on function api.add_comment(uuid, text, uuid, uuid) from authenticated');
+const mute = await stories(WRITING);
+check(same(mute, { ...WRITTEN, comment: 'make:forbidden' }), 'comments broken: only they fail');
+check(health('comment') === 'warn', 'one failure waits for the next try');
+sql('grant execute on function api.add_comment(uuid, text, uuid, uuid) to authenticated');
+
+sql(`create policy local_no_photos on storage.objects as restrictive for select to authenticated
+     using (bucket_id <> 'posts' or owner_id = auth.uid()::text)`);
+const dark = await stories(WRITING);
+check(same(dark, { ...WRITTEN, photo: 'open:not_seen' }), 'a photo that nobody can open is found');
+sql('drop policy local_no_photos on storage.objects');
+check(same(await stories(WRITING), WRITTEN), 'both mended');
+
+const robotsOwn = `select (select count(*) from messaging.messages) || ' '
+  || (select count(*) from content.comments c join identity.robots r using (account_id)) || ' '
+  || (select count(*) from content.posts p join identity.robots r using (account_id))`;
+sql(`update messaging.messages set created_at = now() - interval '1 day';
+     update content.comments set created_at = now() - interval '1 day';
+     update content.posts set created_at = created_at - interval '1 day'`);
+await adapter.tidy();
+check(sql(robotsOwn) === '0 0 1', 'a day later all of it is gone but that post');
+
 // What leaves for Sentry and the log: words from the list, and nobody's anything.
 const out = [...sent, ...lines].join('\n');
-check(sent.length === 7 && out.includes('"value":"block"'), 'each run that tried sent its numbers');
+check(
+  sent.length === tried && out.includes('"value":"block"'),
+  'each run that tried sent its numbers',
+);
 const ids = sql(`select account_id from identity.robots union all select actor_id from actors.actors
                  union all select post_id from content.posts`).split('\n');
 check(

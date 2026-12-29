@@ -62,8 +62,8 @@ select is(pg_temp.result('job_robot_sign_in'), 'warn:ticket:never_ran',
 update ops.expectations set created_at = now() - interval '51 minutes'
 where key = 'job_robot_sign_in';
 select is(pg_temp.result('job_robot_sign_in'), 'fail:ticket:never_ran', 'and is missed after 50 minutes');
-select is(pg_temp.result('job_robot_home'), 'pass:ticket:no_runs',
-  'a story that was never tried is no failure of its own');
+select is(pg_temp.result('job_robot_home'), 'warn:ticket:never_ran',
+  'the other stories have longer, since nothing is tried when signing in fails');
 
 select pg_temp.runs('robot-home', 'ok', 'failed');
 select is(pg_temp.result('job_robot_home'), 'warn:ticket:failed_runs', 'one failed try is tried again');
@@ -220,7 +220,7 @@ select pg_temp.runs('robot-leak', 'failed');
 select pg_temp.runs('robot-sign-in', 'ok');
 update kernel.job_runs set started_at = now() - interval '1 day' where job like 'robot-%';
 select ops.robots_every(15) as _ \gset
-select is(pg_temp.result('job_robot_leak'), 'pass:page:no_runs',
+select is(pg_temp.result('job_robot_leak'), 'warn:page:never_ran',
   'switched on again, a leak from before the break is not told again');
 select is(pg_temp.result('job_robot_sign_in'), 'warn:ticket:never_ran', 'nor is the first run late');
 select pg_temp.runs('robot-leak', 'failed');
