@@ -2,7 +2,7 @@
 
 This document explains how the Nouzòt app is put together: the client, its packages, the database, and the work that runs in the background. Read it before you make your first change.
 
-For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
+For the whole app on one page, as diagrams and tables drawn from the code, see [Map of the app](architecture/map.md). For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
 
 ## Overview
 

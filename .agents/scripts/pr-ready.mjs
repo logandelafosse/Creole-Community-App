@@ -47,6 +47,7 @@ if (changed) {
     ['i18n', ['npm', 'run', 'i18n:check']],
     ['db checks', ['npm', 'run', 'lint:db']],
     ['api types', ['npm', 'run', 'types:gen', '--', '--check']],
+    ['map', ['npm', 'run', 'map', '--', '--check']],
     ['test (changed since base)', ['npx', 'jest', '--ci', `--changedSince=${base}`]],
   ];
 } else {
