@@ -39,6 +39,33 @@ npm run web -w @kv/mobile
 Google and Apple buttons are hidden locally; they need the hosted setup in
 `docs/setup/auth.md`.
 
+## Use it like a member, from the command line
+
+`npm run member` is for trying the app without a hand on the mouse. It starts the same local stack,
+with the server functions and timed jobs too, and the web app in a phone-sized browser. Five people are
+signed up, among them a moderator and an admin.
+
+```sh
+npm run member -- start
+npm run member -- ann open /home
+npm run member -- ann tap "#home-write"
+npm run member -- stop
+```
+
+`npm run member` alone prints every command. The map of what to try is
+`.agents/skills/verify-app/features/README.md`. It needs Docker, and a browser from
+`npx playwright install chromium`. The database keeps its data until `start --fresh`.
+
+### In a cloud session
+
+- If Docker isn't running, start it: `(setsid dockerd > /tmp/dockerd.log 2>&1 &)`.
+- If an image is refused with "Data limit exceeded", take the same images from Docker Hub: set
+  `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io`.
+- If Playwright's browser can't be downloaded, use the one from npm:
+  `npm install --prefix /tmp/chromium-npm @sparticuz/chromium@158.0.1`. In that folder,
+  `node --input-type=module -e 'import c from "@sparticuz/chromium"; console.log(await c.executablePath())'`
+  unpacks it and prints where. Set `CHROMIUM_PATH` to that path.
+
 ## On a simulator, emulator or phone
 
 - iOS simulator: `cd apps/mobile && npx expo run:ios` (uses 127.0.0.1 as written).
