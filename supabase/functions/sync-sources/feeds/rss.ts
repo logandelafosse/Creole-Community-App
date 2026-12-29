@@ -256,19 +256,19 @@ export interface FeedAdapter {
 }
 
 /** The link's last path part, percent-decoded, NFC and in lower case: a story's address is
- *  the same in each language's feed up to there. */
+ *  the same in each language's feed up to there. A slash, a control character (jsonb refuses
+ *  U+0000) or whitespace stays percent-encoded. */
 export function slugOf(link: string): string | undefined {
   if (!URL.canParse(link)) return undefined;
   const last = new URL(link).pathname.split('/').findLast((part) => part !== '');
   if (last === undefined) return undefined;
   let slug = last;
   try {
-    slug = decodeURIComponent(last);
+    slug = decodeURIComponent(last).replace(/[/\s\p{Cc}]/gu, encodeURIComponent);
   } catch {
     // Not valid percent-encoding: kept as written.
   }
-  // jsonb refuses U+0000, which `%00` would bring back.
-  return slug.replaceAll('\u0000', '').toLowerCase().normalize('NFC') || undefined;
+  return slug.toLowerCase().normalize('NFC');
 }
 
 export const rss: FeedAdapter = {

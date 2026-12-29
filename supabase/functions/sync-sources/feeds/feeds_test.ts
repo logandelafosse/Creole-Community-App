@@ -61,6 +61,7 @@ type Fake = FeedsAdapter & {
   waits: number[];
   synced: Array<[string, FeedOutcome]>;
   skips: Array<[string, FeedSkip[]]>;
+  stops: unknown[][];
 };
 
 function fake(pages: Array<Result<FeedPage>>, sync?: Result<SyncCounts>): Fake {
@@ -69,6 +70,7 @@ function fake(pages: Array<Result<FeedPage>>, sync?: Result<SyncCounts>): Fake {
     waits: [],
     synced: [],
     skips: [],
+    stops: [],
     fetchPage: (request) => {
       f.asked.push(request);
       return Promise.resolve(pages[f.asked.length - 1] ?? err('network'));
@@ -84,6 +86,9 @@ function fake(pages: Array<Result<FeedPage>>, sync?: Result<SyncCounts>): Fake {
     },
     feedSkipped: (feedId, skips) => {
       f.skips.push([feedId, skips]);
+    },
+    notFollowed: (...stop) => {
+      f.stops.push(stop);
     },
   };
   return f;
@@ -175,9 +180,16 @@ Deno.test('a slug is the last part of the link, decoded, NFC and in lower case',
   assertEquals(at('/a-kr/cafe\u0301'), 'caf\u00e9');
   assertEquals(at('/a-kr/CAF\u00c9'), 'caf\u00e9');
   assertEquals(at('/a-kr/bad%zz'), 'bad%zz');
-  assertEquals(at('/a-kr/a%00b'), 'ab', 'jsonb refuses U+0000');
+  assertEquals(at('/a-kr/a%00b'), 'a%00b', 'jsonb refuses U+0000');
   assertEquals(at('/'), undefined);
   assertEquals(slugOf('https://['), undefined);
+});
+
+Deno.test('a slug keeps an encoded slash, control character or whitespace encoded', () => {
+  const at = (path: string) => slugOf(`https://e.com${path}`);
+  assertEquals(at('/a-kr/Caf%C3%A9%2FTwo'), 'caf\u00e9%2ftwo', 'the rest is decoded');
+  assertEquals(at('/a-kr/a%0Ab%09c%7Fd%C2%85e'), 'a%0ab%09c%7fd%c2%85e');
+  assertEquals(at('/a-kr/a%20b%C2%A0c%E2%80%A8d'), 'a%20b%c2%a0c%e2%80%a8d');
 });
 
 Deno.test(
@@ -240,6 +252,45 @@ Deno.test('a 304 is a good run with no items, which keeps the validators it was 
   ]);
 });
 
+Deno.test('a 304 that names new validators replaces the ones it was sent', async () => {
+  const sent = { etag: '"e1"', last_modified: 'date 1' };
+  const both = fake([ok({ not_modified: true, etag: '"e2"', last_modified: 'date 2' })]);
+  await handleFeedRow(input(sent), both);
+  assertEquals(both.synced, [
+    [FEED_ID, { items: [], not_modified: true, etag: '"e2"', last_modified: 'date 2' }],
+  ]);
+  const one = fake([ok({ not_modified: true, etag: '"e2"' })]);
+  await handleFeedRow(input(sent), one);
+  assertEquals(one.synced, [
+    [FEED_ID, { items: [], not_modified: true, etag: '"e2"', last_modified: 'date 1' }],
+  ]);
+});
+
+Deno.test('an item left out is sent by its id alone, or as {} without one', async () => {
+  const items = itemsXml(0, 4)
+    .replace('<title>Placeholder 0</title>', '')
+    .replace(/<link>[^<]*p-1<\/link>/, '')
+    .replace(/<link>[^<]*p-2<\/link><guid[^>]*>[^<]*<\/guid>/, '');
+  const f = fake([pageOf(rss(items))]);
+  const result = await handleFeedRow(input(), f);
+  assertEquals(result.ok && 'malformed' in result.value && result.value.malformed, 3);
+  const [good, ...left] = f.synced[0]?.[1].items ?? [];
+  assertEquals(good?.external_id, 's:c:3');
+  assertEquals(left, [{ external_id: 's:c:0' }, { external_id: 's:c:1' }, {}]);
+});
+
+Deno.test('an id left out in one place and read in another is sent once, as read', async () => {
+  const untitled = itemsXml(19, 20).replace(/<title>.*<\/title>/, '');
+  const f = fake([pageOf(rss(itemsXml(0, 19) + untitled)), pageOf(rss(itemsXml(19, 21)))]);
+  await handleFeedRow(input({ follow_older: true }), f);
+  const items = f.synced[0]?.[1].items ?? [];
+  assertEquals(items.length, 21);
+  assertEquals(
+    items.every((i) => 'headline' in i),
+    true,
+  );
+});
+
 for (const code of [
   'timeout',
   'network',
@@ -295,7 +346,7 @@ Deno.test('an item left out still counts towards a full page', async () => {
   const items = itemsXml(0, 20).replace('<title>Placeholder 3</title>', '');
   const f = fake([pageOf(rss(items)), pageOf(rss(itemsXml(20, 21)))]);
   await handleFeedRow(input({ follow_older: true }), f);
-  assertEquals([f.asked.length, f.synced[0]?.[1].items.length], [2, 20]);
+  assertEquals([f.asked.length, f.synced[0]?.[1].items.length], [2, 21]);
   assertEquals(f.skips, [[FEED_ID, [{ page: 1, index: 3, id: 's:c:3', reason: 'no_title' }]]]);
 });
 
@@ -329,6 +380,56 @@ Deno.test('an item seen on two pages is sent once; a page that repeats ends the 
   await handleFeedRow(input({ follow_older: true }), f);
   const ids = f.synced[0]?.[1].items.map((i) => i.external_id) ?? [];
   assertEquals([f.asked.length, ids.length, new Set(ids).size], [3, 38, 38]);
+  assertEquals(f.stops, [[FEED_ID, 3, 'offset_ignored']]);
+});
+
+Deno.test('the next page starts from the last dated item, not from a stray old date', async () => {
+  const old = new Date(Date.UTC(2001, 0, 1)).toUTCString();
+  const first = itemsXml(0, 20)
+    .replace(dateOf(4).toUTCString(), old)
+    .replace(dateOf(19).toUTCString(), 'no date');
+  const f = fake([
+    pageOf(rss(first)),
+    pageOf(rss(itemsXml(19, 39))),
+    pageOf(rss(itemsXml(39, 41))),
+  ]);
+  await handleFeedRow(input({ follow_older: true }), f);
+  assertEquals(
+    f.asked.map((r) => r.url),
+    [FEED_URL, older(18), older(38)],
+  );
+  assertEquals([f.synced[0]?.[1].items.length, f.stops], [41, []]);
+});
+
+Deno.test('a full page with no dates ends the run with a warning', async () => {
+  const undated = itemsXml(0, 20).replace(/<pubDate>[^<]*<\/pubDate>/g, '');
+  const f = fake([pageOf(rss(undated))]);
+  assertEquals((await handleFeedRow(input({ follow_older: true }), f)).ok, true);
+  assertEquals([f.asked.length, f.synced[0]?.[1].items.length], [1, 20]);
+  assertEquals(f.stops, [[FEED_ID, 1, 'no_dates']]);
+
+  const single = fake([pageOf(rss(undated))]);
+  await handleFeedRow(input(), single);
+  assertEquals(single.stops, [], 'a run that does not follow has nothing to warn of');
+});
+
+Deno.test('200 items are sent in all, the newest first', async () => {
+  const f = fake([0, 1, 2, 3, 4, 5].map((i) => pageOf(rss(itemsXml(i * 50, (i + 1) * 50)))));
+  await handleFeedRow(input({ follow_older: true }), f);
+  const items = f.synced[0]?.[1].items ?? [];
+  assertEquals([items.length, items.at(-1)?.external_id], [200, 's:c:199']);
+});
+
+Deno.test('a run that follows older pages reads at most 3 MB of each', async () => {
+  const most = async (over: Record<string, unknown>) => {
+    const f = fake([pageOf(rss(itemsXml(0, 20))), pageOf(rss(itemsXml(20, 21)))]);
+    await handleFeedRow(input(over), f);
+    return f.asked.map((r) => r.maxBytes);
+  };
+  const big = { max_bytes: 10_000_000 };
+  assertEquals(await most({ ...big, follow_older: true }), [3_000_000, 3_000_000]);
+  assertEquals(await most({ max_bytes: 5000, follow_older: true }), [5000, 5000]);
+  assertEquals(await most(big), [10_000_000]);
 });
 
 Deno.test('a failed older page fails the whole run, recorded once', async () => {
@@ -401,11 +502,18 @@ Deno.test('a 304 is not_modified when it was asked for, and refused when it was 
     ok({ not_modified: true, etag: undefined, last_modified: undefined }),
   );
   assertEquals(await o.adapter.fetchPage(REQUEST), err('provider_refused'));
+
+  const headers = { etag: '"e2"', 'last-modified': 'date 2' };
+  const named = outside(() => new Response(null, { status: 304, headers }));
+  assertEquals(
+    await named.adapter.fetchPage({ ...REQUEST, etag: '"e1"' }),
+    ok({ not_modified: true, etag: '"e2"', last_modified: 'date 2' }),
+  );
 });
 
 Deno.test('the feed fetch maps failures to codes, and must end on https', async () => {
-  const code = async (reply: () => Response | Promise<Response>) => {
-    const page = await outside(reply).adapter.fetchPage(REQUEST);
+  const code = async (reply: () => Response | Promise<Response>, etag?: string) => {
+    const page = await outside(reply).adapter.fetchPage({ ...REQUEST, etag });
     return page.ok ? 'ok' : page.code;
   };
   assertEquals(await code(() => new Response('x', { status: 503 })), 'provider_unavailable');
@@ -420,6 +528,8 @@ Deno.test('the feed fetch maps failures to codes, and must end on https', async 
     return res;
   };
   assertEquals(await code(() => moved('http://joujordi.org/x')), 'not_https');
+  assertEquals(await code(() => moved('http://joujordi.org/x', 304), '"e1"'), 'not_https');
+  assertEquals(await code(() => moved('https://joujordi.org/x', 304), '"e1"'), 'ok');
   assertEquals(await code(() => moved('https://www.joujordi.org/x')), 'ok');
 });
 
@@ -439,7 +549,8 @@ Deno.test('a whole request ends in one api.sync_feed, and its logs hold no text'
   assertEquals(o.rpcs.length, 1);
   const [fn, args] = o.rpcs[0] as [string, Record<string, unknown>];
   assertEquals(fn, 'sync_feed');
-  assertEquals((args.items as unknown[]).length, 1);
+  const sent = args.items as Array<Record<string, unknown>>;
+  assertEquals([sent.length, sent[1]], [2, { external_id: 'site1:col1:item1kr' }]);
   assertEquals(
     { ...args, items: [] },
     {
@@ -462,5 +573,19 @@ Deno.test('a whole request ends in one api.sync_feed, and its logs hold no text'
     index: 0,
     id: 'site1:col1:item1kr',
     reason: 'no_link',
+  });
+});
+
+Deno.test('a page that cannot be followed is logged by feed, page and reason', () => {
+  const o = outside(() => new Response(''));
+  o.adapter.notFollowed(FEED_ID, 2, 'offset_ignored');
+  const { at: _at, ...line } = JSON.parse(o.lines[0] ?? '{}');
+  assertEquals(line, {
+    level: 'warn',
+    fn: 'sync-sources',
+    event: 'feed_not_followed',
+    feed_id: FEED_ID,
+    page: 2,
+    reason: 'offset_ignored',
   });
 });

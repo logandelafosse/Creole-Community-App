@@ -162,5 +162,8 @@ export function makeFeedsAdapter(deps: SyncDeps): FeedsAdapter {
     feedSkipped: (feedId, skips) => {
       for (const skip of skips) deps.log('warn', 'item_skipped', { feed_id: feedId, ...skip });
     },
+    notFollowed: (feedId, page, reason) => {
+      deps.log('warn', 'feed_not_followed', { feed_id: feedId, page, reason });
+    },
   };
 }

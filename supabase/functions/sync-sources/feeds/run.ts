@@ -35,15 +35,21 @@ interface Validators {
 export type FeedPage = Validators &
   ({ text: string; not_modified?: undefined } | { not_modified: true });
 
+/** An item left out: its id, so that the database knows it is still in the feed, or `{}`. */
+export type LeftOut = { external_id?: string };
+
 /** What api.sync_feed is told: the items, or none with an error code or not_modified. */
 export type FeedOutcome = Validators & {
-  items: FeedItem[];
+  items: Array<FeedItem | LeftOut>;
   error?: string;
   not_modified?: true;
 };
 
 /** An item left out, on which page of the run (from 1). */
 export type FeedSkip = Skip & { page: number };
+
+/** Why the page after a full one could not be asked for. */
+export type NotFollowed = 'no_dates' | 'offset_ignored';
 
 export interface FeedsAdapter {
   /** One page over https, or not_modified. Never throws: the codes of fetchFeed. */
@@ -53,6 +59,8 @@ export interface FeedsAdapter {
   syncFeed(feedId: string, outcome: FeedOutcome): Promise<Result<SyncCounts>>;
   /** Logs the items left out, by feed, page, index and id only. */
   feedSkipped(feedId: string, skips: FeedSkip[]): void;
+  /** Logs that a first load ended early, at which page and why. */
+  notFollowed(feedId: string, page: number, reason: NotFollowed): void;
 }
 
 export type FeedResult = SyncCounts & { malformed: number; pages: number };
@@ -88,6 +96,7 @@ const OLDER_PAGES = 5;
 const OLDER_WAIT_MS = 1000;
 // Six fetches and five waits must end within the 150 seconds a function may run.
 const PAGED_TIMEOUT_MS = 20_000;
+const PAGED_MAX_BYTES = 3_000_000;
 
 /** The same address, on the same host, for the items published before `before`. */
 function olderUrl(feedUrl: string, before: number): string {
@@ -97,18 +106,27 @@ function olderUrl(feedUrl: string, before: number): string {
 }
 
 type Read = Validators & {
-  items: FeedItem[];
+  items: FeedOutcome['items'];
   skips: FeedSkip[];
   pages: number;
   not_modified?: true;
 };
+
+/** What is sent: each item read, then those left out that no page had whole. */
+function toSend(items: Map<string, FeedItem>, skips: FeedSkip[]): FeedOutcome['items'] {
+  const ids = new Set(skips.flatMap(({ id }) => (id === undefined || items.has(id) ? [] : [id])));
+  const left: LeftOut[] = [...ids].map((external_id) => ({ external_id }));
+  const noId = skips.filter(({ id }) => id === undefined).map(() => ({}));
+  return [...items.values(), ...left, ...noId].slice(0, MAX_ITEMS);
+}
 
 /** The feed's items, newest page first, each once. A failure's code starts with its step. */
 async function readFeed(input: FeedInput, adapter: FeedsAdapter): Promise<Result<Read>> {
   const { read, paged } = ADAPTERS[input.adapter];
   const follow = paged && input.follow_older;
   const timeoutMs = follow ? Math.min(input.timeout_ms, PAGED_TIMEOUT_MS) : input.timeout_ms;
-  const ask = { timeoutMs, maxBytes: input.max_bytes };
+  const maxBytes = follow ? Math.min(input.max_bytes, PAGED_MAX_BYTES) : input.max_bytes;
+  const ask = { timeoutMs, maxBytes };
   // A first load is read whole, so it never asks "only if it changed".
   const validators = input.follow_older
     ? {}
@@ -118,7 +136,7 @@ async function readFeed(input: FeedInput, adapter: FeedsAdapter): Promise<Result
   const skips: FeedSkip[] = [];
   let kept: Validators = {};
   let page = await adapter.fetchPage({ url: input.feed_url, ...ask, ...validators });
-  let oldest = Infinity;
+  let asked = Infinity;
   for (let pages = 1; ; pages += 1) {
     if (!page.ok) return err(`fetch:${page.code}`);
     const { etag, last_modified } = page.value;
@@ -136,14 +154,19 @@ async function readFeed(input: FeedInput, adapter: FeedsAdapter): Promise<Result
     }
     skips.push(...got.skips.map((skip) => ({ page: pages, ...skip })));
 
-    const dates = got.items.flatMap((i) => (i.published_at ? [Date.parse(i.published_at)] : []));
-    const before = Math.min(...dates);
     const full = got.items.length + got.skips.length >= FULL_PAGE;
-    // A page with no date, or none older than the last page's, leads nowhere new.
-    if (!follow || !full || pages > OLDER_PAGES || dates.length === 0 || before >= oldest) {
-      return ok({ items: [...items.values()].slice(0, MAX_ITEMS), skips, pages, ...kept });
+    const more = follow && full && pages <= OLDER_PAGES;
+    // The last dated item, not the oldest: one stray old date must not skip what is between.
+    const last = got.items.findLast((item) => item.published_at !== undefined)?.published_at;
+    const before = last === undefined ? NaN : Date.parse(last);
+    if (!more || !(before < asked)) {
+      if (more) {
+        const reason = last === undefined ? 'no_dates' : 'offset_ignored';
+        adapter.notFollowed(input.feed_id, pages, reason);
+      }
+      return ok({ items: toSend(items, skips), skips, pages, ...kept });
     }
-    oldest = before;
+    asked = before;
     await adapter.wait(OLDER_WAIT_MS);
     page = await adapter.fetchPage({ url: olderUrl(input.feed_url, before), ...ask });
   }
