@@ -217,7 +217,10 @@ export function makeAdapter(deps: BackupDeps): BackupAdapter {
     const { data, error } = await deps.files.download(file.bucket, file.name);
     if (isGone(error)) {
       // A database restored to an earlier day may not know that this photo has a copy.
-      const back = await restoreOne(on, file, { restored: 0 });
+      const count = { restored: 0 };
+      const back = await restoreOne(on, file, count);
+      // There after all: nothing was sent, so the next run copies it.
+      if (back.ok && count.restored === 0) return err('storage');
       return !back.ok && back.code === 'http_404' ? err('photo_gone') : back;
     }
     if (error || !data) {

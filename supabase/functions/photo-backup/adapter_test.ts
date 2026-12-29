@@ -129,12 +129,15 @@ function setup(
   const uploads: Array<{ contentType: string; upsert: boolean }> = [];
   /** Files that Storage fails to read, though they may be there. */
   const unreadable = new Set<string>();
+  /** Files that Storage misses once, then finds. */
+  const late = new Set<string>();
   const store: Files = {
     download: (bucket, name) => {
       if (unreadable.has(`${bucket}/${name}`)) {
         return Promise.resolve({ data: null, error: { status: 500, statusCode: '500' } });
       }
       const text = stored.get(`${bucket}/${name}`);
+      if (late.delete(`${bucket}/${name}`)) stored.set(`${bucket}/${name}`, 'late');
       return Promise.resolve(
         text === undefined
           ? { data: null, error: { status: 400, statusCode: '404' } }
@@ -159,7 +162,7 @@ function setup(
     now: () => 0,
     log: makeLogger('photo-backup', (l) => lines.push(l)),
   });
-  return { adapter, b2: provider.state, stored, unreadable, lines, uploads };
+  return { adapter, b2: provider.state, stored, unreadable, late, lines, uploads };
 }
 
 Deno.test('SHA-1 is written as B2 reads it', async () => {
@@ -323,7 +326,7 @@ Deno.test('a lost photo comes back as it was, even while Storage lists it', asyn
 });
 
 Deno.test('a run puts back a lost photo whose copy a restored database forgot', async () => {
-  const { adapter, stored, uploads } = setup();
+  const { adapter, stored, late, uploads } = setup();
   stored.set(copyName(photo(1)), 'the photo');
   await adapter.open();
   await adapter.copy([photo(1)]);
@@ -332,6 +335,9 @@ Deno.test('a run puts back a lost photo whose copy a restored database forgot', 
   assertEquals(stored.get(copyName(photo(1))), 'the photo');
   assertEquals(uploads.length, 1);
   assertEquals(await adapter.copy([photo(2)]), { done: [], code: 'photo_gone' });
+  // Storage finds it on the second look: it has no copy, so it is not done.
+  late.add(copyName(photo(3)));
+  assertEquals(await adapter.copy([photo(3)]), { done: [], code: 'storage' });
 });
 
 Deno.test('gone is one answer; every other error leaves the file alone', () => {
