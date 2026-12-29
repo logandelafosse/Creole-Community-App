@@ -44,6 +44,7 @@ export const FAKE_POST_IDS = [1, 2, 3, 4, 5].map((n) => fakeUuid(0, n)) as [
 /**
  * Sample stories: one printed in Kouri-Vini and English, one in English alone,
  * one in Kouri-Vini alone. All of their text is English that says which it is.
+ * Their address is a real page, which .maestro/article.yaml waits for.
  */
 function sampleArticles(now: Date) {
   const story = (n: number, title: string, first: string, ...more: string[]) => {
@@ -53,7 +54,7 @@ function sampleArticles(now: Date) {
         const version = `${lang === 'lou' ? 'Kouri-Vini' : 'English'} version`;
         const headline = `${title}, ${version}`;
         const teaser = `Placeholder teaser for device tests, ${version}.`;
-        const url = `https://example.com/${lang}/${n}`;
+        const url = `https://example.com/?story=${n}&language=${lang}`;
         return [lang, { headline, teaser, url, image_url: null, published_at, section_name: null }];
       }),
     );

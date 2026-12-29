@@ -1,10 +1,12 @@
-// Parts the news list and the article preview share.
-import { formatDate, t } from '@kv/localization';
+// Parts the news list, the article preview and the app's article screen share.
+import { CONTENT_LANGUAGE_KEYS, type ContentLanguage } from '@kv/content';
+import { formatDate, t, term } from '@kv/localization';
 import { openExternal } from '@kv/kernel/native';
+import { Chip } from '@kv/ui/native';
 import { useCallback, useState } from 'react';
 import { Image, View } from 'react-native';
 
-import type { ArticleSummary } from '../index';
+import { articleLanguages, type ArticleSummary } from '../index';
 
 /** Author and date, as the source gave them. */
 export function byline(article: ArticleSummary): string {
@@ -33,7 +35,37 @@ export function ArticleImage({ article, wide }: { article: ArticleSummary; wide?
   );
 }
 
-/** Opens a link in the phone's own browser (never inside the app); keeps why it failed. */
+export type ArticleLanguagesProps = {
+  article: ArticleSummary;
+  shown: ContentLanguage | null;
+  onChange: (language: ContentLanguage) => void;
+};
+
+/** The switch between the languages a story is printed in; nothing for a story in one. */
+export function ArticleLanguages({ article, shown, onChange }: ArticleLanguagesProps) {
+  const languages = articleLanguages(article);
+  if (languages.length < 2) return null;
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t('screens.article.languages')}
+      className="flex-row flex-wrap gap-2"
+    >
+      {languages.map((l) => (
+        <Chip
+          key={l}
+          testID={`article-language-${l}`}
+          role="radio"
+          label={term(CONTENT_LANGUAGE_KEYS[l])}
+          selected={l === shown}
+          onPress={() => onChange(l)}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Opens a link in the phone's own browser, outside the app; keeps why it failed. */
 export function useOpenLink() {
   const [error, setError] = useState<string | null>(null);
   const open = useCallback(async (url: string) => {

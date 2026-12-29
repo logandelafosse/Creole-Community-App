@@ -5,8 +5,10 @@
 // card, with Join). Share (K61) opens the share sheet with the post's link;
 // a private group's post has no Share, and none has one while SHARE_LINKS_ON
 // is off.
-// An article's post (K76) is the article's preview: the article, with Read
-// article, above the post and its comments. An event's post (K83) is the
+// An article's post (K76), opened from its card on a phone, is the publisher's
+// page with our bars (ArticleReader), its comments in a sheet. Opened another
+// way (a notification), on the web, or once withdrawn, it is the article's
+// preview, above the post and its comments. An event's post (K83) is the
 // event's screen: the event, Going and Add to calendar, above the same. The
 // organizer changes or cancels the event there, not its post; once it is
 // cancelled or over, the post's menu offers Delete.
@@ -14,7 +16,7 @@ import { CommentItem, FeedItem, shareOut } from '@kv/content/native';
 import { isOver, type CommunityEvent } from '@kv/events';
 import { EventDetail } from '@kv/events/native';
 import { SHARE_LINKS_ON, type Client } from '@kv/kernel';
-import { errorText, shownLabel, t, term } from '@kv/localization';
+import { errorText, shownLabel, shownText, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { HideSheet, ReportSheet } from '@kv/moderation/native';
 import { ArticlePreview } from '@kv/sources/native';
@@ -31,9 +33,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActingAsChips, useActingAs } from './ActingAs';
+import { ArticlePage } from './ArticlePage';
+import { ArticleReader } from './ArticleReader';
 import { DeleteConfirm, EditPostSheet, ItemMenu, type MenuTarget } from './PostSheets';
+import { clearTap, isTapped } from './cardTap';
+import { canShowInside } from './pageLink';
 import { PrivateGroupCard } from './PrivateGroupCard';
 import { markPostRemoved } from './removed';
+import { useStory } from './shownPost';
 import { useOrganizer } from './useOrganizer';
 import { usePostDetail } from './usePostDetail';
 
@@ -49,9 +56,14 @@ type Nav = {
   onEditEvent?: (eventId: string) => void;
 };
 
-type Props = Nav & { client: Client | null; postId: string };
+type Props = Nav & {
+  client: Client | null;
+  postId: string;
+};
 type Subject = 'article' | 'event' | null;
-type DetailProps = Props & { client: Client; onSubject: (subject: Subject) => void };
+/** `page`: an article's page, which has its own top bar. */
+type Shows = Subject | 'page';
+type DetailProps = Props & { client: Client; onShows: (shows: Shows) => void };
 
 const Separator = () => <View className="h-2" />;
 
@@ -77,15 +89,22 @@ function Detail({
   client,
   postId,
   onBack,
-  onOpenAuthor,
+  onOpenAuthor: openAuthor,
   onDeleted,
   onEditEvent,
-  onSubject,
+  onShows,
 }: DetailProps) {
   const d = usePostDetail(client, postId);
   const type = d.state.kind === 'ready' ? d.state.post.subject?.type : null;
   const subject: Subject = type === 'article' || type === 'event' ? type : null;
-  useEffect(() => onSubject(subject), [subject, onSubject]);
+  const story = useStory(d.state.kind === 'ready' ? d.state.post : null);
+  const [reading, setReading] = useState(() => isTapped(postId));
+  useEffect(clearTap, []);
+  const [talkOpen, setTalkOpen] = useState(false);
+  const hasPage =
+    !!ArticlePage && !!story && !story.article.withdrawn && canShowInside(story.shown.url);
+  const shows: Shows = hasPage && reading ? 'page' : subject;
+  useEffect(() => onShows(shows), [shows, onShows]);
   const actingAs = useActingAs(client);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -143,7 +162,14 @@ function Detail({
     );
   }
 
-  const { post, comments, next, shareable } = d.state;
+  const { comments, next, shareable } = d.state;
+  const post = story?.post ?? d.state.post;
+  const publisher = shownText(post.author.name ?? term('profile.noName'));
+  // The sheet would stay over the screen that opens.
+  const onOpenAuthor = (actorId: string) => {
+    setTalkOpen(false);
+    openAuthor(actorId);
+  };
 
   const share = async () => {
     if (sharing.current) return;
@@ -203,37 +229,13 @@ function Detail({
     onDeleted();
   };
 
-  const header = (
-    <View className="gap-3 pb-3">
-      {post.subject?.type === 'article' ? (
-        <ArticlePreview
-          client={client}
-          postId={post.id}
-          subjectId={post.subject.id}
-          preview={post.subject.preview}
-        />
-      ) : null}
-      {post.subject?.type === 'event' ? (
-        <EventDetail
-          client={client}
-          eventId={post.subject.id}
-          onOpenOrganizer={onOpenAuthor}
-          onEdit={onEditEvent}
-          onEvent={setEvent}
-        />
-      ) : null}
-      <FeedItem
-        post={post}
-        author={postAuthor}
-        avatarUri={avatarOf(postAuthor.avatarMediaId)}
-        photoUri={photo}
-        photoShape={photoShape}
-        onToggleLike={() => void d.toggleLike({ type: 'post', id: post.id })}
-        onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
-        onMore={hasMenu ? () => setMenu({ type: 'post' }) : undefined}
-        onShare={SHARE_LINKS_ON && shareable ? () => void share() : undefined}
-        hideTitle={subject !== null}
-      />
+  const onShare = SHARE_LINKS_ON && shareable ? () => void share() : undefined;
+  const onMore = hasMenu ? () => setMenu({ type: 'post' }) : undefined;
+  const likePost = () => void d.toggleLike({ type: 'post', id: post.id });
+
+  // What the last share or action said.
+  const notice = (
+    <>
       {shared ? (
         <Text
           tone={'error' in shared ? 'destructive' : 'muted'}
@@ -252,14 +254,57 @@ function Detail({
           {errorText(d.actionError)}
         </Text>
       ) : null}
+    </>
+  );
+
+  const heading = term(story ? 'screens.article.talk' : 'screens.post.comments');
+  const header = (
+    <View className="gap-3 pb-3">
+      {story ? (
+        <ArticlePreview
+          client={client}
+          article={story.article}
+          shown={story.shown}
+          onLanguage={story.setLanguage}
+          publisher={publisher}
+          onRead={hasPage ? () => setReading(true) : undefined}
+        />
+      ) : null}
+      {post.subject?.type === 'event' ? (
+        <EventDetail
+          client={client}
+          eventId={post.subject.id}
+          onOpenOrganizer={onOpenAuthor}
+          onEdit={onEditEvent}
+          onEvent={setEvent}
+        />
+      ) : null}
+      <FeedItem
+        post={post}
+        author={postAuthor}
+        avatarUri={avatarOf(postAuthor.avatarMediaId)}
+        photoUri={photo}
+        photoShape={photoShape}
+        onToggleLike={likePost}
+        onOpenAuthor={() => onOpenAuthor(post.authorActorId)}
+        onMore={onMore}
+        onShare={onShare}
+        hideTitle={subject !== null}
+      />
+      {notice}
       <Text
         variant="title"
         accessibilityRole="header"
-        accessibilityLabel={shownLabel(term('screens.post.comments'))}
+        accessibilityLabel={shownLabel(heading)}
         className="px-4"
       >
-        <ShownText value={term('screens.post.comments')} />
+        <ShownText value={heading} />
       </Text>
+      {story ? (
+        <Text tone="muted" className="px-4">
+          <ShownText value={term('screens.article.talkNote', { publisher })} />
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -288,14 +333,8 @@ function Detail({
 
   const canSend = draft.trim() !== '' && !!actingAs.chosen && !sending;
 
-  return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      // Padding on both: Android draws edge to edge (SDK 58), so the window no
-      // longer shrinks for the keyboard. The view sits inside the safe area, so
-      // the keyboard's overlap already leaves out the bottom inset.
-      behavior="padding"
-    >
+  const talk = (
+    <>
       <FlatList
         testID="post-comments"
         data={comments}
@@ -310,7 +349,7 @@ function Detail({
           />
         )}
         ItemSeparatorComponent={Separator}
-        ListHeaderComponent={header}
+        ListHeaderComponent={shows === 'page' ? undefined : header}
         ListEmptyComponent={
           <Text tone="muted" className="px-4">
             <ShownText value={term('screens.post.noComments')} />
@@ -355,6 +394,35 @@ function Detail({
           />
         </View>
       </View>
+    </>
+  );
+
+  return (
+    <>
+      {story && shows === 'page' ? (
+        <ArticleReader
+          story={story}
+          publisher={publisher}
+          onBack={onBack}
+          onToggleLike={likePost}
+          onMore={onMore}
+          onShare={onShare}
+          notice={notice}
+          talkOpen={talkOpen}
+          onTalkOpenChange={setTalkOpen}
+          talk={talk}
+        />
+      ) : (
+        <KeyboardAvoidingView
+          className="flex-1"
+          // Padding on both: Android draws edge to edge (SDK 58), so the window no
+          // longer shrinks for the keyboard. The view sits inside the safe area, so
+          // the keyboard's overlap already leaves out the bottom inset.
+          behavior="padding"
+        >
+          {talk}
+        </KeyboardAvoidingView>
+      )}
       <ItemMenu
         target={menu}
         mine={menuMine}
@@ -406,19 +474,25 @@ function Detail({
         onHidden={hidden}
       />
       {editing ? (
-        <EditPostSheet open post={post} onClose={() => setEditing(false)} onSave={d.editPost} />
+        <EditPostSheet
+          open
+          // As stored, not in the version shown: Save would write its language.
+          post={d.state.post}
+          onClose={() => setEditing(false)}
+          onSave={d.editPost}
+        />
       ) : null}
-    </KeyboardAvoidingView>
+    </>
   );
 }
 
 export function PostDetail({ client, ...props }: Props) {
-  const [subject, setSubject] = useState<Subject>(null);
+  const [shows, setShows] = useState<Shows>(null);
   return (
     <SafeAreaView className="flex-1 bg-background dark:bg-background-dark">
-      <Header onBack={props.onBack} subject={subject} />
+      {shows === 'page' ? null : <Header onBack={props.onBack} subject={shows} />}
       {client ? (
-        <Detail client={client} onSubject={setSubject} {...props} />
+        <Detail client={client} onShows={setShows} {...props} />
       ) : (
         <Text tone="muted" className="px-4">
           {errorText('unavailable')}

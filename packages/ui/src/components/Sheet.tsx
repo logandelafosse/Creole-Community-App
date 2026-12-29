@@ -22,6 +22,11 @@ export type SheetProps = {
   scrolls?: boolean;
   /** Stays above what scrolls, such as Done over a long list. */
   fixed?: ReactNode;
+  /**
+   * Most of the screen's height, on the screen's ground: for a list that
+   * scrolls by itself with a bar under it, such as comments. Not with scrolls.
+   */
+  tall?: boolean;
   className?: string;
 };
 
@@ -35,6 +40,7 @@ export function Sheet({
   children,
   scrolls = false,
   fixed,
+  tall = false,
   className,
 }: SheetProps) {
   return (
@@ -47,6 +53,8 @@ export function Sheet({
             'absolute inset-0 justify-end bg-foreground/50 dark:bg-background-dark/70',
             // Room for the status bar or notch above a sheet as tall as the screen.
             scrolls && 'pt-16',
+            // The screen it is about stays in sight above it.
+            tall && 'pt-32',
           )}
         >
           {/* Lifts the panel above the keyboard, on both phones: Android draws edge to
@@ -66,6 +74,7 @@ export function Sheet({
                 // On the web the dialog adds a box of its own around this one, which has no
                 // height to be full of: the window's height less the room above.
                 scrolls && 'web:max-h-[calc(100dvh-4rem)] max-h-full',
+                tall && 'flex-1 bg-background dark:bg-background-dark',
                 className,
               )}
             >
@@ -90,9 +99,11 @@ export function Sheet({
                   </Text>
                 </DialogPrimitive.Description>
               ) : null}
-              <OnCardProvider value>
+              <OnCardProvider value={!tall}>
                 {fixed}
-                {scrolls ? (
+                {tall ? (
+                  <View className="flex-1">{children}</View>
+                ) : scrolls ? (
                   // One tap reaches a button while the keyboard is up.
                   <ScrollView
                     testID="sheet-scroll"

@@ -1,0 +1,109 @@
+# Journey: open a story from News. The publisher's live page shows inside the
+# app, between our header and the bar with like and comments. The fake account's
+# stories point at https://example.com/, a page kept for examples: the runner
+# needs the internet for it. `Example Domain` is that page's own heading, and no
+# text of ours, so seeing it means that the page loaded; when it can't, our card
+# says so in its place. (On other addresses there the site may answer 404.)
+appId: app.nouzot.community.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: article
+
+- tapOn:
+    id: 'tab-news'
+- extendedWaitUntil:
+    visible:
+      id: 'news-lead'
+    timeout: 10000
+    label: 'News lists the sample stories'
+- takeScreenshot: article-01-news
+- tapOn:
+    id: 'news-lead'
+- extendedWaitUntil:
+    visible: 'Comments 0'
+    timeout: 10000
+    label: 'The story opens with the bar under it'
+- assertVisible:
+    id: 'post-back'
+- assertVisible: 'Sample Page'
+- assertVisible: 'Like 0'
+- assertVisible:
+    id: 'article-language-en'
+    checked: true
+- extendedWaitUntil:
+    visible: 'Example Domain'
+    timeout: 60000
+    label: "The publisher's page loads inside the app"
+- assertNotVisible: '.*page could not be loaded.*'
+- waitForAnimationToEnd
+- takeScreenshot: article-02-page
+
+- tapOn: 'Comments 0'
+- extendedWaitUntil:
+    visible: "Likes and comments stay in Nouzòt. They do not appear on Sample Page's site."
+    timeout: 10000
+    label: 'The comments open, with the note on where they stay'
+- assertVisible:
+    id: 'comment-input'
+- waitForAnimationToEnd
+- takeScreenshot: article-03-comments
+- tapOn: 'Close'
+- extendedWaitUntil:
+    notVisible: 'Likes and comments stay in Nouzòt.*'
+    timeout: 10000
+    label: 'The comments close'
+
+# The other version is another address, so its page loads anew.
+- tapOn:
+    id: 'article-language-lou'
+- extendedWaitUntil:
+    visible:
+      id: 'article-language-lou'
+      checked: true
+    timeout: 10000
+    label: 'The Kouri-Vini version is chosen'
+- extendedWaitUntil:
+    visible: 'Example Domain'
+    timeout: 60000
+    label: "The other version's page loads"
+- waitForAnimationToEnd
+- takeScreenshot: article-04-other-language
+
+# The phone's Back button: the page has nothing to go back to, so it leaves.
+- back
+- extendedWaitUntil:
+    visible:
+      id: 'news-lead'
+    timeout: 10000
+    label: 'Back leaves the story for News'
+- takeScreenshot: article-05-back-on-news
+
+# The same story in dark: our bars are dark, the publisher's page is its own.
+- tapOn:
+    id: 'header-settings'
+- scrollUntilVisible:
+    element:
+      id: 'appearance-dark'
+- tapOn:
+    id: 'appearance-dark'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'The colours are dark'
+- back
+- extendedWaitUntil:
+    visible:
+      id: 'news-lead'
+    timeout: 10000
+    label: 'Back from Settings to News'
+- tapOn:
+    id: 'news-lead'
+- extendedWaitUntil:
+    visible: 'Example Domain'
+    timeout: 60000
+    label: "The publisher's page loads in dark mode"
+- waitForAnimationToEnd
+- takeScreenshot: article-06-page-dark

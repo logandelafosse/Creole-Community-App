@@ -21,6 +21,7 @@ const FIRST_POST = '/post/00000000-0000-4000-8000-000000000001';
 const SCREENS = {
   home: '/home',
   post: FIRST_POST,
+  article: '/post/00000000-0000-4000-8000-000000000002',
   chat: '/conversation/fake-chat',
   messages: '/messages',
   community: '/community',
@@ -46,6 +47,12 @@ const SCHEMES = ['light', 'dark'];
 
 // The app languages a screen can be opened in, by the name its button shows.
 const LANGUAGES = { en: 'English', fr: 'French', lou: 'Kouri-Vini', es: 'Spanish' };
+
+/**
+ * How the switch names a language, for a screen reader. Outside English every name goes on with
+ * "No checked term yet, shown in English.", so only the start tells the four buttons apart.
+ */
+const languageButton = (language) => ({ name: new RegExp(`^${language}(\\.|$)`) });
 
 /** `news-lou` is the News screen with the app in Kouri-Vini; a bare name is in English. */
 function parseScreen(name) {
@@ -144,7 +151,7 @@ async function signUp(page, base, account = {}) {
 async function setLanguage(page, language) {
   await openRoute(page, SCREENS.home);
   await page.getByRole('button', { name: 'App language' }).first().click();
-  await page.getByRole('radio', { name: language }).click();
+  await page.getByRole('radio', languageButton(language)).click();
   await page.waitForTimeout(600);
 }
 
@@ -227,4 +234,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SCREENS, signUp, pickScreens, shotName, markdown, evidenceUrl };
+module.exports = {
+  SCREENS,
+  LANGUAGES,
+  languageButton,
+  signUp,
+  pickScreens,
+  shotName,
+  markdown,
+  evidenceUrl,
+};
