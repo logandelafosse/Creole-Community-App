@@ -119,6 +119,36 @@ describe('npm run member', () => {
     expect(lib("m.cut('one\\ntwo', 9)")).toBe('one\ntwo');
   });
 
+  test('the app is built for this machine, whatever the shell says', () => {
+    const shell = {
+      PATH: '/bin',
+      EXPO_PUBLIC_SUPABASE_URL: 'https://hosted.example',
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'hosted',
+      EXPO_PUBLIC_FAKE_ACCOUNT: '1',
+      EXPO_PUBLIC_SENTRY_DSN: 'https://crashes.example',
+    };
+    const local = {
+      EXPO_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'local',
+    };
+    expect(lib(`m.buildEnv(${JSON.stringify(shell)}, ${JSON.stringify(local)})`)).toEqual({
+      PATH: '/bin',
+      ...local,
+      EXPO_PUBLIC_FAKE_ACCOUNT: '0',
+      EXPO_PUBLIC_SENTRY_DSN: '',
+      EXPO_NO_TELEMETRY: '1',
+      CI: '1',
+    });
+  });
+
+  test('a stack that was running before is never its own', () => {
+    expect(lib('m.isTheirs(true, null)')).toBe(true);
+    expect(lib('m.isTheirs(true, { theirs: true })')).toBe(true);
+    expect(lib('m.isTheirs(true, { theirs: false })')).toBe(false);
+    // Theirs was stopped since, so the one that starts now is this tool's.
+    expect(lib('m.isTheirs(false, { theirs: true })')).toBe(false);
+  });
+
   test('the help lists everybody and every step', () => {
     const run = spawnSync(process.execPath, [path.join(root, 'tools/member/member.mjs')], {
       encoding: 'utf8',

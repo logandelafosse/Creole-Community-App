@@ -240,9 +240,9 @@ async function act(who, verb, args) {
 }
 
 const server = http.createServer(async (req, res) => {
-  let body = '';
-  for await (const part of req) body += part;
   try {
+    let body = '';
+    for await (const part of req) body += part;
     const { who, verb, args } = JSON.parse(body || '{}');
     if (verb === 'stop') {
       res.end('ok');

@@ -23,7 +23,7 @@ import { createClient } from '@supabase/supabase-js';
 import { readCode } from '../local/mail.mjs';
 import { CLI_VERSION, appEnv } from '../local/stack-lib.mjs';
 import { launch } from './browser.mjs';
-import { CAST, VERBS, usage } from './lib.mjs';
+import { CAST, VERBS, buildEnv, isTheirs, usage } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STATE = path.join(os.tmpdir(), 'kv-member');
@@ -37,21 +37,18 @@ function fail(message) {
   process.exit(1);
 }
 
-function run(command, args, options = {}) {
+function run(command, args, options = {}, hint = '') {
   const res = spawnSync(command, args, { encoding: 'utf8', ...options });
   if (res.status !== 0) {
     fail(
-      `${command} ${args.slice(0, 4).join(' ')} failed.\n${(res.stderr || res.stdout || '').slice(-2000)}`,
+      `${command} ${args.slice(0, 4).join(' ')} failed.\n${(res.stderr || res.stdout || '').slice(-2000)}\n${hint}`.trim(),
     );
   }
   return res.stdout;
 }
 
-/** Whether the Supabase CLI could do it. */
-const could = (app, args) =>
-  spawnSync('npx', ['--yes', `supabase@${CLI_VERSION}`, ...args], { cwd: app }).status === 0;
-const supabase = (app, args) =>
-  run('npx', ['--yes', `supabase@${CLI_VERSION}`, ...args], { cwd: app });
+const supabase = (app, args, hint) =>
+  run('npx', ['--yes', `supabase@${CLI_VERSION}`, ...args], { cwd: app }, hint);
 
 function sql(query) {
   return run('docker', [
@@ -232,7 +229,12 @@ async function start(args) {
   mkdirSync(STATE, { recursive: true });
   // A stack that was there before is somebody else's, and stop leaves it.
   const up = run('docker', ['ps', '--format', '{{.Names}}']).includes(`supabase_db_${PROJECT}`);
-  const theirs = running ? Boolean(running.theirs) : up;
+  const theirs = isTheirs(up, running);
+  if (theirs && args.includes('--fresh')) {
+    fail(
+      'A stack was already running, and --fresh would empty it. Stop it first: npm run local:stop',
+    );
+  }
   writeFileSync(file('run.json'), JSON.stringify({ app, theirs }));
 
   console.log(`1 of 4: the server, from ${version(app)}`);
@@ -243,8 +245,12 @@ async function start(args) {
   ]);
   // The start alone leaves a database that was there as it is, without the checkout's new migrations.
   if (args.includes('--fresh')) supabase(app, ['db', 'reset']);
-  else if (!could(app, ['migration', 'up', '--local'])) {
-    fail("The database doesn't fit this checkout's migrations. Run start --fresh for a new one.");
+  else {
+    supabase(
+      app,
+      ['migration', 'up', '--local'],
+      "The checkout's migrations can't be added to this database. If it holds another checkout's, run start --fresh for a new one.",
+    );
   }
   const env = appEnv(JSON.parse(supabase(app, ['status', '-o', 'json'])));
 
@@ -263,16 +269,7 @@ async function start(args) {
   rmSync(web, { recursive: true, force: true });
   run('npx', ['expo', 'export', '-p', 'web', '--output-dir', web], {
     cwd: path.join(app, 'apps/mobile'),
-    env: {
-      ...process.env,
-      // What is set here wins over the shell and over every env file, so that the app can't be built
-      // for a hosted project.
-      EXPO_PUBLIC_FAKE_ACCOUNT: '0',
-      EXPO_PUBLIC_SENTRY_DSN: '',
-      ...env,
-      EXPO_NO_TELEMETRY: '1',
-      CI: '1',
-    },
+    env: buildEnv(process.env, env),
   });
 
   console.log('4 of 4: the people');

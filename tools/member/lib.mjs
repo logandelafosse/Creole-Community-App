@@ -39,6 +39,26 @@ export const VERBS = {
   light: { needs: 0, use: 'light', what: 'Switches the phone to light mode' },
 };
 
+/**
+ * The settings the app is built with. What is set here wins over the shell and over every env file,
+ * so that it can't be built for a hosted project.
+ */
+export function buildEnv(shell, local) {
+  return {
+    ...shell,
+    EXPO_PUBLIC_FAKE_ACCOUNT: '0',
+    EXPO_PUBLIC_SENTRY_DSN: '',
+    ...local,
+    EXPO_NO_TELEMETRY: '1',
+    CI: '1',
+  };
+}
+
+/** Whether a stack that is up belongs to somebody else: this tool didn't start it. */
+export function isTheirs(up, running) {
+  return up && (running ? Boolean(running.theirs) : true);
+}
+
 /** `tap` "button:Save@2" as { role, name, nth }; "#compose-send" as { testId }. */
 export function target(text) {
   const [, rest, nth] = /^([^]*?)(?:@(\d+))?$/.exec(text);
