@@ -1,7 +1,7 @@
 {
-  "$comment": "The words on docs/architecture/map.md that the code can't give: what each timed job and each outside service is for. `hosts` are the addresses that code calls or opens for a service, and `links` are addresses it only shows. `npm run map` says what is missing.",
+  "$comment": "What docs/architecture/map.md needs and code doesn't say. `jobs`: what each timed job is for. `database`: when a function in the database that no job runs calls an Edge Function. `services`: for each service in the table of docs/integrations.md, the `signs` in code that show who uses it (an address, an npm package, or a shared file), `usedBy` where code has no sign, or why it's `leftOut`. `links`: addresses that people can open from the app or an alert, and that nothing is sent to. `npm run map` says what is missing.",
   "links": {
-    "github.com": "The link to the runbook in an alert"
+    "github.com": "The runbook, from an alert"
   },
   "jobs": {
     "kv-delete-account": "Erases accounts whose waiting period is over",
@@ -23,65 +23,60 @@
     "kv-send-push": "Sends pushes that were missed",
     "kv-sources-sync": "Starts the outside feeds that are due"
   },
+  "database": {
+    "sources.start_import": "an operator runs it to import a catalog"
+  },
   "services": {
-    "Apple sign-in": {
-      "what": "Signing in, and ending the link when an account is deleted",
-      "hosts": ["appleid.apple.com"],
-      "usedBy": ["apple-token", "delete-account", "packages/identity"]
-    },
-    "Google sign-in": {
-      "what": "Signing in",
-      "usedBy": ["packages/identity"]
-    },
-    "Calendars": {
-      "what": "Adding an event to a person's own calendar",
-      "hosts": ["calendar.google.com"],
-      "usedBy": ["packages/events"]
-    },
-    "Backblaze": {
-      "what": "The second copy of photos",
-      "hosts": ["api.backblazeb2.com"],
-      "usedBy": ["photo-backup"]
-    },
-    "OpenAI moderation": {
-      "what": "Screening posts and comments for harmful text",
-      "hosts": ["api.openai.com"],
-      "usedBy": ["screen-content"]
-    },
-    "Expo push": {
-      "what": "Sending push notifications to phones",
-      "hosts": ["exp.host"],
-      "usedBy": ["send-push", "packages/notifications"]
-    },
-    "ntfy": {
-      "what": "Alerts on the operator's phone",
-      "hosts": ["ntfy.sh"],
-      "usedBy": ["health-watch"]
-    },
-    "GitHub": {
-      "what": "The private repository that receives feedback",
-      "hosts": ["api.github.com"],
-      "usedBy": ["send-feedback", "feedback-erase"]
-    },
-    "Outside feeds": {
-      "what": "News, events and learning resources from Jou Jòrdi and Nouzòt",
-      "usedBy": ["sync-sources"]
-    },
-    "Linked web pages": {
-      "what": "The title and picture of a link in a post",
-      "usedBy": ["unfurl-link"]
-    },
-    "Sentry": {
-      "what": "Crashes, errors and service figures",
-      "usedBy": ["apps/mobile", "health-watch"]
+    "Supabase": {
+      "leftOut": "It's the backend itself"
     },
     "Email": {
-      "what": "Sign-in codes, sent by Supabase",
       "usedBy": ["packages/identity"]
     },
-    "App store age signals": {
-      "what": "Checking that a person is an adult",
+    "Google sign-in": {
       "usedBy": ["packages/identity"]
+    },
+    "Apple sign-in": {
+      "signs": ["appleid.apple.com", "expo-apple-authentication"]
+    },
+    "App store age signals": {
+      "signs": ["expo-age-range"]
+    },
+    "Expo": {
+      "signs": ["exp.host", "expo-notifications"]
+    },
+    "Content screening": {
+      "signs": ["api.openai.com"]
+    },
+    "Link previews": {
+      "usedBy": ["unfurl-link", "packages/content"]
+    },
+    "Jou Jòrdi": {
+      "usedBy": ["sync-sources", "packages/sources"]
+    },
+    "Nouzòt catalog": {
+      "usedBy": ["sync-sources"]
+    },
+    "GitHub": {
+      "signs": ["api.github.com"]
+    },
+    "Calendars": {
+      "signs": ["calendar.google.com", "expo-calendar"]
+    },
+    "Health alerts": {
+      "signs": ["ntfy.sh", "_shared/sentry.ts"]
+    },
+    "Photo backup": {
+      "signs": ["api.backblazeb2.com"]
+    },
+    "Error reporting": {
+      "signs": ["@sentry/react-native"]
+    },
+    "Share links": {
+      "signs": ["links.nouzot.app"]
+    },
+    "Web hosting": {
+      "leftOut": "No host is chosen"
     }
   }
 }

@@ -11,7 +11,7 @@ flowchart TB
     app["The app: screens"] --> packages["18 packages"]
   end
   subgraph supabase["Supabase"]
-    api["api: the only way in for the app"]
+    api["api: the only schema the app can reach"]
     modules[("actors, content, events, feed, feedback, graph, groups, identity, library, media, messaging, moderation, notifications, sources")]
     shared[("kernel: settings, events, job records<br/>ops: health checks, service goals")]
     photos[["Photo storage: claims, feedback, media, posts"]]
@@ -19,13 +19,13 @@ flowchart TB
     functions["14 Edge Functions"]
     jobs{{"18 timed jobs"}}
   end
-  outside["<b>Services that functions use</b><br/>Apple sign-in<br/>Backblaze<br/>Expo push<br/>GitHub<br/>Linked web pages<br/>OpenAI moderation<br/>Outside feeds<br/>Sentry<br/>ntfy"]
-  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Expo push<br/>Google sign-in<br/>Sentry"]
+  outside["<b>Services that functions use</b><br/>Apple sign-in<br/>Content screening<br/>Expo<br/>GitHub<br/>Health alerts<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Photo backup"]
+  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Share links"]
   packages -->|reads and writes| api
   packages -->|photos| photos
   packages --> auth
   packages -->|calls 3| functions
-  packages --> appside
+  client --> appside
   api --> modules
   modules --> shared
   jobs -->|housekeeping in SQL| modules
@@ -37,7 +37,7 @@ flowchart TB
 
 ## The packages
 
-An arrow means "imports". Every package can also import the foundation, and those arrows are left out, like the ones that follow from others. The table has them all, and [Layer map](layers.md) has the rule.
+An arrow means "imports". Every feature also builds on the foundation: one arrow stands for all of those. Arrows that follow from others are left out. The table has them all, and [Layer map](layers.md) has the rule.
 
 ```mermaid
 flowchart BT
@@ -98,7 +98,7 @@ flowchart BT
 
 ## Work in the background
 
-Timed jobs start most Edge Functions, and the app calls some. Nothing in this repository calls `health`, `ping`, so the diagram leaves them out.
+Timed jobs start most Edge Functions, and the app calls some. Neither calls `health` or `ping`, so the diagram leaves them out.
 
 ```mermaid
 flowchart LR
@@ -111,6 +111,7 @@ flowchart LR
   j_kv_screening_sweep{{"kv-screening-sweep<br/>every 15 minutes"}}
   j_kv_send_push{{"kv-send-push<br/>each minute"}}
   j_kv_sources_sync{{"kv-sources-sync<br/>each minute"}}
+  o_sources_start_import[/"sources.start_import"/]
   f_apple_token["apple-token"]
   f_delete_account["delete-account"]
   f_dispatch_events["dispatch-events"]
@@ -124,14 +125,14 @@ flowchart LR
   f_sync_sources["sync-sources"]
   f_unfurl_link["unfurl-link"]
   s_Apple_sign_in(["Apple sign-in"])
-  s_Backblaze(["Backblaze"])
-  s_OpenAI_moderation(["OpenAI moderation"])
-  s_Expo_push(["Expo push"])
-  s_ntfy(["ntfy"])
+  s_Expo(["Expo"])
+  s_Content_screening(["Content screening"])
+  s_Link_previews(["Link previews"])
+  s_Jou_J_rdi(["Jou Jòrdi"])
+  s_Nouz_t_catalog(["Nouzòt catalog"])
   s_GitHub(["GitHub"])
-  s_Outside_feeds(["Outside feeds"])
-  s_Linked_web_pages(["Linked web pages"])
-  s_Sentry(["Sentry"])
+  s_Health_alerts(["Health alerts"])
+  s_Photo_backup(["Photo backup"])
   app(["The app"])
   j_kv_delete_account --> f_delete_account
   j_kv_dispatch_events --> f_dispatch_events
@@ -142,6 +143,7 @@ flowchart LR
   j_kv_screening_sweep --> f_screen_content
   j_kv_send_push --> f_send_push
   j_kv_sources_sync --> f_sync_sources
+  o_sources_start_import --> f_sync_sources
   app --> f_apple_token
   app --> f_send_feedback
   app --> f_unfurl_link
@@ -149,15 +151,15 @@ flowchart LR
   f_dispatch_events --> f_send_push
   f_apple_token --> s_Apple_sign_in
   f_delete_account --> s_Apple_sign_in
-  f_photo_backup --> s_Backblaze
-  f_screen_content --> s_OpenAI_moderation
-  f_send_push --> s_Expo_push
-  f_health_watch --> s_ntfy
+  f_send_push --> s_Expo
+  f_screen_content --> s_Content_screening
+  f_unfurl_link --> s_Link_previews
+  f_sync_sources --> s_Jou_J_rdi
+  f_sync_sources --> s_Nouz_t_catalog
   f_feedback_erase --> s_GitHub
   f_send_feedback --> s_GitHub
-  f_sync_sources --> s_Outside_feeds
-  f_unfurl_link --> s_Linked_web_pages
-  f_health_watch --> s_Sentry
+  f_health_watch --> s_Health_alerts
+  f_photo_backup --> s_Photo_backup
 ```
 
 | Edge Function | What it does | Who may call it | Outside services |
@@ -167,15 +169,15 @@ flowchart LR
 | `dispatch-events` | Delivers events | a timed job, the server | None |
 | `feedback-erase` | Replaces the text of a deleted account's feedback issues, and closes them | a timed job, the server | GitHub |
 | `health` | Tells an outside check whether the project works | anyone | None |
-| `health-watch` | Reads the health checks, and sends an alert when one fails | a timed job, the server | ntfy, Sentry |
+| `health-watch` | Reads the health checks, and sends an alert when one fails | a timed job, the server | Health alerts |
 | `media-cleanup` | Deletes unused uploads | a timed job, the server | None |
-| `photo-backup` | Copies photos to a second company, and puts lost ones back | a timed job, the server | Backblaze |
+| `photo-backup` | Copies photos to a second company, and puts lost ones back | a timed job, the server | Photo backup |
 | `ping` | Answers with the time, to test a deployment | the server | None |
-| `screen-content` | Sends a post or comment to a screening provider | the server, a timed job | OpenAI moderation |
+| `screen-content` | Sends a post or comment to a screening provider | the server, a timed job | Content screening |
 | `send-feedback` | Files feedback as an issue in the private repository | a signed-in person, anyone | GitHub |
-| `send-push` | Sends push notifications | the server, a timed job | Expo push |
-| `sync-sources` | Reads outside feeds and exports | a timed job, the server | Outside feeds |
-| `unfurl-link` | Reads the title and picture of a linked page | a signed-in person | Linked web pages |
+| `send-push` | Sends push notifications | the server, a timed job | Expo |
+| `sync-sources` | Reads outside feeds and exports | a timed job, the server | Jou Jòrdi, Nouzòt catalog |
+| `unfurl-link` | Reads the title and picture of a linked page | a signed-in person | Link previews |
 
 | Timed job | When | What it does | Runs |
 | --- | --- | --- | --- |
@@ -199,6 +201,7 @@ flowchart LR
 | `kv-sources-sync` | each minute | Starts the outside feeds that are due | `sync-sources` |
 
 9 jobs call an Edge Function, and 9 stay in the database.
+`sources.start_import` in the database also calls `sync-sources`: an operator runs it to import a catalog.
 
 ## The database and photos
 
@@ -212,20 +215,22 @@ flowchart LR
 
 ## Outside services
 
+An address that comes from a setting shows here only when `map.json` names who uses it. For what each service receives and whether it is on, see [Integrations](../integrations.md).
+
 | Service | What for | Used by |
 | --- | --- | --- |
-| App store age signals | Checking that a person is an adult | `packages/identity` |
-| Apple sign-in | Signing in, and ending the link when an account is deleted | `apple-token`, `delete-account`, `packages/identity` |
-| Backblaze | The second copy of photos | `photo-backup` |
-| Calendars | Adding an event to a person's own calendar | `packages/events` |
-| Email | Sign-in codes, sent by Supabase | `packages/identity` |
-| Expo push | Sending push notifications to phones | `send-push`, `packages/notifications` |
-| GitHub | The private repository that receives feedback | `send-feedback`, `feedback-erase` |
-| Google sign-in | Signing in | `packages/identity` |
-| Linked web pages | The title and picture of a link in a post | `unfurl-link` |
-| ntfy | Alerts on the operator's phone | `health-watch` |
-| OpenAI moderation | Screening posts and comments for harmful text | `screen-content` |
-| Outside feeds | News, events and learning resources from Jou Jòrdi and Nouzòt | `sync-sources` |
-| Sentry | Crashes, errors and service figures | `apps/mobile`, `health-watch` |
-
-Whether each one is turned on is in [Integrations](../integrations.md).
+| [Email](../integrations.md#email-for-sign-in-codes) | Sign-in codes | `packages/identity` |
+| [Google sign-in](../integrations.md#google-sign-in) | Signing in | `packages/identity` |
+| [Apple sign-in](../integrations.md#apple-sign-in) | Signing in, and ending the link when an account is deleted | `apple-token`, `delete-account`, `apps/mobile`, `packages/identity` |
+| [App store age signals](../integrations.md#app-store-age-signals) | Checking that a person is an adult | `packages/identity` |
+| [Expo](../integrations.md#expo) | Builds and push notifications | `send-push`, `apps/mobile`, `packages/notifications` |
+| [Content screening](../integrations.md#content-screening) | Checking posts and comments for harmful text | `screen-content` |
+| [Link previews](../integrations.md#link-previews) | Showing the title and picture of a link | `unfurl-link`, `packages/content` |
+| [Jou Jòrdi](../integrations.md#jou-jòrdi) | News articles and events | `sync-sources`, `packages/sources` |
+| [Nouzòt catalog](../integrations.md#nouzòt-catalog) | Learning resources and directory pages | `sync-sources` |
+| [GitHub](../integrations.md#github-for-feedback) | Receiving feedback from the app | `feedback-erase`, `send-feedback` |
+| [Calendars](../integrations.md#calendars) | Adding an event to a calendar | `apps/mobile`, `packages/events` |
+| [Health alerts](../integrations.md#health-alerts) | Telling the operator that something stopped | `health-watch` |
+| [Photo backup](../integrations.md#photo-backup) | Keeping a second copy of photos | `photo-backup` |
+| [Error reporting](../integrations.md#error-reporting) | Reporting crashes and errors of the phone app | `apps/mobile` |
+| [Share links](../integrations.md#share-links) | Opening a shared post in the app | `packages/kernel` |

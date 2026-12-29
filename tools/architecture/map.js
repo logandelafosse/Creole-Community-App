@@ -3,27 +3,74 @@
  * Usage: npm run map [-- --check]
  *
  * Read from the code: the packages and what they import, the Edge Functions, who may call each and
- * what each calls, the timed jobs, the database schemas and the photo buckets. Written by hand: what
- * a package or a function is for (the tables in docs/architecture.md), and what a job and an outside
- * service are for (docs/architecture/map.json). A part of the app with no words, or words for a part
- * that is gone, is a problem, and so is code that reaches an outside address nobody named.
+ * what each calls, the timed jobs, the database schemas, the photo buckets, and the parts that hold
+ * a sign of an outside service. Written by hand: what each is for (the tables in
+ * docs/architecture.md and docs/integrations.md), what a job is for and which signs a service has
+ * (docs/architecture/map.json). A part of the app with no words, or words for a part that is gone, is
+ * a problem, and so is a form that this can't read: it is never left out in silence.
  */
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const ts = require('typescript');
 
 const PAGE = 'docs/architecture/map.md';
+const WORDS = 'docs/architecture/map.json';
 const CALLERS = {
   cron: 'a timed job',
   service: 'the server',
   member: 'a signed-in person',
   visitor: 'anyone',
 };
-// Addresses that code holds without calling them.
-const NOT_REAL = /(^|\.)(example(\.(com|org))?|localhost|invalid|test)$/;
+// Addresses that code holds without calling them: examples, this computer, and names of formats.
+const NOT_REAL = /(^|\.)(example(\.(com|org))?|localhost|invalid|test|w3\.org)$/;
+const FUNCTIONS = 'supabase/functions';
 
-const unique = (list) => [...new Set(list)].sort();
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const unique = (list) => [...new Set(list)].sort(order);
 
+/** What one file imports, its text values, and the functions it asks for by name. */
+function facts(file, text) {
+  const found = { imports: [], strings: [], calls: [], constants: {}, callers: null };
+  const literal = (node) => (node && ts.isStringLiteralLike(node) ? node.text : undefined);
+  const visit = (node) => {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddleOrTemplateTail(node)
+    )
+      found.strings.push(node.text);
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      if (node.moduleSpecifier) found.imports.push(node.moduleSpecifier.text);
+    } else if (ts.isCallExpression(node)) {
+      const callee = node.expression.name?.text ?? node.expression.text;
+      const [first] = node.arguments;
+      if (callee === 'require' || node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        if (literal(first)) found.imports.push(literal(first));
+      } else if (callee === 'invoke' && first) {
+        found.calls.push({ name: literal(first), constant: first.getText() });
+      }
+    } else if (ts.isVariableDeclaration(node) && literal(node.initializer)) {
+      found.constants[node.name.getText()] = literal(node.initializer);
+    } else if (ts.isPropertyAssignment(node) && node.name.getText() === 'callers') {
+      found.callers = ts.isArrayLiteralExpression(node.initializer)
+        ? node.initializer.elements.map(literal)
+        : [];
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+  return found;
+}
+
+const known = new Map();
+function factsOf(file, text) {
+  const key = `${file}\n${text}`;
+  if (!known.has(key)) known.set(key, facts(file, text));
+  return known.get(key);
+}
+
+/** The repository's files, with `changes` in place of what is there. */
 function sources(root, changes) {
   const kept = execFileSync(
     'git',
@@ -33,17 +80,25 @@ function sources(root, changes) {
     .split('\0')
     .filter((file) => file && fs.existsSync(path.join(root, file)));
   const files = unique([...kept, ...Object.keys(changes)]);
-  const read = (file) => changes[file] ?? fs.readFileSync(path.join(root, file), 'utf8');
-  /** A folder's own code, or one file of it, without its tests and comments. */
-  const code = (folder, only) =>
-    files
-      .filter((file) => (only ? file === `${folder}/${only}` : file.startsWith(`${folder}/`)))
-      .filter((file) => /\.(ts|tsx|js|jsx)$/.test(file))
-      .filter(
-        (file) => !/(^|\/)(__tests__|__mocks__|testing)\/|[._]test\.|\.config\.js$/.test(file),
-      )
-      .map((file) => read(file).replace(/\/\*[^]*?\*\/|(?<!:)\/\/.*$/gm, ''))
-      .join('\n');
+  const read = (file) =>
+    (changes[file] ?? fs.readFileSync(path.join(root, file), 'utf8')).replaceAll('\r\n', '\n');
+  const isCode = (file) =>
+    /\.(ts|tsx|js|jsx)$/.test(file) &&
+    !/(^|\/)(__tests__|__mocks__|testing)\/|[._]test\.|\.config\.js$/.test(file);
+  /** A folder's own code without its tests, and the files elsewhere that it imports by path. */
+  const code = (folder) => {
+    const reached = new Set();
+    const add = (file) => {
+      if (reached.has(file) || !files.includes(file)) return;
+      reached.add(file);
+      for (const to of factsOf(file, read(file)).imports.filter((i) => i.startsWith('.'))) {
+        const target = path.posix.join(path.posix.dirname(file), to);
+        if (!target.startsWith(`${folder}/`)) add(target);
+      }
+    };
+    files.filter((file) => file.startsWith(`${folder}/`) && isCode(file)).forEach(add);
+    return [...reached].map((file) => ({ file, ...factsOf(file, read(file)) }));
+  };
   const folders = (parent) =>
     unique(
       files
@@ -52,11 +107,15 @@ function sources(root, changes) {
         .filter((parts) => parts.length > 1)
         .map(([name]) => name),
     );
+  // Without comments and the quotes around names. A quote inside a comment opens nothing.
   const sql = files
     .filter((file) => /^supabase\/migrations\/\d+_.*\.sql$/.test(file))
-    .sort()
-    .map((file) => read(file).replace(/^\s*--.*$/gm, ''))
-    .join('\n');
+    .map((file) =>
+      read(file).replace(/'(?:[^']|'')*'|--.*|\/\*[^]*?\*\/|"(\w+)"/g, (all, name) =>
+        all[0] === "'" ? all : (name ?? ' '),
+      ),
+    )
+    .join('\n;\n');
   return { read, code, folders, sql };
 }
 
@@ -82,59 +141,152 @@ function described(text, heading, name, about) {
   );
 }
 
+/** The database functions that post to an Edge Function, by the newest body of each. */
+function posts(sql, functions) {
+  const bodies = new Map();
+  const definition =
+    /\bcreate\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\2/gi;
+  for (const [, name, , body] of sql.matchAll(definition)) bodies.set(name.toLowerCase(), body);
+  return new Map(
+    [...bodies]
+      .map(([name, body]) => [name, functions.filter((to) => body.includes(`/${to}'`))])
+      .filter(([, to]) => to.length),
+  );
+}
+
 /** The timed jobs that are left after every migration has run, and what each one runs. */
-function jobs(sql, functions, problems) {
+function jobs(sql, posting, problems) {
   const found = new Map();
-  const calls = sql.match(/\bcron\s*\.\s*(schedule|unschedule|alter_job)\s*\(/gi) ?? [];
+  const mentions =
+    sql.match(
+      /\bcron\s*\.\s*(?:schedule|unschedule|alter_job|schedule_in_database)\s*\(|\b(?:into|update|delete\s+from)\s+cron\s*\.\s*job\b/gi,
+    ) ?? [];
   let understood = 0;
   const statement =
-    /\bcron\.(schedule|unschedule)\s*\(\s*'([\w-]+)'\s*(?:,\s*'([^']+)'\s*,\s*(?:'((?:[^']|'')*)'|\$(\w*)\$([^]*?)\$\5\$)\s*)?\)/gi;
-  for (const [, verb, name, when, quoted, , dollar] of sql.matchAll(statement)) {
+    /\bcron\.(?:unschedule\s*\(\s*'([\w-]+)'\s*\)|schedule\s*\(\s*'([\w-]+)'\s*,\s*'([^']+)'\s*,\s*(?:'((?:[^']|'')*)'|\$(\w*)\$([^]*?)\$\5\$)\s*\))/gi;
+  for (const [, gone, name, when, quoted, , dollar] of sql.matchAll(statement)) {
     understood++;
-    if (/^un/i.test(verb)) found.delete(name);
-    else found.set(name, { name, when, runs: (quoted ?? dollar ?? '').replaceAll("''", "'") });
+    if (gone) found.delete(gone);
+    else found.set(name, { name, when, runs: quoted ?? dollar });
   }
-  if (understood !== calls.length) {
+  if (understood !== mentions.length) {
     problems.push(
-      `${calls.length - understood} of the migrations' cron calls can't be read. Write them as cron.schedule('name', 'schedule', 'sql').`,
+      `${mentions.length - understood} of the migrations' uses of cron can't be read. Write them as cron.schedule('name', 'schedule', 'sql') or cron.unschedule('name').`,
     );
   }
   for (const job of found.values()) {
-    const starts = /\b([a-z_]+\.[a-z_]+)\s*\(/i.exec(job.runs)?.[1];
-    // The newest definition of the function that the job runs says which Edge Function it calls.
-    const parts = sql.split(new RegExp(`create (?:or replace )?function ${starts}\\s*\\(`, 'i'));
-    const body = parts.length > 1 ? parts.at(-1).split(/\n\$\w*\$;/)[0] : '';
-    job.sql = starts;
-    job.calls = functions.filter((name) => new RegExp(`['/]${name}'`).test(body));
+    job.sql = /\b([a-z_]+\.[a-z_]+)\s*\(/i.exec(job.runs)?.[1];
+    job.calls = posting.get(job.sql) ?? [];
   }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...found.values()].sort((a, b) => order(a.name, b.name));
+}
+
+function schemas(sql, problems) {
+  const found = new Set();
+  const statement = /\b(create|drop|alter)\s+schema\s+(?:if\s+(?:not\s+)?exists\s+)?(\w+)([^;]*)/gi;
+  for (const [, verb, name, rest] of sql.matchAll(statement)) {
+    if (/create/i.test(verb)) found.add(name);
+    else if (/drop/i.test(verb) && !rest.includes(',')) found.delete(name);
+    else if (!/^\s*owner\b/i.test(rest)) {
+      problems.push(
+        `A migration changes the schema ${name} in a way this can't read. Create the new one and drop the old one, one to a statement.`,
+      );
+    }
+  }
+  return unique(found);
 }
 
 /** The photo buckets, and whether anyone who has a photo's address can open it. */
 function buckets(sql, problems) {
   const found = new Map();
-  for (const [, columns, rows] of sql.matchAll(
-    /insert into storage\.buckets\s*(\([^)]*\))?([^;]*?)(?:on conflict|;)/gi,
+  const unread = (what) =>
+    problems.push(
+      `A migration ${what} a photo bucket in a way this can't read. Write insert into storage.buckets (id, name, public) values ('x', 'x', false) on conflict (id) do nothing, or update storage.buckets set public = true where id = 'x'.`,
+    );
+  for (const [statement] of sql.matchAll(
+    /\b(?:insert\s+into|update|delete\s+from)\s+storage\.buckets\b[^;]*/gi,
   )) {
-    const values = [...rows.matchAll(/\('([\w-]+)', '[\w-]+'(?:, (true|false))?/gi)];
-    if (!/^\(id, name(, public|\))/i.test(columns ?? '') || !values.length) {
-      problems.push(
-        "A migration adds a photo bucket in a way this can't read. Use (id, name, public).",
-      );
+    if (/^insert/i.test(statement)) {
+      const [rows, conflict = ''] = statement.split(/\bon\s+conflict\b/i);
+      const values = [...rows.matchAll(/\('([\w-]+)',\s*'[\w-]+'(?:,\s*(true|false))?/gi)];
+      if (!/buckets\s*\(id, name(, public|\))/i.test(rows) || !values.length) unread('adds');
+      else if (/\bpublic\b/i.test(conflict)) unread('changes');
+      for (const [, name, open] of values) {
+        // Without `public` it is for the bare database that tests use. A second insert changes nothing.
+        if (open && !found.has(name)) found.set(name, /true/i.test(open));
+      }
+    } else if (/^delete/i.test(statement)) {
+      unread('deletes');
+    } else if (/\bpublic\s*=/i.test(statement)) {
+      const [, open, name] =
+        /\bset\s+public\s*=\s*(true|false)\s+where\s+id\s*=\s*'([\w-]+)'\s*$/i.exec(statement) ??
+        [];
+      if (name) found.set(name, /true/i.test(open));
+      else unread('changes');
     }
-    // The form without `public` is for the bare database that tests use.
-    for (const [, name, open] of values) if (open) found.set(name, /true/i.test(open));
   }
-  for (const [statement] of sql.matchAll(/(?:update|delete from) storage\.buckets[^;]*/gi)) {
-    const change =
-      /^update storage\.buckets\s+set public = (true|false)\s+where id = '([\w-]+)'\s*$/i;
-    const [, open, name] = change.exec(statement) ?? [];
-    if (name) found.set(name, open === 'true');
-    else problems.push("A migration changes a photo bucket in a way this can't read.");
+  return [...found].map(([name, open]) => ({ name, open })).sort((a, b) => order(a.name, b.name));
+}
+
+/**
+ * The outside services of docs/integrations.md, and the parts of the app that use each: those that
+ * hold one of its signs (an address, an npm package or a shared file), or those that map.json names
+ * where code has no sign.
+ */
+function outside(parts, table, signs, problems) {
+  const rows = Object.entries(table).map(([link, what]) => {
+    const [, name, anchor] = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(link) ?? [null, link, ''];
+    return { name, anchor, what };
+  });
+  const has = (part, sign) =>
+    part.code.some(
+      ({ file, imports, strings }) =>
+        file.endsWith(`/${sign}`) ||
+        imports.some((to) => to === sign || to.startsWith(`${sign}/`)) ||
+        strings.some((text) => text === sign || text.includes(`//${sign}`)),
+    );
+  const services = [];
+  for (const row of rows) {
+    const entry = signs.services[row.name];
+    if (!entry) {
+      problems.push(
+        `docs/integrations.md has the service "${row.name}". Say in ${WORDS} what shows that code uses it ("signs"), who uses it when nothing does ("usedBy"), or why it isn't drawn ("leftOut").`,
+      );
+    } else if (!entry.leftOut) {
+      for (const sign of (entry.signs ?? []).filter((s) => !parts.some((part) => has(part, s)))) {
+        problems.push(`${WORDS}: no code has the sign "${sign}" of "${row.name}".`);
+      }
+      const named = entry.usedBy ?? [];
+      for (const user of named.filter((name) => !parts.some((part) => part.name === name))) {
+        problems.push(`${WORDS}: "${row.name}" is used by "${user}", which isn't there.`);
+      }
+      const users = parts.filter(
+        (part) => named.includes(part.name) || entry.signs?.some((sign) => has(part, sign)),
+      );
+      services.push({ ...row, usedBy: users.map((part) => part.name) });
+    }
   }
-  return [...found]
-    .map(([name, open]) => ({ name, open }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const name of Object.keys(signs.services).filter((n) => !rows.some((r) => r.name === n))) {
+    problems.push(`${WORDS} has the service "${name}", which isn't in docs/integrations.md.`);
+  }
+
+  const all = Object.values(signs.services).flatMap((entry) => entry.signs ?? []);
+  const seen = new Set();
+  for (const part of parts) {
+    for (const text of part.code.flatMap((c) => c.strings)) {
+      for (const [, host] of text.matchAll(/\b(?:https?|wss?):\/\/([\w-]+(?:\.[\w-]+)+)/g)) {
+        seen.add(host);
+        if (NOT_REAL.test(host) || all.includes(host) || signs.links[host]) continue;
+        problems.push(
+          `${part.name} has the address ${host}. If the app sends something there, add the service to docs/integrations.md and the address to its "signs" in ${WORDS}. If it is only a link that people can open, add it to "links" there.`,
+        );
+      }
+    }
+  }
+  for (const host of Object.keys(signs.links).filter((h) => !seen.has(h))) {
+    problems.push(`${WORDS}: no code has the link ${host}.`);
+  }
+  return services;
 }
 
 /**
@@ -144,137 +296,105 @@ function buckets(sql, problems) {
 function readApp(root, changes = {}) {
   const { read, code, folders, sql } = sources(root, changes);
   const problems = [];
-  const words = JSON.parse(read('docs/architecture/map.json'));
+  const words = JSON.parse(read(WORDS));
   const guide = read('docs/architecture.md');
   const layers = JSON.parse(read('docs/architecture/layers.json')).packages;
-
   const about = described(guide, '## Packages and layers', 'Package', 'What it owns');
-  const names = folders('packages');
-  const functions = folders('supabase/functions').filter((name) => !name.startsWith('_'));
-  // The Edge Functions that a part calls: the first argument of each invoke(), a name or a constant.
-  const asks = (part, text) => {
-    const called = [
-      ...text.matchAll(/(?<!functions\.)\binvoke(?:<[^>]*>)?\(\s*(?:'([\w-]+)'|(\w+))/g),
-    ];
-    return unique(
-      called.map(([, name, constant]) => {
-        const to = name ?? new RegExp(`const ${constant} = '([\\w-]+)'`).exec(text)?.[1];
-        if (!functions.includes(to)) {
-          problems.push(`${part} calls "${to ?? constant}", and no Edge Function has that name.`);
-        }
-        return to;
-      }),
-    ).filter((to) => functions.includes(to));
-  };
-  const text = new Map(names.map((name) => [name, code(`packages/${name}/src`)]));
-  const packages = names.map((name) => ({
-    name,
-    layer: layers[name]?.layer,
-    about: about[name],
-    imports: unique(
-      [...text.get(name).matchAll(/from '@kv\/([\w-]+)(?:\/[\w-]+)?'/g)].map(([, to]) => to),
-    ).filter((to) => to !== name),
-    // The kernel's own invoke() is the one that all the others go through.
-    calls: name === 'kernel' ? [] : asks(`packages/${name}`, text.get(name)),
-  }));
-
   const tasks = described(guide, '### Edge Functions', 'Function', 'What it does');
-  const own = new Map(functions.map((name) => [name, code(`supabase/functions/${name}`)]));
-  const edge = functions.map((name) => {
-    const callers = /\bcallers: \[([^\]]*)\]/.exec(own.get(name))?.[1].match(/\w+/g) ?? [];
-    if (!callers.length || callers.some((caller) => !CALLERS[caller])) {
-      problems.push(
-        `supabase/functions/${name} doesn't say who may call it in a way this can read.`,
-      );
+  const table = described(
+    read('docs/integrations.md'),
+    '## Integration status',
+    'Integration',
+    'Used for',
+  );
+
+  const names = folders('packages');
+  const functions = folders(FUNCTIONS).filter((name) => !name.startsWith('_'));
+  /** The Edge Functions that a part calls. */
+  const asks = (part) => {
+    const constants = Object.assign({}, ...part.code.map((c) => c.constants));
+    const called = part.code
+      // The client that every other call goes through.
+      .filter(({ file }) => file !== 'packages/kernel/src/supabase.ts')
+      .flatMap((c) => c.calls)
+      .map(({ name, constant }) => name ?? constants[constant] ?? constant);
+    for (const to of called.filter((name) => !functions.includes(name))) {
+      problems.push(`${part.name} calls "${to}", and no Edge Function has that name.`);
     }
+    const byAddress = part.code
+      .flatMap((c) => c.strings)
+      .flatMap((text) => /\/functions\/v1\/([\w-]+)/.exec(text)?.[1] ?? []);
+    return unique([...called, ...byAddress].filter((name) => functions.includes(name)));
+  };
+
+  const packages = names.map((name) => {
+    const part = { name: `packages/${name}`, code: code(`packages/${name}/src`) };
+    const imports = part.code.flatMap((c) => c.imports);
     return {
       name,
-      about: tasks[name],
-      callers,
-      calls: asks(name, own.get(name)),
+      part,
+      layer: layers[name]?.layer,
+      about: about[name],
+      imports: unique(imports.flatMap((to) => /^@kv\/([\w-]+)/.exec(to)?.[1] ?? [])).filter(
+        (to) => to !== name,
+      ),
+      calls: asks(part),
     };
   });
-
-  const timed = jobs(sql, functions, problems).map((job) => ({
+  const screens = { name: 'apps/mobile', code: code('apps/mobile') };
+  const edge = functions.map((name) => {
+    const part = { name, code: code(`${FUNCTIONS}/${name}`) };
+    const callers =
+      part.code.find(({ file }) => file === `${FUNCTIONS}/${name}/handler.ts`)?.callers ?? [];
+    if (!callers.length || callers.some((caller) => !CALLERS[caller])) {
+      problems.push(
+        `${FUNCTIONS}/${name}/handler.ts has to say who may call it, as callers: ['cron', 'service'].`,
+      );
+    }
+    return { name, part, about: tasks[name], callers, calls: asks(part) };
+  });
+  const posting = posts(sql, functions);
+  const timed = jobs(sql, posting, problems).map((job) => ({
     ...job,
     about: words.jobs[job.name],
   }));
-  const schemas = unique(
-    [...sql.matchAll(/create schema (?:if not exists )?([a-z_]+)/gi)].map(([, s]) => s),
-  );
-
-  const photos = buckets(sql, problems);
-
-  const parts = new Set([...functions, ...names.map((name) => `packages/${name}`), 'apps/mobile']);
-  const services = Object.entries(words.services).map(([name, service]) => ({ name, ...service }));
-  for (const service of services) {
-    for (const user of service.usedBy.filter((part) => !parts.has(part))) {
-      problems.push(
-        `docs/architecture/map.json: "${service.name}" is used by "${user}", which isn't there.`,
-      );
-    }
-  }
-  // A function's own code, and the shared files that it imports.
-  const shared = (file) => code('supabase/functions/_shared', `${file}.ts`);
-  const withShared = (name) => {
-    const seen = new Map();
-    const add = (content, pattern) => {
-      for (const [, file] of content.matchAll(pattern)) {
-        if (seen.has(file)) continue;
-        seen.set(file, shared(file));
-        add(seen.get(file), /from '\.\/([\w-]+)\.ts'/g);
-      }
-    };
-    add(own.get(name), /from '\.\.\/_shared\/([\w-]+)\.ts'/g);
-    return [own.get(name), ...seen.values()].join('\n');
-  };
-  const screens = code('apps/mobile');
-  const everything = [
-    ...functions.map((name) => [name, withShared(name)]),
-    ...names.map((name) => [`packages/${name}`, text.get(name)]),
-    ['apps/mobile', screens],
-  ];
-  const WORDS = 'docs/architecture/map.json';
-  const links = words.links ?? {};
-  const reached = new Set();
-  for (const [part, content] of everything) {
-    for (const [, host] of content.matchAll(/https?:\/\/([\w-]+(?:\.[\w-]+)+)/g)) {
-      if (NOT_REAL.test(host)) continue;
-      reached.add(host);
-      const service = services.find((s) => s.hosts?.includes(host));
-      if (!service && !links[host]) {
-        problems.push(`${part} has the address ${host}. Name its service in ${WORDS}.`);
-      } else if (service && !service.usedBy.includes(part)) {
-        problems.push(`${WORDS}: "${service.name}" doesn't say that ${part} uses it.`);
-      }
-    }
-  }
-  for (const host of [...services.flatMap((s) => s.hosts ?? []), ...Object.keys(links)]) {
-    if (!reached.has(host)) problems.push(`${WORDS}: no code has the address ${host}.`);
-  }
+  const others = [...posting]
+    .filter(([name]) => !timed.some((job) => job.sql === name))
+    .map(([name, calls]) => ({ name, calls, about: words.database[name] }))
+    .sort((a, b) => order(a.name, b.name));
+  const parts = [...edge.map((f) => f.part), screens, ...packages.map((p) => p.part)];
+  const services = outside(parts, table, words, problems);
 
   const compare = (kind, there, told, where) => {
-    for (const name of there.filter((n) => !told[n]))
+    for (const name of there.filter((n) => !told[n])) {
       problems.push(`${kind} ${name} has no words in ${where}.`);
+    }
     for (const name of Object.keys(told).filter((n) => !there.includes(n))) {
       problems.push(`${where} describes the ${kind.toLowerCase()} ${name}, which isn't there.`);
     }
   };
-  compare('Package', names, about, 'docs/architecture.md, "Packages and layers"');
-  compare('Function', functions, tasks, 'docs/architecture.md, "Edge Functions"');
+  compare('Package', names, about, 'the table under "Packages and layers" in docs/architecture.md');
+  compare('Function', functions, tasks, 'the table under "Edge Functions" in docs/architecture.md');
   compare(
     'Job',
     timed.map((job) => job.name),
     words.jobs,
-    'docs/architecture/map.json',
+    WORDS,
+  );
+  compare(
+    'Database function',
+    others.map((other) => other.name),
+    words.database,
+    `${WORDS}, which has to say when it calls ${unique(others.flatMap((o) => o.calls)).join(', ')}`,
   );
   return {
     packages,
-    called: unique([...packages.flatMap((p) => p.calls), ...asks('apps/mobile', screens)]),
+    called: unique([...packages.flatMap((p) => p.calls), ...asks(screens)]),
     functions: edge,
     jobs: timed,
-    schemas,
-    buckets: photos,
+    others,
+    schemas: schemas(sql, problems),
+    buckets: buckets(sql, problems),
     services,
     problems: unique(problems),
   };
@@ -309,8 +429,17 @@ function direct(packages) {
 const id = (kind, name) => `${kind}_${name.replace(/\W/g, '_')}`;
 const inCode = (list) => list.map((name) => `\`${name}\``).join(', ');
 
-function page({ packages, called, functions, jobs: timed, schemas, buckets: photos, services }) {
-  const modules = schemas.filter((name) => !['api', 'kernel', 'ops'].includes(name));
+function page({
+  packages,
+  called,
+  functions,
+  jobs: timed,
+  others,
+  schemas: all,
+  buckets: photos,
+  services,
+}) {
+  const modules = all.filter((name) => !['api', 'kernel', 'ops'].includes(name));
   const usedBy = (part) => services.filter((s) => s.usedBy.includes(part)).map((s) => s.name);
   const appServices = services.filter((s) =>
     s.usedBy.some((part) => /^(apps|packages)\//.test(part)),
@@ -331,7 +460,7 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
       f.calls.length ||
       usedBy(f.name).length ||
       called.includes(f.name) ||
-      timed.some((job) => job.calls.includes(f.name)) ||
+      [...timed, ...others].some((job) => job.calls.includes(f.name)) ||
       functions.some((other) => other.calls.includes(f.name)),
   );
   const alone = functions.filter((f) => !linked.includes(f)).map((f) => f.name);
@@ -350,7 +479,7 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     `    app["The app: screens"] --> packages["${packages.length} packages"]`,
     '  end',
     '  subgraph supabase["Supabase"]',
-    '    api["api: the only way in for the app"]',
+    '    api["api: the only schema the app can reach"]',
     `    modules[("${modules.join(', ')}")]`,
     '    shared[("kernel: settings, events, job records<br/>ops: health checks, service goals")]',
     `    photos[["Photo storage: ${photos.map((b) => b.name).join(', ')}"]]`,
@@ -364,7 +493,7 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     '  packages -->|photos| photos',
     '  packages --> auth',
     `  packages -->|calls ${called.length}| functions`,
-    '  packages --> appside',
+    '  client --> appside',
     '  api --> modules',
     '  modules --> shared',
     '  jobs -->|housekeeping in SQL| modules',
@@ -376,7 +505,7 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     '',
     '## The packages',
     '',
-    `An arrow means "imports". Every package can also import the foundation, and those arrows are left out, like the ones that follow from others. The table has them all, and [Layer map](layers.md) has the rule.`,
+    `An arrow means "imports". Every feature also builds on the foundation: one arrow stands for all of those. Arrows that follow from others are left out. The table has them all, and [Layer map](layers.md) has the rule.`,
     '',
     '```mermaid',
     'flowchart BT',
@@ -401,17 +530,19 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     '',
     '## Work in the background',
     '',
-    `Timed jobs start most Edge Functions, and the app calls some.${alone.length ? ` Nothing in this repository calls ${inCode(alone)}, so the diagram leaves them out.` : ''}`,
+    `Timed jobs start most Edge Functions, and the app calls some.${alone.length ? ` Neither calls ${inCode(alone).replaceAll(', ', ' or ')}, so the diagram leaves them out.` : ''}`,
     '',
     '```mermaid',
     'flowchart LR',
     ...timed
       .filter((job) => job.calls.length)
       .map((job) => `  ${id('j', job.name)}{{"${job.name}<br/>${when(job.when)}"}}`),
+    ...others.map((o) => `  ${id('o', o.name)}[/"${o.name}"/]`),
     ...linked.map((f) => `  ${id('f', f.name)}["${f.name}"]`),
     ...fnServices.map((s) => `  ${id('s', s.name)}(["${s.name}"])`),
     ...(called.length ? ['  app(["The app"])'] : []),
     ...timed.flatMap((job) => job.calls.map((to) => `  ${id('j', job.name)} --> ${id('f', to)}`)),
+    ...others.flatMap((o) => o.calls.map((to) => `  ${id('o', o.name)} --> ${id('f', to)}`)),
     ...called.map((to) => `  app --> ${id('f', to)}`),
     ...functions.flatMap((f) => f.calls.map((to) => `  ${id('f', f.name)} --> ${id('f', to)}`)),
     ...fnServices.flatMap((s) =>
@@ -436,6 +567,9 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     ),
     '',
     `${timed.length - sqlOnly.length} jobs call an Edge Function, and ${sqlOnly.length} stay in the database.`,
+    ...others.map(
+      (o) => `\`${o.name}\` in the database also calls ${inCode(o.calls)}: ${o.about}.`,
+    ),
     '',
     '## The database and photos',
     '',
@@ -449,13 +583,13 @@ function page({ packages, called, functions, jobs: timed, schemas, buckets: phot
     '',
     '## Outside services',
     '',
+    'An address that comes from a setting shows here only when `map.json` names who uses it. For what each service receives and whether it is on, see [Integrations](../integrations.md).',
+    '',
     '| Service | What for | Used by |',
     '| --- | --- | --- |',
-    ...[...services]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((s) => `| ${s.name} | ${s.what} | ${inCode(s.usedBy)} |`),
-    '',
-    'Whether each one is turned on is in [Integrations](../integrations.md).',
+    ...services.map(
+      (s) => `| [${s.name}](../integrations.md${s.anchor}) | ${s.what} | ${inCode(s.usedBy)} |`,
+    ),
     '',
   ];
   return lines.join('\n');

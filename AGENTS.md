@@ -101,7 +101,7 @@ Production lines (`apps/`, `packages/`, `supabase/`, excluding generated files a
 | `npm run lint:db` | Every `kv:` refusal has a pgTAP test; every paged list has a query-plan test (part of `npm run lint`) |
 | `npm run db:up` | A local database with every migration, for ad-hoc queries and single pgTAP files |
 | `npm run types:gen` | `database.types.ts` and `docs/security/access-rules.md` (who can see and do what) from the branch's migrations, on this machine (no Docker needed); `pr-ready` checks both. `types:pull` takes the types from the branch's CI `db` job instead. Never edit either file by hand |
-| `npm run map` | `docs/architecture/map.md`, the whole app on one page, from the code. A new package or Edge Function needs a row in `docs/architecture.md`; a new timed job or outside service, an entry in `docs/architecture/map.json`. `npm test` fails until then |
+| `npm run map` | `docs/architecture/map.md`, the whole app on one page, from the code. A new package or Edge Function needs a row in `docs/architecture.md`, an outside service a row in `docs/integrations.md`, and a timed job or a service's signs an entry in `docs/architecture/map.json`. It says what is missing, and `npm test` fails until then |
 
 `docs/testing.md` lists every check and its CI job.
 
