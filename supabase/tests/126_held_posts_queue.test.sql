@@ -5,38 +5,32 @@ select plan(64);
 -- The events here are years ahead.
 update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.post(account uuid, body text, grp uuid default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L, "group" => %L)', actors.actor_of(account), body, grp)) $$;
 create function pg_temp.comment(account uuid, post uuid, body text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(post => %L, text => %L, acting_as => %L)',
     post, body, actors.actor_of(account))) $$;
 create function pg_temp.edit(account uuid, post uuid, body text, lang text default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select state from api.edit_post(post => %L, text => %L, content_language => %L)',
     post, body, lang)) $$;
 create function pg_temp.act(account uuid, id uuid, action text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.act(%L, %L, ''A note'')::text', jsonb_build_object('case_id', id), action)) $$;
 -- Restore as the case screen does: `seen` is the newest evidence the moderator read.
 create function pg_temp.newest(id uuid) returns text language sql as $$
   select max(taken_at)::text from moderation.evidence where case_id = id $$;
 create function pg_temp.restore(account uuid, id uuid, seen text) returns text language sql as $$
-  select pg_temp.as_account(account, format('select api.act(%L, ''restore'', ''A note'')::text',
+  select tests.as_account(account, format('select api.act(%L, ''restore'', ''A note'')::text',
     jsonb_build_object('case_id', id, 'seen', seen))) $$;
 create function pg_temp.queue(account uuid, kind text, scope uuid default null) returns text
 language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(case_id::text, '' '' order by opened_at, case_id), '''')
      from api.list_queue(%L, %L)', kind, scope)) $$;
 create function pg_temp.case_of(id uuid) returns uuid language sql as $$
@@ -52,7 +46,7 @@ create function pg_temp.state(id uuid) returns text language sql as $$
     select post_id as x, state, hold_reason from content.posts
     union all select comment_id, state, hold_reason from content.comments) q where x = id $$;
 create function pg_temp.sees(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(unavailable, ''post'') from api.get_post(%L)', post)) $$;
 -- post.published or comment.created about one subject, as state:recipients, oldest first.
 create function pg_temp.events(kind text, key text, subject uuid) returns text language sql as $$
@@ -95,7 +89,7 @@ select is(pg_temp.edit(:'a_id', :'h_id', 'Clean words now'), 'held', 'an edit ke
 select is(pg_temp.cases(:'h_id'), '1:Some zzheld words|Clean words now',
   'the same case gets the new text');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select api.get_case(%L) #>> ''{evidence,-1,snapshot,text}''', pg_temp.case_of(:'h_id'))),
   'Clean words now', 'as its last evidence');
 select is(pg_temp.edit(:'a_id', :'h_id', 'Clean words now'), 'held', 'an edit that changes nothing');
@@ -159,14 +153,14 @@ select ok(pg_temp.act(:'o_id', pg_temp.case_of(:'gp_id'), 'restore') ~ '^\d+$',
 select is(pg_temp.state(:'gp_id'), '(published,)', 'as a moderator can');
 
 -- An event ---------------------------------------------------------------------------------
-select pg_temp.as_account(:'a_id', format('select post_id::text from api.create_event(%L)',
+select tests.as_account(:'a_id', format('select post_id::text from api.create_event(%L)',
   '{"title": "Supper", "description": "Bring zzheld rice", "starts_at": "2031-01-11T12:00:00Z",
     "time_zone": "America/Chicago", "mode": "in_person", "place": "The hall",
     "content_language": "en"}'::jsonb)) as id \gset ev_
 select is(pg_temp.cases(:'ev_id'), E'1:Supper\nBring zzheld rice\nThe hall',
   'a held event''s case holds its title, description and place');
 select event_id as id from events.events where post_id = :'ev_id' \gset e_
-select is(pg_temp.as_account(:'a_id', format(
+select is(tests.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"description": "Bring beans"}'')',
     :'e_id')), 'held',
   'a change to the description alone keeps it held');
@@ -174,10 +168,10 @@ select is(pg_temp.cases(:'ev_id'),
   E'1:Supper\nBring zzheld rice\nThe hall|Supper\nBring beans\nThe hall',
   'and the case gets the new text');
 
-select is(pg_temp.as_account(:'a_id', format(
+select is(tests.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"mode": "online", "online_url": "https://example.com/a"}'')', :'e_id')),
   'held', 'the event moves online');
-select is(pg_temp.as_account(:'a_id', format(
+select is(tests.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"online_url": "https://example.com/new"}'')', :'e_id')),
   'held', 'and then only its link changes');
 select ok(pg_temp.cases(:'ev_id') like '%https://example.com/new', 'which reaches the case too');
@@ -186,18 +180,18 @@ select ok(pg_temp.cases(:'ev_id') like '%https://example.com/new', 'which reache
 insert into actors.actors (kind) values ('page') returning actor_id as pg \gset
 insert into actors.pages (actor_id, name, claimed) values (:'pg', 'Porch Radio', true);
 insert into actors.page_roles (page_actor_id, account_id) values (:'pg', :'a_id'), (:'pg', :'v_id');
-select pg_temp.as_account(:'a_id', format('select post_id::text from api.create_event(%L)',
+select tests.as_account(:'a_id', format('select post_id::text from api.create_event(%L)',
   jsonb_build_object('title', 'On air', 'starts_at', '2031-02-11T12:00:00Z', 'acting_as', :'pg',
     'time_zone', 'America/Chicago', 'mode', 'in_person', 'place', 'The porch',
     'content_language', 'en'))) as id \gset pe_
 select event_id as id from events.events where post_id = :'pe_id' \gset pe_ev_
-select is(pg_temp.as_account(:'v_id', format(
+select is(tests.as_account(:'v_id', format(
     'select state from api.update_event(%L, ''{"title": "zzheld on air"}'')', :'pe_ev_id')), 'held',
   'another manager''s edit holds the event');
 select is(pg_temp.cases(:'pe_id'), E'1:zzheld on air\nThe porch',
   'and the case has the text, though that manager can''t read the held post');
 select ok(pg_temp.act(:'m_id', pg_temp.case_of(:'pe_id'), 'hide') ~ '^\d+$', 'hidden,');
-select is(pg_temp.as_account(:'a_id', format(
+select is(tests.as_account(:'a_id', format(
     'select state from api.update_event(%L, ''{"title": "Still zzheld"}'')', :'pe_ev_id')), 'held',
   'then edited by its author');
 select ok(pg_temp.cases(:'pe_id') like E'1:%|Still zzheld\nThe porch', 'it is in the queue with its text');
@@ -207,7 +201,7 @@ create function pg_temp.pass(id uuid, body text) returns text language sql as $$
   select moderation.record_screening('post', id, moderation.text_hash(body), '{"outcome": "pass"}') $$;
 select tests.make_member() as id \gset w_
 select pg_temp.post(:'w_id', 'Before a warning') as id \gset r_
-select pg_temp.as_account(:'v_id', format('select api.report(''post'', %L, ''spam'')::text', :'r_id')) as _ \gset
+select tests.as_account(:'v_id', format('select api.report(''post'', %L, ''spam'')::text', :'r_id')) as _ \gset
 insert into moderation.sanctions (account_id, kind) values (:'w_id', 'warning');
 select pg_temp.post(:'w_id', 'After a warning') as id \gset w1_
 select is(array[pg_temp.state(:'w1_id'), pg_temp.cases(:'w1_id')],

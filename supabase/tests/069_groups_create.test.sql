@@ -5,24 +5,10 @@
 begin;
 select plan(39);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 -- What can_create_group says: allowed, reason, my active days, days needed.
 create function pg_temp.can(account uuid) returns text
 language sql as $$
-  select pg_temp.as_account(account,
+  select tests.as_account(account,
     'select row(allowed, reason, active_days, required_days)::text from api.can_create_group()')
 $$;
 
@@ -31,7 +17,7 @@ create function pg_temp.make(account uuid, name text, description text default n
                              photo uuid default null, visibility text default 'public',
                              join_policy text default 'open') returns text
 language sql as $$
-  select pg_temp.as_account(account, format('select api.create_group(%L, %L, %L, %L, %L)',
+  select tests.as_account(account, format('select api.create_group(%L, %L, %L, %L, %L)',
     name, description, photo, visibility, join_policy))
 $$;
 
@@ -128,7 +114,7 @@ select is(
   (select string_agg(role || ':' || (actor_id = actors.actor_of(:'d30_id'))::text, ',')
    from groups.memberships where group_id = :'new_id'::uuid),
   'owner:true', 'the creator''s actor is its one member, the owner');
-select is(pg_temp.as_account(:'d30_id', format(
+select is(tests.as_account(:'d30_id', format(
     'select row(member_count, my_role, may_leave)::text from api.group_view(%L)', :'new_id')),
   '(1,owner,f)', 'the group page counts one member and shows me as owner');
 select is(
@@ -196,12 +182,12 @@ where key = 'moderation.limit_group_standard';
 
 -- Who may call ----------------------------------------------------------------------
 select is(pg_temp.make(:'gate_id', 'Gate Club') || '|' ||
-  pg_temp.as_account(:'gate_id', 'select allowed::text from api.can_create_group()'),
+  tests.as_account(:'gate_id', 'select allowed::text from api.can_create_group()'),
   'kv:not_active|kv:not_active', 'an account still in the gate is refused by both');
-select is(pg_temp.as_account(:'d30_id', format(
+select is(tests.as_account(:'d30_id', format(
     'select groups.create_group(%L, ''X'', null, null, ''public'', ''open'')', :'d30_id')),
   'permission denied for function create_group', 'members cannot call the module function');
-select is(pg_temp.as_account(:'d30_id', format(
+select is(tests.as_account(:'d30_id', format(
     'select allowed::text from groups.can_create_group(%L)', :'d30_id')),
   'permission denied for function can_create_group', 'nor the eligibility check directly');
 

@@ -2,23 +2,9 @@
 begin;
 select plan(47);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.post(account uuid, acting_as uuid, body text, grp uuid default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
        text => %L, "group" => %L)', acting_as, body, grp))
 $$;
@@ -26,14 +12,14 @@ $$;
 -- An edit's (state, reason), or the error.
 create function pg_temp.edit(account uuid, post uuid, body text, lang text default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(state, reason)::text from api.edit_post(post => %L, text => %L,
        content_language => %L)', post, body, lang))
 $$;
 
 -- The revisions a caller gets, as (revision, text, language) rows, or the error.
 create function pg_temp.revs(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(row(revision, text, content_language)::text, '';''
        order by revision), ''none'') from api.get_revisions(%L)', post))
 $$;
@@ -72,7 +58,7 @@ select is(
    where post_id = :'post_id'),
   '(1,"Helo everyone",en)', 'the previous text is kept as revision 1');
 select is(
-  pg_temp.as_account(:'m_id', format(
+  tests.as_account(:'m_id', format(
     'select row(text, edited_at is not null)::text from api.get_post(%L)', :'post_id')),
   '("Hello everyone",t)', 'readers get the new text and an edited time');
 select is(
@@ -106,11 +92,11 @@ insert into media.media (media_id, owner_account_id, purpose, bucket, path, widt
 select id, :'a_id', 'post', 'posts', :'a_id' || '/' || id, 10, 10, 100
 from (select gen_random_uuid() as id) g
 returning media_id as id \gset photo_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''Look at this'', photo_ids => array[%L]::uuid[])', :'aa_id', :'photo_id'))
   as id \gset picpost_
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select post_id::text from api.create_post(acting_as => %L, content_language => ''en'',
      text => ''Read this'', link => ''https://example.org/a'')', :'aa_id')) as id \gset linkpost_
 select is(
@@ -149,9 +135,9 @@ select pg_temp.post(:'a_id', :'aa_id', 'Second post') as id \gset held_
 select is(pg_temp.edit(:'a_id', :'held_id', 'zzheld words'), '(held,held_term)',
   'a held term holds the edited post and says why');
 select is(
-  array[pg_temp.as_account(:'m_id', format(
+  array[tests.as_account(:'m_id', format(
           'select coalesce(unavailable, ''post'') from api.get_post(%L)', :'held_id')),
-        pg_temp.as_account(:'a_id', format(
+        tests.as_account(:'a_id', format(
           'select coalesce(unavailable, ''post'') from api.get_post(%L)', :'held_id'))],
   array['gone', 'post'], 'a held edit is visible to its author only');
 select is(pg_temp.edit(:'a_id', :'held_id', 'Clean words'), '(held,)',
@@ -159,7 +145,7 @@ select is(pg_temp.edit(:'a_id', :'held_id', 'Clean words'), '(held,)',
 
 -- Evidence ---------------------------------------------------------------------------------
 select pg_temp.post(:'a_id', :'aa_id', 'Reported words') as id \gset rep_
-select pg_temp.as_account(:'m_id', format(
+select tests.as_account(:'m_id', format(
   'select ''ok'' from (select api.report(''post'', %L, ''spam'')) x', :'rep_id')) as done \gset
 select pg_temp.edit(:'a_id', :'rep_id', 'Changed words') as done \gset
 select is(
@@ -174,7 +160,7 @@ select is(pg_temp.revs(:'d_id', :'post_id'),
 select is(
   array[pg_temp.revs(:'m_id', :'post_id'), pg_temp.revs(:'a_id', :'post_id')],
   array['kv:forbidden', 'kv:forbidden'], 'a member, the author included, cannot');
-select is(pg_temp.as_account(:'m_id', 'select count(*)::text from content.post_revisions'),
+select is(tests.as_account(:'m_id', 'select count(*)::text from content.post_revisions'),
   'permission denied for table post_revisions', 'nor read the table itself');
 select is(pg_temp.revs(:'d_id', gen_random_uuid()), 'kv:not_found',
   'a moderator asking about no post gets not_found');
@@ -244,7 +230,7 @@ select is(
   array['kv:not_found', 'kv:not_found'],
   'a hidden post cannot be edited, even changing nothing');
 delete from moderation.hidden_subjects where subject_id = :'post_id';
-select pg_temp.as_account(:'a_id', format(
+select tests.as_account(:'a_id', format(
   'select ''ok'' from (select api.delete_post(%L)) x', :'held_id')) as done \gset
 select is(
   array[pg_temp.edit(:'a_id', :'held_id', 'Back'), pg_temp.edit(:'a_id', :'held_id', 'Clean words')],

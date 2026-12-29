@@ -2,20 +2,6 @@
 begin;
 select plan(34);
 
-create function pg_temp.as_account(account uuid, sql text) returns text
-language plpgsql as $$
-declare
-  result text;
-begin
-  perform tests.set_member(account);
-  execute sql into result;
-  perform tests.reset_role();
-  return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
-end $$;
-
 create function pg_temp.as_service(sql text) returns text
 language plpgsql as $$
 declare
@@ -48,7 +34,7 @@ end $$;
 
 -- What request_link_preview gives a member: (cached, title, image, site), or the error.
 create function pg_temp.request(account uuid, link text) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select row(cached, title, image_url, site_name)::text from api.request_link_preview(%L)',
     link))
 $$;
@@ -91,7 +77,7 @@ select is(pg_temp.request(:'g_id', 'https://example.com/a'), 'kv:not_active',
 select is(pg_temp.request(:'m_id', 'https://example.com/a'), '(f,,,)',
   'a link never fetched is a miss');
 select is(
-  pg_temp.as_account(:'m_id', $q$select row(timeout_ms, max_bytes, max_redirects)::text
+  tests.as_account(:'m_id', $q$select row(timeout_ms, max_bytes, max_redirects)::text
     from api.request_link_preview('https://example.com/a')$q$),
   '(4000,1048576,3)', 'a miss carries the fetch limits from config');
 select is(pg_temp.request(:'m_id', 'ftp://example.com/a'), 'kv:invalid',
@@ -160,7 +146,7 @@ values (actors.actor_of(:'r_id'), :'r_id', 'new', 'en', 'https://example.com/nev
 returning post_id as bare \gset
 
 create function pg_temp.titles(account uuid, post uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select concat_ws(''/'', coalesce((select link_title from api.get_post(%1$L)), ''-''),
        coalesce((select link_title from api.get_timeline(''everyone'') where post_id = %1$L), ''-''))',
     post))

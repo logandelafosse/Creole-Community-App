@@ -2,19 +2,13 @@
 begin;
 select plan(29);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.call(account uuid, fn text, id uuid) returns text language sql as $$
-  select pg_temp.as_account(account, format('select ''ok'' from (select api.%I(%L)) x', fn, id)) $$;
+  select tests.as_account(account, format('select ''ok'' from (select api.%I(%L)) x', fn, id)) $$;
 create function pg_temp.post(account uuid) returns uuid language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select post_id::text from api.create_post(%L, ''en'', ''Hello'')', actors.actor_of(account)))::uuid $$;
 create function pg_temp.comment(account uuid, post uuid) returns uuid language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select comment_id::text from api.add_comment(%L, ''Hi'', %L)', post, actors.actor_of(account)))::uuid $$;
 create function pg_temp.edge(rel regclass, x uuid, y uuid) returns boolean language plpgsql as $$
 declare found boolean;
@@ -43,14 +37,14 @@ select pg_temp.call(:'s_id', 'follow', actors.actor_of(:'a_id')) as _ \gset
 select pg_temp.post(:'s_id') as id \gset sp_
 select pg_temp.post(:'a_id') as id \gset ap_
 select pg_temp.comment(:'s_id', :'ap_id') as id \gset sc_
-select pg_temp.as_account(:'s_id', format('select post_id::text from api.create_event(%L)',
+select tests.as_account(:'s_id', format('select post_id::text from api.create_event(%L)',
   jsonb_build_object('title', 'Supper', 'starts_at',
     to_char(now() + interval '3 days', 'YYYY-MM-DD"T"HH24:MI:SSOF'), 'time_zone', 'America/Chicago',
     'mode', 'in_person', 'place', 'The hall', 'content_language', 'en'))) as id \gset se_
-select pg_temp.as_account(:'m_id', format(
+select tests.as_account(:'m_id', format(
   'select api.act(%L, ''suspend'', ''A note'', %L)::text',
   jsonb_build_object('subject_type', 'post', 'subject_id', :'sp_id'), now() + interval '3 days'));
-select pg_temp.as_account(:'d_id', 'select api.request_deletion()::text') as _ \gset
+select tests.as_account(:'d_id', 'select api.request_deletion()::text') as _ \gset
 select is(array[pg_temp.state(:'s_id'), pg_temp.state(:'d_id')],
   array['suspended', 'deletion_pending'], 'one member is suspended, one is leaving');
 
@@ -79,7 +73,7 @@ select is(pg_temp.call(:'s_id', 'delete_post', :'se_id'), 'kv:invalid', 'nor an 
 select is(pg_temp.call(:'s_id', 'leave', :'own_id'), 'kv:owner_must_hand_over', 'an owner hands over first');
 select is(pg_temp.call(:'s_id', 'block', actors.actor_of(:'s_id')), 'kv:invalid', 'nobody blocks themselves');
 select is(pg_temp.call(:'s_id', 'follow', actors.actor_of(:'a_id')), 'kv:not_active', 'no new follow');
-select is(pg_temp.as_account(:'s_id', 'select count(*)::text from api.get_timeline(''everyone'')'),
+select is(tests.as_account(:'s_id', 'select count(*)::text from api.get_timeline(''everyone'')'),
   'kv:not_active', 'and no reading');
 
 -- Blocking and muting someone who is not active now.
@@ -93,7 +87,7 @@ where account_id = :'s_id';
 update identity.accounts set state_changed_at = now() - interval '4 days' where account_id = :'s_id';
 select moderation.end_suspensions() as _ \gset
 select is(pg_temp.state(:'s_id'), 'active', 'the suspension ends');
-select is(pg_temp.as_account(:'s_id', format('select api.open_direct(%L)::text', actors.actor_of(:'a_id'))),
+select is(tests.as_account(:'s_id', format('select api.open_direct(%L)::text', actors.actor_of(:'a_id'))),
   'kv:not_accepting_messages', 'and the block is there');
 
 -- Others are asked for what they were: active, with the rules accepted.

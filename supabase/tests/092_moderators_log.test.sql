@@ -4,20 +4,14 @@
 begin;
 select plan(55);
 
-create function pg_temp.as_account(account uuid, sql text) returns text language plpgsql as $$
-declare result text;
-begin
-  perform tests.set_member(account); execute sql into result; perform tests.reset_role(); return result;
-exception when others then perform tests.reset_role(); return sqlerrm;
-end $$;
 create function pg_temp.set_role(account uuid, target uuid, role text, granted boolean)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select api.set_role(%L, %L, %L)::text', target, role, granted)) $$;
 -- The action ids on one page of the log, newest first, then the page's cursor.
 create function pg_temp.log(account uuid, filter jsonb, cursor text default null)
 returns text language sql as $$
-  select pg_temp.as_account(account, format(
+  select tests.as_account(account, format(
     'select coalesce(string_agg(action_id::text, '' '' order by action_id desc), '''')
             || '' | '' || coalesce(max(next_cursor), ''-'')
      from api.list_actions(%L, %L)', filter, cursor)) $$;
@@ -118,20 +112,20 @@ delete from moderation.sanctions where account_id = :'ad2_id';
 
 -- Staff and member search ------------------------------------------------------------------
 
-select is(pg_temp.as_account(:'m_id', 'select count(*)::text from api.list_staff()'),
+select is(tests.as_account(:'m_id', 'select count(*)::text from api.list_staff()'),
   'kv:forbidden', 'a moderator cannot list the staff');
 select is(
-  pg_temp.as_account(:'ad_id', format($$
+  tests.as_account(:'ad_id', format($$
     select string_agg(name || ':' || array_to_string(roles, '+'), ' ' order by account_id)
     from api.list_staff() where account_id in (%L, %L)$$, :'ad_id', :'m_id')),
   (select string_agg(v, ' ' order by k) from (values
      (:'ad_id'::uuid, 'Admin Ada:admin'), (:'m_id'::uuid, 'Mod Mo:moderator')) t (k, v)),
   'an admin lists admins and moderators with their roles');
 select is(
-  pg_temp.as_account(:'ad_id', $$select string_agg(name, ' ') from api.list_staff('zydeco')$$),
+  tests.as_account(:'ad_id', $$select string_agg(name, ' ') from api.list_staff('zydeco')$$),
   'Zydeco Yvette', 'an admin finds a member by name');
 select is(
-  pg_temp.as_account(:'ad_id', $$select count(*)::text from api.list_staff('ZYDÉCO')$$), '1',
+  tests.as_account(:'ad_id', $$select count(*)::text from api.list_staff('ZYDÉCO')$$), '1',
   'the search ignores case and accents');
 
 -- The search finds active members only: one Bayou of each other state is left out.
@@ -149,7 +143,7 @@ select set_config('identity.advancing', 'on', true);
 update identity.accounts set access_state = 'pending_rules' where account_id = :'b_gate_id';
 select set_config('identity.advancing', '', true);
 create function pg_temp.bayou(admin uuid, who text) returns text language sql as $$
-  select pg_temp.as_account(admin, format(
+  select tests.as_account(admin, format(
     'select count(*)::text from api.list_staff(''bayou'') where name = %L', 'Bayou ' || who)) $$;
 select is(pg_temp.bayou(:'ad_id', 'Active'), '1', 'the search finds an active member');
 select is(pg_temp.bayou(:'ad_id', 'Suspended'), '0', 'the search leaves out a suspended member');
@@ -157,7 +151,7 @@ select is(pg_temp.bayou(:'ad_id', 'Gate'), '0', 'the search leaves out a member 
 select is(pg_temp.bayou(:'ad_id', 'Leaving'), '0', 'the search leaves out a member whose deletion is pending');
 
 select identity.advance(:'ad2_id', 'suspend');
-select is(pg_temp.as_account(:'ad2_id', 'select count(*)::text from api.list_staff()'),
+select is(tests.as_account(:'ad2_id', 'select count(*)::text from api.list_staff()'),
   'kv:not_active', 'a suspended admin cannot list the staff');
 select identity.advance(:'ad2_id', 'reinstate');
 
@@ -190,7 +184,7 @@ select is(
    where actor_account_id = :'ad_id' and subject_account_id = :'y_id') || ' | -',
   'filtered by moderator and by the account the action is about');
 select is(
-  pg_temp.as_account(:'ad_id', format($$
+  tests.as_account(:'ad_id', format($$
     select note || '/' || by_name || '/' || subject_name
     from api.list_actions(%L) limit 1$$, jsonb_build_object('subject_account', :'z_id'::uuid))),
   'porch note/Mod Mo/Zed Zed',
