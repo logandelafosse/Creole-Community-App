@@ -118,7 +118,7 @@ Reviewers use [REVIEW.md](../REVIEW.md), which lists what blocks a merge. Read i
 These changes need the owner's review:
 
 - Row-level security policies
-- Workflows in `.github/workflows/`, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
+- Workflows in `.github/workflows/`, but for the three that `docs/agents/owner-review.md` names, and the scripts that decide what may merge: the gates and guards in `.agents/scripts/`, `.claude/settings.json`, `scripts/check-*.mjs`, `tools/db/check-*.mjs`, `.gitleaks.toml`, `.gitleaksignore`, `.npmrc`, and the workspaces and commands CI runs from a `package.json`
 - Migrations that already exist
 - The list of functions that may skip `moderation.admit`
 - Sign-in configuration

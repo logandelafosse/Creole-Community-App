@@ -76,6 +76,7 @@ test("Sentry's setup waits for nobody, because it can't reach a project", () => 
   const run = fs.readFileSync(path.join(root, 'tools/hosted/run.mjs'), 'utf8');
   const branch = run.indexOf("} else if (job === 'sentry-check' || job === 'sentry') {");
   const uses = [...run.matchAll(/^.*sentry\/.*$/gm)].filter(([line]) => !/^\s*\/\//.test(line));
+  expect(branch).toBeGreaterThan(0);
   expect(uses).toHaveLength(2);
   for (const use of uses) expect(use.index).toBeGreaterThan(branch);
   // Its jobs run on dev alone, and get Sentry's key and no other.
@@ -92,11 +93,35 @@ test("Sentry's setup waits for nobody, because it can't reach a project", () => 
     [['SENTRY_SETUP_TOKEN'], 1],
   ]);
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/hosted.yml'), 'utf8');
-  for (const [, jobs, secret] of workflow.matchAll(
-    /fromJSON\('(\[.*?\])'\), inputs\.job\) && secrets\.(\w+)/g,
-  )) {
-    expect([secret, /sentry/.test(jobs)]).toEqual([secret, secret === 'SENTRY_SETUP_TOKEN']);
+  const given = workflow.split('\n').filter((line) => /\bsecrets\b/.test(line.replace(/#.*/, '')));
+  expect(given.length).toBeGreaterThan(1);
+  for (const line of given) {
+    const [, jobs, secret] =
+      /^ +\w+: \$\{\{ contains\(fromJSON\('(\[[^']*\])'\), inputs\.job\) && secrets\.(\w+) \|\| '' \}\}$/.exec(
+        line,
+      ) ?? [];
+    expect([line, /sentry/.test(jobs ?? 'sentry')]).toEqual([
+      line,
+      secret === 'SENTRY_SETUP_TOKEN',
+    ]);
   }
+  // Nothing else in the repo loads it.
+  const load = /(import|require|from)\b[^\n]*sentry\/(sync|definition)/;
+  const tracked = spawnSync(
+    'git',
+    ['ls-files', '*.mjs', '*.js', '*.ts', '*.tsx', '*.json', '*.sh', '*.yml'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  ).stdout.trim();
+  const loaders = tracked
+    .split('\n')
+    .filter(
+      (file) => !/^tools\/(sentry|__tests__)\//.test(file) && fs.existsSync(path.join(root, file)),
+    )
+    .filter((file) => load.test(fs.readFileSync(path.join(root, file), 'utf8')));
+  expect(loaders).toEqual(['tools/hosted/run.mjs']);
 });
 
 describe('a workflow that only watches or tries things out', () => {
@@ -157,6 +182,24 @@ describe('a workflow that only watches or tries things out', () => {
       more('  smoke:\n', '  smoke:\n    "environment" : live\n'),
       more('  smoke:\n', '  smoke:\n    runs-on: self-hosted\n'),
       `${smoke}          # \${{ secrets.EXPO_TOKEN }}\n`,
+      more('${{ github.token }}', '"${{ \\x73ecrets.EXPO_TOKEN }}"'),
+      more('${{ github.token }}', '"${{ \\u0073ecrets.EXPO_TOKEN }}"'),
+      more('${{ github.token }}', '"${{ sec\\\n            rets.EXPO_TOKEN }}"'),
+      // A job with a required check's name, or one that runs elsewhere.
+      ...['lint', 'db', 'pr-gates'].map(
+        (name) =>
+          `${smoke}  ${name}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n`,
+      ),
+      more('  smoke:\n', '  smoke:\n    name: lint\n'),
+      more('  smoke:\n', '  smoke:\n    uses: someone/else/.github/workflows/a.yml@main\n'),
+      more('    runs-on: ubuntu-latest\n', '    runs-on: fedora\n'),
+      more('    runs-on: ubuntu-latest\n', '    strategy:\n      matrix:\n        os: [a]\n'),
+      // A queue that it shares with a hosted job.
+      more('group: smoke-${{ github.ref }}', 'group: hosted-live'),
+      more('  smoke:\n', '  smoke:\n    concurrency: hosted-live\n'),
+      more(/^concurrency:\n.*\n.*\n/m.exec(smoke)[0], 'concurrency: { group: hosted-live }\n'),
+      more('  pull_request:\n', '  push:\n'),
+      more('jobs:\n', 'defaults:\n  run:\n    shell: bash\njobs:\n'),
     ]) {
       expect([text?.length, change('smoke', text)]).toEqual([text?.length, [MERGE]]);
     }

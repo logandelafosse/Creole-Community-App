@@ -9,19 +9,59 @@
 const SMALL_WORKFLOWS = /^\.github\/workflows\/(random-failures|smoke|local-stack)\.yml$/;
 
 /**
- * Whether such a workflow can still only read the repo, open issues and send errors to Sentry.
- * `text` is null when the file is gone. Comments count too: GitHub fills in `${{ }}` in some of them.
+ * Whether such a workflow still only reads the repo, opens issues and sends errors to Sentry, on
+ * GitHub's own machines, under its own job names (a check is known by its job's name) and in its own
+ * queue (one queue can stop another workflow's run). Only the parts named here may stand outside the
+ * steps. `text` is null when the file is gone. `workflowProblem` in owner-review.mjs refuses YAML
+ * that this could misread.
  */
 function staysSmall(text) {
   if (text === null) return true;
-  const rights = /^permissions:\n(?: {2}[a-z-]+: (?:read|none)\n)+(?=\S|\n)/m;
-  const more = [
-    /(?<!\bissues): *['"]?write/i,
-    /\bsecrets\b(?!\.SENTRY_DSN\b)/i,
-    /\benvironment['"]?\s*:/i,
-    /pull_request_target|workflow_run|workflow_call|self-hosted/i,
-  ];
-  return text !== undefined && rights.test(text) && !more.some((re) => re.test(text));
+  if (!text) return false;
+  // GitHub fills in `${{ }}` in some comments too, so secrets are looked for in the whole text.
+  const joined = text.replace(/\\\r?\n\s*/g, '');
+  if (/\\[xu]/i.test(text) || /\bsecrets\b(?!\.SENTRY_DSN\b)/i.test(joined)) return false;
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
+    .filter(Boolean);
+  let top;
+  let part;
+  return (
+    ['permissions', 'concurrency', 'jobs'].every((key) => lines.includes(`${key}:`)) &&
+    lines.every((line) => {
+      const [, indent, key, value] = /^( *)([\w-]+): ?(.*)$/.exec(line) ?? [];
+      if (/^\S/.test(line)) {
+        top = key;
+        return (
+          /^(name|on|permissions|concurrency|env|jobs)$/.test(key ?? '') &&
+          (key === 'name' || !value)
+        );
+      }
+      if (top === 'on' && /^ {2}\S/.test(line)) {
+        return /^(schedule|workflow_dispatch|pull_request)$/.test(key ?? '') && !value;
+      }
+      if (top === 'permissions') return /^(read|none)$/.test(value ?? '');
+      if (top === 'concurrency') {
+        return key === 'group'
+          ? /^(random-failures|(smoke|local-stack)-\$\{\{ github\.ref \}\})$/.test(value)
+          : key === 'cancel-in-progress';
+      }
+      if (top !== 'jobs') return true;
+      if (/^ {0,3}\S/.test(line)) {
+        return indent?.length === 2 && !value && /^(look|smoke|report|local-stack)$/.test(key);
+      }
+      if (/^ {4}\S/.test(line)) {
+        part = key;
+        if (key === 'runs-on') return value === 'ubuntu-latest';
+        if (key === 'permissions') return !value;
+        return /^(needs|if|timeout-minutes|env|steps)$/.test(key ?? '');
+      }
+      if (part !== 'permissions') return true;
+      return /^(read|none)$/.test(value ?? '') || (key === 'issues' && value === 'write');
+    })
+  );
 }
 
 export const OWNER_FILES = [

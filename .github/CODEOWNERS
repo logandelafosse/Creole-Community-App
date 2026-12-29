@@ -1,6 +1,10 @@
 # Changes here need the owner's review once branch protection requires it.
 /supabase/migrations/ @logandelafosse
 /.github/workflows/ @logandelafosse
+# These three only watch or try things out (docs/agents/owner-review.md), so they have no owner.
+/.github/workflows/random-failures.yml
+/.github/workflows/smoke.yml
+/.github/workflows/local-stack.yml
 /.agents/scripts/lib/ @logandelafosse
 /.agents/scripts/pr-gates.mjs @logandelafosse
 /.agents/scripts/owner-review.mjs @logandelafosse

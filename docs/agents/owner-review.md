@@ -12,10 +12,10 @@ Most changes merge once the checks are green and a second agent has passed them.
 These don't wait, though they look like it. The reviewer checks them as any other change:
 
 - Sentry's dashboard, monitors and alerts (`tools/sentry/`). Their job gets Sentry's key and nothing else.
-- The workflows `random-failures`, `smoke` and `local-stack`, as long as they only read the repo, open issues and use no secret but Sentry's address. A new workflow waits until he adds it to that list (`SMALL_WORKFLOWS` in `.agents/scripts/lib/protected.mjs`).
+- The workflows `random-failures`, `smoke` and `local-stack`, as long as they only read the repo, open issues and use no secret but Sentry's address. A new job, another machine or another queue makes one wait again. A new workflow waits until he adds it to that list (`SMALL_WORKFLOWS` in `.agents/scripts/lib/protected.mjs`).
 - `tools/local/`, the local stack.
 
-What can reach both dev and live waits, monitoring too: a server function that anyone may call, a hosted job, the app's settings file. When it isn't clear, it waits
+What can reach both dev and live waits, monitoring too: a server function that anyone may call, a hosted job, the app's settings file. When it isn't clear, it waits.
 
 `KINDS` in `.agents/scripts/lib/owner-review.mjs` has the exact patterns. They read file names, SQL statements and [the page of who can see and do what](../security/access-rules.md), which is written from the database: a change waits when a function there loses a check or a refusal, when more people can call it, when a new one that members can call checks nothing, and when a view, a table, a row rule or a trigger changes.
 

@@ -54,4 +54,4 @@ A claim in a PR is backed by a test, a command output, or a screenshot. The gate
 
 The check `owner-review` asks the owner about these (`docs/agents/owner-review.md`). If a change belongs here and `npm run pr-gates` doesn't say so, that is a Major finding: the description needs a line `Owner review: <why>`.
 
-`supabase/migrations/` (existing files), RLS policies, auth configuration, the files in `.agents/scripts/lib/protected.mjs` (workflows, the gates and guards, CI's check scripts, `kernel.invariant_exemptions`, `.agents/pstack.json`, `CODEOWNERS`), and the commands CI runs from a `package.json`.
+`supabase/migrations/` (existing files), RLS policies, auth configuration, the files in `.agents/scripts/lib/protected.mjs` (workflows, but for the three that `docs/agents/owner-review.md` names, the gates and guards, CI's check scripts, `kernel.invariant_exemptions`, `.agents/pstack.json`, `CODEOWNERS`), and the commands CI runs from a `package.json`.
