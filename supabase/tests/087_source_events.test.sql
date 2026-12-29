@@ -2,7 +2,7 @@
 -- page through events.upsert_external, skips past and refused events, and
 -- records a failed fetch in sources.sync_state apart from the feed's outcome.
 begin;
-select plan(25);
+select plan(24);
 -- The events here are years ahead.
 update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
@@ -59,9 +59,9 @@ end $$;
 select tests.make_member() as id \gset m_
 
 -- Setup and privileges ------------------------------------------------------------------------
-select ok(
-  (select config ->> 'events_url' from sources.sources where source_key = 'jou_jordi') ~ '^https://',
-  'the Jou Jordi source names its events feed (placeholder)');
+-- No source has an events feed since 0163.
+update sources.sources set config = config || '{"events_url": "https://example.com/events.ics"}'
+where source_key = 'jou_jordi';
 select is(
   sources.sync_request('jou_jordi') - 'source_key' - 'feed_url' - 'timeout_ms' - 'max_bytes'
     - 'sections',

@@ -184,6 +184,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.sli_report(integer, date)` |
 | `api.store_apple_token(uuid, text)` |
 | `api.sync_events(text, jsonb, text)` |
+| `api.sync_feed(uuid, jsonb, text, text, text, boolean)` |
 | `api.sync_source(text, jsonb, text)` |
 | `api.take_sli_days()` |
 | `api.weekly_report(date)` |
@@ -335,7 +336,10 @@ Only through the app's own views and functions: the API doesn't offer these tabl
 | `ops.expectations` | on |
 | `ops.sli_daily` | on |
 | `ops.slis` | on |
+| `sources.article_versions` | on |
 | `sources.articles` | on |
+| `sources.feed_state` | on |
+| `sources.feeds` | on |
 | `sources.sources` | on |
 | `sources.sync_state` | on |
 
@@ -364,6 +368,8 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `moderation.cases` | `mark_robot_case` | `BEFORE INSERT ON moderation.cases FOR EACH ROW EXECUTE FUNCTION moderation.mark_robot_case()` | on | `2318ec2c` |
 | `moderation.evidence` | `evidence_account` | `BEFORE INSERT ON moderation.evidence FOR EACH ROW EXECUTE FUNCTION moderation.evidence_account()` | on | `cff0d0c1` |
 | `notifications.notifications` | `queue_push` | `AFTER INSERT OR UPDATE OF created_at ON notifications.notifications FOR EACH ROW EXECUTE FUNCTION notifications.queue_push()` | on | `3d8ecb7a` |
+| `sources.feed_state` | `roll_up_feeds` | `AFTER UPDATE OF last_ok_at, last_error ON sources.feed_state FOR EACH ROW EXECUTE FUNCTION sources.on_feed_change()` | on | `cd965ddb` |
+| `sources.feeds` | `roll_up_feeds` | `AFTER INSERT OR DELETE OR UPDATE OF state ON sources.feeds FOR EACH ROW EXECUTE FUNCTION sources.on_feed_change()` | on | `cd965ddb` |
 
 ## Functions behind the API that members' own rights can run
 
@@ -578,6 +584,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.submit_claim(uuid, text, uuid[])` | `actors.submit_claim`, `auth.uid x2`, `kv:unauthenticated` |
 | `api.suggestions_due()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.sync_events(text, jsonb, text)` | `sources.record_events` |
+| `api.sync_feed(uuid, jsonb, text, text, text, boolean)` | `sources.record_feed_sync` |
 | `api.sync_source(text, jsonb, text)` | `sources.record_sync` |
 | `api.take_sli_days()` | none |
 | `api.touch_active_day()` | `auth.uid`, `kv:forbidden`, `kv:not_found`, `kv:unauthenticated` |
@@ -635,6 +642,8 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `content.save_link_preview(text, text, text, text)` | `content.is_link x2`, `kv:invalid` |
 | `content.screening_backlog(interval, integer)` | none |
 | `content.shareable(uuid)` | none |
+| `content.switch_subject_in_feed(uuid, text, uuid, boolean)` | none |
+| `content.switch_subject_language(uuid, text, uuid, text)` | none |
 | `content.target_open_to(uuid, text, uuid)` | `content.comment_visible_to`, `content.visible_to` |
 | `content.url_hash(text)` | none |
 | `content.visible_comment_count(uuid, uuid)` | `actors.actor_of`, `content.visible_to`, `graph.hidden_between`, `groups.sees_past_block`, `moderation.is_hidden('profile')` |
@@ -951,18 +960,31 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `ops.weekly_report(date)` | `identity.is_robot x4` |
 | `ops.worst(text, text)` | none |
 | `ops.worst_part(ops.part[])` | none |
+| `sources.claim_feeds(integer)` | none |
+| `sources.due_feeds(integer)` | none |
 | `sources.due_sources()` | none |
+| `sources.feed_request(uuid)` | none |
 | `sources.import_reason(text)` | none |
 | `sources.import_request(text)` | none |
 | `sources.import_row_text(jsonb, text)` | none |
 | `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
+| `sources.on_feed_change()` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
+| `sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean)` | `kv:invalid` |
+| `sources.record_feed_sync(uuid, jsonb, text, text, text, boolean)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
 | `sources.record_import(text, jsonb, text)` | `library.upsert_resource('title', 'type', 'description', 'url', 'image_url')`, `kv:invalid x3`, `kv:not_found` |
+| `sources.record_missing(sources.feeds, uuid, text[])` | none |
 | `sources.record_sync(text, jsonb, text)` | `sources.ingest_articles`, `kv:not_found` |
+| `sources.refresh_story(uuid)` | none |
+| `sources.register_feed(text, text, text, text, text, text, boolean, integer, integer)` | `kv:invalid` |
 | `sources.register_source(text, uuid, text, jsonb)` | `kv:invalid x2` |
+| `sources.roll_up_feeds(text)` | none |
 | `sources.row_contact(jsonb)` | none |
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |
 | `sources.start_import(text)` | `kv:not_found` |
+| `sources.story_preview(uuid)` | none |
+| `sources.switch_feed(uuid, text)` | `kv:has_old_articles`, `kv:invalid`, `kv:not_found` |
 | `sources.sync_request(text)` | none |
 | `sources.sync_tick()` | none |
+| `sources.withdraw_story(uuid)` | `kv:not_found` |

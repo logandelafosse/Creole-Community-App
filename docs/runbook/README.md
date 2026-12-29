@@ -28,15 +28,15 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `job_robot_post`, `job_robot_photo`, `job_robot_comment`, `job_robot_message`, `job_robot_going`, `job_robot_report`, `job_robot_join_group` | Whether our robots can post, send a photo, comment, message, go to an event, report and join (once a day, and after an update) | 1 failed try, or 26 h without one | 2 failed tries in a row, or 50 h | ticket | [robot-check.md](robot-check.md) |
 | `job_robot_leak` | Whether a block between two robots hides them from each other | 2 h 35 min without a look | any, or 2 h 50 min without a look | page | [robot-check.md](robot-check.md) |
 | `job_events_reminders` | Not checked yet (`skip`): it records a run only when it reminds someone, always `ok`, and when it raises it leaves no row, so no row can show it failing | | | ticket | [job-failure.md](job-failure.md) |
-| `sync_sources` | `sources.sync_state` for Jou Jòrdi's feed and the Nouzòt import | a failed run, a feed never synced, or no good feed run in 3 intervals (90 min) | no good run in 6 intervals (3 h) after a failure (feeds: no good run in 6 intervals) | ticket | [sync-failure.md](sync-failure.md) |
+| `sync_sources` | `sources.sync_state` for Jou Jòrdi's feeds and the Nouzòt import | a failed run, no feed on, an active feed not read yet, or no good read of one in 3 intervals (3 h) | no good read of an active feed in 6 intervals (6 h), counted from when it was switched on if it has had none; the import: a failed run and no good one in 6 intervals | ticket | [sync-failure.md](sync-failure.md) |
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
 | `moderation_cases` | Open moderation cases | 12 h old | 24 h old | ticket | [moderation-queue.md](moderation-queue.md) |
 | `feedback_unsent` | Feedback items admitted but not yet filed as an issue (`feedback.submissions`, state `pending`) | 10 min old | 1 h old | ticket | [feedback.md](feedback.md) |
 | `feedback_unerased` | A deleted account's feedback issues not yet erased in the private repo (`feedback.erasures`, not done) | 26 h old | 2 days old | ticket | [feedback.md](feedback.md#erasing-feedback-when-an-account-is-deleted) |
 
-A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the never-synced feed as `warn`.
+A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the feeds, all still off, as `warn`.
 
-The thresholds are the monitoring plan's starting values (monitoring plan v2, sections 3.6, 3.7, 3.11 to 3.13). Change one with a new migration that updates its `ops.expectations` row. The sync row leaves its thresholds empty, so they follow `sources.sync_interval_minutes` in `kernel.config` (3 times to warn, 6 times to fail; 90 min and 3 h with the 30-minute placeholder).
+The thresholds are the monitoring plan's starting values (monitoring plan v2, sections 3.6, 3.7, 3.11 to 3.13). Change one with a new migration that updates its `ops.expectations` row. The sync row leaves its thresholds empty, so they follow `sources.sync_interval_minutes` in `kernel.config` (3 times to warn, 6 times to fail; 3 h and 6 h with its 60 minutes).
 
 **Levels.** A `fail` at page level reaches the phone at any hour. A `fail` at ticket level goes to mail. A `warn` is not sent.
 
@@ -70,5 +70,6 @@ Tasks:
 - [Rotating secrets](rotate-secrets.md)
 - [SLO report](slo-report.md)
 - [Re-running a sync or an import](rerun-import.md)
+- [News feeds: switch on or off, check, add a publisher](news-feeds.md)
 - [Pausing sign-ups](pause-sign-ups.md)
 - [Weekly report](weekly-report.md)

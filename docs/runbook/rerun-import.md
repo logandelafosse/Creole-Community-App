@@ -15,8 +15,8 @@ Owner: Logan.
 
 Re-running is safe: rows are matched by the export's own ids.
 
-## Jou Jòrdi's feed (each 30 minutes by default)
+## Jou Jòrdi's feeds (hourly)
 
-To fetch now instead of waiting: `update sources.sync_state set last_run_at = null where source_key = 'jou_jordi';` The next minute's tick (`kv-sources-sync`) fetches it. Articles are matched by their feed id, so nothing is posted twice.
+To read one now instead of waiting, switch it off and on again: [News feeds](news-feeds.md#read-a-feed-now).
 
 After either, `select * from api.health_checks();` shows `sync_sources` passing.
