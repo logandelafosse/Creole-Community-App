@@ -2,7 +2,7 @@ import type { RpcCall } from '../_shared/db.ts';
 import { makeLogger } from '../_shared/log.ts';
 import { serve } from '../_shared/serve.ts';
 import { callerDeps, denoEnv, serviceClient } from '../_shared/service.ts';
-import { makeAdapter, makeEventsAdapter, type SyncDeps } from './adapter.ts';
+import { makeAdapter, makeEventsAdapter, makeFeedsAdapter, type SyncDeps } from './adapter.ts';
 import { spec } from './handler.ts';
 
 serve(spec, () => {
@@ -13,7 +13,7 @@ serve(spec, () => {
   const deps: SyncDeps = { service: (fn, args) => rpc.rpc(fn, args), fetch, log };
   return {
     callers: callerDeps(denoEnv, client),
-    adapter: { ...makeAdapter(deps), ...makeEventsAdapter(deps) },
+    adapter: { ...makeAdapter(deps), ...makeEventsAdapter(deps), ...makeFeedsAdapter(deps) },
     log,
   };
 });
