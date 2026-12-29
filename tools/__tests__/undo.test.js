@@ -205,6 +205,11 @@ test('it never says that it undid what it did not', () => {
   };
   expect(undo('30')).toEqual({ status: 1, out: expect.stringContaining('Nothing to take back') });
   asBefore();
+  merge('test: g (#34)', { 'supabase/tests/g.sql': 'g\n' });
+  merge('revert: g (#35)', { 'supabase/tests/g.sql': null });
+  git('checkout', '-q', 'claude/mine');
+  expect(undo('34')).toEqual({ status: 1, out: expect.stringContaining('Nothing to take back') });
+  asBefore();
   // A hook that refuses the commit.
   write('../hooks/pre-commit', '#!/bin/sh\necho no >&2; exit 1\n');
   fs.chmodSync(path.join(dir, 'hooks/pre-commit'), 0o755);
@@ -284,8 +289,8 @@ test.each([
   [
     'a stopped run over a green one',
     () => [run('completed', 'cancelled'), run('completed', 'success')],
-    0,
-    "somebody stopped main's checks",
+    1,
+    'main is red since',
   ],
   ['no finished run', () => [run('in_progress', null)], 1, 'no finished CI run'],
 ])('before a merge, %s', (_, list, status, message) => {

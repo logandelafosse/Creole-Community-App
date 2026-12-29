@@ -71,7 +71,7 @@ const migrations = changed.filter((path) => path.startsWith('supabase/migrations
 /** Back to where this started, without the new branch. */
 function giveUp(...lines) {
   git('reset', '--quiet', '--hard');
-  git('checkout', '--quiet', back);
+  git('checkout', '--quiet', '--ignore-other-worktrees', back);
   git('branch', '--quiet', '-D', branch);
   stop(...lines);
 }
@@ -121,7 +121,7 @@ if (list('diff', '--cached', '--name-only').length) {
     giveUp("git couldn't commit the undo:", String(error.stderr ?? error.message).trim());
   }
   console.log(`Branch ${branch} takes back "${subject}".`);
-} else if (changed.every(isDatabase)) {
+} else if (migrations.length && changed.every(isDatabase)) {
   git('reset', '--quiet');
   console.log(`Branch ${branch} is empty: "${subject}" only changed the database.`);
 } else giveUp(`Nothing to take back: main no longer has what "${subject}" changed.`);

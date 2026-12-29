@@ -6,7 +6,7 @@ when: main is red, or something that merged does harm and nobody knows the cause
 
 pstack has no playbook for this, so this one replaces nothing. Undoing comes first and the cause second: members and the other pull requests wait for a working `main`, and a cause found in a hurry is often the wrong one.
 
-1. **See what broke.** Read the failing job of the newest CI run on `main`. If the same job passed on the same code before, start the failed jobs again once. `npm run pre-merge` stays shut until they're done. If they pass, `main` was fine: write down which test it was, and stop here.
+1. **See what broke.** Read the failing job of the newest CI run on `main`. If the same job passed on the same code before, or the run was stopped or ran out of time, start the failed jobs again once. `npm run pre-merge` stays shut until they're done. If they pass, `main` was fine: write down which test it was, and stop here.
 2. **Find the merge.** It's the first red run after a green one. For harm without a red run, it's the merge that changed the part that misbehaves.
 3. **Stop merging.** `npm run pre-merge` refuses every pull request while `main` is red. Tell the coordinator which merge it is, in one line.
 4. **Choose.** Undo it, unless all three hold: you know the cause, the repair is a few lines, and a test shows it. Then repair it with a new pull request (`bug-fix.md`), and go on at step 7.
