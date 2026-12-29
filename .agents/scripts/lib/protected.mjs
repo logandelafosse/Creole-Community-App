@@ -6,7 +6,14 @@
  * project hears from them, so a second agent's review is enough (the owner, 2026-12-28), as long as
  * `staysSmall` holds. A new workflow is not one of these until he adds it here.
  */
-const SMALL_WORKFLOWS = /^\.github\/workflows\/(random-failures|smoke|local-stack)\.yml$/;
+const SMALL_WORKFLOWS = {
+  '.github/workflows/random-failures.yml': { queue: 'random-failures', jobs: ['look'] },
+  '.github/workflows/smoke.yml': { queue: 'smoke-${{ github.ref }}', jobs: ['smoke', 'report'] },
+  '.github/workflows/local-stack.yml': {
+    queue: 'local-stack-${{ github.ref }}',
+    jobs: ['local-stack'],
+  },
+};
 
 /**
  * Whether such a workflow still only reads the repo, opens issues and sends errors to Sentry, on
@@ -15,7 +22,7 @@ const SMALL_WORKFLOWS = /^\.github\/workflows\/(random-failures|smoke|local-stac
  * steps. `text` is null when the file is gone. `workflowProblem` in owner-review.mjs refuses YAML
  * that this could misread.
  */
-function staysSmall(text) {
+function staysSmall(text, own) {
   if (text === null) return true;
   if (!text) return false;
   // GitHub fills in `${{ }}` in some comments too, so secrets are looked for in the whole text.
@@ -46,13 +53,11 @@ function staysSmall(text) {
       }
       if (top === 'permissions') return /^(read|none)$/.test(value ?? '');
       if (top === 'concurrency') {
-        return key === 'group'
-          ? /^(random-failures|(smoke|local-stack)-\$\{\{ github\.ref \}\})$/.test(value)
-          : key === 'cancel-in-progress';
+        return key === 'group' ? value === own.queue : key === 'cancel-in-progress';
       }
       if (top !== 'jobs') return true;
       if (/^ {0,3}\S/.test(line)) {
-        return indent?.length === 2 && !value && /^(look|smoke|report|local-stack)$/.test(key);
+        return indent?.length === 2 && !value && own.jobs.includes(key);
       }
       if (/^ {4}\S/.test(line)) {
         part = key;
@@ -69,7 +74,7 @@ function staysSmall(text) {
 
 export const OWNER_FILES = [
   {
-    test: (rel) => /^\.github\/workflows(\/|$)/.test(rel) && !SMALL_WORKFLOWS.test(rel),
+    test: (rel) => /^\.github\/workflows(\/|$)/.test(rel) && !Object.hasOwn(SMALL_WORKFLOWS, rel),
     why: 'Workflows need a person to change them.',
   },
   {
@@ -113,7 +118,10 @@ export function ownerReason(file) {
   if (file.existed && names[0].startsWith('supabase/migrations/')) {
     return 'Existing migrations are immutable. Add a new migration file instead.';
   }
-  if (SMALL_WORKFLOWS.test(file.path) && !staysSmall(file.workflow)) {
+  if (
+    Object.hasOwn(SMALL_WORKFLOWS, file.path) &&
+    !staysSmall(file.workflow, SMALL_WORKFLOWS[file.path])
+  ) {
     return 'This workflow could do more than watch or try things out.';
   }
   if (file.ciCommands) return 'It changes a command that CI runs.';

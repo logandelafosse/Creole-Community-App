@@ -186,7 +186,7 @@ describe('a workflow that only watches or tries things out', () => {
       more('${{ github.token }}', '"${{ \\u0073ecrets.EXPO_TOKEN }}"'),
       more('${{ github.token }}', '"${{ sec\\\n            rets.EXPO_TOKEN }}"'),
       // A job with a required check's name, or one that runs elsewhere.
-      ...['lint', 'db', 'pr-gates'].map(
+      ...['lint', 'db', 'pr-gates', 'local-stack', 'look'].map(
         (name) =>
           `${smoke}  ${name}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n`,
       ),
@@ -196,6 +196,7 @@ describe('a workflow that only watches or tries things out', () => {
       more('    runs-on: ubuntu-latest\n', '    strategy:\n      matrix:\n        os: [a]\n'),
       // A queue that it shares with a hosted job.
       more('group: smoke-${{ github.ref }}', 'group: hosted-live'),
+      more('group: smoke-${{ github.ref }}', 'group: local-stack-${{ github.ref }}'),
       more('  smoke:\n', '  smoke:\n    concurrency: hosted-live\n'),
       more(/^concurrency:\n.*\n.*\n/m.exec(smoke)[0], 'concurrency: { group: hosted-live }\n'),
       more('  pull_request:\n', '  push:\n'),
