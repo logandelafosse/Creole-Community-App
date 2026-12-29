@@ -48,7 +48,7 @@ export function envelope(...lines: unknown[]): string {
 const GOALS = ['outbox_fresh', 'reminders_on_time', 'screening_timely'] as const;
 
 /** What a person comes to do (monitoring plan, "The stories"). */
-export const STORIES = ['sign_in', 'home', 'block'] as const;
+export const STORIES = ['sign_in', 'home', 'block', 'post', 'photo', 'comment', 'message'] as const;
 export type Story = (typeof STORIES)[number];
 
 /** refused: a rule did its job, such as a daily limit. It counts neither way. */
@@ -71,6 +71,7 @@ const STORY_CODES = [
   'rate_limited',
   'retry',
   'rules_not_accepted',
+  'still_seen',
   'timeout',
   'unauthenticated',
   'unknown',

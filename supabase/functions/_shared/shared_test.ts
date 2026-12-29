@@ -3,7 +3,7 @@ import { checkCaller, CRON_HEADER, sameSecret, type CallerDeps } from './caller.
 import { renderMessage } from './catalog.ts';
 import { makeLogger, redact } from './log.ts';
 import { err, ok } from './result.ts';
-import { respond, statusFor, type FunctionSpec } from './serve.ts';
+import { answer, respond, statusFor, type FunctionSpec } from './serve.ts';
 import type { Caller } from './caller.ts';
 
 // Test-only stand-ins, built at run time so no secret-looking literal is stored.
@@ -210,8 +210,52 @@ Deno.test('respond maps bad input, domain errors, throws, and methods', async ()
   });
   const thrown = await run({ token: SERVICE, body: '{"say":"boom"}' });
   assertEquals([thrown.status, thrown.body.code], [500, 'unknown']);
-  assertEquals(JSON.parse(thrown.lines.at(-1) ?? '{}').event, 'handler_threw');
+  const line = JSON.parse(thrown.lines.at(-1) ?? '{}');
+  assertEquals([line.event, line.error, line.kind], ['handler_threw', 'boom', 'Error']);
+  assertEquals(/^_shared\/shared_test\.ts:\d+$/.test(line.place), true);
   assertEquals((await run({ method: 'GET', token: SERVICE })).status, 405);
+});
+
+Deno.test('trouble before the handler gets an answer and a line too', async () => {
+  const lines: string[] = [];
+  const req = (body: BodyInit = '{"say":"hi"}') =>
+    new Request('http://local/echo', { method: 'POST', body, headers: auth(SERVICE) });
+  const odd = {
+    ...echo,
+    parse: () => {
+      throw new RangeError('odd');
+    },
+  };
+  const res = await respond(req(), odd, {
+    callers: deps,
+    adapter: { calls: [] },
+    log: makeLogger('echo', (l) => lines.push(l)),
+  });
+  assertEquals([res.status, await res.json()], [500, { ok: false, code: 'unknown' }]);
+  assertEquals(JSON.parse(lines[0] ?? '{}').kind, 'RangeError');
+
+  // A body that stops halfway is the caller's doing, so no error of ours.
+  const cut = new ReadableStream({ start: (c) => c.error(new TypeError('gone')) });
+  const hungUp = await run({ token: SERVICE, body: cut });
+  assertEquals([hungUp.status, hungUp.body.code], [422, 'body_cut']);
+  assertEquals(JSON.parse(hungUp.lines.at(-1) ?? '{}').event, 'body_refused');
+
+  const real = console.log;
+  console.log = (line: string) => lines.push(line);
+  try {
+    const made = await answer(
+      req(),
+      echo,
+      () => {
+        throw new TypeError('Missing secret SUPABASE_URL');
+      },
+      undefined,
+    );
+    assertEquals([made.status, await made.json()], [500, { ok: false, code: 'unknown' }]);
+  } finally {
+    console.log = real;
+  }
+  assertEquals(JSON.parse(lines[1] ?? '{}').kind, 'TypeError');
 });
 
 // Test-only spec that lists visitor; no real function does yet (send-feedback, FB7, will).

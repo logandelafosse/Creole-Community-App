@@ -22,13 +22,13 @@ const stories = (outcome) => `sum_if(\`outcome:${outcome}\`,value,story,counter,
 const homeTime = 'p95(value,story.time,distribution,millisecond)';
 
 /** What the robots try, at the pace set with ops.robots_every(). A refused try, such as a daily limit, isn't counted. */
-const STORIES = [
+const QUICK = [
   ['sign_in', 'Signing in works, %', 'Tried by two of our robots. Target: 99.5%.'],
   ['home', 'Home loads, %', 'Tried by one of our robots. Target: 99.5%.'],
   ['block', 'Blocking works, %', 'One robot blocks another. Neither may see the other after.'],
 ];
 /** How far down the background goals start. */
-const BELOW = 4;
+const BELOW = 6;
 
 /** The background goals, in the order shown. Targets: ops.slis. */
 const GOALS = [
@@ -66,7 +66,7 @@ export const dashboard = {
   period: '28d',
   environment: [ENVIRONMENT],
   widgets: [
-    ...STORIES.map(([story, title, description], i) =>
+    ...QUICK.map(([story, title, description], i) =>
       widget(
         title,
         description,
@@ -101,6 +101,28 @@ export const dashboard = {
       'line',
       'tracemetrics',
       { aggregates: [homeTime], conditions: 'story:home' },
+    ),
+    widget(
+      'Writing works, tries by story',
+      'Posting, a photo, a comment, a message: once a day and after an update. A day with no bar had no try.',
+      { x: 0, y: 4, w: 3, h: 2 },
+      'bar',
+      'tracemetrics',
+      {
+        aggregates: [stories('worked')],
+        columns: ['story'],
+        conditions: 'story:[post,photo,comment,message] outcome:worked',
+      },
+      { limit: 4 },
+    ),
+    widget(
+      'Warnings and errors on the server',
+      'What our functions wrote to the log, by function and event.',
+      { x: 3, y: 4, w: 3, h: 2 },
+      'bar',
+      'logs',
+      { aggregates: ['count(message)'], columns: ['message'] },
+      { limit: 10 },
     ),
     ...GOALS.map(([goal, title, description], i) =>
       widget(

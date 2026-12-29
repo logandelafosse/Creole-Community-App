@@ -598,6 +598,9 @@ export type Database = {
 "robots":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"robots_tidy":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "save_link_preview":
 { Args: { "page_image_url"?: string,"page_site_name"?: string,"page_title"?: string,"url": string }; Returns: {
               "fetched_at": string,"image_url": string,"site_name": string,"title": string

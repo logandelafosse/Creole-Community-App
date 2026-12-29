@@ -46,6 +46,7 @@ interface Fake extends HealthWatchAdapter {
   finished: unknown[];
   metrics: Metric[];
   givenBack: GoalDay[];
+  logged: string[];
 }
 
 function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fake {
@@ -57,11 +58,13 @@ function fake(due: Result<Alert[]>, over: Partial<HealthWatchAdapter> = {}): Fak
     finished: [],
     metrics: [],
     givenBack: [],
+    logged: [],
     environment: 'dev',
     phoneOn: true,
     mailOn: true,
     now: () => new Date('2026-12-24T20:00:00Z'),
     numbersMs: 1000,
+    logTest: () => void f.logged.push('test'),
     startRun: () => Promise.resolve(ok(7)),
     alerts: () => Promise.resolve(due),
     mark: (taken) => {
@@ -359,7 +362,7 @@ Deno.test('a test reaches every channel, records no run and marks nothing', asyn
   assertEquals(await handle({ test: true }, f), ok({ phone: 'ok', mail: 'ok', check_in: 'ok' }));
   assertEquals(f.phone[0]?.title, 'Nouzòt dev: test alert');
   assertEquals(f.mail.length, 1);
-  assertEquals([f.marked, f.finished, f.metrics], [[], [], []]);
+  assertEquals([f.marked, f.finished, f.metrics, f.logged], [[], [], [], ['test']]);
 });
 
 Deno.test('a test says which channel is off or refused', async () => {
