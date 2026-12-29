@@ -24,7 +24,6 @@ export function withoutTest(body) {
 
 const firstLine = (text) =>
   (text ?? '')
-    // eslint-disable-next-line no-control-regex
     .replace(/\u001b\[[\d;]*m/g, '')
     .split('\n')
     .map((line) => line.trim())
