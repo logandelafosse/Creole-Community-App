@@ -22,7 +22,7 @@ Each job writes a `kernel.job_runs` row per run (`running`, then `ok` or `failed
 | `job_ops_prune` | `kv-ops-prune` | `ops_prune` | 07:40 UTC | Old run records, daily SLO figures and delivered events pile up (see below) |
 | `job_ops_sli_daily` | `kv-ops-sli-daily` | `ops_sli_daily` | 07:10 UTC | The daily SLO figures ([SLO report](slo-report.md)) |
 | `job_health_watch` | `kv-health-watch` | `health-watch` | every 5 minutes | Alerts (see [alerts](alerts.md)) |
-| `job_robot_*` | `kv-robot-check` | `robot-sign-in`, `robot-home`, `robot-block`, `robot-leak`; `robot-post`, `robot-photo`, `robot-comment`, `robot-message` | every 15 minutes, once turned on; those that write once a day | The robots' tries (see [robots](robot-check.md)) |
+| `job_robot_*` | `kv-robot-check` | `robot-sign-in`, `robot-home`, `robot-block`, `robot-leak`; `robot-post`, `robot-photo`, `robot-comment`, `robot-message`, `robot-going`, `robot-report`, `robot-join-group` | every 15 minutes, once turned on; those that write once a day | The robots' tries (see [robots](robot-check.md)) |
 | `job_delete_account` | `kv-delete-account` | `delete-account` | 09:00 UTC | See [purge failure](purge-failure.md) |
 | `job_send_push` | `kv-send-push` | `send-push` (also each call from the dispatcher) | each minute | Pushes |
 | `job_screening_sweep` | `kv-screening-sweep` | `screening-sweep` | every 15 minutes | The screening backlog |

@@ -177,7 +177,7 @@ flowchart LR
 | `media-cleanup` | Deletes unused uploads | a timed job, the server | None |
 | `photo-backup` | Copies photos to a second company, and puts lost ones back | a timed job, the server | Photo backup |
 | `ping` | Answers with the time, to test a deployment | the server | None |
-| `robot-check` | Signs in as our robots, loads Home, checks that a block works, and once a day posts, comments and messages | a timed job, the server | Health alerts |
+| `robot-check` | Signs in as our robots, loads Home, checks that a block works, and once a day posts, comments, messages, joins, goes to an event and reports | a timed job, the server | Health alerts |
 | `screen-content` | Sends a post or comment to a screening provider | the server, a timed job | Content screening |
 | `send-feedback` | Files feedback as an issue in the private repository | a signed-in person, anyone | GitHub |
 | `send-push` | Sends push notifications | the server, a timed job | Expo |
@@ -201,7 +201,7 @@ flowchart LR
 | `kv-ops-prune` | daily at 07:40 UTC | Deletes old job records, daily figures and delivered events | `ops.prune_tick` in the database |
 | `kv-ops-sli-daily` | daily at 07:10 UTC | Works out yesterday's service figures | `ops.sli_daily_tick` in the database |
 | `kv-photo-backup` | daily at 10:00 UTC | Copies new photos to a second company | `photo-backup` |
-| `kv-robot-check` | `3-58/5 * * * *` | Has our robots do what members do, when a try is due: sign in, load Home, block, and once a day post, comment and message | `robot-check` |
+| `kv-robot-check` | `3-58/5 * * * *` | Has our robots do what members do, when a try is due: sign in, load Home, block, and once a day post, comment, message, join, go to an event and report | `robot-check` |
 | `kv-screening-sweep` | every 15 minutes | Screens posts and comments that were missed | `screen-content` |
 | `kv-send-push` | each minute | Sends pushes that were missed | `send-push` |
 | `kv-sources-sync` | each minute | Starts the outside feeds that are due | `sync-sources` |
