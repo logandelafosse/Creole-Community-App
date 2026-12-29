@@ -21,6 +21,7 @@ const ROBOTS: Robots = {
 
 const QUICK: Story[] = ['sign_in', 'home', 'block'];
 const WRITING: Story[] = ['sign_in', 'post', 'photo', 'comment', 'message'];
+const TOGETHER: Story[] = ['going', 'report', 'join_group'];
 
 const never = <T>() => new Promise<Result<T>>(() => {});
 
@@ -29,6 +30,7 @@ interface World {
   /** Replaces one call of one robot. */
   reader?: Partial<SignedIn>;
   writer?: Partial<SignedIn>;
+  keeper?: Partial<SignedIn>;
   adapter?: Partial<RobotAdapter>;
   /** What a block fails to hide. */
   leaks?: ('post' | 'profile')[];
@@ -48,7 +50,7 @@ function setup(world: World = {}) {
   const threw: unknown[] = [];
   const told = world.told ?? [ok(ROBOTS)];
 
-  const member = (name: 'reader' | 'writer'): SignedIn => ({
+  const member = (name: 'reader' | 'writer' | 'keeper'): SignedIn => ({
     gate: () => Promise.resolve(ok(null)),
     home: () => Promise.resolve(ok(12)),
     seesProfile: () => Promise.resolve(ok(!blocked || (world.leaks?.includes('profile') ?? false))),
@@ -97,6 +99,46 @@ function setup(world: World = {}) {
       return Promise.resolve(ok('message'));
     },
     hears: (_talk, message) => Promise.resolve(ok(there.has(message))),
+    makeEvent: (as, group) => {
+      calls.push(`${name} makes an event as ${as} in ${group}`);
+      return Promise.resolve(ok('event'));
+    },
+    sayGoing: (event) => {
+      calls.push(`${name} goes to ${event}`);
+      return Promise.resolve(ok(null));
+    },
+    countGoing: () => Promise.resolve(ok(calls.includes('reader goes to event') ? 1 : 0)),
+    cancelEvent: (event) => {
+      calls.push(`${name} cancels ${event}`);
+      return Promise.resolve(ok(null));
+    },
+    report: (post) => {
+      calls.push(`${name} reports ${post}`);
+      return Promise.resolve(ok(null));
+    },
+    findCase: (group, post) =>
+      Promise.resolve(
+        ok(group === 'group' && calls.includes(`reader reports ${post}`) ? 'case' : null),
+      ),
+    hide: (caseId) => {
+      calls.push(`${name} hides what ${caseId} is about`);
+      there.delete('new-post');
+      return Promise.resolve(ok(null));
+    },
+    leaveGroup: (group) => {
+      calls.push(`${name} leaves ${group}`);
+      return Promise.resolve(ok(null));
+    },
+    askToJoin: (group) => {
+      calls.push(`${name} asks to join ${group}`);
+      return Promise.resolve(ok('requested'));
+    },
+    findRequest: (_group, actor) => Promise.resolve(ok(`request of ${actor}`)),
+    letIn: (request) => {
+      calls.push(`${name} accepts the ${request}`);
+      return Promise.resolve(ok(null));
+    },
+    isMember: () => Promise.resolve(ok(true)),
     signOut: () => {
       calls.push(`${name} leaves`);
       return Promise.resolve();
@@ -114,7 +156,7 @@ function setup(world: World = {}) {
       return Promise.resolve(ok(null));
     },
     signIn: ({ account_id }) =>
-      Promise.resolve(ok(member(account_id === 'reader-account' ? 'reader' : 'writer'))),
+      Promise.resolve(ok(member(account_id.replace('-account', '') as 'reader'))),
     tidy: () => {
       calls.push('tidies');
       return Promise.resolve();
@@ -619,7 +661,7 @@ Deno.test('what the other robot doesn’t see, or still sees, is named', async (
   ] as [Story, World, string][]) {
     const t = setup(world);
     await handle([story], t.adapter);
-    assertEquals(t.runs.slice(1), [`robot-${story}: ${code}`]);
+    assertEquals(t.runs.slice(1), [`robot-${story.replace('_', '-')}: ${code}`]);
     assertEquals(t.broke, [`${story} ${code}`]);
     assertEquals(t.counted()[1], `${story} failed ${code.split(':').at(-1)}`);
   }
@@ -672,4 +714,104 @@ Deno.test('a run that has gone on too long leaves the rest to the next one', asy
   await handle(WRITING, t.adapter);
   assertEquals(t.runs, ['robot-sign-in: ok', 'robot-post: ok']);
   assertEquals(t.calls.at(-1), 'writer leaves');
+});
+
+Deno.test('an event, a report and a request to join, each to its end', async () => {
+  const t = setup();
+  await handle(TOGETHER, t.adapter);
+  assertEquals(t.runs, [
+    'robot-sign-in: ok',
+    'robot-going: ok',
+    'robot-report: ok',
+    'robot-join-group: ok',
+  ]);
+  assertEquals(t.calls, [
+    'tidies',
+    'writer makes an event as writer-actor in group',
+    'reader goes to event',
+    'writer cancels event',
+    `writer posts as writer-actor in group: ${TEXT}`,
+    'reader reports new-post',
+    'keeper hides what case is about',
+    'writer deletes new-post',
+    'reader leaves group',
+    'reader asks to join group',
+    'keeper accepts the request of reader-actor',
+    'reader leaves',
+    'writer leaves',
+    'keeper leaves',
+  ]);
+  assertEquals(
+    t.metrics.filter((m) => !isListed(m)),
+    [],
+  );
+  assertEquals(
+    t.metrics.filter((m) => m.name === 'story.time').map((m) => m.value),
+    [100, 100, 100, 100],
+  );
+});
+
+Deno.test('where an event, a report or a request to join stops is named', async () => {
+  const none = () => Promise.resolve(ok(null));
+  const down = () => Promise.resolve(err('network'));
+  for (const [story, world, code] of [
+    ['going', { writer: { makeEvent: down } }, 'make:network'],
+    ['going', { reader: { sayGoing: down } }, 'go:network'],
+    ['going', { writer: { countGoing: none } }, 'see:not_seen'],
+    ['going', { writer: { countGoing: () => Promise.resolve(ok(0)) } }, 'see:not_seen'],
+    ['going', { writer: { countGoing: () => Promise.resolve(ok(2)) } }, 'see:not_seen'],
+    ['going', { writer: { cancelEvent: down } }, 'cancel:network'],
+    ['report', { keeper: { gate: down } }, 'keeper:gate:network'],
+    ['report', { reader: { report: down } }, 'report:network'],
+    ['report', { keeper: { findCase: none } }, 'see:not_seen'],
+    ['report', { keeper: { hide: down } }, 'hide:network'],
+    ['report', { keeper: { hide: none } }, 'hide:still_seen'],
+    ['join_group', { keeper: { gate: down } }, 'keeper:gate:network'],
+    ['join_group', { reader: { leaveGroup: down } }, 'leave:network'],
+    [
+      'join_group',
+      { reader: { askToJoin: () => Promise.resolve(ok('joined')) } },
+      'leave:still_seen',
+    ],
+    ['join_group', { reader: { askToJoin: down } }, 'ask:network'],
+    ['join_group', { keeper: { findRequest: none } }, 'see:not_seen'],
+    ['join_group', { keeper: { letIn: down } }, 'let_in:network'],
+    ['join_group', { reader: { isMember: () => Promise.resolve(ok(false)) } }, 'in:not_seen'],
+  ] as [Story, World, string][]) {
+    const t = setup(world);
+    await handle([story], t.adapter);
+    assertEquals(t.runs.slice(1), [`robot-${story.replace('_', '-')}: ${code}`]);
+    // What was made is taken away whatever came of it.
+    const made = t.calls.filter((c) => / makes | posts /.test(c)).length;
+    const gone = t.calls.filter((c) => / cancels | deletes /.test(c)).length;
+    assertEquals(gone, code === 'cancel:network' ? 0 : made, code);
+  }
+});
+
+Deno.test('a keeper that gets in too late is signed out, and nobody leaves the group', async () => {
+  const t = setup();
+  const { signIn } = t.adapter;
+  t.adapter.signIn = async (robot) => {
+    if (robot.account_id === 'keeper-account') await wait(60);
+    return signIn(robot);
+  };
+  await handle(['join_group'], t.adapter);
+  assertEquals(t.runs.slice(1), ['robot-join-group: timeout']);
+  await wait(60);
+  assertEquals(t.calls.at(-1), 'keeper leaves');
+  assertEquals(t.calls.includes('reader leaves group'), false);
+});
+
+Deno.test('the keeper signs in once, and not for what doesn’t need it', async () => {
+  const t = setup();
+  let times = 0;
+  const { signIn } = t.adapter;
+  t.adapter.signIn = (robot) => {
+    if (robot.account_id === 'keeper-account') times += 1;
+    return signIn(robot);
+  };
+  await handle(['post', 'going'], t.adapter);
+  assertEquals(times, 0);
+  await handle(['report', 'join_group'], t.adapter);
+  assertEquals(times, 1);
 });

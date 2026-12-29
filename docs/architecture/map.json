@@ -20,7 +20,7 @@
     "kv-ops-prune": "Deletes old job records, daily figures and delivered events",
     "kv-ops-sli-daily": "Works out yesterday's service figures",
     "kv-photo-backup": "Copies new photos to a second company",
-    "kv-robot-check": "Has our robots do what members do, when a try is due: sign in, load Home, block, and once a day post, comment and message",
+    "kv-robot-check": "Has our robots do what members do, when a try is due: sign in, load Home, block, and once a day post, comment, message, join, go to an event and report",
     "kv-screening-sweep": "Screens posts and comments that were missed",
     "kv-send-push": "Sends pushes that were missed",
     "kv-sources-sync": "Starts the outside feeds that are due"

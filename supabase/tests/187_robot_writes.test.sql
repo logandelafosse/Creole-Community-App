@@ -19,9 +19,11 @@ select throws_ok('select ops.robots_try(array[''post''])', 'P0001', 'kv:invalid'
 select ops.robots_every(15) as _ \gset
 delete from kernel.job_runs;
 select is(ops.robot_stories_due(),
-  '{sign_in,home,block,comment,message,photo,post}'::text[], 'the first run tries everything');
+  '{sign_in,home,block,comment,going,join_group,message,photo,post,report}'::text[],
+  'the first run tries everything');
 select pg_temp.ran('robot-' || s, 'ok', '16 minutes')
-from unnest(array['sign-in', 'home', 'block', 'post', 'photo', 'comment', 'message']) s;
+from unnest(array['sign-in', 'home', 'block', 'post', 'photo', 'comment', 'message', 'going',
+  'report', 'join-group']) s;
 select is(ops.robot_stories_due(), '{sign_in,home,block}'::text[], 'the next one only the quick stories');
 select pg_temp.ran('robot-sign-in', 'ok', '5 minutes');
 update kernel.job_runs set started_at = now() - interval '25 hours' where job = 'robot-post';
