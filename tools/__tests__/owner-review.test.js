@@ -394,13 +394,14 @@ describe('the check as GitHub runs it', () => {
   /** Runs the script from main on what the branch `change` holds now. */
   async function look(body = ownerBody, user = 'o', over = {}) {
     const head = git('rev-parse', 'change');
+    const id = git('rev-parse', 'main') === head ? '' : reviewedChange();
     git('checkout', '-q', 'main');
     const event = path.join(dir, '.git', 'event.json');
     const output = path.join(dir, '.git', 'output');
     fs.writeFileSync(output, '');
     const pr = {
       number: 7,
-      body,
+      body: body.replace('000000000000', id), // As after a review of what is there now.
       user: { login: user },
       created_at: '2026-12-28T17:00:00Z',
       head: { ref: 'change', sha: head },
@@ -441,6 +442,12 @@ describe('the check as GitHub runs it', () => {
     return { status, out, ...set };
   }
 
+  const reviewedChange = () =>
+    spawnSync(process.execPath, ['.agents/scripts/reviewed.mjs', '--base', 'main'], {
+      cwd: dir,
+      encoding: 'utf8',
+    }).stdout.match(/\*\* ([0-9a-f]{12})$/m)[1];
+
   /** An earlier run in which someone answered for this change. */
   function answered({ change, state = 'approved', login = 'o', title = '#7 abc', name } = {}) {
     answers['/repos/o/r/actions/workflows/owner-review.yml/runs'] = {
@@ -476,6 +483,10 @@ describe('the check as GitHub runs it', () => {
       undefined,
       expect.stringContaining('A row under "## Sharp edges" has an empty cell.'),
     ]);
+    expect(await look(ownerBody.replace('000000000000', 'abcdef012345'))).toMatchObject({
+      status: 1,
+      out: expect.stringContaining("The reviewer's pass is for other code than this."),
+    });
     expect(await look()).toMatchObject({ status: 0, ask: 'true' });
     expect(await look('Bumps x.', 'dependabot[bot]')).toMatchObject({ status: 0, ask: 'true' });
   });
@@ -530,6 +541,10 @@ describe('the check as GitHub runs it', () => {
       [
         '.github/workflows/x.yml',
         `on: pull_request\njobs:\n  a:\n    name: 'pr-gates'\n    ${job}`,
+      ],
+      [
+        '.github/workflows/x.yml',
+        `on: pull_request\npermissions:\n  contents: read\njobs:\n  reviewed:\n    ${job}`,
       ],
       ['.github/workflows/owner-review.yml', own.replace('on:\n', 'on:\n  pull_request:\n')],
     ]) {

@@ -197,12 +197,13 @@ const OVERVIEW_LINES = [
   'Left out',
   'Turned down, and why',
 ];
-const VERDICT = "Reviewer's verdict";
+export const VERDICT = "Reviewer's verdict";
+export const REVIEWED = 'Reviewed change';
 
 function sections(body) {
   const found = new Map();
   let current;
-  for (const line of stripComments(body).split(/\r?\n/)) {
+  for (const line of stripComments(body).replaceAll('’', "'").split(/\r?\n/)) {
     const heading = /^##\s+(.+?)\s*$/.exec(line)?.[1].toLowerCase();
     if (heading) {
       current = [];
@@ -225,11 +226,33 @@ function rows(section) {
 }
 
 /** What a section says besides its labelled lines. */
-const besidesLabels = (section, labels) =>
+export const besidesLabels = (section, labels) =>
   labels.reduce(
     (text, label) => text.replace(new RegExp(`^[^\\n]*${label}[*_]*:.*$`, 'im'), ''),
     section,
   );
+
+const linesFor = (section, label) =>
+  section.match(new RegExp(`^[\\s>*_#\\d.)-]*${label}[*_]*\\s*:.*$`, 'gim')) ?? [];
+
+/** Words that turn a pass into a condition, or into its opposite. */
+const NOT_YET =
+  /\b(once|until|unless|if|when|but|except|pending|not|fix[\s-]+first)\b|n['’]t\b|\W+no\W*$/i;
+
+/** Why a section gives no clear pass, or ''. "pass once this is fixed" is none. */
+function verdictProblem(section) {
+  if (linesFor(section, VERDICT).length > 1) {
+    return `"${VERDICT}:" stands there more than once. Keep the newest.`;
+  }
+  const [first] = (lineAfter(section, VERDICT) ?? '').split(/\.\s/);
+  if (!/^[*_`]*pass(ed)?\b/i.test(first)) {
+    return `"${VERDICT}:" under "## Verification" must start with "pass".`;
+  }
+  const condition = NOT_YET.exec(first)?.[0].trim();
+  return condition
+    ? `The first sentence after "${VERDICT}:" says "${condition}", which reads like a condition. Say "pass." and put the rest in sentences after it.`
+    : '';
+}
 
 /** What is missing from a description the owner would read. Empty when it is ready for him. */
 export function ownerTemplateProblems(body) {
@@ -261,12 +284,38 @@ export function ownerTemplateProblems(body) {
   lines('Overview of the solution', OVERVIEW_LINES);
   table('Sharp edges', 3);
   lines('Sharp edges', ['To undo it']);
-  text('Verification', [VERDICT]);
-  const verdict = lineAfter(section('Verification'), VERDICT);
-  if (!/^pass(ed)?\b/i.test(verdict ?? '')) {
-    problems.push(`"${VERDICT}:" under "## Verification" must start with "pass".`);
-  }
+  text('Verification', [VERDICT, REVIEWED]);
+  const verdict = verdictProblem(section('Verification'));
+  if (verdict) problems.push(verdict);
   return problems;
+}
+
+/** The short name of a change (changeHash in stack.mjs), as a reviewer's pass gives it. */
+export const changeId = (hash) => hash.slice(0, 12);
+
+/**
+ * Why no reviewer's pass covers this change, or ''. The pass and the change it is for stand in the
+ * description. The answer never says which name would do: only the reviewer looks that up.
+ */
+export function reviewProblem(body, hash) {
+  // What GitHub shows as code, or hides after an open comment, is no pass.
+  const shown = (body ?? '').replace(
+    /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(```|~~~)[^`\n]*$[^]*?(^[ \t>]*\1.*$|$(?![^]))/gm,
+    '',
+  );
+  const section = sections(shown.replace(/<!--(?![^]*?-->)[^]*$/, '')).get('verification') ?? '';
+  const verdict = verdictProblem(section);
+  if (verdict) return `No reviewer has passed this yet. ${verdict}`;
+  if (linesFor(section, REVIEWED).length > 1) {
+    return `"${REVIEWED}:" stands there more than once. Keep the newest.`;
+  }
+  const id = /^[`*_\s]*([0-9a-f]{12})[`*_.\s]*$/i.exec(lineAfter(section, REVIEWED) ?? '')?.[1];
+  if (!id) {
+    return `The pass doesn't say for which change: add the line "${REVIEWED}:" that the reviewer reported.`;
+  }
+  return id.toLowerCase() === changeId(hash)
+    ? ''
+    : "The reviewer's pass is for other code than this. Have the change since then reviewed, and put in the line from that review.";
 }
 
 /**
@@ -361,7 +410,7 @@ export function workflowProblem(file, text) {
   }
 
   const jobs = lines.slice(lines.lastIndexOf('jobs:') + 1);
-  const gate = (name) => /^(owner-review|pr-gates)$/i.test(name.trim());
+  const gate = (name) => /^(owner-review|pr-gates|reviewed)$/i.test(name.trim());
   if (jobs[0]?.search(/\S/) !== 2) return 'has jobs that are not two spaces in';
   let before = '';
   for (const line of jobs) {
