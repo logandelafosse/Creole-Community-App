@@ -27,6 +27,16 @@ When you see one, as its author or its reviewer, add a line `Owner review: <why>
 3. Get the reviewer's pass on the branch before the pull request opens, and put it after `**Reviewer's verdict:**`. While a part is empty, the check fails and he isn't asked.
 4. The check `owner-review` then waits for him. Go on with other work.
 5. New code asks him again. Merging `main` in, or a change to the description, doesn't, as long as the change itself is the same.
+6. After a push or an edit while a page waited for him, end the run of the old page. GitHub keeps it waiting, and the new run stays `pending` behind it until he answers the old one. A normal cancel doesn't end it, because the job runs whatever happens before it.
+
+   ```sh
+   R=repos/logandelafosse/Creole-Community-App/actions
+   gh api "$R/workflows/owner-review.yml/runs?status=waiting" \
+     --jq '.workflow_runs[] | [.id, .display_title] | @tsv'  # the pull request, then the commit
+   gh api -X POST "$R/runs/<the old run's ID>/force-cancel"
+   ```
+
+   Do this only for your own pull request and only for an older run. It answers nothing for him: the new run asks as soon as it starts. Then give him the new link.
 
 **Never press Approve or Reject, by any route, and never change the environment `owner-review`.** Agents use his GitHub account, so GitHub can't tell the two apart. That press is his alone, even when he said yes in a chat. If he declines, stop, and ask him what he wants instead.
 
