@@ -54,6 +54,7 @@ The public `health` function answers `GET https://<project ref>.supabase.co/func
 | Content was hidden by mistake | [Restoring hidden content](runbook/restore-hidden-content.md) |
 | A wave of spam accounts | [Pausing sign-ups](runbook/pause-sign-ups.md) |
 | A member was deleted with **Delete user** in the Supabase dashboard | [After a dashboard delete](runbook/purge-failure.md#after-a-dashboard-delete) |
+| Data in the database is lost or damaged | [Database backup](runbook/database-backup.md#restore) |
 | A secret may have leaked | [Rotating secrets](runbook/rotate-secrets.md) |
 
 For everyday moderation work, see [Moderation duty](runbook/moderation-duty.md).
