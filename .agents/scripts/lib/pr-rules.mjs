@@ -86,33 +86,47 @@ function sections(body) {
 
 const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '').trim();
 
-/** The tables in a section that have a column "Proof", as [[criterion, proof, cells too many]]. */
+const cellsOf = (line) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
+
+/**
+ * The filled rows of the tables with a column "Proof", as { criterion, proof, tooMany }, and `stray`:
+ * the first row that belongs to no such table, which would otherwise go unread.
+ */
 function provenRows(section) {
   const lines = section.split(/\r?\n/);
-  const cells = (line) =>
-    line
-      .trim()
-      .replace(/^\||(?<!\\)\|$/g, '')
-      .split(/(?<!\\)\|/)
-      .map((cell) => cell.trim());
+  const isRule = (line = '') =>
+    line.includes('|') && cellsOf(line).every((cell) => /^:?-+:?$/.test(cell));
   const found = [];
-  let tables = 0;
-  for (let i = 1; i < lines.length; i++) {
-    if (!lines[i].includes('|') || !cells(lines[i]).every((cell) => /^:?-+:?$/.test(cell)))
+  let stray;
+  for (let i = 0; i < lines.length; i++) {
+    const header = cellsOf(lines[i]);
+    const proof = isRule(lines[i + 1])
+      ? header.findIndex((cell) => /^\W*proof\W*$/i.test(cell))
+      : -1;
+    if (proof < 1) {
+      if (lines[i].trim().startsWith('|')) stray ??= lines[i].trim();
       continue;
-    const header = cells(lines[i - 1]);
-    const proof = header.findIndex((cell) => /^\W*proof\W*$/i.test(cell));
-    if (proof < 1) continue;
-    tables++;
-    // Any line up to an empty one is a row, as on GitHub.
-    while (lines[i + 1]?.trim()) {
-      const row = cells(lines[++i]);
+    }
+    const named = header.findIndex((cell) => /^\W*done when\W*$/i.test(cell));
+    const criterion = named === -1 ? proof - 1 : named;
+    // As on GitHub, a table ends at an empty line, a heading, a list or a quote.
+    for (i++; lines[i + 1]?.trim() && !/^\s*(#|>|[-*+]\s)/.test(lines[i + 1]);) {
+      const row = cellsOf(lines[++i]);
       if (row.some(says)) {
-        found.push([row[proof - 1] ?? '', row[proof] ?? '', row.length > header.length]);
+        found.push({
+          criterion: row[criterion] ?? '',
+          proof: row[proof] ?? '',
+          tooMany: row.length > header.length,
+        });
       }
     }
   }
-  return { tables, found };
+  return { found, stray };
 }
 
 const CHECKS_ANYWAY = /\bnpm run (-s |--silent )?pr-ready\b/;
@@ -124,6 +138,7 @@ const CHECKS_ANYWAY = /\bnpm run (-s |--silent )?pr-ready\b/;
 export function proofProblem(proof, tree) {
   const quoted = [...proof.matchAll(/`([^`]+)`/g)].map(([, text]) => text.trim());
   const isThere = (text) => {
+    if (text.length > 300) return false;
     // `./a.test.ts:14`, `a.test.ts#L20` and `a.test.ts › opens` all name a.test.ts.
     const file = text
       .replace(/^\.\//, '')
@@ -131,7 +146,11 @@ export function proofProblem(proof, tree) {
       .replace(/(:\d[\d:-]*|#L\d[\dL-]*)$/, '');
     return file !== '' && tree.some((path) => path === file || path.endsWith(`/${file}`));
   };
-  const paths = proof.split(/[\s`(),;]+/).filter((word) => /[/.]\w/.test(word));
+  const paths = proof
+    .split(/[\s`(),;*"']+/)
+    .filter((word) => word.length <= 300)
+    .map((word) => word.replace(/[.:]+$/, ''))
+    .filter((word) => /[/.]\w/.test(word));
   if (/https:\/\/[^\s)]+/.test(proof) || [...quoted, ...paths].some(isThere)) return undefined;
   const command = quoted.find((text) => /\S\s+\S/.test(text) && !CHECKS_ANYWAY.test(text));
   if (command && says(proof.replace(command, ''))) return undefined;
@@ -145,10 +164,17 @@ export function proofProblem(proof, tree) {
 }
 
 function acceptanceProblems(section, tree) {
-  const { tables, found } = provenRows(section);
-  if (!tables) return ['"## Acceptance" needs a table with the columns "Done when" and "Proof".'];
-  if (!found.length) return ['The table under "## Acceptance" has no row filled in.'];
-  const problems = found.flatMap(([criterion, proof, tooMany]) => {
+  const { found, stray } = provenRows(section);
+  if (stray) {
+    return [
+      `"${stray}" under "## Acceptance" is in no table with a column "Proof". Keep the rows in one ` +
+        'table: a header, a line of dashes, and no empty line between rows.',
+    ];
+  }
+  if (!found.length) {
+    return ['"## Acceptance" needs a table with the columns "Done when" and "Proof", filled in.'];
+  }
+  const problems = found.flatMap(({ criterion, proof, tooMany }) => {
     if (tooMany) return [`The row "${criterion}" has a cell too many. Write a | in a cell as \\|.`];
     if (!says(criterion)) return ['A row under "## Acceptance" has a proof and no criterion.'];
     const problem = says(proof) ? proofProblem(proof, tree) : 'is empty';

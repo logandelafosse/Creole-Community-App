@@ -110,6 +110,7 @@ describe('a proof for each criterion', () => {
     ['one test in a file', '`a.test.ts › opens`'],
     ['a file without backticks', 'packages/a/src/a.test.ts, 3 new tests'],
     ['a file without an ending', '`CODEOWNERS`'],
+    ['a file at the end of a sentence', 'See **docs/a.md**.'],
     ['a route', '`apps/mobile/app/+not-found.tsx`'],
     ['a command after cd', '`cd supabase/functions && deno test --allow-read=.`: 212 passed'],
     ['a command as typed', '`$ E2E=1 npm test -- x`: 4 passed'],
@@ -173,6 +174,24 @@ describe('a proof for each criterion', () => {
       'error',
     );
     expect(table(head[0], '| It works | TBD |', '| It opens | `docs/a.md` |').level).toBe('error');
+  });
+
+  test('no row goes unread', () => {
+    const good = '| It works | `docs/a.md` |';
+    const rows = (...more) => withRows(good, ...more).level;
+    expect(rows('', '| It opens | TBD |')).toBe('error');
+    expect(rows('', '| Done when | Proof |', '| It opens | TBD |')).toBe('error');
+    expect(rows('', '| Done when | How |', '| --- | --- |', '| It opens | TBD |')).toBe('error');
+    expect(rows('- a note', '', 'More text.')).toBe('ok');
+    const head = '| Done when | Notes | Proof |\n| --- | --- | --- |\n';
+    const noted = (line) =>
+      call(
+        'checkTemplate',
+        fullBody.replace(/\| Done when[^]*?a\.test\.ts` \|/, head + line),
+        tree,
+      );
+    expect(noted('| It works | | `docs/a.md` |').level).toBe('ok');
+    expect(noted('| | a note | `docs/a.md` |').message).toContain('no criterion');
   });
 });
 
