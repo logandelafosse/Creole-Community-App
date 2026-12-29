@@ -4,19 +4,12 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { ownerBody } = require('../jest/owner-body');
+const { callEsm } = require('./helpers/esm');
 
 const root = path.resolve(__dirname, '..', '..');
 const rules = path.join(root, '.agents/scripts/lib/owner-review.mjs');
 
-function call(fn, ...args) {
-  const code = `import * as r from ${JSON.stringify(rules)};
-    process.stdout.write(JSON.stringify(r[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`;
-  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    encoding: 'utf8',
-  });
-  if (res.status !== 0) throw new Error(res.stderr);
-  return JSON.parse(res.stdout);
-}
+const call = (fn, ...args) => callEsm(rules, fn, args);
 
 describe('which changes wait', () => {
   const kinds = (file, over) =>
