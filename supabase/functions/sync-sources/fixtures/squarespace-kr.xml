@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample in the shape of a Squarespace blog feed, not a recording. See README.md. -->
+<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+  xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://www.rssboard.org/media-rss"
+  version="2.0">
+<channel>
+  <title>Placeholder section (kr)</title>
+  <link>https://joujordi.org/lapolitik-kr/</link>
+  <lastBuildDate>Tue, 20 Oct 2026 15:00:00 +0000</lastBuildDate>
+  <language>en-US</language>
+  <generator>Site-Server v@build.version@ (http://www.squarespace.com)</generator>
+  <description><![CDATA[]]></description>
+  <item>
+    <title>Placeholder headline 1 (kr feed)</title>
+    <dc:creator>Placeholder Editor</dc:creator>
+    <pubDate>Tue, 20 Oct 2026 15:00:00 +0000</pubDate>
+    <link>https://joujordi.org/lapolitik-kr/placeholder-story</link>
+    <guid isPermaLink="false">site1:col1:item1kr</guid>
+    <description><![CDATA[<figure class="sqs-block-image-figure"><img src="https://images.squarespace-cdn.com/content/v1/body-1.jpg?format=1000w" alt="" /></figure>
+      <p class="">Placeholder paragraph 1 &amp; more.</p><p class="">Second placeholder paragraph.</p>]]></description>
+    <media:content type="image/jpeg" url="https://images.squarespace-cdn.com/content/v1/cover-1.jpg?format=1500w" medium="image" isDefault="true" width="1500" height="1000"><media:title type="plain">Placeholder media title 1</media:title></media:content>
+  </item>
+  <item>
+    <title>Placeholder headline 2 (kr feed)</title>
+    <dc:creator>Placeholder Editor</dc:creator>
+    <pubDate>Thu, 01 Oct 2026 12:30:00 +0000</pubDate>
+    <link>https://joujordi.org/lapolitik-kr/plac%C3%A9holder-two</link>
+    <guid isPermaLink="false">site1:col1:item2kr</guid>
+    <description><![CDATA[<figure class="sqs-block-image-figure"><img src="https://images.squarespace-cdn.com/content/v1/body-2.jpg?format=1000w" alt="" /></figure>
+      <p class="">Placeholder paragraph 2 &amp; more.</p><p class="">Second placeholder paragraph.</p>]]></description>
+    <media:content type="image/jpeg" url="https://images.squarespace-cdn.com/content/v1/cover-2.jpg?format=1500w" medium="image" isDefault="true" width="1500" height="1000"><media:title type="plain">Placeholder media title 2</media:title></media:content>
+  </item>
+</channel>
+</rss>
