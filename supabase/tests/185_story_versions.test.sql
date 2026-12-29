@@ -121,8 +121,8 @@ select is(
      'sources.record_feed_item(sources.feeds,uuid,jsonb,text[],boolean)',
      'sources.record_missing(sources.feeds,uuid,text[])',
      'sources.register_feed(text,text,text,text,text,text,boolean,integer,integer)',
-     'sources.set_feed_state(uuid,text)', 'sources.story_preview(uuid)',
-     'sources.refresh_story(uuid)', 'content.set_subject_in_feed(uuid,text,uuid,boolean)']) f
+     'sources.switch_feed(uuid,text)', 'sources.story_preview(uuid)',
+     'sources.refresh_story(uuid)', 'content.switch_subject_in_feed(uuid,text,uuid,boolean)']) f
    where has_function_privilege('authenticated', f, 'execute')
       or has_function_privilege('anon', f, 'execute')
       or not has_function_privilege('service_role', f, 'execute')),
@@ -153,12 +153,12 @@ from (values
   ('https://example.com/news-en', 'en', 'press', 'rss', 'another feed''s address')
 ) v (u, l, s, a, why);
 select is(
-  pg_temp.as_server(format($$select sources.set_feed_state(%L, 'stopped')$$, :'kr_id')),
+  pg_temp.as_server(format($$select sources.switch_feed(%L, 'stopped')$$, :'kr_id')),
   'kv:invalid', 'a feed is paused or active, nothing else');
 select is(
-  pg_temp.as_server(format($$select sources.set_feed_state(%L, 'active')$$, gen_random_uuid())),
+  pg_temp.as_server(format($$select sources.switch_feed(%L, 'active')$$, gen_random_uuid())),
   'kv:not_found', 'an unknown feed has no state to set');
-select pg_temp.as_server(format($$select sources.set_feed_state(%L, 'active')$$, id))
+select pg_temp.as_server(format($$select sources.switch_feed(%L, 'active')$$, id))
 from (values (:'kr_id'::uuid), (:'en_id')) f (id) \g /dev/null
 select is((select count(*)::integer from sources.feeds where state = 'active'), 2,
   'both feeds are on');

@@ -635,8 +635,8 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `content.revise_subject_post(uuid, jsonb, boolean, text)` | none |
 | `content.save_link_preview(text, text, text, text)` | `content.is_link x2`, `kv:invalid` |
 | `content.screening_backlog(interval, integer)` | none |
-| `content.set_subject_in_feed(uuid, text, uuid, boolean)` | none |
 | `content.shareable(uuid)` | none |
+| `content.switch_subject_in_feed(uuid, text, uuid, boolean)` | none |
 | `content.target_open_to(uuid, text, uuid)` | `content.comment_visible_to`, `content.visible_to` |
 | `content.url_hash(text)` | none |
 | `content.visible_comment_count(uuid, uuid)` | `actors.actor_of`, `content.visible_to`, `graph.hidden_between`, `groups.sees_past_block`, `moderation.is_hidden('profile')` |
@@ -963,8 +963,8 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.register_source(text, uuid, text, jsonb)` | `kv:invalid x2` |
 | `sources.row_contact(jsonb)` | none |
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |
-| `sources.set_feed_state(uuid, text)` | `kv:invalid`, `kv:not_found` |
 | `sources.start_import(text)` | `kv:not_found` |
 | `sources.story_preview(uuid)` | none |
+| `sources.switch_feed(uuid, text)` | `kv:invalid`, `kv:not_found` |
 | `sources.sync_request(text)` | none |
 | `sources.sync_tick()` | none |

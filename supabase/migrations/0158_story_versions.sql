@@ -101,7 +101,7 @@ to service_role;
 -- Content: take a subject's post out of the timelines, or put it back -------------------------
 
 -- Returns the in_feed the post had, or null when there is no post. Server only.
-create function content.set_subject_in_feed(
+create function content.switch_subject_in_feed(
   page_actor uuid, subject_type text, subject_id uuid, in_feed boolean
 )
 returns boolean
@@ -111,13 +111,13 @@ as $$
   with old as (
     select p.post_id, p.in_feed
     from content.posts p
-    where p.author_actor_id = set_subject_in_feed.page_actor
-      and p.subject_type = set_subject_in_feed.subject_type
-      and p.subject_id = set_subject_in_feed.subject_id
+    where p.author_actor_id = switch_subject_in_feed.page_actor
+      and p.subject_type = switch_subject_in_feed.subject_type
+      and p.subject_id = switch_subject_in_feed.subject_id
     for update
   )
   update content.posts p
-  set in_feed = set_subject_in_feed.in_feed
+  set in_feed = switch_subject_in_feed.in_feed
   from old
   where p.post_id = old.post_id
   returning old.in_feed
@@ -206,15 +206,15 @@ end
 $$;
 
 -- 'paused' or 'active'. A paused feed's reads are refused.
-create function sources.set_feed_state(feed_id uuid, state text)
+create function sources.switch_feed(feed_id uuid, state text)
 returns void
 language plpgsql
 set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  update sources.feeds f set state = set_feed_state.state
-  where f.feed_id = set_feed_state.feed_id;
+  update sources.feeds f set state = switch_feed.state
+  where f.feed_id = switch_feed.feed_id;
   if not found then
     raise exception 'kv:not_found';
   end if;
@@ -322,7 +322,7 @@ begin
   changed := changed or found;
 
   if changed then
-    perform content.set_subject_in_feed(page_actor, 'article', story, a.withdrawn_in_feed)
+    perform content.switch_subject_in_feed(page_actor, 'article', story, a.withdrawn_in_feed)
     from sources.articles a
     where a.article_id = story and a.withdrawn_in_feed is not null;
     update sources.articles a set withdrawn_at = null, withdrawn_in_feed = null
@@ -359,7 +359,7 @@ begin
   loop
     update sources.articles a
     set withdrawn_at = now(),
-        withdrawn_in_feed = content.set_subject_in_feed(page_actor, 'article', story, false)
+        withdrawn_in_feed = content.switch_subject_in_feed(page_actor, 'article', story, false)
     where a.article_id = story and not exists (
       select from sources.article_versions v where v.article_id = story and v.missed_reads < 2);
     if found then
@@ -527,20 +527,20 @@ end
 $$;
 
 revoke execute on function
-  content.set_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
+  content.switch_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
   sources.refresh_story(uuid),
   sources.register_feed(text, text, text, text, text, text, boolean, integer, integer),
-  sources.set_feed_state(uuid, text),
+  sources.switch_feed(uuid, text),
   sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean),
   sources.record_missing(sources.feeds, uuid, text[]),
   sources.record_feed_sync(uuid, jsonb, text, text, text, boolean),
   api.sync_feed(uuid, jsonb, text, text, text, boolean)
 from public, anon, authenticated;
 grant execute on function
-  content.set_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
+  content.switch_subject_in_feed(uuid, text, uuid, boolean), sources.story_preview(uuid),
   sources.refresh_story(uuid),
   sources.register_feed(text, text, text, text, text, text, boolean, integer, integer),
-  sources.set_feed_state(uuid, text),
+  sources.switch_feed(uuid, text),
   sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean),
   sources.record_missing(sources.feeds, uuid, text[]),
   sources.record_feed_sync(uuid, jsonb, text, text, text, boolean),
