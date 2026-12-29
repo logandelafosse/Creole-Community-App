@@ -17,7 +17,7 @@ The playbooks name things this repo has its own version of:
 | The playbook says | Here |
 | --- | --- |
 | A subagent, `poteto-agent`, or "your configured model" | The agents in `.agents/agents/`: `coding-specialist` and `fixer` write, `reviewer` reviews, `explore` and `general` read. They run on the session's own model |
-| The driver skill, "the matching surface" | The `verify-app` skill for screens, a local database for SQL, a Deno test for a server function |
+| The driver skill, "the matching surface" | The `verify-app` skill for screens and for what people can do (it uses the real app as a member, with a map of features), a local database for SQL, a Deno test for a server function |
 | Another skill, such as **architect**, **how** or **why** | `node_modules/open-pstack/plugin/skills/<name>/SKILL.md` |
 | Rebase | Never on a branch that is pushed. Merge `main` in. A stacked branch moves with `npm run restack` |
 | Reproduce it "until it fires" | If it doesn't happen on `main`, or it's already fixed, stop and report that. Don't build a bug to fix |
