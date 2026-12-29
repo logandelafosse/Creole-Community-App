@@ -1,7 +1,7 @@
 -- 0157: the pace, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(51);
+select plan(52);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -106,9 +106,8 @@ select pg_temp.runs('dispatch-events', 'ok', 'failed', 'running');
 select pg_temp.last_run('dispatch-events', '5 minutes');
 select ok(not ops.robot_due(), 'another job''s failure or cut-off run is nothing to the robots');
 
--- What calls the function. CI has the real Vault but no pg_net, and a bare database neither:
--- what is missing gets a stand-in, gone at the end with the rest.
-create temp table called (address text);
+-- What calls the function. CI has the real Vault and pg_net, a bare database neither: what is
+-- missing gets a stand-in. The call is only queued, and goes with the rest at the end.
 do $$
 begin
   if to_regclass('vault.decrypted_secrets') is null then
@@ -117,22 +116,22 @@ begin
     create function vault.create_secret(secret text, name text) returns void language sql as
       'insert into vault.decrypted_secrets values ($2, $1)';
   end if;
-  create schema if not exists net;
-  create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
-  returns bigint language sql as
-    'insert into called values ($1 || '' '' || ($3 ->> ''x-kv-cron-secret'')); select 1::bigint';
+  if not exists (select from pg_proc where pronamespace = to_regnamespace('net')::oid
+                 and proname = 'http_post') then
+    create schema if not exists net;
+    create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+    returns bigint language sql as
+      $f$ select 7::bigint where $1 = 'https://x/robot-check' and $3 ->> 'x-kv-cron-secret' = 's' $f$;
+  end if;
 end $$;
 delete from kernel.job_runs where job = 'robot-sign-in';
-select ops.robot_check_tick() as _ \gset
-select is((select count(*) from called), 0::bigint, 'without the secrets nothing is called');
+select is(ops.robot_check_tick(), null, 'without the secrets nothing is called');
 select vault.create_secret('https://x/', 'kv_functions_url') as _ \gset
 select vault.create_secret('s', 'kv_cron_secret') as _ \gset
 select vault.create_secret('z', 'other') as _ \gset
-select ops.robot_check_tick() as _ \gset
+select isnt(ops.robot_check_tick(), null, 'with them, a run that is due is');
 select pg_temp.runs('robot-sign-in', 'ok');
-select ops.robot_check_tick() as _ \gset
-select is((select string_agg(address, ',') from called), 'https://x/robot-check s',
-  'with them, once: when a run is due and not again right after');
+select is(ops.robot_check_tick(), null, 'and one that is not due is not');
 
 select pg_temp.runs('robot-home', 'ok', 'failed', 'failed');
 select ops.robots_every(240) as _ \gset
