@@ -2,7 +2,7 @@
 
 This document explains how the Nouzòt app is put together: the client, its packages, the database, and the work that runs in the background. Read it before you make your first change.
 
-For the whole app on one page, as diagrams and tables drawn from the code, see [Map of the app](architecture/map.md). For how a change reaches a hosted project, see [From a pull request to dev](deployment.md#from-a-pull-request-to-dev). For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
+For the whole app on one page, as diagrams and tables drawn from the code, see [Map of the app](architecture/map.md). For the technology and the code patterns behind each part, see [Technology and code patterns](patterns.md). For how a change reaches a hosted project, see [From a pull request to dev](deployment.md#from-a-pull-request-to-dev). For the outside services that the app uses, see [Integrations](integrations.md). For the terms used here, such as *actor* and *subject*, see [CONTEXT.md](../CONTEXT.md).
 
 ## Overview
 
@@ -354,6 +354,7 @@ Never edit a migration that's already on `main`. Add a new one with the next num
 
 ## What's next
 
+- See the technology and the code patterns, drawn part by part, in [Technology and code patterns](patterns.md).
 - Learn what each outside service does in [Integrations](integrations.md).
 - Learn what's stored and who can see it in [Data and security](data-and-security.md).
 - Run the app and make a first change with [Getting started](getting-started.md).
