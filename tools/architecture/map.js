@@ -318,7 +318,7 @@ function outside(parts, table, signs, problems) {
         seen.add(host);
         if (NOT_REAL.test(host) || all.includes(host) || signs.links[host]) continue;
         problems.push(
-          `${part.name} has the address ${host}. If the app sends something there, add the service to docs/integrations.md and the address to its "signs" in ${WORDS}. If it is only a link that people can open, add it to "links" there.`,
+          `${part.name} has the address ${host}. If the app sends something there, add the service to docs/integrations.md and the address to its "signs" in ${WORDS}. If nothing is sent there, such as a link that people open, add it to "links" there.`,
         );
       }
     }

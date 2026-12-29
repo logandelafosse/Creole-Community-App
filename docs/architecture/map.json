@@ -1,7 +1,8 @@
 {
-  "$comment": "What docs/architecture/map.md needs and code doesn't say. `jobs`: what each timed job is for. `database`: when a function in the database that no job runs calls an Edge Function. `services`: for each service in the table of docs/integrations.md, the `signs` in code that show who uses it (an address, an npm package, or a shared file), `usedBy` where code has no sign, or why it's `leftOut`. `links`: addresses that people can open from the app or an alert, and that nothing is sent to. `npm run map` says what is missing.",
+  "$comment": "What docs/architecture/map.md needs and code doesn't say. `jobs`: what each timed job is for. `database`: when a function in the database that no job runs calls an Edge Function. `services`: for each service in the table of docs/integrations.md, the `signs` in code that show who uses it (an address, an npm package, or a shared file), `usedBy` where code has no sign, or why it's `leftOut`. `links`: addresses in the code that nothing is sent to, and what they are for. `npm run map` says what is missing.",
   "links": {
-    "github.com": "The runbook, from an alert"
+    "github.com": "The runbook, from an alert",
+    "nouzot.app": "The name that the feed reader gives to the sites it reads"
   },
   "jobs": {
     "kv-delete-account": "Erases accounts whose waiting period is over",
