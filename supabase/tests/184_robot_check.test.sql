@@ -1,7 +1,7 @@
 -- 0157: the pace, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
-select plan(50);
+select plan(51);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -97,44 +97,42 @@ select pg_temp.runs('robot-home', 'ok');
 select pg_temp.runs('robot-block', 'running');
 select pg_temp.last_run('robot-block', '4 minutes 50 seconds');
 select ok(ops.robot_due(), 'nor does one that was cut off wait');
+select pg_temp.last_run('robot-block', '2 minutes');
+select ok(not ops.robot_due(), 'but one that may still be going is left alone');
 select pg_temp.last_run('robot-block', '9 minutes 50 seconds');
 select ok(not ops.robot_due(), 'and it too gets one early try');
 delete from kernel.job_runs where job = 'robot-block';
-select pg_temp.runs('dispatch-events', 'ok', 'failed');
-select ok(not ops.robot_due(), 'another job''s failure is nothing to the robots');
+select pg_temp.runs('dispatch-events', 'ok', 'failed', 'running');
+select pg_temp.last_run('dispatch-events', '5 minutes');
+select ok(not ops.robot_due(), 'another job''s failure or cut-off run is nothing to the robots');
 
--- What calls the function, with a stand-in for the two extensions that this database lacks.
+-- What calls the function. CI has the real Vault but no pg_net, and a bare database neither:
+-- what is missing gets a stand-in, gone at the end with the rest.
 create temp table called (address text);
 do $$
 begin
   if to_regclass('vault.decrypted_secrets') is null then
     create schema if not exists vault;
-    create schema if not exists net;
     create table vault.decrypted_secrets (name text, decrypted_secret text);
-    create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
-    returns bigint language sql as
-      'insert into called values ($1 || '' '' || ($3 ->> ''x-kv-cron-secret'')); select 1::bigint';
+    create function vault.create_secret(secret text, name text) returns void language sql as
+      'insert into vault.decrypted_secrets values ($2, $1)';
   end if;
+  create schema if not exists net;
+  create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+  returns bigint language sql as
+    'insert into called values ($1 || '' '' || ($3 ->> ''x-kv-cron-secret'')); select 1::bigint';
 end $$;
-select ops.robot_check_tick() as _ \gset
 delete from kernel.job_runs where job = 'robot-sign-in';
 select ops.robot_check_tick() as _ \gset
 select is((select count(*) from called), 0::bigint, 'without the secrets nothing is called');
-select set_config('test.stand_in', (to_regclass('vault.secrets') is null)::text, true) as _ \gset
-do $$
-begin
-  if current_setting('test.stand_in')::boolean then
-    insert into vault.decrypted_secrets
-    values ('kv_functions_url', 'https://x/'), ('kv_cron_secret', 's'), ('other', 'z');
-  end if;
-end $$;
+select vault.create_secret('https://x/', 'kv_functions_url') as _ \gset
+select vault.create_secret('s', 'kv_cron_secret') as _ \gset
+select vault.create_secret('z', 'other') as _ \gset
 select ops.robot_check_tick() as _ \gset
 select pg_temp.runs('robot-sign-in', 'ok');
 select ops.robot_check_tick() as _ \gset
-select case when current_setting('test.stand_in')::boolean
-  then is((select string_agg(address, ',') from called), 'https://x/robot-check s',
-    'with them, once: when a run is due and not again right after')
-  else skip('the real vault is here', 1) end;
+select is((select string_agg(address, ',') from called), 'https://x/robot-check s',
+  'with them, once: when a run is due and not again right after');
 
 select pg_temp.runs('robot-home', 'ok', 'failed', 'failed');
 select ops.robots_every(240) as _ \gset
