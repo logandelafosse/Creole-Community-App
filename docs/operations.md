@@ -135,6 +135,8 @@ Both reports hold only counts and percentages. They never include text that a me
 
 Edge Functions write one line of JSON for each event. A line has an event name, IDs, and short codes. It never has post text, email addresses, or tokens. To read the logs, open the function in the Supabase dashboard.
 
+Most warnings and errors also go to Sentry, under **Explore**, **Logs**, where you can search all functions at once. Search for `function:send-push` or `event:run_not_recorded`. A line there has no IDs, and `times` says how often one run wrote it within about a second. Refused callers, visitors' requests, and members' requests that a rule or a slow website stopped are only in the Supabase dashboard. The full line, with its IDs, is in the Supabase dashboard at the same time.
+
 The phone app's crash reports go to Sentry once a build has its settings. See [Error reporting](integrations.md#error-reporting).
 
 ## Settings

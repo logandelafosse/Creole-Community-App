@@ -65,6 +65,8 @@ export interface RobotAdapter {
   signIn(robot: Robot): Promise<Result<SignedIn>>;
   startRun(job: Job): Promise<Result<number>>;
   finishRun(run: number, code: string | null, stats: Record<string, number>): Promise<void>;
+  /** Tells the logs where a story broke. */
+  storyFailed(story: Story, code: string): void;
   /** Never throws. False when Sentry didn't take them all, which fails no story. */
   sendMetrics(metrics: Metric[]): Promise<boolean>;
 }
@@ -235,6 +237,7 @@ export async function handle(_input: null, adapter: RobotAdapter): Promise<Resul
     const done = await work();
     const code = done.ok ? null : done.code;
     stories[story] = code ?? 'ok';
+    if (code !== null) adapter.storyFailed(story, code);
     const reason = code === null ? 'none' : storyCode(bare(code));
     count(
       story,
