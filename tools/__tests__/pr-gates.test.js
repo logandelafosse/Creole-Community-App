@@ -335,7 +335,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
     fs.cpSync(path.join(root, '.agents/scripts'), path.join(dir, '.agents/scripts'), {
       recursive: true,
     });
-    write('package.json', JSON.stringify({ scripts: { test: 'jest', dev: 'expo start' } }));
+    write('package.json', JSON.stringify({ scripts: { test: 'jest', typo: 'expo start' } }));
     write('supabase/migrations/0001_a.sql', 'select 1;\n'.repeat(20));
     write('packages/kernel/package.json', '{"scripts":{"typecheck":"tsc --noEmit"}}');
     write('README.md', 'Hello\n');
@@ -376,7 +376,7 @@ describe("the gate as CI runs it: main's copy, the pull request as data", () => 
 
   test('an ordinary change passes', () => {
     write('README.md', 'Hello again\n');
-    write('package.json', JSON.stringify({ scripts: { test: 'jest', dev: 'expo start --go' } }));
+    write('package.json', JSON.stringify({ scripts: { test: 'jest', typo: 'expo start --go' } }));
     write('supabase/migrations/0002_b.sql', 'select 2;\n');
     expect(gate()).toEqual({
       status: 0,

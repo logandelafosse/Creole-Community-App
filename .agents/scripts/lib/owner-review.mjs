@@ -43,7 +43,9 @@ export const KINDS = {
     code: /\bcallers\b/,
     sql: sql(
       String.raw`\bon\s+(auth\.\w+|identity\.accounts)\b[^;]*\bexecute\b|\bdrop\s+trigger\b[^;]*\bon\s+(auth|identity)\.|\balter\s+table\s+(if\s+exists\s+|only\s+)*(auth\.|(identity\.(accounts|roles)|storage\.objects)\b[^;]*\b(disable\s+trigger|drop\s+constraint))`,
-      String.raw`'identity\.(sign_in_methods|deletion_grace_days)[\w.]*'|\bkernel\.purge_steps\b`,
+      String.raw`'identity\.deletion_grace_days'|\bkernel\.purge_steps\b`,
+      // The ways in that the sign-in screen offers.
+      String.raw`\bsign_in_methods\b`,
       String.raw`${DEFINES}identity\.(on_auth|guard_access|keep_password|end_sessions|apple|store_apple|admit_apple|bootstrap|cleanup_pending)\w*`,
       String.raw`${DEFINES}\w+\.\w*(purge_(account|apple|tick|due)|deletion)\w*`,
     ),
@@ -51,7 +53,21 @@ export const KINDS = {
   mergeRules: { label: 'the merge rules', test: ownerReason },
   liveTools: {
     label: 'tools that touch live',
-    file: /^tools\/hosted\/|^scripts\/db\/(migrate|bootstrap)\.mjs$|^tools\/db\/(migrate|bootstrap)-lib\.mjs$|^apps\/mobile\/(eas|backends)\.json$|^\.github\/workflows\/hosted\.yml$/,
+    // Everything a hosted job runs (a test follows its imports), what picks a build's database, and
+    // what decides which package such a script gets under a name.
+    file: new RegExp(
+      [
+        String.raw`^tools\/(hosted|sentry|app)\/`,
+        String.raw`^scripts\/db\/((migrate|bootstrap|import-library)\.mjs|verify\.sql)$`,
+        String.raw`^tools\/db\/(migrate|bootstrap|library|pg)-lib\.mjs$`,
+        String.raw`^apps\/mobile\/((eas|backends)\.json|app\.config\.\w+)$|(^|\/)\.eas\/|^\.github\/workflows\/hosted\.yml$`,
+        String.raw`^(scripts|tools)\/(.*\/)?package\.json$|(^|\/)(npm-shrinkwrap\.json$|node_modules\/)`,
+        String.raw`^supabase\/functions\/(.*\/)?(deno\.jsonc?|deno\.lock|import_map\.json)$`,
+        String.raw`(^|\/)\.env(?!\.example$)`,
+      ].join('|'),
+    ),
+    // The package that talks to the database, and a file that is only a link to another.
+    test: (f) => f.driver === true || f.link === true,
   },
 };
 
