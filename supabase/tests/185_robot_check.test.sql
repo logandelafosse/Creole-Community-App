@@ -1,4 +1,4 @@
--- 0157: the pace, what the robot-check function is told, when each story's check fails,
+-- 0158: the pace, what the robot-check function is told, when each story's check fails,
 -- and that a block between two robots hides what the function looks for.
 begin;
 select plan(52);
