@@ -20,12 +20,14 @@ function staysSmall(text) {
   if (!text) return false;
   // GitHub fills in `${{ }}` in some comments too, so secrets are looked for in the whole text.
   const joined = text.replace(/\\\r?\n\s*/g, '');
-  if (/\\[xu]/i.test(text) || /\bsecrets\b(?!\.SENTRY_DSN\b)/i.test(joined)) return false;
+  if (/\\[xu]/i.test(text) || /secrets(?!\.SENTRY_DSN\b)/i.test(joined)) return false;
 
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
     .filter(Boolean);
+  // The events have to stand where the check below looks for them.
+  if (!/^on:\n {2}\S/m.test(lines.join('\n'))) return false;
   let top;
   let part;
   return (
@@ -58,6 +60,7 @@ function staysSmall(text) {
         if (key === 'permissions') return !value;
         return /^(needs|if|timeout-minutes|env|steps)$/.test(key ?? '');
       }
+      if (part === 'runs-on') return false;
       if (part !== 'permissions') return true;
       return /^(read|none)$/.test(value ?? '') || (key === 'issues' && value === 'write');
     })

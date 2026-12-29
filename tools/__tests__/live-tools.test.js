@@ -106,7 +106,7 @@ test("Sentry's setup waits for nobody, because it can't reach a project", () => 
     ]);
   }
   // Nothing else in the repo loads it.
-  const load = /(import|require|from)\b[^\n]*sentry\/(sync|definition)/;
+  const load = /(import|require|from)\b[^;]{0,200}sentry\/(sync|definition)/;
   const tracked = spawnSync(
     'git',
     ['ls-files', '*.mjs', '*.js', '*.ts', '*.tsx', '*.json', '*.sh', '*.yml'],
@@ -199,6 +199,12 @@ describe('a workflow that only watches or tries things out', () => {
       more('  smoke:\n', '  smoke:\n    concurrency: hosted-live\n'),
       more(/^concurrency:\n.*\n.*\n/m.exec(smoke)[0], 'concurrency: { group: hosted-live }\n'),
       more('  pull_request:\n', '  push:\n'),
+      smoke.replace(/^on:\n[^]*?(?=^permissions:)/m, 'on:\n    issue_comment:\n'),
+      smoke.replace(/^on:\n[^]*?(?=^permissions:)/m, 'on:\n    [push, issue_comment]\n'),
+      more('    runs-on: ubuntu-latest\n', '    runs-on: ubuntu-latest\n      big\n'),
+      ...['t', 'n', '_'].map((c) =>
+        more('${{ github.token }}', `"\${{\\${c}secrets.EXPO_TOKEN }}"`),
+      ),
       more('jobs:\n', 'defaults:\n  run:\n    shell: bash\njobs:\n'),
     ]) {
       expect([text?.length, change('smoke', text)]).toEqual([text?.length, [MERGE]]);
