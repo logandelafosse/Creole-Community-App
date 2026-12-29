@@ -1,4 +1,4 @@
--- 0158 story versions: a source can have several feeds, and a story that its publisher
+-- 0159 story versions: a source can have several feeds, and a story that its publisher
 -- prints in more than one language is stored once, with one version per language.
 --
 -- * sources.feeds has one row per feed: its language, its section and its adapter.

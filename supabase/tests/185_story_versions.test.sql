@@ -1,5 +1,5 @@
 -- One story, one post, a version per language: sources.feeds, api.sync_feed and the rules on
--- matching, announcing and withdrawing (0158). All text is an English placeholder, also in
+-- matching, announcing and withdrawing (0159). All text is an English placeholder, also in
 -- the versions of other languages.
 begin;
 select plan(166);
