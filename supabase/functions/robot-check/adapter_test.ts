@@ -459,3 +459,87 @@ Deno.test('a story that failed is a line whose fields Sentry takes', () => {
     assertEquals([name, allowed instanceof RegExp && allowed.test(String(value))], [name, true]);
   }
 });
+
+Deno.test('events, reports and the group go the way the app’s do', async () => {
+  const { me, calls } = await enter({
+    answers: {
+      create_event: data([{ event_id: 'e', post_id: 'p', state: 'published' }]),
+      get_event: data([{ going_count: 1 }]),
+      list_queue: data([
+        { case_id: 'c1', subject_id: 'other' },
+        { case_id: 'c2', subject_id: 'p' },
+      ]),
+      join: data('requested'),
+      list_join_requests: data([{ request_id: 'q', actor_id: 'r' }]),
+      get_group: data([{ my_role: 'member' }]),
+    },
+  });
+  assertEquals(await me.makeEvent('w', 'g', 'T'), ok('e'));
+  assertEquals(await me.sayGoing('e'), ok(null));
+  assertEquals(await me.countGoing('e'), ok(1));
+  assertEquals(await me.cancelEvent('e'), ok(null));
+  assertEquals(await me.report('p'), ok(null));
+  assertEquals(await me.findCase('g', 'p'), ok('c2'));
+  assertEquals(await me.hide('c2'), ok(null));
+  assertEquals(await me.leaveGroup('g'), ok(null));
+  assertEquals(await me.askToJoin('g'), ok('requested'));
+  assertEquals(await me.findRequest('g', 'r'), ok('q'));
+  assertEquals(await me.letIn('q'), ok(null));
+  assertEquals(await me.isMember('g'), ok(true));
+  assertEquals(calls, [
+    [
+      'create_event',
+      {
+        input: {
+          acting_as: 'w',
+          group: 'g',
+          title: 'T',
+          content_language: 'en',
+          starts_at: '2027-01-04T20:00:00.000Z',
+          time_zone: 'America/Chicago',
+          mode: 'online',
+          online_url: 'https://example.com/robot-check',
+        },
+      },
+    ],
+    ['set_going', { event: 'e', going: true }],
+    ['get_event', { event: 'e' }],
+    ['columns', 'going_count'],
+    ['cancel_event', { event: 'e' }],
+    ['report', { subject_type: 'post', subject_id: 'p', reason: 'spam' }],
+    ['list_queue', { scope_kind: 'group', scope_id: 'g' }],
+    ['columns', 'case_id, subject_id'],
+    ['act', { case_or_subject: { case_id: 'c2' }, action: 'hide', note: 'Robot check.' }],
+    ['leave', { group: 'g' }],
+    ['join', { group: 'g' }],
+    ['list_join_requests', { group: 'g' }],
+    ['columns', 'request_id, actor_id'],
+    ['decide_join_request', { request: 'q', approve: true }],
+    ['get_group', { group: 'g' }],
+    ['columns', 'my_role'],
+  ]);
+});
+
+Deno.test('what isn’t there is none, and trouble is a code', async () => {
+  const empty = await enter({
+    answers: {
+      get_event: data([{ going_count: null }]),
+      list_queue: data([{ case_id: 'c1', subject_id: 'other' }]),
+      get_group: data([{ my_role: null }]),
+      create_event: data([]),
+    },
+  });
+  assertEquals(await empty.me.countGoing('e'), ok(null));
+  assertEquals(await empty.me.findCase('g', 'p'), ok(null));
+  assertEquals(await empty.me.findRequest('g', 'r'), ok(null));
+  assertEquals(await empty.me.isMember('g'), ok(false));
+  assertEquals(await empty.me.makeEvent('w', 'g', 'T'), err('unknown'));
+  const refused = { data: null, error: { message: 'kv:forbidden' } };
+  const bad = await enter({
+    answers: { get_event: refused, list_queue: refused, get_group: refused, create_event: refused },
+  });
+  assertEquals(await bad.me.countGoing('e'), err('forbidden'));
+  assertEquals(await bad.me.findCase('g', 'p'), err('forbidden'));
+  assertEquals(await bad.me.isMember('g'), err('forbidden'));
+  assertEquals(await bad.me.makeEvent('w', 'g', 'T'), err('forbidden'));
+});

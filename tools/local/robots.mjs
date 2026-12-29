@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the robot check (supabase/functions/robot-check) against a running local stack, with
-// the function's own code and outside calls, in Node. Then breaks Home, blocking, commenting
-// and photos on purpose, one at a time, and expects the check to name what broke.
+// the function's own code and outside calls, in Node. Then breaks Home, blocking, commenting,
+// photos, going to events, reports and joining on purpose, one at a time, and expects the check to name what broke.
 // CI job `local-stack` runs it; it also works on your machine after `npm run local:start`,
 // with LOCAL_STATUS set to the output of `supabase status -o json`. Needs psql.
 import { spawnSync } from 'node:child_process';
@@ -51,6 +51,7 @@ const adapter = makeAdapter({
 
 const QUICK = ['sign_in', 'home', 'block'];
 const WRITING = ['post', 'photo', 'comment', 'message'];
+const TOGETHER = ['going', 'report', 'join'];
 let tried = 0;
 
 async function run(wanted = QUICK) {
@@ -152,14 +153,46 @@ check(same(dark, { ...WRITTEN, photo: 'open:not_seen' }), 'a photo that nobody c
 sql('drop policy local_no_photos on storage.objects');
 check(same(await stories(WRITING), WRITTEN), 'both mended');
 
-const robotsOwn = `select (select count(*) from messaging.messages) || ' '
+// What they do together. A new account may post 10 times a day, which the tries above used up.
+sql(`update kernel.config set value = '{"count": 50, "period_seconds": 86400}'
+     where key = 'moderation.limit_post_new'`);
+const DONE = Object.fromEntries(['sign_in', ...TOGETHER].map((story) => [story, 'ok']));
+const members = () =>
+  sql(`select string_agg(m.role, ' ' order by m.role) from groups.memberships m
+       join groups.robot_groups g using (group_id)`);
+check(same(await stories(TOGETHER), DONE), 'an event, a report and a request to join work');
+check(members() === 'member member owner', 'and all three are in the group after');
+check(
+  sql("select string_agg(state, ',') from moderation.cases where robot") === 'resolved',
+  'the report is decided',
+);
+
+for (const [broken, story, code] of [
+  ['set_going(uuid, boolean)', 'going', 'go:forbidden'],
+  ['report(text, uuid, text, text)', 'report', 'report:forbidden'],
+  ['decide_join_request(uuid, boolean)', 'join', 'let_in:forbidden'],
+]) {
+  sql(`revoke execute on function api.${broken} from authenticated`);
+  check(
+    same(await stories(TOGETHER), { ...DONE, [story]: code }),
+    `${story} broken: only it fails`,
+  );
+  sql(`grant execute on function api.${broken} to authenticated`);
+}
+check(members() === 'member owner', 'the reader was left outside the group');
+check(same(await stories(), ALL_OK), 'the next run puts it back, so blocking can still be tried');
+check(same(await stories(TOGETHER), DONE), 'all three mended');
+
+const robotsOwn = `select (select count(*) from events.events) || ' '
+  || (select count(*) from messaging.messages) || ' '
   || (select count(*) from content.comments c join identity.robots r using (account_id)) || ' '
   || (select count(*) from content.posts p join identity.robots r using (account_id))`;
 sql(`update messaging.messages set created_at = now() - interval '1 day';
+     update events.events set created_at = now() - interval '1 day';
      update content.comments set created_at = now() - interval '1 day';
      update content.posts set created_at = created_at - interval '1 day'`);
 await adapter.tidy();
-check(sql(robotsOwn) === '0 0 1', 'a day later all of it is gone but that post');
+check(sql(robotsOwn) === '0 0 0 1', 'a day later all of it is gone but that post');
 
 // What leaves for Sentry and the log: words from the list, and nobody's anything.
 const out = [...sent, ...lines].join('\n');

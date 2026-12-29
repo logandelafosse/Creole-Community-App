@@ -44,14 +44,15 @@ Each 5 minutes pg_cron runs `ops.health_watch_tick()`, which posts to `health-wa
 
 ## Robots (`robot-check`)
 
-Each 5 minutes pg_cron runs `ops.robot_check_tick()`, which posts to `robot-check` (callers: `cron`, `service`) when `ops.robot_due()` says so: at the pace set with `ops.robots_every(minutes)` (0 is off), and once more right after a story's first failure. The body names the stories that are due (`ops.robot_stories_due()`): `sign_in`, `home` and `block` each time, and `post`, `photo`, `comment` and `message` (`writes.ts`) once a day. The function reads `api.robots()`, makes the three accounts when there are none (`api.enroll_robots()`), and tries them. Each has its own `kernel.job_runs` job, so its own check, and its own numbers in Sentry (`story` and `story.time` in `METRICS`).
+Each 5 minutes pg_cron runs `ops.robot_check_tick()`, which posts to `robot-check` (callers: `cron`, `service`) when `ops.robot_due()` says so: at the pace set with `ops.robots_every(minutes)` (0 is off), and once more right after a story's first failure. The body names the stories that are due (`ops.robot_stories_due()`): `sign_in`, `home` and `block` each time, and the seven of `writes.ts` once a day. The function reads `api.robots()`, makes the three accounts when there are none (`api.enroll_robots()`), and tries them. Each has its own `kernel.job_runs` job, so its own check, and its own numbers in Sentry (`story` and `story.time` in `METRICS`).
 
-- `deps.ts` holds the real outside calls, so `tools/local/robots.mjs` runs them against the local stack. The CI job `local-stack` does that, breaks Home, blocking, comments and photos on purpose, and expects the check to name them.
+- `deps.ts` holds the real outside calls, so `tools/local/robots.mjs` runs them against the local stack. The CI job `local-stack` does that, breaks Home, blocking, comments, photos, events, reports and joining on purpose, and expects the check to name them.
 - `signIn()` can make a session for any account it is given. It takes only what `api.robots()` lists, and checks the address, the code's owner and the session's owner. Keep all three.
 - What a robot reads stays in `adapter.ts`: pass on counts, yes or no, and codes.
 - After you put an update on a server, have the robots try what it touched: `select ops.robots_try(array['post']);` ([runbook](../runbook/robot-check.md#after-an-update)).
+- Prove a story's calls against the app's own rules in a database test too (`supabase/tests/188_robot_groups.test.sql`). The handler's tests only know what you think the rules are.
 - A story that writes deletes what it wrote, whatever came of it. What can't be deleted goes in `ops.robots_tidy()`.
-- A new story: add its name to `STORIES` and any new code to `STORY_CODES` (`_shared/sentry.ts`), its row to `ops.expectations` (and, when it isn't for every run, its key to `ops.robot_stories_due()`), its widget to `tools/sentry/definition.mjs`, and its steps to `docs/runbook/robot-check.md`.
+- A new story: add its name to `STORIES` and any new code to `STORY_CODES` (`_shared/sentry.ts`), its row to `ops.expectations` (`ops.robot_stories_due()` takes it as one for once a day), its widget to `tools/sentry/definition.mjs`, and its steps to `docs/runbook/robot-check.md`.
 
 ## Outbox dispatcher (`dispatch-events`)
 

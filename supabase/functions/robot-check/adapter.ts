@@ -19,6 +19,7 @@ import type { Robot, RobotAdapter, Robots, SignedIn } from './handler.ts';
 /** The goal's own limit (monitoring plan): no answer in 30 seconds is a failure. */
 export const STORY_MS = 30_000;
 export const RECORD_MS = 5_000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** With one story after it and the goodbyes, a run stays under the server's 150 seconds. */
 export const WRITES_MS = 70_000;
 
@@ -130,7 +131,12 @@ function storageCode({ statusCode, message }: StorageError): string {
   return /fetch failed|network/i.test(message) ? 'network' : 'unknown';
 }
 
-function signedIn(account: string, api: MemberApi, signOut: () => Promise<void>): SignedIn {
+function signedIn(
+  account: string,
+  api: MemberApi,
+  now: () => Date,
+  signOut: () => Promise<void>,
+): SignedIn {
   const posts = () => api.storage.from('posts');
   const call: RpcCall = (fn, args) => api.rpc(fn, args);
   const nothing = async (fn: string, args: Record<string, unknown>): Promise<Result<null>> => {
@@ -152,6 +158,23 @@ function signedIn(account: string, api: MemberApi, signOut: () => Promise<void>)
     return found.ok
       ? ok(found.value.some((row) => (row as Record<string, unknown>)[column] === id))
       : found;
+  };
+  /** One column of the first row, or of the row whose `where` column is `is`. */
+  const pick = async (
+    fn: string,
+    args: Record<string, unknown>,
+    column: string,
+    where?: string,
+    is?: string,
+  ) => {
+    const found = await rows(api.rpc(fn, args).select(where ? `${column}, ${where}` : column));
+    if (!found.ok) return found;
+    const row = (found.value as Record<string, unknown>[]).find((r) => !where || r[where] === is);
+    return ok(row?.[column] ?? null);
+  };
+  const pickId = async (...of: Parameters<typeof pick>) => {
+    const id = await pick(...of);
+    return id.ok ? ok(typeof id.value === 'string' ? id.value : null) : id;
   };
   return {
     gate: async () => {
@@ -222,6 +245,47 @@ function signedIn(account: string, api: MemberApi, signOut: () => Promise<void>)
     openTalk: (actor) => made('open_direct', { actor }),
     say: (talk, text) => made('send', { conversation: talk, text }),
     hears: (talk, message) => lists('list_messages', { conversation: talk }, 'message_id', message),
+    makeEvent: (as, group, title) =>
+      made(
+        'create_event',
+        {
+          input: {
+            acting_as: as,
+            group,
+            title,
+            content_language: 'en',
+            starts_at: new Date(now().getTime() + WEEK_MS).toISOString(),
+            time_zone: 'America/Chicago',
+            mode: 'online',
+            online_url: 'https://example.com/robot-check',
+          },
+        },
+        'event_id',
+      ),
+    sayGoing: (event) => nothing('set_going', { event, going: true }),
+    countGoing: async (event) => {
+      const count = await pick('get_event', { event }, 'going_count');
+      return count.ok ? ok(typeof count.value === 'number' ? count.value : null) : count;
+    },
+    cancelEvent: (event) => nothing('cancel_event', { event }),
+    report: (post) => nothing('report', { subject_type: 'post', subject_id: post, reason: 'spam' }),
+    findCase: (group, post) =>
+      pickId('list_queue', { scope_kind: 'group', scope_id: group }, 'case_id', 'subject_id', post),
+    hide: (caseId) =>
+      nothing('act', {
+        case_or_subject: { case_id: caseId },
+        action: 'hide',
+        note: 'Robot check.',
+      }),
+    leaveGroup: (group) => nothing('leave', { group }),
+    askToJoin: (group) => made('join', { group }),
+    findRequest: (group, actor) =>
+      pickId('list_join_requests', { group }, 'request_id', 'actor_id', actor),
+    letIn: (request) => nothing('decide_join_request', { request, approve: true }),
+    isMember: async (group) => {
+      const role = await pickId('get_group', { group }, 'my_role');
+      return role.ok ? ok(role.value !== null) : role;
+    },
     signOut,
   };
 }
@@ -289,7 +353,7 @@ export function makeAdapter(deps: RobotDeps): RobotAdapter {
       await signOut();
       return err('forbidden');
     }
-    return ok(signedIn(account_id, deps.member(token), signOut));
+    return ok(signedIn(account_id, deps.member(token), deps.now, signOut));
   };
 
   /** The place only: the message may hold what a robot read. */

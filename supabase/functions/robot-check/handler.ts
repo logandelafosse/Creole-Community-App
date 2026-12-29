@@ -9,7 +9,7 @@
 // - block: the reader blocks the writer, neither sees the other, and the block is undone.
 // When signing in fails no other is tried. A block that hides nothing is a leak: robot-leak
 // fails too, and that alert is urgent.
-// The four that write (writes.ts) run when {"stories": [...]} names them: the database does so
+// The seven that write (writes.ts) run when {"stories": [...]} names them: the database does so
 // once a day, and whoever put an update on the server does so after it.
 //
 // A robot sees members' posts on Home. The adapter counts them and passes on the count only.
@@ -379,8 +379,15 @@ export async function handle(
     const writes = Object.entries(WRITES).filter(([story]) => wanted.includes(story as Story));
     if (writes.length > 0) {
       await within(adapter, 'storyMs', () => adapter.tidy().then(() => ok(null)));
+      let inside: SignedIn | null = null;
       const scene: Scene = {
         ...pair,
+        keeper: async (late) => {
+          if (inside) return ok(inside);
+          const entered = await enter(keeper, late);
+          if (entered.ok) inside = entered.value;
+          return entered;
+        },
         writerAccount: writerRobot.account_id,
         group: group_id,
         standing,
@@ -389,7 +396,7 @@ export async function handle(
       for (const [story, write] of writes) {
         // It has no record then, so the next run tries it.
         if (adapter.clock() - began > adapter.writesMs) break;
-        await tell(story as Story, () => within(adapter, 'storyMs', () => write(scene)));
+        await tell(story as Story, () => within(adapter, 'storyMs', (late) => write(scene, late)));
       }
     }
     return ok({ enabled: true, stories });
