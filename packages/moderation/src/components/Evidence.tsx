@@ -42,6 +42,12 @@ function Line({ value }: { value: string | null }) {
   return value ? <Text>{value}</Text> : null;
 }
 
+/** What the profile said its owner does for work: codes from actors' list, named by the catalog. */
+function workOf(s: Obj): string | null {
+  const codes = Array.isArray(s.professions) ? s.professions.flatMap((p) => str(p) ?? []) : [];
+  return codes.map((code) => t(`profile.professions.${code as 'nurse'}`)).join(', ') || null;
+}
+
 type OpenProps = { id: string | null; label: TermRef; onOpen: (id: string) => void };
 
 function OpenActor({ id, label, onOpen }: OpenProps) {
@@ -98,6 +104,7 @@ export function Evidence({ subjectType, snapshot, onOpenActor, renderPhotos }: E
       {subjectType === 'profile' ? (
         <>
           <Text variant="title">{str(s.display_name) ?? ''}</Text>
+          <Line value={workOf(s)} />
           <Line value={str(s.bio)} />
           <Line value={str(s.place)} />
           {photos}

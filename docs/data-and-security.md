@@ -24,7 +24,7 @@ The following table lists each schema and its main data. For the exact columns, 
 | Schema | Main data |
 | --- | --- |
 | `identity` | Accounts and their access state, roles, days the app was opened, rules acceptances, invite code hashes, and Apple token references |
-| `actors` | Member profiles, pages, page managers, and page claims |
+| `actors` | Member profiles (with what a member says they do for work), pages, page managers, and page claims |
 | `media` | A record of each uploaded photo |
 | `graph` | Follows, blocks, and mutes |
 | `moderation` | Reports, cases, evidence, the action log, sanctions, rate limits, and the word filter |
@@ -73,7 +73,8 @@ In the following table, *members* means active accounts that accepted the curren
 | Posts in a private group | Members of that group |
 | Held posts, comments, and events | The author. A moderator sees one only when a case is open for it |
 | Earlier versions of a post | Moderators, and the organizers of the group for a post in a group |
-| Profiles and pages | Members |
+| Profiles and pages, with the professions a member chose | Members |
+| The list in Find people | Members. It has only people who chose a profession, and leaves out anyone the reader blocks or mutes, or who blocks the reader |
 | Private messages | People in the conversation. In a group chat, a person sees messages sent since they joined, and who else is in it. Only the person who started the chat can add people, and a person who left can't be added again |
 | A reported message | Also moderators, with up to five messages before it |
 | The photos named in a moderation case | Also the moderators, admins, and group organizers who can open the case, even when the post is held, hidden, or in a private group they aren't in |

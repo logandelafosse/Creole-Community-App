@@ -37,14 +37,18 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
 - **Member**: An actor of kind `member`: the public face of one account.
   - Not: An account.
 - **Robot**: One of three accounts of our own that try the app on a real server. Nobody who isn't a robot sees one.
-- **Profile**: The fields a member shows: name, photo, bio, place, languages, Kouri-Vini level.
+- **Profile**: The fields a member shows: name, photo, bio, place, languages, Kouri-Vini level, professions.
   - Not: Account data.
+- **Profession**: What a member says they do for work: up to three, from the app's list. Nobody checks it.
+  - Not: An organization type, or a proof of training or a license.
 - **Page**: An actor of kind `page` that represents an organization, business, artist, or source.
   - Not: A group. You follow a page; you join a group.
 - **Organization**: The real-world body a page represents, with a type (for filtering) and contact details.
   - Not: A page role.
 - **Directory**: The searchable list of pages that represent organizations and businesses (US-29).
   - Not: The library.
+- **Find people**: The searchable list of members who chose a profession.
+  - Not: The directory, and not a list of every member.
 - **Directory entry**: One page as shown in the directory.
   - Not: A resource.
 - **Page role**: A member's power over one page: `manager`.

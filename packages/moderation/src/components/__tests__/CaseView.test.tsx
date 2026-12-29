@@ -77,6 +77,11 @@ describe('CaseView', () => {
       { actor_id: 's1', kind: 'member', display_name: 'Fake Ada', bio: 'Not really Ada' },
       'Not really Ada',
     ],
+    [
+      'profile',
+      { display_name: 'Fake Ada', professions: ['nurse', 'cook'] },
+      'Nurse, Cook or caterer',
+    ],
   ])('shows a reported %s', async (type, snapshot, text) => {
     const { client } = reader(caseRow(type, snapshot));
     await renderCase(client);

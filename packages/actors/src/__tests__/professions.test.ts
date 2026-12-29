@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import en from '../../../catalogs/en.json';
 import { PROFESSIONS } from '../index';
 
+const en = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../../catalogs/en.json'), 'utf8'),
+) as { profile: { professions: Record<string, string> } };
 const dir = path.join(__dirname, '../../../../supabase/migrations');
 
 /** The codes in the newest migration that writes the check on a profile's professions. */
