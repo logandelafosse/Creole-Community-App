@@ -60,6 +60,7 @@ Alerts:
 
 Tasks:
 
+- [Database backup: check it, restore it, rehearse it](database-backup.md)
 - [Moderation duty](moderation-duty.md)
 - [Restoring hidden content](restore-hidden-content.md)
 - [Rotating secrets](rotate-secrets.md)

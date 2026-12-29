@@ -56,13 +56,14 @@ Don't use `eas integrations:supabase:connect` for this project. It writes one ad
 
 Deploy to development first, test there, and then repeat on production. In each environment, use this order:
 
-1. [Apply the database migrations.](#apply-migrations)
-2. [Deploy the Edge Functions.](#deploy-edge-functions)
-3. [Build the app](#build-the-mobile-apps), and [the web app](#build-the-web-app) if it's hosted.
+1. On production, confirm that there's a recent database backup. In the Supabase dashboard, open **Database**, **Backups**, and read the time of the newest one. If it's more than a day old, stop. See [Database backup](runbook/database-backup.md#before-a-risky-change).
+2. [Apply the database migrations.](#apply-migrations)
+3. [Deploy the Edge Functions.](#deploy-edge-functions)
+4. [Build the app](#build-the-mobile-apps), and [the web app](#build-the-web-app) if it's hosted.
 
-The database goes first because functions and apps call it. Members don't all update at once, so a migration must keep working with the app versions that are already installed.
+The migrations go before the functions and the app, because both call the database. Members don't all update at once, so a migration must keep working with the app versions that are already installed.
 
-You can do the first two steps [from GitHub](#run-the-steps-from-github), or on your own computer as the sections after it describe.
+You can do steps 2 and 3 [from GitHub](#run-the-steps-from-github), or on your own computer as the sections after it describe.
 
 ## Run the steps from GitHub
 
@@ -231,7 +232,8 @@ After each deployment, do the following:
 | Part | How to undo a bad change |
 | --- | --- |
 | Migration | Write and apply a new migration that reverses it |
-| Edge Function | Check out the earlier commit and deploy the function again |
+| Data | Restore a backup, which loses everything written since. See [Database backup](runbook/database-backup.md#restore) |
+| Edge Function | Revert the change on `main`, and then run the `functions` job, which deploys only what's on `main`. From your own computer, you can instead check out the earlier commit and [deploy the function](#deploy-edge-functions) |
 | Web app | Upload the earlier build |
 | Mobile app | Build and submit a new version. The project doesn't use over-the-air updates |
 | Setting in `kernel.config` | Set the earlier value in the SQL editor |
