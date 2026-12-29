@@ -1,5 +1,5 @@
-// Checks the limits that count writes with real parallel connections, which one
-// pgTAP session can't show. It commits, so it only runs on a throwaway local
+// Checks the limits that count writes, and that a source's old path and its feeds exclude
+// each other, with real parallel connections, which one pgTAP session can't show. It commits, so it only runs on a throwaway local
 // database; scripts/db/test-local.sh runs it after pgTAP.
 //   node scripts/db/test-parallel.mjs <local database url>
 import pg from 'pg';
@@ -99,6 +99,43 @@ try {
     await together(await joining(), redeem, ['BBBBB-BBBBB']),
     { pending_rules: 1, 'kv:invalid_transition': PARALLEL - 1 },
   );
+
+  // A source's articles come from the old path or from its feeds, whichever is first.
+  const oldPath = `select ingested::text as answer from sources.ingest_articles($1,
+    '[{"external_id": "a", "headline": "a", "url": "https://example.com/a"}]')`;
+  const switchOn = `select sources.switch_feed(feed_id, 'active')::text as answer
+    from sources.feeds where source_key = $1`;
+  /** One transaction, open for `hold` milliseconds. */
+  const asServer = async (client, sql, key, hold) => {
+    await client.query('begin');
+    try {
+      const { rows } = await client.query(sql, [key]);
+      await wait(hold);
+      await client.query('commit');
+      return rows[0].answer;
+    } catch (e) {
+      await client.query('rollback');
+      return e.message;
+    }
+  };
+  for (const [key, first, second, answers] of [
+    ['old_first', oldPath, switchOn, ['1', 'kv:has_old_articles']],
+    ['feed_first', switchOn, oldPath, ['', '0']],
+  ]) {
+    await own.query(
+      `select sources.register_source($1, actors.upsert_organization($1, $1, $1,
+         organization_type => 'media'), 'rss', '{"content_language": "en"}')`,
+      [key],
+    );
+    await own.query(
+      "select sources.register_feed($1, 'https://example.com/' || $1, 'en', 'news', 'Name')",
+      [key],
+    );
+    const running = asServer(clients[0], first, key, HOLD_MS * 3);
+    await wait(HOLD_MS);
+    const late = await asServer(clients[1], second, key, 0);
+    expect(`the old path and a feed at once, ${key}`, { ...[await running, late] }, { ...answers });
+  }
 } finally {
   await Promise.all([own, ...clients].map((c) => c.end()));
 }

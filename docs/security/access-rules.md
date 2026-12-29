@@ -366,7 +366,6 @@ These run by themselves when a row changes. Some of them refuse a change that wo
 | `moderation.cases` | `mark_robot_case` | `BEFORE INSERT ON moderation.cases FOR EACH ROW EXECUTE FUNCTION moderation.mark_robot_case()` | on | `2318ec2c` |
 | `moderation.evidence` | `evidence_account` | `BEFORE INSERT ON moderation.evidence FOR EACH ROW EXECUTE FUNCTION moderation.evidence_account()` | on | `cff0d0c1` |
 | `notifications.notifications` | `queue_push` | `AFTER INSERT OR UPDATE OF created_at ON notifications.notifications FOR EACH ROW EXECUTE FUNCTION notifications.queue_push()` | on | `3d8ecb7a` |
-| `sources.articles` | `keep_feed_story` | `BEFORE INSERT ON sources.articles FOR EACH ROW WHEN ((new.pair_key IS NULL)) EXECUTE FUNCTION sources.keep_feed_story()` | on | `da1f49d1` |
 
 ## Functions behind the API that members' own rights can run
 
@@ -954,7 +953,6 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.import_row_text(jsonb, text)` | none |
 | `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
-| `sources.keep_feed_story()` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
 | `sources.record_feed_item(sources.feeds, uuid, jsonb, text[], boolean)` | `kv:invalid` |
 | `sources.record_feed_sync(uuid, jsonb, text, text, text, boolean)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
@@ -968,6 +966,6 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |
 | `sources.start_import(text)` | `kv:not_found` |
 | `sources.story_preview(uuid)` | none |
-| `sources.switch_feed(uuid, text)` | `kv:invalid`, `kv:not_found` |
+| `sources.switch_feed(uuid, text)` | `kv:has_old_articles`, `kv:invalid`, `kv:not_found` |
 | `sources.sync_request(text)` | none |
 | `sources.sync_tick()` | none |
