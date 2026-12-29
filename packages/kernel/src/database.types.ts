@@ -343,12 +343,12 @@ export type Database = {
                            },
 "list_article_sections":
 { Args: Record<PropertyKey, never>; Returns: {
-              "name": string,"section_code": string
+              "name": string,"names": Json,"position": number,"section_code": string
             }[]
                            },
 "list_articles":
 { Args: { "cursor"?: string,"section"?: string }; Returns: {
-              "article_id": string,"author": string,"headline": string,"image_url": string,"next_cursor": string,"post_id": string,"published_at": string,"section_code": string,"source_key": string,"teaser": string,"url": string
+              "article_id": string,"author": string,"headline": string,"image_url": string,"next_cursor": string,"post_id": string,"published_at": string,"section_code": string,"source_key": string,"teaser": string,"url": string,"versions": Json
             }[]
                            },
 "list_claims":

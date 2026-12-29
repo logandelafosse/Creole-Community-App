@@ -1,15 +1,17 @@
 // Sources: platform-neutral entry (API client, hooks, types). No react-native imports here.
 // Articles (K73): metadata for outside pieces (Jou Jòrdi), each with the post
 // its source's page published for it. The body is never stored: an article
-// links out to `url`. Section names are the source's own data; the app keeps
-// only the codes.
+// links out to `url`. A story its publisher prints in several languages is one
+// article with a version per language. Section names are the source's own data.
+import { isContentLanguage, type ContentLanguage } from '@kv/content';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** The section codes the server stores (sources config maps the source's names to them). */
-export type SectionCode = 'news' | 'press' | 'literature' | 'music' | 'podcast' | 'recipe';
+/** A section's code, as the server stores it. New ones come with new feeds, so any code will do. */
+export type SectionCode = string;
 
-export const SECTION_CODES: readonly SectionCode[] = [
+/** The order of the sections on a server that sends none (before 0165). */
+const SECTION_ORDER: readonly SectionCode[] = [
   'news',
   'press',
   'literature',
@@ -18,10 +20,25 @@ export const SECTION_CODES: readonly SectionCode[] = [
   'recipe',
 ];
 
-export const isSectionCode = (v: unknown): v is SectionCode =>
-  SECTION_CODES.includes(v as SectionCode);
+/** Something per language, for the languages there are. */
+export type ByLanguage<T> = Partial<Record<ContentLanguage, T>>;
 
-/** One article; `postId` opens its post, where members comment and react. */
+/** An article as its publisher prints it in one language. */
+export type ArticleVersion = {
+  headline: string;
+  teaser: string | null;
+  url: string;
+  imageUrl: string | null;
+  publishedAt: string;
+  /** The publisher's name for the section in this language (data, shown as supplied). */
+  sectionName: string | null;
+};
+
+/**
+ * One article; `postId` opens its post, where members comment and react. Its
+ * own headline, teaser, link, picture and date are those of its first
+ * language; `pickVersion` gives the ones to show.
+ */
 export type Article = {
   id: string;
   postId: string;
@@ -31,9 +48,11 @@ export type Article = {
   author: string | null;
   publishedAt: string;
   imageUrl: string | null;
-  /** Null when the source gave no section or one this build doesn't know. */
+  /** Null when the source gave no section. */
   section: SectionCode | null;
   url: string;
+  /** Empty for an article without a feed, and from a server before 0165. */
+  versions: ByLanguage<ArticleVersion>;
 };
 
 /** A page of articles, newest first. `nextCursor` is null on the last page. */
@@ -51,13 +70,45 @@ type ArticleRow = {
   section_code: string | null;
   url: string | null;
   next_cursor: string | null;
+  versions?: unknown;
 };
 
-const HTTPS = /^https?:\/\/\S+$/;
+const WEB_ADDRESS = /^https?:\/\/\S+$/;
+
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+
+// What `read` makes of each language's value in `raw`; other keys, and values it can't read, are left out.
+function byLanguage<T>(raw: unknown, read: (v: unknown) => T | null): ByLanguage<T> {
+  const out: ByLanguage<T> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [lang, v] of Object.entries(raw)) {
+    const value = read(v);
+    if (value !== null && isContentLanguage(lang)) out[lang] = value;
+  }
+  return out;
+}
+
+function versionFrom(raw: unknown): ArticleVersion | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const v = raw as Record<string, unknown>;
+  const headline = text(v.headline);
+  const publishedAt = text(v.published_at);
+  const url = text(v.url);
+  if (!headline || !publishedAt || !url || !WEB_ADDRESS.test(url)) return null;
+  const image = text(v.image_url);
+  return {
+    headline,
+    teaser: text(v.teaser),
+    url,
+    imageUrl: image && WEB_ADDRESS.test(image) ? image : null,
+    publishedAt,
+    sectionName: text(v.section_name),
+  };
+}
 
 function articleFromRow(r: ArticleRow): Article | null {
   if (!r.article_id || !r.post_id || !r.source_key || !r.headline || !r.published_at) return null;
-  if (!r.url || !HTTPS.test(r.url)) return null;
+  if (!r.url || !WEB_ADDRESS.test(r.url)) return null;
   return {
     id: r.article_id,
     postId: r.post_id,
@@ -66,9 +117,10 @@ function articleFromRow(r: ArticleRow): Article | null {
     teaser: r.teaser,
     author: r.author,
     publishedAt: r.published_at,
-    imageUrl: r.image_url && HTTPS.test(r.image_url) ? r.image_url : null,
-    section: isSectionCode(r.section_code) ? r.section_code : null,
+    imageUrl: r.image_url && WEB_ADDRESS.test(r.image_url) ? r.image_url : null,
+    section: text(r.section_code),
     url: r.url,
+    versions: byLanguage(r.versions, versionFrom),
   };
 }
 
@@ -105,8 +157,6 @@ export async function getSubscribeUrl(client: Client): Promise<Result<string>> {
 /** An article as a screen shows it: what an article post's preview also holds. */
 export type ArticleSummary = Omit<Article, 'sourceKey'>;
 
-const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
-
 /**
  * The article an article post's subject preview describes (the server stores
  * the article's metadata there); null for a preview it cannot show.
@@ -116,41 +166,70 @@ export function articleFromPreview(
   articleId: string,
   preview: unknown,
 ): ArticleSummary | null {
-  if (!preview || typeof preview !== 'object') return null;
+  // At its top the preview has the fields of a version, those of the first language.
+  const main = versionFrom(preview);
+  if (!main) return null;
+  const { sectionName: _, ...fields } = main;
   const p = preview as Record<string, unknown>;
-  const headline = text(p.headline);
-  const publishedAt = text(p.published_at);
-  const url = text(p.url);
-  if (!headline || !publishedAt || !url || !HTTPS.test(url)) return null;
-  const image = text(p.image_url);
   return {
     id: articleId,
     postId,
-    headline,
-    teaser: text(p.teaser),
+    ...fields,
     author: text(p.author),
-    publishedAt,
-    imageUrl: image && HTTPS.test(image) ? image : null,
-    section: isSectionCode(p.section) ? p.section : null,
-    url,
+    section: text(p.section),
+    versions: byLanguage(p.versions, versionFrom),
   };
 }
 
-/** A section: its code, and the source's own name for it (data, shown as supplied). */
-export type Section = { code: SectionCode; name: string };
+/** The version to show; `language` is null when the server didn't say which one it is. */
+export type ShownVersion = ArticleVersion & { language: ContentLanguage | null };
 
-/** The sections the sources name, in the app's section order; unknown codes are left out. */
+/**
+ * The version of an article for a member who reads `reader` (the app's
+ * language will do: it has the same codes): that one, else the English one,
+ * else the one it was first seen in, which is the article's own fields.
+ */
+export function pickVersion(
+  article: Omit<ArticleVersion, 'sectionName'> & { versions: ByLanguage<ArticleVersion> },
+  reader: ContentLanguage,
+): ShownVersion {
+  const { versions, headline, teaser, url, imageUrl, publishedAt } = article;
+  // The server copies the first version into the article, so the link says which one it is,
+  // unless two versions share it: then the article's own fields are shown, in an unnamed language.
+  const linked = (Object.keys(versions) as ContentLanguage[]).filter(
+    (l) => versions[l]?.url === url,
+  );
+  const first = linked.length === 1 ? linked[0] : null;
+  for (const language of [reader, 'en', first] as const) {
+    const version = language && versions[language];
+    if (version) return { ...version, language };
+  }
+  return { headline, teaser, url, imageUrl, publishedAt, sectionName: null, language: null };
+}
+
+/** A section: its code, and the publisher's names for it (data, shown as supplied). */
+export type Section = {
+  code: SectionCode;
+  /** The name to show when `names` lacks the member's language. */
+  name: string;
+  /** Empty for a source without feeds, and from a server before 0165. */
+  names: ByLanguage<string>;
+};
+
+/** The sections with a story to read, in the publisher's order. */
 export async function listSections(client: Client): Promise<Result<Section[]>> {
   const res = await client.rpc('list_article_sections', {});
   if (!res.ok) return res;
-  const names = new Map<unknown, string>();
-  for (const r of (res.value ?? []) as { section_code: unknown; name: unknown }[]) {
+  const rows = (res.value ?? []) as Record<string, unknown>[];
+  const sections = rows.flatMap((r): Section[] => {
+    const code = text(r.section_code);
     const name = text(r.name);
-    if (name && !names.has(r.section_code)) names.set(r.section_code, name);
-  }
-  return ok(
-    SECTION_CODES.flatMap((code) => (names.has(code) ? [{ code, name: names.get(code)! }] : [])),
-  );
+    return code && name ? [{ code, name, names: byLanguage(r.names, text) }] : [];
+  });
+  if (rows.some((r) => 'position' in r)) return ok(sections);
+  // Codes the app has no place for go last, in the order they came.
+  const place = ({ code }: Section) => SECTION_ORDER.indexOf(code) + 1 || SECTION_ORDER.length + 1;
+  return ok(sections.sort((a, b) => place(a) - place(b)));
 }
 
 // What a load gives once it settles; `fallback` until then and when it fails.

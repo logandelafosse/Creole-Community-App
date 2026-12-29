@@ -1,6 +1,13 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { articleFromPreview, getSubscribeUrl, listArticles, listSections } from '../index';
+import {
+  articleFromPreview,
+  getSubscribeUrl,
+  listArticles,
+  listSections,
+  pickVersion,
+  type ArticleSummary,
+} from '../index';
 
 type Rpc = jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
 
@@ -22,6 +29,25 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   url: `https://example.com/a/${id}`,
   next_cursor: null,
   ...over,
+});
+
+// A version as the server sends it, and as the app reads it. English placeholders in every language.
+const version = (lang: string, over: Record<string, unknown> = {}) => ({
+  headline: `Headline ${lang}`,
+  teaser: `Teaser ${lang}`,
+  url: `https://example.com/${lang}/a`,
+  image_url: `https://example.com/${lang}.jpg`,
+  published_at: '2026-12-10T12:00:00Z',
+  section_name: `Section ${lang}`,
+  ...over,
+});
+const shown = (lang: string) => ({
+  headline: `Headline ${lang}`,
+  teaser: `Teaser ${lang}`,
+  url: `https://example.com/${lang}/a`,
+  imageUrl: `https://example.com/${lang}.jpg`,
+  publishedAt: '2026-12-10T12:00:00Z',
+  sectionName: `Section ${lang}`,
 });
 
 describe('listArticles', () => {
@@ -54,6 +80,7 @@ describe('listArticles', () => {
             imageUrl: 'https://example.com/i.jpg',
             section: 'news',
             url: 'https://example.com/a/a1',
+            versions: {},
           },
           {
             id: 'a2',
@@ -66,6 +93,7 @@ describe('listArticles', () => {
             imageUrl: null,
             section: 'news',
             url: 'https://example.com/a/a2',
+            versions: {},
           },
         ],
         nextCursor: 'c2',
@@ -73,7 +101,49 @@ describe('listArticles', () => {
     );
   });
 
-  it('reads an unknown section code as none and drops rows it cannot show', async () => {
+  it('reads each version, with null for what it lacks', async () => {
+    const bare = {
+      headline: 'H',
+      url: 'https://example.com/h',
+      published_at: '2026-12-11T12:00:00Z',
+    };
+    const { client } = fakeClient(ok([row('a1', { versions: { lou: version('lou'), en: bare } })]));
+    const res = await listArticles(client);
+    expect(res.ok && res.value.items[0]?.versions).toEqual({
+      lou: shown('lou'),
+      en: {
+        headline: 'H',
+        teaser: null,
+        url: 'https://example.com/h',
+        imageUrl: null,
+        publishedAt: '2026-12-11T12:00:00Z',
+        sectionName: null,
+      },
+    });
+  });
+
+  it('leaves out a version it cannot show, and keeps the article', async () => {
+    const versions = {
+      en: version('en'),
+      de: version('de'),
+      fr: version('fr', { url: 'javascript:alert(1)' }),
+      es: version('es', { headline: ' ' }),
+      lou: 'text',
+    };
+    const { client } = fakeClient(ok([row('a1', { versions })]));
+    const res = await listArticles(client);
+    expect(res.ok && res.value.items.map((a) => a.versions)).toEqual([{ en: shown('en') }]);
+  });
+
+  it.each([undefined, null, 'text', 3, []])(
+    'has no versions when the server sends %p',
+    async (versions) => {
+      const res = await listArticles(fakeClient(ok([row('a1', { versions })])).client);
+      expect(res.ok && res.value.items.map((a) => a.versions)).toEqual([{}]);
+    },
+  );
+
+  it("keeps a section code this build doesn't know, and drops rows it cannot show", async () => {
     const { client } = fakeClient(
       ok([
         row('a1', { section_code: 'weather' }),
@@ -83,7 +153,7 @@ describe('listArticles', () => {
       ]),
     );
     const res = await listArticles(client);
-    expect(res.ok && res.value.items.map((a) => [a.id, a.section])).toEqual([['a1', null]]);
+    expect(res.ok && res.value.items.map((a) => [a.id, a.section])).toEqual([['a1', 'weather']]);
     // The cursor still comes from the last row the server sent.
     expect(res.ok && res.value.nextCursor).toBe('c4');
   });
@@ -114,22 +184,51 @@ describe('getSubscribeUrl', () => {
 });
 
 describe('listSections', () => {
-  it("keeps the source's own names, in the app's section order, for known codes only", async () => {
+  it("keeps the publisher's names and the server's order, codes this build doesn't know too", async () => {
     const { client, rpc } = fakeClient(
       ok([
-        { section_code: 'recipe', name: 'Kitchen' },
-        { section_code: 'weather', name: 'Sky' },
-        { section_code: 'news', name: 'Front Page' },
-        { section_code: 'music', name: ' ' },
+        {
+          section_code: 'recipe',
+          name: 'Kitchen',
+          names: { lou: 'K lou', en: 'K en' },
+          position: 1,
+        },
+        {
+          section_code: 'weather',
+          name: 'Sky',
+          names: { en: 'S en', de: 'S de', fr: 7 },
+          position: 3,
+        },
+        { section_code: 'news', name: 'Front Page', names: {}, position: null },
+        { section_code: 'music', name: ' ', names: {}, position: 9 },
+        { section_code: null, name: 'No code', names: {}, position: 10 },
       ]),
     );
     expect(await listSections(client)).toEqual(
       ok([
-        { code: 'news', name: 'Front Page' },
-        { code: 'recipe', name: 'Kitchen' },
+        { code: 'recipe', name: 'Kitchen', names: { lou: 'K lou', en: 'K en' } },
+        { code: 'weather', name: 'Sky', names: { en: 'S en' } },
+        { code: 'news', name: 'Front Page', names: {} },
       ]),
     );
     expect(rpc).toHaveBeenCalledWith('list_article_sections', {});
+  });
+
+  it("puts an older server's sections, which have no order, in the app's own", async () => {
+    const { client } = fakeClient(
+      ok([
+        { section_code: 'music', name: 'Songs' },
+        { section_code: 'news', name: 'Front Page' },
+        { section_code: 'weather', name: 'Sky' },
+      ]),
+    );
+    expect(await listSections(client)).toEqual(
+      ok([
+        { code: 'news', name: 'Front Page', names: {} },
+        { code: 'music', name: 'Songs', names: {} },
+        { code: 'weather', name: 'Sky', names: {} },
+      ]),
+    );
   });
 
   it('passes refusals through as codes', async () => {
@@ -157,11 +256,69 @@ describe('articleFromPreview', () => {
       imageUrl: 'https://example.com/i.jpg',
       section: 'press',
       url: 'https://example.com/a/1',
+      versions: {},
     });
+  });
+
+  it("reads the preview's versions as the list's", () => {
+    const article = articleFromPreview('p1', 'a1', {
+      ...preview,
+      versions: { lou: version('lou') },
+    });
+    expect(article?.versions).toEqual({ lou: shown('lou') });
   });
 
   it.each([null, 'text', { ...preview, url: 'javascript:alert(1)' }, { ...preview, headline: '' }])(
     'is null for a preview it cannot show: %p',
     (bad) => expect(articleFromPreview('p1', 'a1', bad)).toBeNull(),
   );
+});
+
+describe('pickVersion', () => {
+  // An article whose first language is `primary`, printed in `langs`.
+  const article = (primary: string, langs: string[]): ArticleSummary =>
+    articleFromPreview('p1', 'a1', {
+      ...version(primary),
+      versions: Object.fromEntries(langs.map((l) => [l, version(l)])),
+    })!;
+
+  it.each([
+    ['lou', 'lou', 'en,lou', 'lou'],
+    ['en', 'lou', 'en,lou', 'en'],
+    ['fr', 'lou', 'en,lou', 'en'],
+    ['es', 'lou', 'en,lou', 'en'],
+    ['fr', 'en', 'en,fr,lou', 'fr'],
+    ['es', 'en', 'en,es', 'es'],
+    ['lou', 'en', 'en', 'en'],
+    ['en', 'lou', 'lou', 'lou'],
+    ['fr', 'lou', 'lou', 'lou'],
+    ['fr', 'es', 'es,lou', 'es'],
+  ] as const)(
+    'a reader of %s, a story first in %s and printed in %s: %s',
+    (reader, primary, langs, want) => {
+      expect(pickVersion(article(primary, langs.split(',')), reader)).toEqual({
+        ...shown(want),
+        language: want,
+      });
+    },
+  );
+
+  it('is the article itself, in an unnamed language, when two versions share its link', () => {
+    const url = 'https://example.com/shared';
+    const story = articleFromPreview('p1', 'a1', {
+      ...version('lou', { url }),
+      versions: { es: version('es', { url }), lou: version('lou', { url }) },
+    })!;
+    const { sectionName: _, ...own } = shown('lou');
+    expect(pickVersion(story, 'fr')).toEqual({ ...own, url, sectionName: null, language: null });
+    expect(pickVersion(story, 'es')).toEqual({ ...shown('es'), url, language: 'es' });
+  });
+
+  it('is the article itself, in an unnamed language, when it has no versions', () => {
+    expect(pickVersion(article('en', []), 'lou')).toEqual({
+      ...shown('en'),
+      sectionName: null,
+      language: null,
+    });
+  });
 });
