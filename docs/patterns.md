@@ -8,7 +8,7 @@ Each section has a drawing, the patterns in it, and the files to open. For the o
 
 The app is TypeScript from end to end, except for the database, which is SQL and PL/pgSQL.
 
-<!-- Drawn from: ts packages/kernel/src/supabase.ts createClient. Compared: 63bc5fa4 -->
+<!-- Drawn from: ts packages/kernel/src/supabase.ts createClient. Compared: 333a9f83 -->
 
 ```mermaid
 flowchart TD
@@ -246,7 +246,7 @@ flowchart TD
 
 - **Upload, then register.** The file goes to Storage first. The database lists it only if the files are there.
 - **The path is the permission to upload.** The first folder is the account's ID, so a policy can compare it with `auth.uid()`.
-- **The post is the permission to look.** Before Storage signs a link to a post's photo, a policy asks whether the member can see a post that has it.
+- **The post is the permission to look.** Before Storage signs a link to a post's photo, a policy asks whether the member uploaded it, can see a post that has it, or can open a moderation case that names it.
 - **Reference by ID.** Other modules keep only the photo's ID, and ask `@kv/media` for its address.
 - **Garbage collection.** A photo that no registered column names is deleted after a day. A new column that holds photo IDs needs a row in `media.referrers`, or its photos are deleted.
 
