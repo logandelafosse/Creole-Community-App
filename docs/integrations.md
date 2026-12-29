@@ -6,27 +6,27 @@ For how the parts fit together, see [Architecture](architecture.md).
 
 ## Integration status
 
-There are two hosted Supabase projects, one for development and one for production. Neither is open to members. The development project has the database schema. The production project is empty, and neither project has Edge Functions deployed.
+There are two hosted Supabase projects, one for development and one for production. Neither is open to members. The development project has the database schema and the Edge Functions. The production project is empty.
 
-The following table shows the state of each integration on December 24, 2026.
+The following table shows the state of each integration on December 29, 2026. What works or is on is so on the development project only.
 
 | Integration | Used for | State |
 | --- | --- | --- |
-| [Supabase](#supabase) | Database, accounts, files, live messages, and functions | Partly set up on the development project |
-| [Email](#email-for-sign-in-codes) | Sign-in codes | Being set up on the development project |
+| [Supabase](#supabase) | Database, accounts, files, live messages, and functions | Works |
+| [Email](#email-for-sign-in-codes) | Sign-in codes | Works |
 | [Google sign-in](#google-sign-in) | Signing in | Built, needs hosted setup |
 | [Apple sign-in](#apple-sign-in) | Signing in, and ending the link when an account is deleted | Built, needs hosted setup |
 | [App store age signals](#app-store-age-signals) | Checking that a person is an adult | Built, needs store setup |
-| [Expo](#expo) | Builds and push notifications | Built, no build yet |
+| [Expo](#expo) | Builds and push notifications | Android test builds work, push isn't set up |
 | [Content screening](#content-screening) | Checking posts and comments for harmful text | Built, no provider confirmed |
-| [Link previews](#link-previews) | Showing the title and picture of a link | Built, not deployed |
+| [Link previews](#link-previews) | Showing the title and picture of a link | Deployed |
 | [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, with every feed switched off |
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
-| [Health alerts](#health-alerts) | Telling the operator that something stopped | Built, not turned on |
+| [Health alerts](#health-alerts) | Telling the operator that something stopped | On, with Sentry only |
 | [Photo backup](#photo-backup) | Keeping a second copy of photos | Built, not turned on |
-| [Error reporting](#error-reporting) | Reporting crashes and errors of the phone app | Built, not turned on |
+| [Error reporting](#error-reporting) | Reporting crashes and errors of the phone app | On in the Android test builds |
 | [Share links](#share-links) | Opening a shared post in the app | The app makes links, but the site that opens them isn't built |
 | [Web hosting](#web-hosting) | Serving the web app | No host chosen |
 
@@ -70,7 +70,7 @@ The migrations also use the Postgres extensions `pg_cron`, for scheduled jobs, `
 - **Client code:** `packages/kernel/src/supabase.ts` is the only wrapper around the Supabase library, and `apps/mobile/src/session.ts` creates the client.
 - **Server code:** `supabase/migrations/` and `supabase/functions/`.
 - **Settings:** `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `supabase/config.toml` configures the local stack only, and isn't applied to hosted projects.
-- **Status:** the development project has every migration. No functions are deployed, and the Vault secrets aren't set, so scheduled jobs that call functions do nothing.
+- **Status:** the development project has the schema, the functions, and the Vault secrets, so its scheduled jobs run. The production project has none of them yet.
 
 The local stack runs without Edge Functions. Features that depend on them, such as link previews and feedback, don't work against a local database.
 
@@ -84,7 +84,7 @@ While a code is out, the device keeps the email address and the time it was sent
 - **Data it receives:** the person's email address, and the message with the code.
 - **Code:** `packages/identity/src/emailCode.ts` for the client, and `supabase/templates/email-code.html` for the message.
 - **Settings:** in the Supabase dashboard, not in the repository. See [Email code](setup/auth.md#email-code-k28).
-- **Status:** being set up on the development project. The local stack doesn't send email. It catches every message at `http://127.0.0.1:54324`.
+- **Status:** works on the development project. The local stack doesn't send email. It catches every message at `http://127.0.0.1:54324`.
 
 ## Google sign-in
 
@@ -139,7 +139,7 @@ Push works as follows:
 - **Data it receives:** the push token, the notification's text, such as "Ana sent you a message," and the IDs that open the right screen. The text can include a member's or a group's name. It never includes what a message says.
 - **Code:** `packages/notifications/src/components/push.ts` for the client, and `supabase/functions/send-push/` for the server.
 - **Settings:** the EAS project ID in `apps/mobile/app.config.ts`, and Apple and Firebase keys in EAS. The function secret `EXPO_ACCESS_TOKEN` is optional. See [Turning on push](agents/session-facts.md#turning-on-push-needs-logan-not-done-yet).
-- **Status:** built. There's no build yet, and the Apple and Firebase keys aren't set, so there's no push. The list of notifications inside the app doesn't need this service.
+- **Status:** Android test builds work. The Apple and Firebase keys for push aren't set, so there's no push. The list of notifications inside the app doesn't need this service.
 
 ## Content screening
 
@@ -158,7 +158,7 @@ When a member adds a link to a post, the `unfurl-link` function visits the page 
 - **Data exchanged:** the linked site sees a visit from the server, not from the member. The picture isn't copied, so each reader's device loads it from the linked site. That site can see the reader's IP address.
 - **Code:** `supabase/functions/unfurl-link/`, and `unfurlLink` in `packages/content/src/index.ts`.
 - **Settings:** the time, size, and redirect limits are in `kernel.config`, under `content.unfurl_*`. There are no secrets.
-- **Status:** built, not deployed. Without it, a post still publishes with its link, but without a preview.
+- **Status:** deployed on the development project. Without it, a post still publishes with its link, but without a preview.
 
 The function refuses addresses on private networks, and checks again after each redirect. For the details and one known gap, see [Link previews](agents/functions.md#link-previews-unfurl-link).
 
@@ -232,7 +232,7 @@ When the phone app crashes or hits an error, it sends a report, so the operator 
 - **What the app can't filter:** a crash of native code, or an app that stopped answering. Sentry's own native code reports those, with the system's text for the crash.
 - **Code:** `apps/mobile/src/reporting.ts` and `apps/mobile/src/sentry.ts`. The scrubbing code is in `packages/kernel/src/report.ts`.
 - **Settings:** `EXPO_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN`, both in the EAS environments. The first turns reports on. The second lets the build upload the files that turn a stack trace back into the app's code. Without it, the build works and the traces stay hard to read. See [Error reporting](agents/session-facts.md#error-reporting).
-- **Status:** built, not turned on. A build without `EXPO_PUBLIC_SENTRY_DSN` sends nothing.
+- **Status:** on in the Android test builds. A build without `EXPO_PUBLIC_SENTRY_DSN` sends nothing.
 
 The web app sends no reports: Sentry would add more than half to what a browser loads. The app has no analytics.
 
