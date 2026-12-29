@@ -73,6 +73,10 @@ describe('before and after screenshots for a PR', () => {
     expect(pickScreens([])).toEqual(Object.keys(SCREENS));
     expect(pickScreens(['home', 'chat'])).toEqual(['home', 'chat']);
     expect(() => pickScreens(['nope'])).toThrow('Unknown screen: nope');
+    // A language after a dash opens the screen with the app in it.
+    expect(pickScreens(['news-lou'])).toEqual(['news-lou']);
+    expect(() => pickScreens(['news-xx'])).toThrow('Unknown screen: news-xx');
+    expect(() => pickScreens(['news-lou-junk'])).toThrow('Unknown screen: news-lou-junk');
   });
 
   test('the post and chat screens point at the fake account sample rows', () => {

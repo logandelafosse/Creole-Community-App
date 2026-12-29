@@ -1,4 +1,5 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
+import { setUiLanguage } from '@kv/localization';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen as routerScreen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
@@ -67,6 +68,65 @@ const liked = () => screen.getByTestId('feed-item-like').props.accessibilityStat
 beforeEach(() => {
   clearAvatarCache();
   clearRemovedPosts();
+});
+
+describe('an article on Home', () => {
+  // English placeholders stand in for every language's text.
+  const version = (lang: string) => ({
+    headline: `Placeholder headline, ${lang} version`,
+    teaser: null,
+    url: `https://example.com/${lang}/a`,
+    image_url: null,
+    published_at: '2026-12-10T10:00:00Z',
+    section_name: null,
+  });
+  const article = (id: string, preview: Record<string, unknown>) =>
+    row(id, {
+      author_kind: 'page',
+      author_name: 'Parish News',
+      text: null,
+      content_language: 'lou',
+      subject_type: 'article',
+      subject_id: `s-${id}`,
+      subject_preview: preview,
+    });
+  const both = { ...version('lou'), versions: { lou: version('lou'), en: version('en') } };
+  const label = (at: number) => screen.getAllByTestId('feed-item')[at]!.props.accessibilityLabel;
+  const pill = (at: number) => screen.getAllByTestId('language-pill')[at]!;
+  afterEach(() => act(async () => setUiLanguage('en')));
+
+  test('shows in the app language, and changes with it without asking again', async () => {
+    const { client, calls } = fakeClient({ get_timeline: () => ok([article('p1', both)]) });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Placeholder headline, en version')).toBeTruthy();
+    expect(pill(0)).toHaveTextContent('English');
+    expect(label(0)).toMatch(/in English\. .*Placeholder headline, en version/);
+    expect(screen.getByTestId('feed-item').props.accessibilityLanguage).toBe('en');
+    const before = calls.length;
+
+    await act(async () => setUiLanguage('lou'));
+    expect(screen.getByText('Placeholder headline, lou version')).toBeTruthy();
+    expect(screen.queryByText('Placeholder headline, en version')).toBeNull();
+    expect(pill(0)).toHaveTextContent(/^Kouri-Vini/);
+    expect(label(0)).toMatch(/in Kouri-Vini\. .*Placeholder headline, lou version/);
+    expect(screen.getByTestId('feed-item').props.accessibilityLanguage).toBe('lou');
+
+    await act(async () => setUiLanguage('fr'));
+    expect(screen.getByText('Placeholder headline, en version')).toBeTruthy();
+    expect(calls).toHaveLength(before);
+  });
+
+  test('without versions, or with a preview it cannot read, shows as the server sent it', async () => {
+    const { client } = fakeClient({
+      get_timeline: () =>
+        ok([article('p1', version('lou')), article('p2', { title: 'Old title' })]),
+    });
+    await render(<HomeFeed client={client} {...nav()} />);
+    expect(await screen.findByText('Placeholder headline, lou version')).toBeTruthy();
+    expect(screen.getByText('Old title')).toBeTruthy();
+    expect(pill(0)).toHaveTextContent('Kouri-Vini');
+    expect(pill(1)).toHaveTextContent('Kouri-Vini');
+  });
 });
 
 describe('home feed', () => {

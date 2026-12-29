@@ -1,16 +1,29 @@
 // The News tab (K76): the source's sections, the newest story as the lead,
-// then the headlines. Section names are the source's own (data); All and the
-// other labels are app text. A story opens its preview; Subscribe shows only
+// then the headlines, each in the app's language where the source prints it
+// (pickVersion). Section names are the source's own (data); All and the other
+// labels are app text. A story opens its preview; Subscribe shows only
 // when a subscribe link is set, and opens in the phone's own browser.
+import { CONTENT_LANGUAGE_KEYS } from '@kv/content';
+import { LanguagePill } from '@kv/content/native';
 import type { Client } from '@kv/kernel';
-import { errorText, shownLabel, t, term, type Shown } from '@kv/localization';
+import {
+  errorText,
+  shownLabel,
+  t,
+  term,
+  useUiLanguage,
+  type Shown,
+  type UiLanguage,
+} from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
 import { softShadow } from '@kv/ui';
-import { Badge, Button, Chip, EmptyState, ErrorState, Text } from '@kv/ui/native';
+import { Badge, Button, Chip, EmptyState, ErrorState, spokenIn, Text } from '@kv/ui/native';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native';
 
 import {
+  pickVersion,
+  sectionName,
   useArticles,
   useSections,
   useSubscribeUrl,
@@ -29,19 +42,29 @@ const TITLE = term('screens.news.title');
 const LEAD = term('screens.news.lead');
 const NO_IMAGE = term('screens.news.noImage');
 
-/** A story as one screen-reader element: headline, teaser, byline, and no photo. */
-const storyLabel = (a: Article, lead: boolean) =>
-  [lead && LEAD, a.headline, a.teaser, byline(a), !a.imageUrl && NO_IMAGE]
+/** A story as one screen-reader element: its language when not the app's, headline, teaser, byline, and no photo. */
+const storyLabel = (a: ArticleSummary, lead: boolean, other: Shown | null) =>
+  [lead && LEAD, other, a.headline, a.teaser, byline(a), !a.imageUrl && NO_IMAGE]
     .filter((part): part is Shown => !!part)
     .map(shownLabel)
     .join('. ');
 
-function Story({ article, lead, onOpen }: { article: Article; lead: boolean; onOpen: () => void }) {
+type StoryProps = { article: Article; reader: UiLanguage; lead: boolean; onOpen: () => void };
+
+function Story({ article: whole, reader, lead, onOpen }: StoryProps) {
+  const shown = pickVersion(whole, reader);
+  const article = { ...whole, ...shown };
+  // Named only when it isn't the app's.
+  const other =
+    shown.language && shown.language !== reader
+      ? term(CONTENT_LANGUAGE_KEYS[shown.language])
+      : null;
   return (
     <Pressable
       testID={lead ? 'news-lead' : 'news-row'}
       accessibilityRole="button"
-      accessibilityLabel={storyLabel(article, lead)}
+      accessibilityLabel={storyLabel(article, lead, other)}
+      {...spokenIn(shown.language)}
       onPress={onOpen}
       className={
         lead
@@ -69,9 +92,12 @@ function Story({ article, lead, onOpen }: { article: Article; lead: boolean; onO
             {article.teaser}
           </Text>
         ) : null}
-        <Text variant="caption" tone="muted">
-          {byline(article)}
-        </Text>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Text variant="caption" tone="muted" className="shrink">
+            {byline(article)}
+          </Text>
+          {other ? <LanguagePill name={other} /> : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -92,6 +118,7 @@ const Gap = () => <View className="h-3" />;
 
 function News({ client, onOpenArticle }: NewsListProps & { client: Client }) {
   const [section, setSection] = useState<SectionCode | null>(null);
+  const reader = useUiLanguage();
   const list = useArticles(client, section);
   const sections = useSections(client);
   const subscribeUrl = useSubscribeUrl(client);
@@ -132,7 +159,10 @@ function News({ client, onOpenArticle }: NewsListProps & { client: Client }) {
         accessibilityLabel={t('screens.news.sections')}
         contentContainerClassName="gap-2 px-4 py-1"
       >
-        {[{ code: null, name: term('screens.news.all') }, ...sections].map((s) => (
+        {[
+          { code: null, name: term('screens.news.all') },
+          ...sections.map((s) => ({ code: s.code, name: sectionName(s, reader) })),
+        ].map((s) => (
           <Chip
             key={s.code ?? 'all'}
             role="radio"
@@ -176,7 +206,12 @@ function News({ client, onOpenArticle }: NewsListProps & { client: Client }) {
       data={items}
       keyExtractor={(a) => a.id}
       renderItem={({ item, index }) => (
-        <Story article={item} lead={index === 0} onOpen={() => onOpenArticle(item)} />
+        <Story
+          article={item}
+          reader={reader}
+          lead={index === 0}
+          onOpen={() => onOpenArticle(item)}
+        />
       )}
       ItemSeparatorComponent={Gap}
       ListHeaderComponent={header}

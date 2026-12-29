@@ -51,6 +51,7 @@ import {
   unmute,
 } from '@kv/graph';
 import { report } from '@kv/moderation';
+import { listArticles, listSections } from '@kv/sources';
 import {
   editFeedback,
   getFeedbackQuota,
@@ -217,6 +218,16 @@ describe('fake account client', () => {
     const everyone = await getTimeline(client, 'everyone');
     if (!everyone.ok) throw new Error(everyone.code);
     expect(everyone.value.items.map((i) => i.author.kind)).toEqual(['member', 'page', 'member']);
+    // The News tab: stories in both languages, in English alone and in Kouri-Vini alone.
+    const news = await listArticles(client);
+    expect(news.ok && news.value.items.map((a) => Object.keys(a.versions).sort())).toEqual([
+      ['en', 'lou'],
+      ['en', 'lou'],
+      ['en'],
+      ['lou'],
+    ]);
+    const sections = await listSections(client);
+    expect(sections.ok && sections.value.map((s) => s.code)).toEqual(['news']);
     expect(await getTimeline(client, 'following')).toEqual({
       ok: true,
       value: { items: [], nextCursor: null },

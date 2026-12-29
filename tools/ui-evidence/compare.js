@@ -7,7 +7,8 @@
 // Usage: node tools/ui-evidence/compare.js <beforeDist> <afterDist> <outDir> [screen ...]
 // Build each dist with `EXPO_PUBLIC_FAKE_ACCOUNT=1 npx -w @kv/mobile expo export -p web
 // --output-dir <dir>`: once on main (before) and once on the PR's branch (after).
-// Screens are names from SCREENS below; the default is all of them.
+// Screens are names from SCREENS below; the default is all of them. A name with a language
+// after a dash (`news-lou`) opens that screen with that app language.
 // CHROMIUM_PATH points at a Chromium when `npx playwright install` can't download one.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -41,9 +42,22 @@ const TYPE_IN = new Set(['post', 'chat', 'compose']);
 
 const SCHEMES = ['light', 'dark'];
 
+// The app languages a screen can be opened in, by the name its button shows.
+const LANGUAGES = { en: 'English', fr: 'French', lou: 'Kouri-Vini', es: 'Spanish' };
+
+/** `news-lou` is the News screen with the app in Kouri-Vini; a bare name is in English. */
+function parseScreen(name) {
+  const [screen, language = 'en', ...rest] = name.split('-');
+  return {
+    screen,
+    route: SCREENS[screen],
+    language: rest.length ? undefined : LANGUAGES[language],
+  };
+}
+
 function pickScreens(names) {
   if (!names.length) return Object.keys(SCREENS);
-  const unknown = names.filter((n) => !SCREENS[n]);
+  const unknown = names.filter((n) => !parseScreen(n).route || !parseScreen(n).language);
   if (unknown.length) throw new Error(`Unknown screen: ${unknown.join(', ')}`);
   return names;
 }
@@ -124,6 +138,23 @@ async function signUp(page, base, account = {}) {
   await page.getByTestId('toast').waitFor({ state: 'detached' });
 }
 
+// Changes the app's language with the button in the header of the tab screens.
+async function setLanguage(page, language) {
+  await openRoute(page, SCREENS.home);
+  await page.getByRole('button', { name: 'App language' }).first().click();
+  await page.getByRole('radio', { name: language }).click();
+  await page.waitForTimeout(600);
+}
+
+// A reload would drop the fake account's state, so move inside the app.
+async function openRoute(page, to) {
+  await page.evaluate((route) => {
+    window.history.pushState({}, '', route);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+  }, to);
+  await page.waitForTimeout(600);
+}
+
 async function captureSide(browser, dist, out, screens) {
   if (!fs.existsSync(path.join(dist, 'index.html'))) {
     throw new Error(`No web export at ${dist}.`);
@@ -140,19 +171,18 @@ async function captureSide(browser, dist, out, screens) {
       });
       const page = await context.newPage();
       await signUp(page, base);
-      for (const screen of screens) {
-        // A reload would drop the fake account's state, so move inside the app.
-        await page.evaluate((route) => {
-          window.history.pushState({}, '', route);
-          window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
-        }, SCREENS[screen]);
-        await page.waitForTimeout(600);
+      let current = LANGUAGES.en;
+      for (const name of screens) {
+        const { screen, route, language } = parseScreen(name);
+        if (language !== current) await setLanguage(page, language);
+        current = language;
+        await openRoute(page, route);
         if (TYPE_IN.has(screen)) {
           const box = page.getByRole('textbox').last();
           if (await box.count()) await box.fill('See you there.');
           await page.waitForTimeout(300);
         }
-        await page.screenshot({ path: path.join(out, shotName(screen, scheme)) });
+        await page.screenshot({ path: path.join(out, shotName(name, scheme)) });
       }
       await context.close();
     }

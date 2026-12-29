@@ -103,6 +103,17 @@ describe('FeedItem', () => {
     expect(screen.getByText('Boats on the bayou')).toBeTruthy();
   });
 
+  test("an article is read in its language; a member's post is not marked", async () => {
+    await show({
+      author: { kind: 'page', name: 'Parish News', hidden: false },
+      post: { ...post, text: null, subject: { type: 'article', id: 's1', preview: HEADLINE } },
+    });
+    expect(screen.getByTestId('feed-item').props.accessibilityLanguage).toBe('lou');
+    await screen.unmount();
+    await show();
+    expect(screen.getByTestId('feed-item').props.accessibilityLanguage).toBeUndefined();
+  });
+
   test('a post in Spanish says so', async () => {
     await show({
       author: { kind: 'member', name: 'Rosa', hidden: false },

@@ -6,7 +6,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import { ariaState, Button, Chip, SwitchRow, toggleA11y } from '../native';
+import { ariaState, Button, Chip, spokenIn, SwitchRow, toggleA11y } from '../native';
 
 jest.mock('react-native/Libraries/Components/Pressable/Pressable', () => {
   const { createElement } = jest.requireActual('react');
@@ -58,5 +58,13 @@ test('toggleA11y is a toggle button on the phone and a pressed button on the web
   const os = jest.replaceProperty(Platform, 'OS', 'web');
   // The web has no togglebutton role: a button with aria-pressed is the toggle.
   expect(toggleA11y(false)).toEqual({ accessibilityRole: 'button', 'aria-pressed': false });
+  os.restore();
+});
+
+test('spokenIn gives the language as lang on the web and accessibilityLanguage on the phone', () => {
+  expect(spokenIn('lou')).toEqual({ accessibilityLanguage: 'lou' });
+  expect(spokenIn(null)).toEqual({});
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  expect(spokenIn('lou')).toEqual({ lang: 'lou' });
   os.restore();
 });
