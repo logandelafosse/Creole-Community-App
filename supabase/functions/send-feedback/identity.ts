@@ -37,7 +37,7 @@ const PATTERNS: readonly RegExp[] = [
   // An id of the app, as in a link to a member's profile.
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu,
   // A member code (0080), and a join code (0007), which would let anybody in.
-  /(?<![\p{L}\p{N}])M-[2-9A-HJKMNP-Z]{5}(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}'’])M-[2-9A-HJKMNP-Z]{5}(?![\p{L}\p{N}])/iu,
   /(?<![\p{L}\p{N}])[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}(?![\p{L}\p{N}])/u,
   /(?<![\p{L}\p{N}])(?=[a-z-]*[2-9])(?=[2-9-]*[a-z])[2-9a-hj-np-z]{5}-?[2-9a-hj-np-z]{5}(?![\p{L}\p{N}])/iu,
 ];
@@ -117,8 +117,8 @@ const APP = set(`
   sorry hello hi hey help question answer account server internet wifi network battery sound voice
   map book books article articles story stories letter letters font color colors colour icon logo
   search result results filter refresh reload restart keyboard camera file files folder
-  la le les de des du van von da di el al et
-  un une ce ca c est sont pas ne n je j tu il elle on nous vous ils elles mon ma mes son sa ses
+  la le les de des du von da di el et
+  un une ce ca c est sont pas ne n je j tu il on nous vous ils mon ma mes son sa ses
   dans pour par sur avec sans mais ou qui que qu quoi quand si plus tres tout tous rien ici
 `);
 
@@ -127,11 +127,11 @@ const WORDS = set(`
   will may mark rose grace hope art bill grant drew chase rich pat sue frank faith joy dawn june
   april august summer autumn sky star lane ray gene guy don cat max jack clay cliff dale dean glen
   heath ivy lily daisy olive pearl ruby amber ginger iris violet hazel holly robin wade skip buck
-  chip dash hunter mason miles ty peg gay earl duke king prince noel blanche clair claire ange
+  chip dash hunter mason miles ty peg gay earl duke king prince noel blanche clair claire ange elle al van
 `);
 
 /** Those that open a sentence as an ordinary word: "Will it load?", "Mark all as read". */
-const OPENERS = set('will may mark don hope grant max skip star rich chase dash art bill');
+const OPENERS = set('will may mark don hope grant max skip star rich chase dash art bill elle van');
 
 const MONTHS = set('may june april august');
 
@@ -151,6 +151,8 @@ interface Word {
   capital: boolean;
   /** First in its sentence or line, where a capital says nothing. */
   starts: boolean;
+  /** All in capitals. */
+  loud: boolean;
   /** Which line it is on. */
   line: number;
   /** What follows it, up to the next word. */
@@ -168,6 +170,7 @@ function wordsOf(text: string): Word[] {
     found.push({
       w: fold(m[0]),
       capital: /^\p{Lu}/u.test(m[0]),
+      loud: m[0] === m[0].toUpperCase(),
       starts: found.length === 0 || /[.!?:;\n\r"“«(*•]/u.test(between),
       line,
       after: '',
@@ -179,12 +182,14 @@ function wordsOf(text: string): Word[] {
   const last = found.at(-1);
   if (last) last.after = clean.slice(end);
   // In a line all in capitals, a capital says nothing.
-  for (const row of clean
-    .split(/[\n\r]+/)
-    .filter((l) => /[\p{L}\p{N}_]/u.test(l))
-    .entries()) {
-    const loud = row[1] === row[1].toUpperCase() && (row[1].match(/\p{L}+/gu) ?? []).length > 2;
-    if (loud) for (const x of found) if (x.line === row[0]) x.capital = false;
+  const rows = new Map<number, Word[]>();
+  for (const x of found) {
+    const row = rows.get(x.line);
+    if (row) row.push(x);
+    else rows.set(x.line, [x]);
+  }
+  for (const row of rows.values()) {
+    if (row.length > 2 && row.every((x) => x.loud)) for (const x of row) x.capital = false;
   }
   return found;
 }
@@ -231,11 +236,13 @@ function named(text: readonly Word[], at: number): boolean {
     return false;
   }
   if (!x.starts || !OPENERS.has(x.w)) return true;
-  // "It crashed. Mark", "Mark, Lafayette", "Mark can't post".
+  // "It crashed. Mark", "Mark, Lafayette", "Mark can't post", "Mark's photo".
   return (
     next?.line !== x.line ||
-    /^\s*,/.test(x.after) ||
-    /^(?:can|cannot|is|isn|was|wasn|has|hasn|had|got|could|couldn)$/.test(next.w)
+    /^\s*[^\s\p{L}\p{N}\p{Cf}]/u.test(x.after) ||
+    /^(?:can|cannot|is|isn|was|wasn|has|hasn|had|got|could|couldn|from|sent|posted|wrote|said)$/.test(
+      next.w,
+    )
   );
 }
 

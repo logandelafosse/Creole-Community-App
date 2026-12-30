@@ -124,16 +124,28 @@ Deno.test('an own name that is also a word counts when it is written like a name
     ["Rose can't log in.", 'It crashed. Rose', 'It crashed.\nRose, Lafayette', 'Rose posted twice'],
     { own: 'Rose', others: [] },
   );
-  all(true, ["Mark can't log in.", 'It crashed. Mark', 'It crashed.\nMark, Lafayette'], {
-    own: 'Mark',
-    others: [],
-  });
-  all(false, ['Mark all as read does nothing'], { own: 'Mark', others: [] });
+  all(
+    true,
+    [
+      "Mark can't log in.",
+      'It crashed. Mark',
+      'It crashed.\nMark, Lafayette',
+      'Mark - it crashed',
+      "Mark's photo",
+    ],
+    {
+      own: 'Mark',
+      others: [],
+    },
+  );
+  all(false, ['Mark all as read does nothing', 'I’m-stuck here'], { own: 'Mark', others: [] });
   all(true, ['May cannot post'], { own: 'May', others: [] });
   all(false, ['It worked in May', 'Since May 5 it crashes', 'on 5 May', 'THE APP MAY NOT OPEN'], {
     own: 'May',
     others: [],
   });
+  all(true, ["It's Elle, I can't post", 'It crashed. Elle'], { own: 'Elle', others: [] });
+  all(true, ['🙂\nIt shows Rose\nTHE APP CRASHES OFTEN'], { own: 'Rose', others: [] });
   const short = { own: 'Jo Landry', others: [] };
   all(true, ['Jo here', "It's Jo, I can't post", 'My name is jo', 'Jo cannot post'], short);
   all(false, ['The jo button'], short);

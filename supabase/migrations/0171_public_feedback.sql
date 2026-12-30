@@ -1,4 +1,4 @@
--- 0170 public feedback: feedback becomes an issue in the public repo (Logan's choice, 2026-12-29).
+-- 0171 public feedback: feedback becomes an issue in the public repo (Logan's choice, 2026-12-29).
 --
 -- Everyone can read the issue, so it must not say who sent it or name anyone who uses the app.
 -- The send-feedback function refuses a text that does. It needs the names to look for, and the

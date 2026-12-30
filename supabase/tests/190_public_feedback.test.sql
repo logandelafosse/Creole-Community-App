@@ -1,4 +1,4 @@
--- 0170: what the send-feedback function reads to keep names out of public feedback.
+-- 0171: what the send-feedback function reads to keep names out of public feedback.
 begin;
 select plan(13);
 

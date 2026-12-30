@@ -102,7 +102,7 @@ It prints the address, or `not allowed`. It needs the same database values as th
 
 ## Member codes
 
-Off since feedback is public (`0170_public_feedback.sql`): the same code on several issues would tie them to one person. No code is made, shown or sent. Codes made before stay in `feedback.member_codes` until their account goes. Leave `feedback.attach_member_code` false: the function no longer writes a code into an issue, whatever the setting.
+Off since feedback is public (`0171_public_feedback.sql`): the same code on several issues would tie them to one person. No code is made, shown or sent. Codes made before stay in `feedback.member_codes` until their account goes. Leave `feedback.attach_member_code` false: the function no longer writes a code into an issue, whatever the setting.
 
 To see which account sent an item, look its reference up in `feedback.submissions` (`account_id`). Do that only when you need to, and keep the answer out of GitHub.
 
