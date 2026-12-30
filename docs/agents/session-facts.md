@@ -142,7 +142,7 @@ Steps 1, 2 and 4 are Logan's (`AGENTS.md`, "Things that need a person"), and nee
    The repo's secret has another name than before feedback was public (`KV_FEEDBACK_REPO`), so that a function deployed before then stays off with these in place.
 5. Check on dev, with Logan: he sends one problem with a screenshot from a build that says "Send publicly". Its issue appears here, written by the App, titled `Feedback <reference> · problem ...`, and nothing on it says who sent it. `select * from api.health_checks();` shows `feedback_unsent` passing. Then he sends one that holds an email address: the app asks him to take it out, and no issue appears.
 6. Check the eraser: delete a test account that sent one item, wait for its purge and the next `feedback-erase` run (09:10 or 21:10 UTC), and check that the item's issue reads `Feedback <reference> · erased`, closed and locked. Its earlier text is still in the issue's edit history, which is public: [Erasing feedback when an account is deleted](../runbook/feedback.md#erasing-feedback-when-an-account-is-deleted) says how to remove it.
-7. Live: the same secrets with a new salt, and steps 3 to 6 there. Each needs Logan's yes.
+7. Live: steps 3 to 6 there, with a new salt in step 4. Each needs Logan's yes.
 8. Answer the open choices the flow ships with as placeholders (PRD "Help and feedback", section 7): screenshots, signed-out feedback and the daily limit are `kernel.config` settings (`feedback.screenshots_enabled`, `feedback.visitor_enabled`, `feedback.daily_limit`, `feedback.daily_limit_crash_extra`), changed without a release.
 9. Before public launch, Logan confirms what the privacy policy says about feedback (`docs/legal/privacy-policy.md`, sections 1 and 4).
 

@@ -282,9 +282,10 @@ function fenced(text: string): string {
 /**
  * Everything here is public. The app's lines are what the review screen shows
  * under "Added for you" (packages/feedback/src/review.ts; a test compares
- * them), the reference and the number of screenshots. Who sent it, whether they
- * are a member, the time, the app language and the email choice stay out: the
- * reference finds them in the database (docs/runbook/feedback.md).
+ * them), the reference and the number of screenshots. Who sent it, the time, the
+ * app language and the email choice stay out: the reference finds them in the
+ * database (docs/runbook/feedback.md). Only members can send screenshots, so a
+ * count of them does say that a member wrote it.
  */
 export function issueBody(input: FeedbackInput, reference: string): string {
   const problem = input.kind === 'problem';

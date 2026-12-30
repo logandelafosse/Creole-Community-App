@@ -25,6 +25,8 @@ Deno.test('ordinary reports pass, dates, versions and errors included', () => {
     'The log says 1767139200 and 1767139200123',
     'https://www.youtube.com/watch?v=abc_123-x does not play',
     'facebook.com/events/123456789 opens a white page, x.com/news too',
+    'The page took 312.4587 ms, it shows 200-3000 posts',
+    'error 2147483647 in build 2026123001',
     'Stuck @home, and the icon@2x is blurry',
   ]);
 });
@@ -42,6 +44,8 @@ Deno.test('an email address, an @name or a profile is refused', () => {
     '@_bayou wrote it',
     'ask @337tidoc',
     'linktr.ee/someperson',
+    'facebook.com/groups/1/user/2',
+    'someone @ gmail.com',
     'youtube.com/@someperson',
   ]);
 });
@@ -73,6 +77,8 @@ Deno.test("the app's own codes and ids are refused", () => {
     'The code ABCDE-FGHJK says it is used up',
     'the code abcd2-fghjk does not work',
     'ABCD2FGHJK does not work',
+    'ABCDE\u2013FGHJK is used up',
+    'my code is M\u20117F3A9',
     'nouzot.app/actor/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d is empty',
   ]);
 });
@@ -113,6 +119,24 @@ Deno.test('an own name that is also a word counts when it is written like a name
     names,
   );
   all(false, ['It will crash. Will you fix it?', 'the app will not open'], names);
+  all(
+    true,
+    ["Rose can't log in.", 'It crashed. Rose', 'It crashed.\nRose, Lafayette', 'Rose posted twice'],
+    { own: 'Rose', others: [] },
+  );
+  all(true, ["Mark can't log in.", 'It crashed. Mark', 'It crashed.\nMark, Lafayette'], {
+    own: 'Mark',
+    others: [],
+  });
+  all(false, ['Mark all as read does nothing'], { own: 'Mark', others: [] });
+  all(true, ['May cannot post'], { own: 'May', others: [] });
+  all(false, ['It worked in May', 'Since May 5 it crashes', 'on 5 May', 'THE APP MAY NOT OPEN'], {
+    own: 'May',
+    others: [],
+  });
+  const short = { own: 'Jo Landry', others: [] };
+  all(true, ['Jo here', "It's Jo, I can't post", 'My name is jo', 'Jo cannot post'], short);
+  all(false, ['The jo button'], short);
   const page = { own: 'Rose Page', others: [] };
   all(true, ['Rose Page here', 'It crashed.\nrose page', 'Thanks.\nRose', 'My name is page'], page);
   all(false, ['The Home Page is blank', 'the page rose up the screen'], page);
@@ -134,6 +158,7 @@ Deno.test("another member's name is refused where they go by it in full", () => 
       'rose marie cannot post',
       'a photo by Jack Page',
       'I wrote to Will about it',
+      'Will is missing from the list',
     ],
     names,
   );
@@ -141,6 +166,19 @@ Deno.test("another member's name is refused where they go by it in full", () => 
     false,
     ['The Fontenot family recipe page is blank', 'Will it load? It will not.', 'a rose photo'],
     names,
+  );
+});
+
+Deno.test('a member who goes by an everyday word stops no report', () => {
+  all(
+    false,
+    [
+      "The app doesn't open",
+      'Nothing happens when I press it',
+      'The calendar is empty',
+      'the error says nothing',
+    ],
+    { own: null, others: ['doesn', 'Nothing', 'Calendar', 'isn', 'It'] },
   );
 });
 

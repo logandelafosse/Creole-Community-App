@@ -25,9 +25,12 @@ export const NO_NAMES: Names = { own: null, others: [] };
 const PATTERNS: readonly RegExp[] = [
   // An email address.
   /[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}/u,
+  // The same, spaced out.
+  /[^\s@] ?@ ?(?:gmail|yahoo|outlook|hotmail|icloud|aol|proton(?:mail)?)\.\w/iu,
   // A profile, or a chat with someone. The first part of the path is the person, except for
   // the sites' own pages: an event, a group, a search.
   /\b(?:facebook|fb|instagram|tiktok|twitter|x|threads|linkedin|snapchat|bsky|venmo)\.(?:com|net|app|me)\/(?!(?:watch|events|groups|pages|news|hashtag|explore|search|home|login|settings|help|policies|privacy|legal)(?![\w.-]))[@\w.-]+/iu,
+  /\bfacebook\.com\/groups\/[^\s/]+\/user\//iu,
   /\byoutube\.com\/(?:@|c\/|channel\/|user\/)\S+/iu,
   /\b(?:wa|t|m|fb|discord|signal)\.(?:me|gg)\/\S+/iu,
   /\b(?:linktr\.ee|cash\.app)\/\S+/iu,
@@ -47,29 +50,33 @@ const NOT_A_HANDLE = /^\d{1,2}(?:[ap]m|h(?:\d{2})?|x)$/u;
 const PHONES: readonly RegExp[] = [
   // North America, with or without the 1; no area or exchange starts with 0 or 1.
   /(?<![\p{L}\p{N}])(?<!\d\.)(?:\+?1 ?[-./]? ?)?\(?[2-9]\d{2}\)? ?[-./]? ?[2-9]\d{2} ?[-./]? ?\d{4}(?!\d)/u,
-  // Its seven digits alone, which need the dash or the dot: "error 500 2026 times" has neither.
-  /(?<![\p{L}\p{N}])(?<!\d[-.])[2-9]\d{2} ?[-.] ?\d{4}(?![\d-])/u,
+  // Its seven digits alone, with their dash: "error 500 2026 times" and "312.4587 ms" have none.
+  /(?<![\p{L}\p{N}])(?<!\d[-.])[2-9]\d{2} ?- ?\d{4}(?![\d-])(?! ?(?:posts|photos|comments|messages|members|people|times|likes|words|characters|items|events|ms|px|kb|mb)\b)/iu,
   // France, and any number written with its country's code.
   /(?<![\p{L}\p{N}])(?<!\d\.)0\d(?: ?[-./]? ?\d{2}){4}(?!\d)/u,
   /\+\d(?:[ ./()-]{0,3}\d){7,14}(?!\d)/u,
 ];
 
-/** Dates and times look like phone numbers to the patterns above. */
-const DATES: readonly RegExp[] = [
+/** Dates, times and builds look like phone numbers to the patterns above. */
+const NOT_PHONES: readonly RegExp[] = [
   /(?<!\d)\d{4}([-./])\d{1,2}\1\d{1,2}(?!\d)/g,
   /(?<!\d|\d[-./])\d{1,2}([-./])\d{1,2}\1\d{4}(?![-./]?\d)/g,
   /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g,
+  /\b(?:build|version) ?[#:]? ?\d+(?![-./ ]*\d)/gi,
+  // The largest whole number of many systems, which errors like to show.
+  /(?<!\d)214748364[78](?!\d)/g,
 ];
 
-function reaches(text: string): boolean {
+function reaches(written: string): boolean {
+  // Every dash is one dash, and every space one space.
+  const text = written.replace(/[\p{Pd}\u2212]/gu, '-').replace(/[^\S\n]+/gu, ' ');
   if (PATTERNS.some((p) => p.test(text))) return true;
   for (const [, name = ''] of text.matchAll(HANDLE)) {
     const w = fold(name).replace(/[.-]+$/, '');
     if (!NOT_A_HANDLE.test(w) && !APP.has(w)) return true;
   }
-  // Every dash is one dash, and every space one space.
-  let numbers = text.replace(/[\p{Pd}\u2212]/gu, '-').replace(/[^\S\n]+/gu, ' ');
-  for (const d of DATES) numbers = numbers.replace(d, ' date ');
+  let numbers = text;
+  for (const n of NOT_PHONES) numbers = numbers.replace(n, ' number ');
   return PHONES.some((p) => p.test(numbers));
 }
 
@@ -99,7 +106,20 @@ const APP = set(`
   each every only just also even more most very too now today yesterday still never always
   i me my it its is am are was were be been do does did has have had can could should would
   you your we our they them their this that these those one two
+  isn aren wasn weren doesn didn hasn haven hadn won wouldn can couldn shouldn ain
+  s t m re ve ll d nothing something anything everything someone anyone everyone nobody
+  happen happens happened keep keeps get gets got getting go goes going went gone come comes
+  make makes made try tries tried use used using add added delete deleted edit edited change
+  changed find found click clicked turn turned start started stop stopped want need needs like likes
+  calendar date time times day days week month year hour minute minutes number top bottom left right
+  side middle size small big large long short first last next previous old same different other
+  another many few lot less full half good bad nice great better best slowly fast please thanks
+  sorry hello hi hey help question answer account server internet wifi network battery sound voice
+  map book books article articles story stories letter letters font color colors colour icon logo
+  search result results filter refresh reload restart keyboard camera file files folder
   la le les de des du van von da di el al et
+  un une ce ca c est sont pas ne n je j tu il elle on nous vous ils elles mon ma mes son sa ses
+  dans pour par sur avec sans mais ou qui que qu quoi quand si plus tres tout tous rien ici
 `);
 
 /** Names that are also ordinary words: they count when they are written like a name. */
@@ -107,8 +127,13 @@ const WORDS = set(`
   will may mark rose grace hope art bill grant drew chase rich pat sue frank faith joy dawn june
   april august summer autumn sky star lane ray gene guy don cat max jack clay cliff dale dean glen
   heath ivy lily daisy olive pearl ruby amber ginger iris violet hazel holly robin wade skip buck
-  chip dash hunter mason miles ty peg gay earl duke king prince noel blanche clair ange
+  chip dash hunter mason miles ty peg gay earl duke king prince noel blanche clair claire ange
 `);
+
+/** Those that open a sentence as an ordinary word: "Will it load?", "Mark all as read". */
+const OPENERS = set('will may mark don hope grant max skip star rich chase dash art bill');
+
+const MONTHS = set('may june april august');
 
 const ordinary = (w: string) => w.length < 2 || APP.has(w) || WORDS.has(w);
 
@@ -128,6 +153,8 @@ interface Word {
   starts: boolean;
   /** Which line it is on. */
   line: number;
+  /** What follows it, up to the next word. */
+  after: string;
 }
 
 function wordsOf(text: string): Word[] {
@@ -143,8 +170,21 @@ function wordsOf(text: string): Word[] {
       capital: /^\p{Lu}/u.test(m[0]),
       starts: found.length === 0 || /[.!?:;\n\r"“«(*•]/u.test(between),
       line,
+      after: '',
     });
+    const last = found.at(-2);
+    if (last) last.after = between;
     end = m.index + m[0].length;
+  }
+  const last = found.at(-1);
+  if (last) last.after = clean.slice(end);
+  // In a line all in capitals, a capital says nothing.
+  for (const row of clean
+    .split(/[\n\r]+/)
+    .filter((l) => /[\p{L}\p{N}_]/u.test(l))
+    .entries()) {
+    const loud = row[1] === row[1].toUpperCase() && (row[1].match(/\p{L}+/gu) ?? []).length > 2;
+    if (loud) for (const x of found) if (x.line === row[0]) x.capital = false;
   }
   return found;
 }
@@ -174,15 +214,35 @@ function introduced(text: readonly Word[], at: number, length: number): boolean 
 
 /** As above, in words that can also come before something else: "I'm rich". */
 const maybeIntroduced = (text: readonly Word[], at: number) =>
-  /(?:^| )(?:i m|im|i am|this is|it s|thanks|thank you|cheers|regards|love|from)$/.test(
+  /(?:^| )(?:i m|im|i am|this is|it s|thanks|thank you|cheers|regards|love)$/.test(
     before(text, at, 2),
   );
 
 /** A capital that no start of a sentence explains. */
 const asName = (run: readonly Word[]) => run.some((x) => x.capital && !x.starts);
 
+/** One of WORDS, or two letters, written like a name and not like the word. */
+function named(text: readonly Word[], at: number): boolean {
+  const x = text[at];
+  if (!x?.capital) return false;
+  const next = text[at + 1];
+  const date = /\d$|^(?:in|since|until|till|by|on|of|last|early|late|mid|before|after)$/;
+  if (MONTHS.has(x.w) && (date.test(text[at - 1]?.w ?? '') || /^\d/.test(next?.w ?? ''))) {
+    return false;
+  }
+  if (!x.starts || !OPENERS.has(x.w)) return true;
+  // "It crashed. Mark", "Mark, Lafayette", "Mark can't post".
+  return (
+    next?.line !== x.line ||
+    /^\s*,/.test(x.after) ||
+    /^(?:can|cannot|is|isn|was|wasn|has|hasn|had|got|could|couldn)$/.test(next.w)
+  );
+}
+
 function saysInFull(text: readonly Word[], name: readonly Word[]): boolean {
   const found = places(text, name);
+  const [only] = name;
+  if (name.length === 1 && only && WORDS.has(only.w)) return found.some((i) => named(text, i));
   // "Rose Page" and "Will Post" are names and also plain words.
   return name.every((n) => ordinary(n.w))
     ? found.some((i) => asName(text.slice(i, i + name.length)))
@@ -197,11 +257,12 @@ function saysOwn(text: readonly Word[], own: string): boolean {
     if (places(text, name).some((i) => introduced(text, i, name.length))) return true;
   }
   // One part is enough to know the writer: "It's Marguerite, I can't post."
-  const parts = new Set(name.map((n) => n.w).filter((w) => w.length >= 3 || name.length === 1));
+  const parts = new Set(name.map((n) => n.w).filter((w) => w.length >= 2 || name.length === 1));
   return text.some((x, i) => {
     if (!parts.has(x.w)) return false;
-    if (!ordinary(x.w) || introduced(text, i, 1)) return true;
-    return WORDS.has(x.w) && (asName([x]) || maybeIntroduced(text, i));
+    const little = x.w.length < 3 && !APP.has(x.w);
+    if ((!ordinary(x.w) && !little) || introduced(text, i, 1)) return true;
+    return (WORDS.has(x.w) || little) && (named(text, i) || maybeIntroduced(text, i));
   });
 }
 
