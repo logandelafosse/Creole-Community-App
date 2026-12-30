@@ -136,7 +136,7 @@ flowchart TD
 
 ### Edge Functions: ports and adapters
 
-<!-- Drawn from: ts supabase/functions/_shared/serve.ts handled; ts supabase/functions/_shared/serve.ts serve. Compared: ca0b2b6d -->
+<!-- Drawn from: ts supabase/functions/_shared/serve.ts handled; ts supabase/functions/_shared/serve.ts serve. Compared: 3e6f62d5 -->
 
 ```mermaid
 flowchart TD
@@ -148,6 +148,7 @@ flowchart TD
   adapter --> db["api functions"]
   adapter --> outside["Outside service"]
   handle -->|Result| status["HTTP status and JSON"]
+  serve -.->|"after the answer: how long<br/>it and its calls took"| sentry["Sentry"]
 ```
 
 | Pattern | How it works | Why |

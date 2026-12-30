@@ -137,6 +137,8 @@ Edge Functions write one line of JSON for each event. A line has an event name, 
 
 Most warnings and errors also go to Sentry, under **Explore**, **Logs**, where you can search all functions at once. Search for `function:send-push` or `event:run_not_recorded`. A line there has no IDs, and `times` says how often one run wrote it within about a second. Refused callers, visitors' requests, and members' requests that a rule, a missing setting, or a slow answer stopped are only in the Supabase dashboard. When a function breaks, Sentry also shows an error with the file and line, under **Issues**; its message is only in Supabase. The full line, with its IDs, is in the Supabase dashboard at the same time.
 
+To see what makes a function slow, open **Explore**, **Traces** in Sentry. Search for `transaction:send-push` to see its requests, or for `span.op:http.client` to compare the calls that functions make to the database and to other services. The two functions that run each minute, `dispatch-events` and `send-push`, are traced one time in ten.
+
 The phone app's crash reports go to Sentry once a build has its settings. See [Error reporting](integrations.md#error-reporting).
 
 ## Settings
