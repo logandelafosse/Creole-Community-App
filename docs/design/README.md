@@ -197,7 +197,8 @@ look needs to change.
 - Library videos: on its own screen, a YouTube video's whole picture is the play button,
   with a purple circle and a play sign in the middle. YouTube's player then takes the
   picture's place, in its own look, with nothing of ours over it and square corners.
-- Library podcasts: headphones are their icon, wherever the show is. On its own screen, the same play button on the lavender tile. Spotify's player then takes its
+- Library podcasts: headphones are their icon, wherever the show is. On its own screen, one
+  on Spotify has the same play button on the lavender tile. Spotify's player then takes its
   place, 352 points high, in its own look and with nothing of ours over it.
 - Toasts (`Toast`): an ink pill above the tab bar with a small gold dot. It
   slides up, stays 8 seconds and leaves on its own; taps go through it.
