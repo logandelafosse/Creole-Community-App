@@ -59,7 +59,9 @@ function Playable({ resource, media, player: Player, onOutsideLink }: PlayablePr
   const [state, setState] = useState<'ready' | 'playing' | PlayerFailure>('ready');
   if (state === 'playing') {
     // YouTube asks for at least 200 points each way. Spotify's player with the cover is 352 high.
-    const size = isPodcast(media) ? 'h-[352px]' : 'bg-muted dark:bg-muted-dark aspect-video min-h-[200px]';
+    const size = isPodcast(media)
+      ? 'h-[352px]'
+      : 'bg-muted dark:bg-muted-dark aspect-video min-h-[200px]';
     return (
       <View className={`w-full ${size}`}>
         <Player media={media} onOutsideLink={onOutsideLink} onFailed={setState} />
@@ -71,7 +73,7 @@ function Playable({ resource, media, player: Player, onOutsideLink }: PlayablePr
       <ResourceImage
         resource={resource}
         wide
-        playLabel={isPodcast(media) ? 'playPodcast' : 'play'}
+        podcast={isPodcast(media)}
         onPlay={state === 'refused' ? undefined : () => setState('playing')}
       />
       {state === 'ready' || state === 'stopped' ? null : (

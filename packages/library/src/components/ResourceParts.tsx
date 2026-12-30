@@ -67,15 +67,15 @@ type ResourceImageProps = {
   wide?: boolean;
   /** Makes the picture a play button. */
   onPlay?: () => void;
-  /** What that button says to a screen reader. */
-  playLabel?: 'play' | 'playPodcast';
+  /** That button plays a podcast, and says so to a screen reader. */
+  podcast?: boolean;
 };
 
 /**
  * The resource's picture with a small icon of its format in the corner, or,
  * with no picture or one that doesn't load, a lavender tile with a large one.
  */
-export function ResourceImage({ resource, wide, onPlay, playLabel = 'play' }: ResourceImageProps) {
+export function ResourceImage({ resource, wide, onPlay, podcast }: ResourceImageProps) {
   // The picture that failed, so that another resource's picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   const picture = resource.imageUrl !== failed ? resource.imageUrl : null;
@@ -93,7 +93,9 @@ export function ResourceImage({ resource, wide, onPlay, playLabel = 'play' }: Re
       <Pressable
         testID="resource-play"
         accessibilityRole="button"
-        accessibilityLabel={shownLabel(term(`screens.library.${playLabel}`))}
+        accessibilityLabel={shownLabel(
+          term(podcast ? 'screens.library.playPodcast' : 'screens.library.play'),
+        )}
         onPress={onPlay}
         className="min-h-touch w-full active:opacity-80"
       >

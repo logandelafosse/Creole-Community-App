@@ -11,13 +11,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import {
-  HIDE,
-  LEAVE_FULLSCREEN,
-  playerOrigin,
-  SHOW,
-  type PlayerWord,
-} from './playerPage';
+import { HIDE, LEAVE_FULLSCREEN, playerOrigin, SHOW, type PlayerWord } from './playerPage';
 
 export type PlayerFrameProps = Pick<PlayerProps, 'onOutsideLink' | 'onFailed'> & {
   testID: string;
