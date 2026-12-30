@@ -106,18 +106,37 @@ test('no other workflow uses these environments or secrets, but for one address'
   }
 });
 
-test('the look for random failures gets one secret of `dev`, in its last step, from main only', () => {
-  const other = yaml.load(fs.readFileSync(path.join(dir, 'random-failures.yml'), 'utf8'));
-  expect(Object.keys(other.jobs)).toEqual(['look']);
-  const { look } = other.jobs;
-  expect(look.if).toBe("github.ref == 'refs/heads/main'");
+test('the look for random failures is this one job, from main only, with one secret of `dev`', () => {
+  const { name, on, ...rest } = yaml.load(
+    fs.readFileSync(path.join(dir, 'random-failures.yml'), 'utf8'),
+  );
+  expect(name).toBe('Random failures');
   // Never for a pull request, whose code or text could ask for more.
-  expect(Object.keys(other.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
-  const [last, ...before] = [...look.steps].reverse();
-  expect(last).toEqual({
-    run: 'node tools/ci/random-failures.mjs',
-    env: { GH_TOKEN: '${{ github.token }}', SENTRY_DSN: '${{ secrets.SENTRY_DSN }}' },
+  expect(Object.keys(on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  // The whole of it, because the job can reach every key in `dev`: a new step, permission, runner
+  // or setting has to be written here too. The versions of the actions are left out.
+  for (const step of rest.jobs.look.steps) step.uses &&= step.uses.replace(/@[0-9a-f]{40}$/, '');
+  expect(rest).toEqual({
+    permissions: { actions: 'read', contents: 'read' },
+    concurrency: { group: 'random-failures' },
+    jobs: {
+      look: {
+        if: "github.ref == 'refs/heads/main'",
+        'runs-on': 'ubuntu-latest',
+        'timeout-minutes': 15,
+        environment: { name: 'dev', deployment: false },
+        steps: [
+          { uses: 'actions/checkout', with: { 'persist-credentials': false } },
+          {
+            uses: 'actions/setup-node',
+            with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
+          },
+          {
+            run: 'node tools/ci/random-failures.mjs',
+            env: { GH_TOKEN: '${{ github.token }}', SENTRY_DSN: '${{ secrets.SENTRY_DSN }}' },
+          },
+        ],
+      },
+    },
   });
-  // Any other way to a secret: another name, `secrets[…]`, or all of them at once.
-  expect(JSON.stringify([other.env, { ...look, steps: before }])).not.toMatch(/secrets/i);
 });

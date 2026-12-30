@@ -104,7 +104,7 @@ The **Hosted project** workflow runs these jobs, so that no computer needs the p
 | `sentry-check` | Lists what differs in Sentry from `tools/sentry/definition.mjs`. Runs on `dev` only |
 | `sentry` | Makes Sentry's dashboard and alerts match that file. Runs on `dev` only |
 
-The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and the workflow stops if one is missing:
+The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and **Hosted project** stops if one is missing:
 
 - **Deployment branches and tags:** selected branches, with `main` as the only one. A pull request or another branch can't use the secrets.
 - **Allow administrators to bypass configured protection rules:** off.
