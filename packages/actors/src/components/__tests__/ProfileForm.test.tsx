@@ -85,6 +85,8 @@ describe('ProfileForm', () => {
     await fireEvent.changeText(screen.getByLabelText('Search professions'), ' plumb');
     expect(screen.queryByTestId('profession-nurse')).toBeNull();
     await fireEvent.press(screen.getByTestId('profession-plumber'));
+    await fireEvent.changeText(screen.getByLabelText('Search professions'), 'programmer');
+    expect(screen.getByTestId('profession-software_developer')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Search professions'), 'zzz');
     expect(screen.getByText('No profession matches. Try another word.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Search professions'), '');

@@ -29,7 +29,7 @@ export const MAX_ITEMS = 200;
 // XML ---------------------------------------------------------------------------------------
 
 const XML_ENTITIES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
-// Decoded in teasers only, after the markup is gone: HTML's own common names.
+// Decoded in headlines and teasers, on top of XML's own: HTML's common names.
 const HTML_ENTITIES: Record<string, string> = { ...XML_ENTITIES, nbsp: '\u00a0', hellip: '\u2026' };
 
 /** One pass, so `&amp;lt;` becomes `&lt;`, never `<`. Unknown names stay as written. */
@@ -196,8 +196,9 @@ function itemOf(
   const guid = first('guid');
   const id = guid ?? link;
   if (id === undefined || id.length > 500) return { reason: 'no_id' };
-  const headline = first('title');
-  if (headline === undefined) return { id, reason: 'no_title' };
+  // A publisher's title can hold HTML's own names, as Squarespace's do (`&nbsp;` at the end).
+  const headline = decode(first('title') ?? '', HTML_ENTITIES).trim();
+  if (headline === '') return { id, reason: 'no_title' };
   const url = isLink(link) ? link : isLink(guid) ? guid : undefined;
   if (url === undefined) return { id, reason: 'no_link' };
 
