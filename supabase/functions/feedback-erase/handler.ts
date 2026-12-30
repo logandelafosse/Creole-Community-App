@@ -1,4 +1,4 @@
-// feedback-erase: erases a deleted account's feedback in the private repo. Cron
+// feedback-erase: erases a deleted account's feedback in the public code repo. Cron
 // calls it twice a day (09:10 and 21:10 UTC), after the account purge, which
 // queued each of the account's items (feedback.erasures, 0084). One run: record
 // the run, then take batches (api.next_feedback_erasures) until the queue is
@@ -72,16 +72,16 @@ export interface EraseAdapter {
 /** No batch is taken and no item starts after this; a run may last about 150 seconds. */
 export const START_BUDGET_MS = 90_000;
 
-/** Labels taken off an erased issue: they spoke of the member, or ask for work. */
-export const DROPPED_LABELS: readonly string[] = ['email-ok', 'has-screenshots', 'needs-triage'];
+/** Labels taken off an erased issue: they spoke of what was sent, or ask for work. */
+export const DROPPED_LABELS: readonly string[] = ['has-screenshots', 'needs-triage'];
 
 export const erasedTitle = (reference: string) => `${titleStart(reference)} erased`;
 
+/** Public, so it doesn't say that somebody deleted their account. */
 export const ERASED_BODY = [
   '### Erased',
   '',
-  'The member who sent this feedback deleted their account, so what they wrote and the ' +
-    'details the app added were erased.',
+  'What this feedback said and the details the app added were erased.',
   '',
 ].join('\n');
 

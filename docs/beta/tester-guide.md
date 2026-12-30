@@ -34,10 +34,12 @@ Anything is useful: something that broke, something confusing, a word that reads
 **In the app (the best way).** Open Settings and press Send feedback, under Help and feedback.
 
 1. Choose "Something isn't working" or "An idea".
-2. Write what happened, or your idea, in whatever language is easiest for you. You can say where in the app it happened.
+2. Write what happened, or your idea, in whatever language is easiest for you. You can say where in the app it happened. **Everyone can read it once it's sent**, so leave out names, emails and phone numbers, yours too.
 3. You can add a few screenshots. Checking one is up to you: tap a screenshot to cover anything private (a message, another member's name or photo, your email address), crop it, or remove it.
-4. The next screen shows everything that will be sent, including what the app adds for you: the app version and, for a problem, your phone's model, the app's language and your member code (the same on every problem you send) that lets the team look into the problem. Your name, email, posts and messages are not included. You can let the team email you about it, if you'd like an answer.
-5. Press Send to the team. You get a short reference, like 7KQ-4M2. Only the app team sees what you send. Automated tools help sort it.
+4. The next screen shows everything that will be public: your words, and what the app adds (the app version and, for a problem, your phone's system version). Your name, your email and your phone's model are not added, and only the app team can open your screenshots. You can let the team email you about it, if you'd like an answer; that isn't public either.
+5. Press Send publicly. Your words go on the project's public page on GitHub, and you get a short reference, like 7KQ-4M2. If the app thinks your text names someone, it asks you to take that out first.
+
+Did you find a way to see or do something that should be private? Write only that you found one, and let the team email you.
 
 Settings, Your feedback lists what you have sent from this phone, with each reference.
 

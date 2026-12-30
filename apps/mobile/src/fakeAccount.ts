@@ -316,15 +316,13 @@ const REPORT_REASONS = [
 const FEEDBACK_DEFAULTS = {
   enabled: true,
   visitor_enabled: true,
-  attach_member_code: true,
+  attach_member_code: false,
   screenshots_enabled: true,
   max_text_chars: 2000,
   max_screenshots: 3,
   crash_exception: true,
 };
 const FEEDBACK_LIMIT = { member: 5, crashExtra: 2, visitor: 2 };
-/** The signed-in account's member code (api.feedback_member_code), the same on every run. */
-export const FAKE_MEMBER_CODE = 'M-7F3A9';
 const REFERENCE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const REFERENCE_START = [...'7KQ4M2'].reduce(
   (n, c) => n * REFERENCE_ALPHABET.length + REFERENCE_ALPHABET.indexOf(c),
@@ -347,6 +345,7 @@ const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()
 function feedbackBody(body: Args) {
   const { idempotency_key: key, signed_in: signedIn, kind, text, crash, app } = body;
   const shots = body.screenshots ?? [];
+  const detail = body.detail ?? null;
   const deviceId = body.device_id ?? null;
   const shaped =
     typeof key === 'string' &&
@@ -364,7 +363,7 @@ function feedbackBody(body: Args) {
     Array.isArray(shots) &&
     shots.every((s) => typeof s === 'string' && UUID.test(s)) &&
     (deviceId === null || (typeof deviceId === 'string' && UUID.test(deviceId)));
-  return shaped ? { key, signedIn, text, crash, shots, deviceId } : null;
+  return shaped ? { key, signedIn, text, detail, crash, shots, deviceId } : null;
 }
 
 type Session = { user: { id: string; email: string } };
@@ -424,6 +423,7 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       .length;
   /** send-feedback (supabase/functions/send-feedback/handler.ts), in its order of answers. */
   const sendFeedbackHere = (body: Args): Result<{ reference: string }> => {
+    if (body.public_ok !== true) return err('feedback_off');
     const input = feedbackBody(body);
     if (!input) return err('invalid');
     if (input.signedIn && !session) return err('unauthenticated');
@@ -432,6 +432,10 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     if (input.text.includes(FAKE_OFFLINE_MARKER) && !offlineOnce.has(input.key)) {
       offlineOnce.add(input.key);
       return err('network');
+    }
+    // The function looks for much more (send-feedback/identity.ts).
+    if (/\S@\S+\.\S/.test(`${input.text} ${String(input.detail ?? '')}`)) {
+      return err('personal_details');
     }
     const owner = session ? session.user.id : `device:${String(input.deviceId)}`;
     const existing = admittedFeedback.get(input.key);
@@ -1179,7 +1183,8 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
     // Feedback (FB13): the switches anyone reads, and the member's day.
     feedback_settings: () => ok([FEEDBACK_DEFAULTS]),
     // The member's own code for the review screen; none while codes are off.
-    feedback_member_code: () => ok(FEEDBACK_DEFAULTS.attach_member_code ? FAKE_MEMBER_CODE : null),
+    // Off since feedback is public (0171); the app no longer reads it.
+    feedback_member_code: () => ok(null),
     feedback_quota: () => {
       const owner = session?.user.id ?? '';
       const used = sentToday(owner);

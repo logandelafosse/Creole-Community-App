@@ -180,7 +180,7 @@ flowchart LR
 | `ping` | Answers with the time, to test a deployment | the server | None |
 | `robot-check` | Signs in as our robots, loads Home, checks that a block works, and once a day posts, comments, messages, joins, goes to an event and reports | a timed job, the server | Health alerts |
 | `screen-content` | Sends a post or comment to a screening provider | the server, a timed job | Content screening |
-| `send-feedback` | Files feedback as an issue in the private repository | a signed-in person, anyone | GitHub |
+| `send-feedback` | Files feedback as a public issue in this repository, unless its text identifies someone | a signed-in person, anyone | GitHub |
 | `send-push` | Sends push notifications | the server, a timed job | Expo |
 | `sync-sources` | Reads outside feeds and exports | a timed job, the server | Jou Jòrdi, Nouzòt catalog |
 | `unfurl-link` | Reads the title and picture of a linked page | a signed-in person | Link previews |
@@ -190,7 +190,7 @@ flowchart LR
 | `kv-delete-account` | daily at 09:00 UTC | Erases accounts whose waiting period is over | `delete-account` |
 | `kv-dispatch-events` | each minute | Delivers what happened to notifications, screening and pushes | `dispatch-events` |
 | `kv-events-reminders` | each minute | Reminds people of events that start soon | `events.scan_reminders` in the database |
-| `kv-feedback-erase` | daily at 09:10 and 21:10 UTC | Erases a deleted account's feedback from the private repository | `feedback-erase` |
+| `kv-feedback-erase` | daily at 09:10 and 21:10 UTC | Erases a deleted account's feedback from its public issues | `feedback-erase` |
 | `kv-feedback-prune` | daily at 09:20 UTC | Deletes feedback details that are past their time | `feedback.prune_tick` in the database |
 | `kv-health-watch` | every 5 minutes | Reads the health checks, and raises an alert when one fails | `health-watch` |
 | `kv-identity-cleanup-pending` | daily at 09:15 UTC | Removes sign-ups that nobody finished | `identity.cleanup_pending` in the database |

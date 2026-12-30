@@ -167,7 +167,6 @@ describe('server reads', () => {
       ok({
         enabled: true,
         visitorEnabled: false,
-        attachMemberCode: true,
         screenshotsEnabled: true,
         maxTextChars: 2000,
         maxScreenshots: 3,

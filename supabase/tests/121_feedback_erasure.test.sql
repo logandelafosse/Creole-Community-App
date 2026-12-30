@@ -1,4 +1,4 @@
--- Erasing a deleted account's feedback in the private repo (0084). Whenever a
+-- Erasing a deleted account's feedback in the public repo (0084). Whenever a
 -- member's item goes (purge step 85, or an account deleted outside the purge,
 -- whose rows go by cascade), a trigger queues it in feedback.erasures: the
 -- reference, the issue number (null for a pending item) and the admission time,

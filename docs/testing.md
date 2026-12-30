@@ -243,11 +243,11 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 **Send feedback** (`.maestro/feedback.yaml`)
 
 1. Sign up. Open Settings from the header and press Send feedback under Help and feedback.
-2. Press Something isn't working, write a sentence, press Check before sending, then Send to the team. You see "Thanks. The team has it." with the reference `7KQ-4M2`.
+2. Press Something isn't working, write a sentence, press Check before sending, then Send publicly. You see "Thanks. The team has it." with the reference `7KQ-4M2`.
 3. Press See your feedback: the item is under Sent with that reference.
-4. Press Send new feedback, Something isn't working, and write a sentence that ends with `[offline once]` (the fake answers as if there were no connection, once per item). Press Check before sending, then Send to the team. You see You're offline.
+4. Press Send new feedback, Something isn't working, and write a sentence that ends with `[offline once]` (the fake answers as if there were no connection, once per item). Press Check before sending, then Send publicly. You see You're offline.
 5. Press See your feedback: the item waits, saved while offline. Go back: Settings shows 1 waiting to send.
-6. Open Your feedback, press Send now: Review opens and nothing is sent. Press Send to the team: the thanks shows `7KQ-4M3`, and Your feedback lists both as sent.
+6. Open Your feedback, press Send now: Review opens and nothing is sent. Press Send publicly: the thanks shows `7KQ-4M3`, and Your feedback lists both as sent.
 
 **Light or dark** (`.maestro/appearance.yaml`)
 
@@ -309,7 +309,7 @@ How each check is made:
 | `app/feedback/index.tsx` | Help and feedback: choose a problem or an idea; both off at the daily limit | audit, render | audit, render | tokens | lint, audit, render | ChooseFeedback, feedback-write |
 | `app/feedback/write.tsx` | Write a problem or an idea | audit, render | audit, render | tokens | lint, audit, render | FeedbackForm, feedback-write |
 | `app/feedback/screenshot.tsx` | Check your screenshot: Remove and Done; cover and crop need a drag | audit, render | audit, render | tokens | lint, audit, render | CheckScreenshot, feedback-write |
-| `app/feedback/review.tsx` | Check before you send, Sending, and a send that did not go through: offline, didn't send, daily limit, signed out, refused, turned off | audit, render | audit, render | tokens | lint, audit, render | ReviewFeedback, feedback-review |
+| `app/feedback/review.tsx` | Check before you send, Sending, and a send that did not go through: offline, didn't send, daily limit, signed out, refused, may identify someone, turned off | audit, render | audit, render | tokens | lint, audit, render | ReviewFeedback, feedback-review |
 | `app/feedback/sent.tsx` | Thanks, with the reference | audit, render | audit, render | tokens | lint, audit, render | FeedbackSent, feedback-review |
 | `app/(app)/(tabs)/home.tsx` | Home feed | audit, render, device | audit, render | tokens | lint, audit, render, device |  home-feed |
 | `app/(app)/(tabs)/news.tsx` | News | audit, render, device | audit, render | tokens | lint, audit, render, device |  NewsList |

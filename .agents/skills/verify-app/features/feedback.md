@@ -1,6 +1,6 @@
 # Feedback
 
-Members, and people who can't sign in yet, tell the app team about a problem or an idea. They see all of it before it goes.
+Members, and people who can't sign in yet, tell the app team about a problem or an idea. What they send is public, so they see all of it, and that everyone can read it, before it goes.
 
 ## What people can do
 
@@ -13,9 +13,10 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 
 ## What has to stay true
 
-- Nothing goes out until the person presses Send to the team, or Try again. The app may ask about saved feedback, but never sends it by itself.
+- Nothing goes out until the person presses Send publicly, or Try again. The app may ask about saved feedback, but never sends it by itself.
 - The check screen lists everything that the app adds. For an idea, that is only the app version.
-- The team sees a member code, not a name. The email address isn't in the feedback.
+- Before the press, the screen says that everyone can read it. Nothing the app adds says who sent it: no name, email, member code, phone model or language.
+- A text that seems to identify someone (an email, a phone number, a profile, a code, their own name, another member's full name) isn't sent. The screen asks them to take it out and doesn't say what it found.
 - What they wrote is never lost when a send fails. It waits on this phone, and only for the account that wrote it.
 - Sending the same item again after a lost answer makes one item for the team, not two.
 - Once sent, the phone keeps only the reference, not the text or the screenshots.
@@ -27,11 +28,11 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 
 1. `ann open /settings`, `ann tap "#feedback-settings-send"`, `ann tap "#feedback-kind-problem"`, `ann fill "#feedback-text" "The photo stays grey"`.
 2. `ann photo "Add a screenshot"`. It shows on the form, with a line about covering private details.
-3. `ann tap "#feedback-check"`. "Check before you send" shows the text, the screenshot, the app version, the browser, the language and the member code.
+3. `ann tap "#feedback-check"`. "Check before you send" shows the text, the screenshot, the app version and the browser, under "Everyone can read this".
 4. `ann tap "#feedback-send"`. There is no GitHub token here, so the server answers `not_configured`. The screen says "It didn't go through", with "Try again" and "Save for later".
 5. `ann tap "Save for later"`, then `ann open /feedback/history`. It is under "Waiting to send". "Edit" brings back the text. `ann tap "Delete"`, then `ann tap "Delete@2"` takes it off the phone.
 6. Offline: write an idea and check it, then `ann offline` and `ann tap "#feedback-send"`. It says "You're offline". After `ann online` and `ann open /home`, the app asks "Send your saved feedback?". "Review" opens the list.
-7. Signed out: a new person taps "Trouble signing in? Tell the team". There is no screenshot and no member code, but a box for a reply address. After "Save for later", the sign-in screen says "Send the feedback you saved".
+7. Signed out: a new person taps "Trouble signing in? Tell the team". There is no screenshot, but a box for a reply address. After "Save for later", the sign-in screen says "Send the feedback you saved".
 
 ## Gotchas
 

@@ -55,6 +55,7 @@ describe('stateForCode', () => {
     ['invalid', 'invalid'],
     ['not_found', 'invalid'],
     ['forbidden', 'invalid'],
+    ['personal_details', 'personal'],
     ['feedback_off', 'off'],
     ['some_new_code', 'retry'],
   ])('%s shows %s', (code, state) => {
@@ -74,6 +75,7 @@ describe('sendFeedback', () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith('send-feedback', {
       idempotency_key: item.key,
+      public_ok: true,
       signed_in: true,
       kind: 'problem',
       text: 'The feed is blank',
@@ -85,9 +87,8 @@ describe('sendFeedback', () => {
         build: '42',
         variant: 'prod',
         platform: 'android',
-        ui_language: 'en',
       },
-      device: { model: 'Pixel 8', os: 'Android 15' },
+      device: { browser: null, os: 'Android 15' },
       allow_email: false,
       reply_email: null,
       device_id: null,
@@ -99,6 +100,7 @@ describe('sendFeedback', () => {
     // A lost answer may follow an admission: only the function's parse refusal is never admitted.
     ['network', 'offline', true],
     ['invalid', 'invalid', false],
+    ['personal_details', 'personal', false],
     ['rate_limited', 'limit', true],
     ['unauthenticated', 'signedOut', true],
     ['busy', 'retry', true],
@@ -164,14 +166,14 @@ describe('sendFeedback', () => {
   });
 
   it('cleans the phone details to what the function takes', () => {
-    const odd = (model: string, os: string) =>
-      feedbackRequest(problem(), { ...memberEnv, device: { model, os } }).device;
-    expect(odd(`Pixel\n${'8'.repeat(70)}`, ' Android\u0000 15 ')).toEqual({
-      model: `Pixel${'8'.repeat(55)}`,
+    const odd = (browser: string | null, os: string) =>
+      feedbackRequest(problem(), { ...memberEnv, device: { browser, os } }).device;
+    expect(odd(`Safari\n${'8'.repeat(70)}`, ' Android\u0000 15 ')).toEqual({
+      browser: `Safari${'8'.repeat(54)}`,
       os: 'Android 15',
     });
-    expect(odd('\u0007', 'Android 15')).toBeNull();
-    expect(odd('Pixel 8', '   ')).toBeNull();
+    expect(odd('\u0007', 'Android 15')).toEqual({ browser: null, os: 'Android 15' });
+    expect(odd('Safari 26', '   ')).toBeNull();
   });
 
   it('a visitor sends the device id and reply address, never the email switch', async () => {

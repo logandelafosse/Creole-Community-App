@@ -202,14 +202,11 @@ Deno.test('the erased issue: fixed title and body, member labels off, closed', (
       'platform:ios',
       'crash',
       'has-screenshots',
-      'email-ok',
       'copied-to-public',
     ]),
     {
       title: 'Feedback 7KQ-4M2 · erased',
-      body:
-        '### Erased\n\nThe member who sent this feedback deleted their account, so what they ' +
-        'wrote and the details the app added were erased.\n',
+      body: '### Erased\n\nWhat this feedback said and the details the app added were erased.\n',
       labels: [
         'feedback',
         'kind:problem',
@@ -227,7 +224,7 @@ Deno.test('the erased issue: fixed title and body, member labels off, closed', (
 Deno.test('an item with an issue: read, patched, locked, recorded as erased', async () => {
   const t = run([erasure(1, '7KQ-4M2', 41)], (method, url) =>
     method === 'GET' && url === `${ISSUES}/41`
-      ? res(200, issueJson(41, '7KQ-4M2', ['feedback', 'email-ok', 'kind:problem']))
+      ? res(200, issueJson(41, '7KQ-4M2', ['feedback', 'has-screenshots', 'kind:problem']))
       : method === 'PATCH'
         ? res(200, { number: 41 })
         : method === 'PUT'
@@ -329,10 +326,13 @@ Deno.test('a 404 for the recorded number erases the issue the reference finds', 
   const t = run([erasure(1, '7KQ-4M2', 41)], (method, url) => {
     if (url === `${ISSUES}/41`) return res(404);
     if (method === 'GET' && url.startsWith(`${ISSUES}?`)) {
-      return res(200, [issueJson(57, 'ZZZ-ZZZ', []), issueJson(58, '7KQ-4M2', ['email-ok'])]);
+      return res(200, [
+        issueJson(57, 'ZZZ-ZZZ', []),
+        issueJson(58, '7KQ-4M2', ['has-screenshots']),
+      ]);
     }
     if (method === 'GET' && url === `${ISSUES}/58`) {
-      return res(200, issueJson(58, '7KQ-4M2', ['email-ok']));
+      return res(200, issueJson(58, '7KQ-4M2', ['has-screenshots']));
     }
     if (url.startsWith(`${ISSUES}/58`)) return res(200, {});
     return undefined;
@@ -607,7 +607,7 @@ Deno.test('a failed take fails the run; a failed record is counted', async () =>
 Deno.test('logs carry ids, outcomes and codes: no reference, text or email', async () => {
   const t = run([erasure(1, '7KQ-4M2', 41), erasure(2, 'ABC-DEF', 42)], (method, url) => {
     if (method === 'GET' && url === `${ISSUES}/41`) {
-      return res(200, issueJson(41, '7KQ-4M2', ['email-ok']));
+      return res(200, issueJson(41, '7KQ-4M2', ['has-screenshots']));
     }
     if (method === 'GET' && url.startsWith(ISSUES)) return res(200, issueJson(42, 'ZZZ-ZZZ', []));
     return method === 'POST' || method === 'GET' ? undefined : res(200, {});

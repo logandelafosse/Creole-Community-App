@@ -295,7 +295,7 @@ describe('a visitor sends', () => {
     await fireEvent.press(await link());
     await fireEvent.changeText(await screen.findByLabelText('What happened?'), text);
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    return screen.findByRole('button', { name: 'Send to the team' });
+    return screen.findByRole('button', { name: 'Send publicly' });
   }
 
   test('with an address for a reply; Sent goes back to sign-in, with no history', async () => {
@@ -327,7 +327,7 @@ describe('a visitor sends', () => {
     await fireEvent.changeText(screen.getByLabelText('Email for a reply (optional)'), 'sam@x.org');
     await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Check before sending' }));
-    await screen.findByRole('button', { name: 'Send to the team' });
+    await screen.findByRole('button', { name: 'Send publicly' });
     expect(screen.getByLabelText('Email for a reply (optional)').props.value).toBe('sam@x.org');
   });
 
@@ -346,7 +346,7 @@ describe('a visitor sends', () => {
     await fireEvent.press(await link(SAVED));
     expect(await screen.findByDisplayValue('The code never comes')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
     expect(await screen.findByRole('header', { name: 'Thanks. The team has it.' })).toBeTruthy();
     // The same item: one waiting item became one sent item.
     expect(await store().list(null)).toEqual([
@@ -451,10 +451,10 @@ test('defensive: with a session, the link opens the member flow', async () => {
   expect(screen.queryByText('Screenshots')).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Stuck on approval');
   await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-  await screen.findByRole('button', { name: 'Send to the team' });
+  await screen.findByRole('button', { name: 'Send publicly' });
   expect(screen.getByRole('switch', { name: 'Let the team email me' })).toBeTruthy();
   expect(screen.queryByLabelText('Email for a reply (optional)')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Send publicly' }));
   await screen.findByRole('header', { name: 'Thanks. The team has it.' });
   expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({
     signed_in: true,

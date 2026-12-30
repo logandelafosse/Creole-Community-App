@@ -64,8 +64,8 @@ describe('labels.mjs arguments', () => {
   const parse = (...argv) => lib('parseLabelsArgs', argv);
 
   it('takes the repo as owner/name, with no default', () => {
-    expect(parse('--repo', 'someone/private-repo')).toEqual({
-      repo: 'someone/private-repo',
+    expect(parse('--repo', 'someone/app-repo')).toEqual({
+      repo: 'someone/app-repo',
       dryRun: false,
     });
     expect(parse('--repo', 'someone/x.y_z-1', '--dry-run')).toEqual({
@@ -83,56 +83,13 @@ describe('labels.mjs arguments', () => {
     expect(parse('--repo', 'a/b', '--color', 'red').error).toMatch(/Unknown argument: --color/);
   });
 
-  it('reads owner/name from a remote on any host', () => {
-    expect(lib('remoteRepo', 'git@github.com:Owner/Code-Repo.git')).toBe('owner/code-repo');
-    expect(lib('remoteRepo', 'https://github.com/Owner/Code-Repo/')).toBe('owner/code-repo');
-    expect(lib('remoteRepo', 'http://proxy@127.0.0.1:41011/git/Owner/Code-Repo')).toBe(
-      'owner/code-repo',
-    );
-    expect(lib('remoteRepo', 'ssh://git@git.example.org:2222/owner/code-repo.git')).toBe(
-      'owner/code-repo',
-    );
-    expect(lib('remoteRepo', '')).toBeNull();
-    expect(lib('remoteRepo', 'nothing')).toBeNull();
-  });
-
-  it('refuses any repo a remote points at, whatever the host or case', () => {
-    const v = (...urls) =>
-      urls.flatMap((u, i) => [`r${i}\t${u} (fetch)`, `r${i}\t${u} (push)`]).join('\n');
-    const refusal = (repo, remotes) => lib('codeRepoRefusal', repo, remotes);
-    expect(refusal('owner/code-repo', v('git@github.com:Owner/Code-Repo.git'))).toMatch(
-      /public code repo/,
-    );
-    // A proxy remote on another host, and a second remote that isn't origin.
-    const proxied = v(
-      'https://example.org/someone/else',
-      'http://local_proxy@127.0.0.1:41011/git/owner/code-repo',
-    );
-    expect(refusal('Owner/Code-Repo', proxied)).toMatch(/public code repo/);
-    expect(refusal('owner/other', proxied)).toBeNull();
-  });
-
-  it('refuses the known public repo even when the remotes say otherwise', () => {
-    const remotes = 'origin\thttps://example.org/someone/else (fetch)';
-    expect(lib('codeRepoRefusal', lib('PUBLIC_CODE_REPO'), remotes)).toMatch(/public code repo/);
-    expect(lib('codeRepoRefusal', lib('PUBLIC_CODE_REPO').toUpperCase(), remotes)).toMatch(
-      /public code repo/,
-    );
-  });
-
-  it('refuses when no remote can be read', () => {
-    for (const remotes of ['', null, 'origin\t(fetch)', 'origin\tnot-a-url (fetch)']) {
-      expect(lib('codeRepoRefusal', 'owner/other', remotes)).toMatch(/remotes/);
-    }
-  });
-
   it('makes one gh label create --force per label, on the given repo only', () => {
-    const cmds = lib('labelCommands', 'someone/private-repo');
+    const cmds = lib('labelCommands', 'someone/app-repo');
     const labels = lib('LABELS');
     expect(cmds).toHaveLength(labels.length);
     for (const [i, cmd] of cmds.entries()) {
       expect(cmd.slice(0, 3)).toEqual(['label', 'create', labels[i].name]);
-      expect(cmd).toEqual(expect.arrayContaining(['--repo', 'someone/private-repo', '--force']));
+      expect(cmd).toEqual(expect.arrayContaining(['--repo', 'someone/app-repo', '--force']));
       expect(cmd[cmd.indexOf('--color') + 1]).toMatch(/^[0-9A-F]{6}$/);
       expect(cmd[cmd.indexOf('--description') + 1].length).toBeLessThanOrEqual(100);
     }
@@ -159,6 +116,10 @@ describe('the label list', () => {
     const sources = { kind: kinds, area: handlerAreas, platform: platforms };
     // Strings that are array items (not the ones it compares with): after `[` or a line start.
     const fixed = [...issueLabels.matchAll(/(?:\[|^\s*)'([^']+)'(?=\s*[,\]])/gm)].map((m) => m[1]);
+    // The label every look-up filters on has its name in _shared/github.ts.
+    const github = read('supabase/functions/_shared/github.ts');
+    const named = /FEEDBACK_LABEL = '([^']+)'/.exec(github)[1];
+    if (issueLabels.includes('FEEDBACK_LABEL,')) fixed.push(named);
     const templated = [...issueLabels.matchAll(/`([a-z]+):\$\{[^}]+\}`/g)].map((m) => m[1]);
     expect(templated.filter((p) => !sources[p])).toEqual([]);
     return [...fixed, ...templated.flatMap((p) => sources[p].map((v) => `${p}:${v}`))];
@@ -292,21 +253,10 @@ describe('the scripts', () => {
     }
   });
 
-  it("labels.mjs refuses this checkout's own repo, even with --dry-run", () => {
-    const remotes = spawnSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8' }).stdout;
-    const own = lib('remoteRepo', remotes.split('\n')[0].split(/\s+/)[1]);
-    expect(own).toMatch(/^[^/]+\/[^/]+$/);
-    for (const repo of [own, lib('PUBLIC_CODE_REPO')]) {
-      const res = run('labels.mjs', ['--dry-run', '--repo', repo]);
-      expect([repo, res.status, res.stdout]).toEqual([repo, 1, '']);
-      expect(res.stderr).toMatch(/public code repo/);
-    }
-  });
-
   it('labels.mjs --dry-run prints the commands and runs none', () => {
-    const res = run('labels.mjs', ['--repo', 'someone/private-repo', '--dry-run']);
+    const res = run('labels.mjs', ['--repo', 'someone/app-repo', '--dry-run']);
     expect(res.status).toBe(0);
-    expect(res.stdout).toMatch(/gh label create area:messages --repo someone\/private-repo/);
+    expect(res.stdout).toMatch(/gh label create area:messages --repo someone\/app-repo/);
     expect(res.stdout).toMatch(/Dry run/);
   });
 });

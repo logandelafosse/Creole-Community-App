@@ -51,7 +51,7 @@ export function parseLookupArgs(argv) {
 }
 
 export const LABELS_USAGE =
-  'Usage: node scripts/feedback/labels.mjs --repo <owner/name of the private feedback repo> [--dry-run]';
+  'Usage: node scripts/feedback/labels.mjs --repo <owner/name of the repo that gets the issues> [--dry-run]';
 
 /** labels.mjs: { repo, dryRun } or { error }. There is no default repo. */
 export function parseLabelsArgs(argv) {
@@ -62,37 +62,6 @@ export function parseLabelsArgs(argv) {
     return { error: `Give --repo as owner/name.\n${LABELS_USAGE}` };
   }
   return { repo, dryRun: raw['--dry-run'] === true };
-}
-
-/** The public code repo, refused whatever this checkout's remotes say. */
-export const PUBLIC_CODE_REPO = 'logandelafosse/Creole-Community-App';
-
-/**
- * owner/name at the end of a remote URL on any host (https, ssh, the scp form
- * git@host:owner/name, or a proxy path), lower-cased; null when it has none.
- */
-export function remoteRepo(url) {
-  const m = /[:/]([^/:\s]+)\/([^/\s]+?)(?:\.git)?\/*$/.exec(String(url ?? '').trim());
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
-}
-
-/**
- * Why labels.mjs must not write to `repo`, or null when it may. `remotes` is
- * the output of `git remote -v`. Refuses the public code repo, any repo a
- * remote of this checkout points at, and any repo when no remote can be read.
- */
-export function codeRepoRefusal(repo, remotes) {
-  const target = repo.toLowerCase();
-  const refused = 'That is the public code repo. Give the private feedback repo.';
-  if (target === PUBLIC_CODE_REPO.toLowerCase()) return refused;
-  const repos = String(remotes ?? '')
-    .split('\n')
-    .map((line) => remoteRepo(line.trim().split(/\s+/)[1]))
-    .filter(Boolean);
-  if (repos.length === 0) {
-    return "Could not read this checkout's git remotes, so the public code repo can't be ruled out. Run it from a clone of the code repo.";
-  }
-  return repos.includes(target) ? refused : null;
 }
 
 // The "Where in the app?" codes: AREAS in packages/feedback/src/item.ts and
@@ -127,9 +96,11 @@ export const LABELS = [
     description: `Sent from ${platform}`,
   })),
   { name: 'crash', color: 'B60205', description: 'Marked as the app closing (crash exception)' },
-  { name: 'signed-out', color: 'D4C5F9', description: 'Sent by a visitor who was not signed in' },
-  { name: 'has-screenshots', color: 'F9D0C4', description: 'Screenshots in private storage' },
-  { name: 'email-ok', color: '0E8A16', description: 'The sender allows an email reply' },
+  {
+    name: 'has-screenshots',
+    color: 'F9D0C4',
+    description: 'Screenshots that only the team can open',
+  },
 ];
 
 /** gh arguments that create (or, with --force, update) each label on `repo`. */

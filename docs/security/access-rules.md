@@ -144,6 +144,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.drop_push_tokens(bigint)` |
 | `api.due_purges()` |
 | `api.enroll_robots(uuid, uuid, uuid)` |
+| `api.feedback_names(uuid)` |
 | `api.give_back_sli_days(jsonb)` |
 | `api.health_alerts()` |
 | `api.health_checks()` |
@@ -463,6 +464,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.edit_post(uuid, text, text)` | `auth.uid x2`, `content.edit_post`, `kv:unauthenticated` |
 | `api.enroll_robots(uuid, uuid, uuid)` | `ops.enroll_robots` |
 | `api.feedback_member_code()` | `auth.uid`, `feedback.feedback_member_code` |
+| `api.feedback_names(uuid)` | `kv:rate_limited` |
 | `api.feedback_quota()` | `auth.uid`, `feedback.feedback_quota` |
 | `api.feedback_settings()` | none |
 | `api.finish_suggestions()` | `auth.uid x2`, `kv:unauthenticated` |
@@ -694,6 +696,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `feedback.flag(jsonb, boolean)` | none |
 | `feedback.member_code_for(uuid)` | `kv:conflict`, `kv:not_found` |
 | `feedback.midnight(integer)` | none |
+| `feedback.names(uuid)` | none |
 | `feedback.new_member_code()` | none |
 | `feedback.new_reference()` | none |
 | `feedback.next_feedback_erasures()` | none |
@@ -881,6 +884,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `moderation.community_scope(uuid)` | none |
 | `moderation.community_set_hidden(uuid, boolean)` | `kv:invalid` |
 | `moderation.community_snapshot(uuid)` | none |
+| `moderation.count_daily(uuid, text, integer)` | none |
 | `moderation.end_suspensions()` | `identity.advance('reinstate')` |
 | `moderation.evidence_account()` | none |
 | `moderation.expire_evidence()` | none |

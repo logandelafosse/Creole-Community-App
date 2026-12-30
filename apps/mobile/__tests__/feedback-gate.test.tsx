@@ -194,11 +194,11 @@ describe('an account waiting for approval', () => {
     expect(screen.queryByText('Screenshots')).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Still waiting');
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    await screen.findByRole('button', { name: 'Send to the team' });
+    await screen.findByRole('button', { name: 'Send publicly' });
     // A member's review: the email switch, no visitor's address.
     expect(screen.getByRole('switch', { name: 'Let the team email me' })).toBeTruthy();
     expect(screen.queryByLabelText('Email for a reply (optional)')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send publicly' }));
     await screen.findByRole('header', { name: 'Thanks. The team has it.' });
     expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({
       signed_in: true,
@@ -224,7 +224,7 @@ describe('an account waiting for approval', () => {
     await fireEvent.press(await link());
     await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Still waiting');
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Okay' }));
     await screen.findByRole('header', { name: 'Almost there' });
     expect(mockGate.resume()).toBeNull();
@@ -272,7 +272,7 @@ test('an account whose deletion is pending: the link, with no part of the app ch
   await fireEvent.press(await link());
   await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Changed my mind');
   await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
   await screen.findByRole('header', { name: 'Thanks. The team has it.' });
   expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({ signed_in: true, area: null });
 });

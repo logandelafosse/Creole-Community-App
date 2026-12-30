@@ -18,7 +18,14 @@ test('offers the two kinds, points to Report for content, and says what comes ne
       "Use Report on that post or profile instead. It goes to the community's moderators, who can act on it.",
     ),
   ).toBeTruthy();
-  expect(screen.getByText("You'll see exactly what gets sent before it goes.")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "What you send goes on GitHub, where everyone can read it, without your name. You'll see all of it before it goes.",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/^Found a way to see or do something that should be private\?/),
+  ).toBeTruthy();
   // The note is text, not a link.
   expect(screen.queryByRole('link')).toBeNull();
   expectAccessible(view.toJSON() as never);

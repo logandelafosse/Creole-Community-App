@@ -3,7 +3,7 @@
 # connection: the fake answers `network` once for feedback whose text holds
 # "[offline once]" (FAKE_OFFLINE_MARKER in apps/mobile/src/fakeAccount.ts), so
 # it is saved as waiting. Settings counts it, and it goes only when Send now
-# and then Send to the team are pressed. The fake numbers references from
+# and then Send publicly are pressed. The fake numbers references from
 # 7KQ-4M2, so the first is 7KQ-4M2 and the second 7KQ-4M3.
 appId: app.nouzot.community.dev
 ---
@@ -57,7 +57,7 @@ appId: app.nouzot.community.dev
 - extendedWaitUntil:
     visible: 'Thanks. The team has it.'
     timeout: 30000
-    label: 'Sent shows after Send to the team'
+    label: 'Sent shows after Send publicly'
 - assertVisible: '7KQ-4M2'
 - takeScreenshot: feedback-05-sent
 
@@ -125,7 +125,7 @@ appId: app.nouzot.community.dev
 - takeScreenshot: feedback-09-settings-waiting
 
 # Opening it again sends nothing: it still waits until Send now, then Review's
-# Send to the team.
+# Send publicly.
 - scrollUntilVisible:
     element:
       id: 'feedback-settings-history'

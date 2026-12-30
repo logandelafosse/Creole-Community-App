@@ -1,5 +1,5 @@
 // The one call that sends feedback. Screens call it only from the press of
-// "Send to the team" or "Try again": nothing here, and nothing in the app, sends
+// "Send publicly" or "Try again": nothing here, and nothing in the app, sends
 // by itself (PRD 3.9). The function answers a Result; the screen gets one of a
 // few states, and whether the server got past admission (so an edit needs a new
 // key, editFeedback).
@@ -31,6 +31,8 @@ export type SendState =
   | { state: 'retry' }
   /** The server refused the item itself; trying again won't help. */
   | { state: 'invalid' }
+  /** The text identifies someone, and feedback is public: the member takes it out. */
+  | { state: 'personal' }
   /** Feedback is turned off. */
   | { state: 'off' };
 
@@ -55,6 +57,7 @@ const BY_CODE = new Map<string, Failed>(
     // A screenshot is gone, or the key is another sender's: the same item fails again.
     not_found: 'invalid',
     forbidden: 'invalid',
+    personal_details: 'personal',
     feedback_off: 'off',
   } satisfies Record<string, Failed>),
 );
@@ -67,11 +70,11 @@ const BY_CODE = new Map<string, Failed>(
 export const stateForCode = (code: string): Failed => BY_CODE.get(code) ?? 'retry';
 
 /**
- * The one code after which the server cannot have admitted the item: its
+ * The codes after which the server cannot have admitted the item: these
  * refusals come before admission. Any other answer, network included (a lost
  * answer may follow an admission), may have been admitted.
  */
-const NOT_ADMITTED = 'invalid';
+const NOT_ADMITTED = new Set(['invalid', 'personal_details']);
 
 const blankToNull = (s: string | null | undefined) => {
   const t = s?.trim();
@@ -84,6 +87,9 @@ export function feedbackRequest(item: WaitingItem, env: FeedbackEnv): Record<str
   const visitor = !env.signedIn;
   return {
     idempotency_key: item.key,
+    // This app says, before the press, that everyone can read what is sent. An
+    // older one promised the opposite, so the function refuses a request without it.
+    public_ok: true,
     signed_in: env.signedIn,
     kind: item.kind,
     text: item.text.trim(),
@@ -95,7 +101,6 @@ export function feedbackRequest(item: WaitingItem, env: FeedbackEnv): Record<str
       build: env.app.build,
       variant: env.app.variant,
       platform: env.app.platform,
-      ui_language: env.app.uiLanguage,
     },
     // Ideas carry the app version only (owner's pick).
     device: idea ? null : cleanDevice(env.device),
@@ -150,7 +155,7 @@ export async function sendFeedback(
   } finally {
     stop();
   }
-  const admitted = code !== NOT_ADMITTED;
+  const admitted = !NOT_ADMITTED.has(code);
   if (code === 'not_found' && item.screenshots.length > 0) {
     return { state: 'retry', admitted, reupload: true };
   }

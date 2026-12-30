@@ -105,7 +105,7 @@ beforeEach(() => {
   dropHeldFeedback();
 });
 
-test('the history and Send now send nothing; only "Send to the team" does', async () => {
+test('the history and Send now send nothing; only "Send publicly" does', async () => {
   await saveWaiting('The Messages tab stays blank');
   await open('/settings');
   await act(() => router.push('/feedback/history'));
@@ -116,7 +116,7 @@ test('the history and Send now send nothing; only "Send to the team" does', asyn
   expect(mockInvoke).not.toHaveBeenCalled();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Send now' }));
-  const send = await screen.findByRole('button', { name: 'Send to the team' });
+  const send = await screen.findByRole('button', { name: 'Send publicly' });
   expect(screen.getByText('The Messages tab stays blank')).toBeTruthy();
   await act(async () => undefined);
   expect(mockInvoke).not.toHaveBeenCalled();
@@ -140,8 +140,8 @@ test('Edit opens the form with the saved text, as the same item', async () => {
   expect(await screen.findByDisplayValue('Photos load slowly')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('What happened?'), 'Photos load very slowly');
   await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-  await screen.findByRole('button', { name: 'Send to the team' });
-  await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
+  await screen.findByRole('button', { name: 'Send publicly' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Send publicly' }));
   await screen.findByRole('header', { name: 'Thanks. The team has it.' });
   expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({
     idempotency_key: item.key,
@@ -178,7 +178,7 @@ test("a sent item's screenshot files are deleted once the team has it", async ()
   ]);
   await open('/feedback/history');
   await fireEvent.press(await screen.findByRole('button', { name: 'Send now' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
   expect(await screen.findByRole('header', { name: 'Thanks. The team has it.' })).toBeTruthy();
   expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({ screenshots: ['m1'] });
   expect(discarded()).toEqual(['file:///cache/ImagePicker/a.jpg']);
@@ -191,7 +191,7 @@ test('a send that did not go through keeps the screenshot files', async () => {
   ]);
   await open('/feedback/history');
   await fireEvent.press(await screen.findByRole('button', { name: 'Send now' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
   await act(async () => undefined);
   await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(1));
   expect(discardPhotoFiles).not.toHaveBeenCalled();

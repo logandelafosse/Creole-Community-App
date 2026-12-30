@@ -14,23 +14,15 @@ import {
 } from '../index';
 import { idMaker, memberEnv, visitorEnv } from './fakes';
 
-type Caller = { kind: 'member'; accountId: string } | { kind: 'visitor' };
 type Handler = {
   parse(body: unknown): { ok: true; value: unknown } | { ok: false; code: string };
-  issueBody(input: unknown, admitted: Record<string, unknown>, caller: Caller): string;
+  issueBody(input: unknown, reference: string): string;
 };
 // Loaded at run time (Babel strips its types); the type check does not reach Deno code.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const handler = require(
   path.resolve(__dirname, '../../../../supabase/functions/send-feedback/handler.ts'),
 ) as Handler;
-
-const LABELS = {
-  appVersion: 'App version',
-  phone: 'Phone',
-  appLanguage: 'App language',
-  memberCode: 'Member code',
-} as const;
 
 /** What the function's parse() makes of the request sendFeedback sends for this draft. */
 function parsed(draft: FeedbackDraft, env: FeedbackEnv): Record<string, unknown> {
@@ -39,28 +31,21 @@ function parsed(draft: FeedbackDraft, env: FeedbackEnv): Record<string, unknown>
   return result.value as Record<string, unknown>;
 }
 
+/**
+ * Lines the screen shows in its own way: the kind and the area as pills over the
+ * text, and the reference once it is sent. Any other line must have its row.
+ */
+const SHOWN_ELSEWHERE = new Set(['Reference', 'Type', 'Where']);
+
 /** The "Added by the app" lines the function writes for this request, as label to value. */
 function addedByTheApp(kind: Kind, env: FeedbackEnv): Map<string, string> {
   const value = parsed({ kind, text: 'Words', area: 'news' }, env);
-  const caller: Caller = env.signedIn ? { kind: 'member', accountId: 'a' } : { kind: 'visitor' };
-  const body = handler.issueBody(
-    value,
-    {
-      submissionId: 's',
-      reference: '7KQ-4M2',
-      state: 'pending',
-      firstTry: true,
-      memberCode: kind === 'problem' && env.signedIn ? env.memberCode : null,
-      createdAt: '2026-12-23T15:04:05Z',
-    },
-    caller,
-  );
+  const body = handler.issueBody(value, '7KQ-4M2');
   const lines = body.slice(body.indexOf('### Added by the app')).split('\n');
-  const wanted = new Set<string>(Object.values(LABELS));
   return new Map(
     lines.flatMap((line) => {
       const m = /^- ([^:]+): (.*)$/.exec(line);
-      return m?.[1] && wanted.has(m[1]) ? [[m[1], m[2] ?? '']] : [];
+      return m?.[1] && !SHOWN_ELSEWHERE.has(m[1]) ? [[m[1], m[2] ?? '']] : [];
     }),
   );
 }
@@ -71,13 +56,14 @@ function reviewAsIssue(kind: Kind, env: FeedbackEnv): Map<string, string> {
     buildReview({ kind }, env).map((row): [string, string] => {
       switch (row.row) {
         case 'appVersion':
-          return [LABELS.appVersion, `${row.version} (build ${row.build}), ${row.variant}`];
-        case 'phone':
-          return [LABELS.phone, row.device ? `${row.device.model}, ${row.device.os}` : 'not given'];
-        case 'appLanguage':
-          return [LABELS.appLanguage, row.language];
-        case 'memberCode':
-          return [LABELS.memberCode, row.signedOut ? 'signed out' : (row.code ?? 'not attached')];
+          return ['App version', `${row.version} (build ${row.build}), ${row.variant}`];
+        case 'phone': {
+          const { device } = row;
+          const shown = device
+            ? [device.browser, device.os].filter(Boolean).join(', ')
+            : 'not given';
+          return [row.web ? 'Browser' : 'Phone', shown];
+        }
       }
     }),
   );
@@ -111,9 +97,9 @@ describe("the function's parse() takes what sendFeedback sends", () => {
   });
 
   it('a phone that reports odd details', () => {
-    const env = { ...memberEnv, device: { model: `\t${'M'.repeat(80)}`, os: 'Android\u001b 15' } };
-    expect(parsed({ kind: 'problem', text: 'x' }, env)).toMatchObject({
-      device: { model: 'M'.repeat(60), os: 'Android 15' },
+    const device = { browser: `\t${'M'.repeat(80)}`, os: 'Linux\u001b 6' };
+    expect(parsed({ kind: 'problem', text: 'x' }, { ...visitorEnv, device })).toMatchObject({
+      device: { browser: 'M'.repeat(60), os: 'Linux 6' },
     });
   });
 });
@@ -121,7 +107,6 @@ describe("the function's parse() takes what sendFeedback sends", () => {
 describe('buildReview', () => {
   test.each([
     ['a member', 'problem', memberEnv],
-    ['a member without a code', 'problem', { ...memberEnv, memberCode: null }],
     ['a member with no phone details', 'problem', { ...memberEnv, device: null }],
     ['a visitor', 'problem', visitorEnv],
     ['a member', 'idea', memberEnv],
@@ -130,12 +115,10 @@ describe('buildReview', () => {
     expect(reviewAsIssue(kind, env)).toEqual(unspan(addedByTheApp(kind, env)));
   });
 
-  it("a member's problem shows version, phone, language and member code", () => {
+  it("a problem shows the version and the phone's system, never its model or who sent it", () => {
     expect(buildReview({ kind: 'problem' }, memberEnv)).toEqual([
       { row: 'appVersion', version: '1.0.0', build: '42', variant: 'prod' },
-      { row: 'phone', web: false, device: { model: 'Pixel 8', os: 'Android 15' } },
-      { row: 'appLanguage', language: 'en' },
-      { row: 'memberCode', code: 'M-7F3A9', signedOut: false },
+      { row: 'phone', web: false, device: { browser: null, os: 'Android 15' } },
     ]);
   });
 
@@ -145,10 +128,9 @@ describe('buildReview', () => {
     ]);
   });
 
-  it("a visitor's problem names the browser on web and no member code", () => {
+  it("a visitor's problem names the browser on web", () => {
     const rows = buildReview({ kind: 'problem' }, visitorEnv);
     expect(rows).toContainEqual({ row: 'phone', web: true, device: visitorEnv.device });
-    expect(rows).toContainEqual({ row: 'memberCode', code: null, signedOut: true });
   });
 
   it('each value is the one sendFeedback puts in the request', () => {
@@ -164,6 +146,5 @@ describe('buildReview', () => {
       variant: body.app.variant,
     });
     expect(rows[1]).toMatchObject({ device: body.device });
-    expect(rows[2]).toMatchObject({ language: body.app.ui_language });
   });
 });
