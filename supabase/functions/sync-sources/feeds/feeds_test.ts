@@ -226,6 +226,29 @@ Deno.test('the feed readers stay forward-only and drop U+0000', () => {
   }
 });
 
+Deno.test("a headline shows the characters that HTML's names stand for", () => {
+  const titles = [
+    'Placeholder&amp;nbsp;',
+    '<![CDATA[Placeholder&nbsp;]]>',
+    'A &amp;amp; B&amp;hellip;',
+    'A &amp;lt;b&amp;gt; B',
+    '&amp;nbsp;',
+  ];
+  const items = titles.map((t, n) => itemsXml(n, n + 1).replace(`Placeholder ${n}`, () => t));
+  for (const adapter of Object.values(ADAPTERS)) {
+    const parsed = adapter.read(rss(items.join('')));
+    if (!parsed.ok) throw new Error(parsed.code);
+    assertEquals(
+      parsed.value.items.map((i) => i.headline),
+      ['Placeholder', 'Placeholder', 'A & B\u2026', 'A <b> B'],
+    );
+    assertEquals(
+      parsed.value.skips.map((s) => s.reason),
+      ['no_title'],
+    );
+  }
+});
+
 // The run -----------------------------------------------------------------------------------
 
 Deno.test('a run sends its items once, with the first page validators', async () => {

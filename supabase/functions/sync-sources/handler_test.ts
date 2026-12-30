@@ -142,7 +142,7 @@ Deno.test('CDATA and comments cannot break items apart', () => {
   if (!parsed.ok) throw new Error(parsed.code);
   assertEquals(
     parsed.value.items.map((i) => i.headline),
-    ['A </item> <b>&amp;</b>'],
+    ['A </item> <b>&</b>'],
   );
 });
 
