@@ -29,10 +29,12 @@ var player, refused = 0;
 function say(word) { window.ReactNativeWebView.postMessage(word); }
 function onYouTubeIframeAPIReady() {
   say('shown');
+  setInterval(function () { say('dbg:t' + Math.round(player.getCurrentTime ? player.getCurrentTime() : -1) + ' ' + innerWidth + 'x' + innerHeight); }, 4000);
   player = new YT.Player('player', Object.assign({ width: '100%', height: '100%' }, OPTIONS, {
     events: {
-      onStateChange: function (e) { if (e.data === 1) refused = 0; },
-      onError: function () {
+      onStateChange: function (e) { say('dbg:state' + e.data); if (e.data === 1) refused = 0; },
+      onError: function (e) {
+        say('dbg:error' + e.data);
         var list = player.getPlaylist && player.getPlaylist();
         refused += 1;
         if (list && refused < list.length && player.getPlaylistIndex() < list.length - 1) player.nextVideo();
