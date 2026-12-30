@@ -183,7 +183,8 @@ type Options = {
 
 /** Runs the page's own script the way YouTube's script would call it. */
 function run(media: VideoPlayerProps['media'], playlist: string[] | null = null) {
-  const script = /<script>([^]*?)<\/script>/.exec(playerPage(media, ORIGIN))?.[1] ?? '';
+  const [, after = ''] = playerPage(media, ORIGIN).split('<script>');
+  const [script = ''] = after.split('</script>');
   const words: string[] = [];
   const on: Record<string, () => void> = {};
   // Until it is ready, YouTube's player has none of its functions.
