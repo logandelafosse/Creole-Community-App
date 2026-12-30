@@ -1,0 +1,88 @@
+# Journey: play a podcast from the library. Spotify's own player takes the place of
+# the picture on the resource's screen, and Back leaves while it plays. The sample
+# is a real show, so its name can only come from Spotify's player. The runner needs
+# the internet for it. The emulator has no sound: that a whole episode is heard is
+# checked on a phone (docs/testing.md).
+appId: app.nouzot.community.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: library-podcast
+
+- tapOn:
+    id: 'tab-library'
+- scrollUntilVisible:
+    element: 'Sample Talk Show'
+- tapOn: 'Sample Talk Show'
+- extendedWaitUntil:
+    visible:
+      id: 'resource-play'
+    timeout: 10000
+    label: 'The podcast shows its picture with a play button'
+- assertVisible: 'Open on Spotify'
+- waitForAnimationToEnd
+- takeScreenshot: library-podcast-01-ready
+- tapOn:
+    id: 'resource-play'
+- extendedWaitUntil:
+    visible: '.*Ki Nou Y.*'
+    timeout: 60000
+    label: "Spotify's player shows the podcast"
+- takeScreenshot: library-podcast-02-pressed
+# The episode is 41:54 long, and the player shows what remains. Past 34 seconds it isn't
+# Spotify's preview of 30 seconds, and it is really running.
+- extendedWaitUntil:
+    visible: '(41:[01][0-9]|40:[0-9][0-9])( remaining.*)?'
+    timeout: 90000
+    label: 'The podcast has played for more than 34 seconds'
+- assertNotVisible:
+    id: 'resource-play'
+- assertVisible: 'Open on Spotify'
+- takeScreenshot: library-podcast-03-later
+
+# Leaving, then once more: a web view that is torn down badly takes the app with it.
+- back
+- extendedWaitUntil:
+    visible: 'Sample Talk Show'
+    timeout: 10000
+    label: 'Back leaves the podcast for the library'
+
+- tapOn:
+    id: 'header-settings'
+- scrollUntilVisible:
+    element:
+      id: 'appearance-dark'
+- tapOn:
+    id: 'appearance-dark'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'The colours are dark'
+- back
+- scrollUntilVisible:
+    element: 'Sample Talk Show'
+- tapOn: 'Sample Talk Show'
+- extendedWaitUntil:
+    visible:
+      id: 'resource-play'
+    timeout: 10000
+    label: 'The podcast shows its picture in dark mode'
+- waitForAnimationToEnd
+- takeScreenshot: library-podcast-04-ready-dark
+- tapOn:
+    id: 'resource-play'
+- extendedWaitUntil:
+    visible: '.*Ki Nou Y.*'
+    timeout: 60000
+    label: "Spotify's player shows the podcast again"
+- assertNotVisible:
+    id: 'resource-play'
+- assertVisible: 'Open on Spotify'
+- takeScreenshot: library-podcast-05-pressed-dark
+- back
+- extendedWaitUntil:
+    visible: 'Sample Talk Show'
+    timeout: 10000
+    label: 'Back leaves the player again'

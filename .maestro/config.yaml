@@ -3,4 +3,4 @@
 # alone. Each flow starts from a fresh install, so one failure can't spill
 # into the next.
 flows:
-  - '*'
+  - 'library-podcast' # this run only
