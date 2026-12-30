@@ -2,11 +2,11 @@ import { ResourceDetail } from '@kv/library/native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { VideoPlayer } from '@/library/VideoPlayer';
+import { MediaPlayer } from '@/library/MediaPlayer';
 import { getClient } from '@/session';
 
-// One library resource (K79); a YouTube video plays in it, and any
-// other link opens in the phone's own browser.
+// One library resource (K79); a YouTube video or a Spotify podcast plays in it,
+// and any other link opens in the phone's own browser.
 export default function ResourceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/library'));
@@ -16,7 +16,7 @@ export default function ResourceScreen() {
         key={id}
         client={getClient()}
         resourceId={id}
-        player={VideoPlayer}
+        player={MediaPlayer}
         onBack={back}
       />
     </SafeAreaView>

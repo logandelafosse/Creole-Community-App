@@ -5,6 +5,8 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+export { isPodcast, playableMedia, type PlayableMedia } from './media';
+export { spotifyMedia, type SpotifyMedia } from './spotify';
 export { youtubeMedia, type YouTubeMedia } from './youtube';
 
 /** The resource type codes the server stores. */

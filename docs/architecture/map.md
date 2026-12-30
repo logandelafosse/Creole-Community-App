@@ -20,7 +20,7 @@ flowchart TB
     jobs{{"19 timed jobs"}}
   end
   outside["<b>Services that functions use</b><br/>Apple sign-in<br/>Content screening<br/>Expo<br/>GitHub<br/>Health alerts<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Photo backup"]
-  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Share links<br/>YouTube"]
+  appside["<b>Services that the app uses</b><br/>App store age signals<br/>Apple sign-in<br/>Calendars<br/>Email<br/>Error reporting<br/>Expo<br/>Google sign-in<br/>Jou Jòrdi<br/>Link previews<br/>Nouzòt catalog<br/>Share links<br/>Spotify<br/>YouTube"]
   packages -->|reads and writes| api
   packages -->|photos| photos
   packages --> auth
@@ -235,6 +235,7 @@ A test notices a new address in the code. It does not notice a new npm package t
 | [Link previews](../integrations.md#link-previews) | Showing the title and picture of a link | `unfurl-link`, `packages/content` |
 | [Jou Jòrdi](../integrations.md#jou-jòrdi) | News articles and events | `sync-sources`, `packages/sources` |
 | [Nouzòt catalog](../integrations.md#nouzòt-catalog) | Learning resources and directory pages | `sync-sources`, `packages/library` |
+| [Spotify](../integrations.md#spotify) | Playing the library's podcasts in the app | `apps/mobile` |
 | [YouTube](../integrations.md#youtube) | Playing the library's videos in the app | `apps/mobile` |
 | [GitHub](../integrations.md#github-for-feedback) | Receiving feedback from the app | `feedback-erase`, `send-feedback` |
 | [Calendars](../integrations.md#calendars) | Adding an event to a calendar | `apps/mobile`, `packages/events` |

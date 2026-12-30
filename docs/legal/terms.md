@@ -36,6 +36,8 @@ Links and events are shared by members or sources. We do not check them all. Tak
 
 Videos from YouTube play in YouTube's own player. When you play one, you agree to [YouTube's Terms of Service](https://www.youtube.com/t/terms).
 
+Podcasts from Spotify play in Spotify's own player. [Spotify's terms](https://www.spotify.com/legal/end-user-agreement/) apply to it.
+
 ## 6. Deleting your account
 
 You can delete your account at any time in the app (Settings, Delete account) or without the app (see the [delete account page](delete-account.md)). Your content is hidden at once and erased after 14 days unless you cancel.
