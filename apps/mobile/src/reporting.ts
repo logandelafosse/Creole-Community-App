@@ -32,7 +32,9 @@ function makeProvider(environment: string): ReportProvider | null {
       const provider = sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
       countStoriesWith(sentry.countStory);
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      traceScreen = (require('./traces') as typeof import('./traces')).traceScreen;
+      const traces = require('./traces') as typeof import('./traces');
+      traces.traceStart();
+      traceScreen = traces.traceScreen;
       return provider;
     } catch {
       // Reporting must never stop the app from opening.

@@ -1,10 +1,10 @@
 import { inExpoGo } from '@kv/kernel/native';
 import * as Sentry from '@sentry/react-native';
 
-// Where the time goes when someone opens a screen: one trace for each opening, with the
-// app's start and every request the screen made. Sentry's own kit
-// measures; what leaves the phone is built again here, from our own words and numbers only.
-// Never who, which phone, an address, or anything someone wrote, opened or looked for.
+// Where the time goes when someone opens a screen: one trace for each opening, with the app's
+// start and every request the screen made. Sentry's own kit measures. What leaves the phone is
+// built again here, from our own words and numbers only. Never who, which phone, an address, or
+// anything someone wrote, opened or looked for.
 
 /** Traces of one use of the app, so that a screen that keeps reloading can't fill Sentry. */
 export const MAX_TRACES = 100;
@@ -107,10 +107,14 @@ function safeSpan({ span_id, start_timestamp, timestamp, op, status, data }: Spa
 /** What leaves the phone of one screen's opening. null: nothing. */
 export function safeTransaction(event: Transaction): Transaction | null {
   const trace = event.contexts?.trace;
-  // The kit calls the first one `ui.load`, once it has put the app's start in it.
+  // The kit calls one `ui.load` once it has put the app's start in it.
   if (!trace || (trace.op !== 'navigation' && trace.op !== 'ui.load')) return null;
   const { trace_id, span_id, op, status } = trace;
-  const spans = (event.spans ?? []).flatMap((span) => safeSpan(span) ?? []).slice(0, MAX_SPANS);
+  const spans = (event.spans ?? [])
+    // Each part of the start has the same `op` as the whole, which alone is right under the root.
+    .filter((span) => !span.op?.startsWith('app.start') || span.parent_span_id === span_id)
+    .flatMap((span) => safeSpan(span) ?? [])
+    .slice(0, MAX_SPANS);
   // A screen that waited for nothing has no time to show, unless it is the first.
   if (!spans.length && op !== 'ui.load') return null;
   const system = event.contexts?.os?.name;
@@ -155,12 +159,21 @@ export function safeTransaction(event: Transaction): Transaction | null {
   };
 }
 
+/** The trace of the app's start, until its first screen has it; its ID; and whether it was shown. */
+let start: ReturnType<typeof Sentry.startIdleNavigationSpan>;
+let wait: ReturnType<typeof Sentry.startInactiveSpan> | undefined;
+let startId: string | undefined;
+let shown = false;
+
 /** At most MAX_TRACES for one use of the app. A trace that can't be made safe is not sent. */
 function makeLimit() {
   let sent = 0;
   return (event: Transaction): Transaction | null => {
     try {
-      const safe = sent < MAX_TRACES ? safeTransaction(event) : null;
+      const trace = event.contexts?.trace;
+      // The kit puts the app's start in the first trace that is sent, whichever screen that is.
+      const late = trace?.op === 'ui.load' && (trace.span_id !== startId || !shown);
+      const safe = sent < MAX_TRACES && !late ? safeTransaction(event) : null;
       if (safe) sent += 1;
       return safe;
     } catch {
@@ -179,7 +192,8 @@ export function traceOptions(environment: string): Partial<Sentry.ReactNativeOpt
     beforeSendTransaction: makeLimit(),
     // It reads parts of Expo Router that ours no longer has.
     integrations: (all) => all.filter(({ name }) => name !== 'ExpoRouter'),
-    // Which trace a request belongs to is told to our own functions, and to nobody else.
+    // Which trace a request belongs to is told to our own functions only.
+    // Not a pattern, which the kit's native code can't read.
     tracePropagationTargets: server ? [`${server}/functions/v1/`] : [],
     enableNativeFramesTracking: native,
     enableAppStartTracking: native,
@@ -189,11 +203,33 @@ export function traceOptions(environment: string): Partial<Sentry.ReactNativeOpt
   };
 }
 
+/** Starts the first trace before anything is asked for or drawn. The first screen goes on with it. */
+export function traceStart(): void {
+  start = Sentry.startIdleNavigationSpan({ name: '/' });
+  startId = start?.spanContext().spanId;
+  // A trace in which nothing runs ends after a second, and fonts can take longer.
+  wait = Sentry.startInactiveSpan({ name: 'first screen', op: 'wait' });
+  shown = false;
+}
+
 /**
  * Starts the trace of a screen that has just opened (ScreenTimer.tsx). It ends by itself, a second
  * after the last request. The kit's own ways to hear of a screen need an event that Expo Router no
  * longer sends.
  */
 export function traceScreen(segments: string): void {
-  Sentry.startIdleNavigationSpan({ name: screenName(segments) });
+  const name = screenName(segments);
+  const first = start;
+  start = undefined;
+  if (!shown) {
+    shown = true;
+    // The start ends here. Without this, the kit takes the moment our code began to run.
+    if (!inExpoGo()) Sentry.appLoaded();
+    wait?.end();
+    if (first && Sentry.spanToJSON(first).timestamp === undefined) {
+      first.updateName(name);
+      return;
+    }
+  }
+  Sentry.startIdleNavigationSpan({ name });
 }

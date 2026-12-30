@@ -11,9 +11,10 @@ import RootLayout from '../app/_layout';
 jest.mock('@/fonts', () => ({ useAppFonts: () => true }));
 jest.mock('@/gate/appGate', () => ({ appGate: { start: () => undefined } }));
 jest.mock('@/components/SystemBars', () => ({ SystemBars: () => null }));
+const mockScreenOpened = jest.fn();
 jest.mock('@/reporting', () => ({
   startReporting: () => undefined,
-  screenOpened: () => undefined,
+  screenOpened: (...args: unknown[]) => mockScreenOpened(...args),
 }));
 jest.mock('@/session', () => ({ getClient: () => null }));
 jest.mock('@kv/ui/native', () => {
@@ -51,4 +52,10 @@ test('in the version members use there is no mark', async () => {
   const tree = await open('production');
   expect(tree).toContain('a screen');
   expect(tree).not.toContain(t('app.dev.label'));
+});
+
+test('each screen that opens is timed', async () => {
+  mockScreenOpened.mockClear();
+  await open('production');
+  expect(mockScreenOpened).toHaveBeenCalledWith('');
 });

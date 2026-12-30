@@ -58,10 +58,15 @@ describe('one screen after another', () => {
   beforeAll(async () => {
     process.env.EXPO_PUBLIC_SUPABASE_URL = SERVER;
     process.env.EXPO_PUBLIC_SENTRY_DSN = 'https://abc123@o1.ingest.us.sentry.io/2';
+    let openGate = () => {};
     // Expo's own fetch, as the kit knows it on a phone.
     const answer = (input: unknown, init?: RequestInit) => {
       reached.push({ url: String(input), headers: new Headers(init?.headers) });
-      return Promise.resolve(new Response('{"name":"answer-text"}', { status: 200 }));
+      return new Promise<Response>((done) => {
+        const respond = () => done(new Response('{"name":"answer-text"}', { status: 200 }));
+        if (String(input).endsWith('get_gate')) openGate = respond;
+        else respond();
+      });
     };
     globalThis.fetch = Object.assign(answer, { [Symbol.for('expo.builtin')]: true }) as never;
     jest.useFakeTimers();
@@ -71,6 +76,11 @@ describe('one screen after another', () => {
         ...options,
         // The kit's own promise waits on a timer, which here is the false clock.
         patchGlobalPromise: false,
+        // This one it leaves out where there is no phone.
+        integrations: (all) => [
+          ...(options.integrations as (kit: typeof all) => typeof all)(all),
+          Sentry.appStartIntegration(),
+        ],
         transport: () => ({
           send: (envelope) => {
             sent.push(JSON.stringify(envelope));
@@ -80,6 +90,21 @@ describe('one screen after another', () => {
         }),
       }),
     );
+    // What a phone says of its own part of the start.
+    const began = Date.now() - 1000;
+    const { NATIVE } = jest.requireActual('@sentry/react-native/dist/js/wrapper');
+    jest.spyOn(NATIVE, 'fetchNativeAppStart').mockResolvedValue({
+      type: 'cold',
+      has_fetched: false,
+      app_start_timestamp_ms: began,
+      spans: [
+        {
+          description: 'native-text',
+          start_timestamp_ms: began,
+          end_timestamp_ms: began + 100,
+        },
+      ],
+    });
     startReporting(false);
     Sentry.setUser({ id: 'install-1', email: 'member-mail', username: 'member-name' });
     Sentry.setTag('other', 'tag-text');
@@ -116,6 +141,9 @@ describe('one screen after another', () => {
       }, []);
       return null;
     }
+    // The gate asks before anything is drawn, and the first screen waits for more than a second.
+    void fetch(`${SERVER}/rest/v1/rpc/get_gate`, { method: 'POST' });
+    await jest.advanceTimersByTimeAsync(1500);
     // Starts Jest's false clock, which everything below waits with.
     await renderRouter({
       _layout: Layout,
@@ -123,8 +151,11 @@ describe('one screen after another', () => {
       about: () => null,
       '(app)/post/[id]': Post,
     });
+    openGate();
     await act(() => jest.advanceTimersByTimeAsync(3000));
     await act(async () => router.push(`/post/${ID}?q=zydeco`));
+    await act(() => jest.advanceTimersByTimeAsync(3000));
+    await act(async () => router.push('/post/2'));
     await act(() => jest.advanceTimersByTimeAsync(3000));
     void Sentry.getClient()?.flush(1000);
     await jest.advanceTimersByTimeAsync(2000);
@@ -143,9 +174,36 @@ describe('one screen after another', () => {
       .map(([head, items]) => ({ head, event: items[0][1] }));
 
   test('is a trace each, under the pattern of its route, if it asked for anything', () => {
-    expect(traces().map(({ event }) => event.transaction)).toEqual(['/', '/post/[id]']);
+    expect(traces().map(({ event }) => event.transaction)).toEqual([
+      '/',
+      '/post/[id]',
+      '/post/[id]',
+    ]);
     const [first, second] = traces().map(({ event }) => event.contexts.trace.trace_id);
     expect(first).not.toBe(second);
+  });
+
+  test('the first has the start of the app, up to its screen, and what was asked before it', () => {
+    const { event } = traces()[0]!;
+    expect(event.contexts.trace.op).toBe('ui.load');
+    // A second in the phone's own code, and one and a half of ours.
+    expect(event.measurements.app_start_cold.value / 100).toBeCloseTo(25, 0);
+    expect(
+      event.spans.map(({ description }: { description: string }) => description).sort(),
+    ).toEqual(['app start', 'rpc get_gate', 'rpc get_timeline']);
+    expect(event.start_timestamp).toBeLessThan(event.spans[0].timestamp);
+  });
+
+  test('tells Sentry not to look up where it came from', () => {
+    for (const { event } of traces()) expect(event.sdk.settings).toEqual({ infer_ip: 'never' });
+  });
+
+  test('is all that is timed: the kit adds nothing of its own', () => {
+    expect(Sentry.getClient()?.getIntegrationByName('ExpoRouter')).toBeUndefined();
+    expect(traceOptions('dev')).toMatchObject({
+      enableStallTracking: false,
+      enableUserInteractionTracing: false,
+    });
   });
 
   test('has every request the screen made, under our own words', () => {
@@ -212,8 +270,8 @@ describe('one screen after another', () => {
   test('tells our own functions which trace a request belongs to, and nobody else', () => {
     const { trace_id } = traces()[1]!.event.contexts.trace;
     const told = reached.filter(({ headers }) => headers.has('sentry-trace'));
-    expect(reached).toHaveLength(6);
-    expect(told.map(({ url }) => url)).toEqual([`${SERVER}/functions/v1/unfurl-link`]);
+    expect(reached).toHaveLength(12);
+    expect(told.map(({ url }) => url)).toEqual(Array(2).fill(`${SERVER}/functions/v1/unfurl-link`));
     expect(told[0]!.headers.get('sentry-trace')).toMatch(
       new RegExp(`^${trace_id}-[0-9a-f]{16}-1$`),
     );
@@ -311,10 +369,13 @@ describe('what the kit gathered', () => {
           {
             ...times,
             op: 'app.start.cold',
+            parent_span_id: trace.span_id,
             description: 'words',
             status: 'words',
             data: { a: 'words' },
           },
+          // The kit gives a part of the start the same op.
+          { ...times, op: 'app.start.cold', parent_span_id: 'd'.repeat(16), data: {} },
           { ...times, op: 'constructor', description: 'words', data: {} },
           { ...times, op: 'db', description: 'words', data: {} },
         ],
@@ -351,6 +412,18 @@ describe('what the kit gathered', () => {
       },
     });
     expect(beforeSendTransaction?.(odd, {})).toBeNull();
+  });
+
+  test('is not sent when a later screen was given the start of the app', () => {
+    // On live the first screen is often not the one in ten that is traced.
+    const { beforeSendTransaction } = traceOptions('prod');
+    const late = event({ contexts: { trace: { ...trace, op: 'ui.load' } } });
+    expect(beforeSendTransaction?.(late, {})).toBeNull();
+  });
+
+  test('has no more than so many requests', () => {
+    const spans = Array(100).fill({ op: 'http.client', data: {} });
+    expect(safeTransaction(event({ spans }))?.spans).toHaveLength(60);
   });
 
   test('stops after so many in one use of the app', () => {
