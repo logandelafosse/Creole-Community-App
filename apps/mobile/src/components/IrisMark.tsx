@@ -1,18 +1,22 @@
 import { Term } from '@kv/localization/native';
-import { decorative, Text } from '@kv/ui/native';
+import { decorative, Text, useColorScheme } from '@kv/ui/native';
 import { Image, View } from 'react-native';
 
-// The iris from the app icon, without its night blue square: the app's one
-// drawing (docs/design/README.md, The iris). The app's name beside or under it
+// The iris from the app icon, without its square: the app's one drawing, in the
+// icon's light and dark colours (docs/design/README.md, The iris). The app's name beside or under it
 // says what it is, so the picture is hidden from screen readers.
-const IRIS = require('../../assets/iris-mark.png');
+const IRIS = {
+  light: require('../../assets/iris-mark.png'),
+  dark: require('../../assets/iris-mark-dark.png'),
+};
 
 /** The iris at a given size in points. */
 export function IrisMark({ size }: { size: number }) {
+  const scheme = useColorScheme();
   return (
     <Image
       testID="iris-mark"
-      source={IRIS}
+      source={IRIS[scheme]}
       style={{ width: size, height: size }}
       accessibilityIgnoresInvertColors
       {...decorative}
