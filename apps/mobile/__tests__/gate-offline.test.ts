@@ -117,6 +117,8 @@ describe('opened with a session that has run out', () => {
       await wait(0);
       expect(gate.decision()).toEqual({ kind: 'app' });
       expect(forgetAccount).not.toHaveBeenCalled();
+      // The same session all along: no sign-in.
+      expect(gate.takeSignIn()).toBe(false);
     },
   );
 

@@ -31,7 +31,7 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 3. `ann tap "#feedback-check"`. "Check before you send" shows the text, the screenshot, the app version and the browser, under "Everyone can read this".
 4. `ann tap "#feedback-send"`. There is no GitHub token here, so the server answers `not_configured`. The screen says "It didn't go through", with "Try again" and "Save for later".
 5. `ann tap "Save for later"`, then `ann open /feedback/history`. It is under "Waiting to send". "Edit" brings back the text. `ann tap "Delete"`, then `ann tap "Delete@2"` takes it off the phone.
-6. Offline: write an idea and check it, then `ann offline` and `ann tap "#feedback-send"`. It says "You're offline". After `ann online` and `ann open /home`, the app asks "Send your saved feedback?". "Review" opens the list.
+6. Offline: write an idea and check it, then `ann offline` and `ann tap "#feedback-send"`. It says "You're offline". After "Save for later", `ann online` and `ann open /home`, the app asks nothing: it asks "Send your saved feedback?" only after a sign-in. The idea is under Your feedback in Settings.
 7. Signed out: a new person taps "Trouble signing in? Tell the team". There is no screenshot, but a box for a reply address. After "Save for later", the sign-in screen says "Send the feedback you saved".
 
 ## Gotchas
@@ -40,4 +40,4 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 - A send that is refused this way doesn't count for the day.
 - `feedback/review` and `feedback/screenshot` need an item in hand. A reload there goes back to the first screen.
 - Covering and cropping need a drag, which the commands don't have. Try them by hand.
-- When the app asks about saved feedback, that question covers the screen. Tap "Not now" first.
+- After a sign-in with feedback waiting, the app asks about it, and that question covers the screen. Tap "Not now" first. Signing out in Settings takes the feedback off the phone, so the question comes only after a session that ended another way.

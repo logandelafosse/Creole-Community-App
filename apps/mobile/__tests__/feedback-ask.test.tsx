@@ -1,53 +1,37 @@
+// The question about saved feedback, through the real gate and layouts: a
+// sign-in asks it once; opening the app signed in, or coming back to it, never.
 import { createFeedbackStore, feedbackOwner, newFeedback } from '@kv/feedback';
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, Text, type AppStateStatus } from 'react-native';
 
-import { AskToSendFeedback } from '@/feedback/ask';
+import { createGateController, type GateController } from '@/gate/controller';
 
 import { deferred } from '../../../tools/jest/deferred';
+import { watchGate } from '../../../tools/jest/watchGate';
+import { fakeAccountClient, memoryLanguageStore } from '../test-utils/gateFakes';
 
-let mockAccount: string | null = 'a1';
 const quota = (used: number) =>
   ok([{ daily_limit: 5, used, crash_left: 2, resets_at: '2026-12-24T06:00:00Z' }]);
-const mockRpc = jest.fn(async (_name: string, _args?: unknown): Promise<Result<unknown>> =>
-  quota(0),
-);
+const mockQuota = jest.fn(async (): Promise<Result<unknown>> => quota(0));
 const mockInvoke = jest.fn(async () => ok({ reference: '7KQ-4M2' }));
-// Session changes, as supabase-js reports them to onAuthStateChange.
+
+// The account, and its session changes as supabase-js reports them to every listener.
 type AuthListener = (event: string, session: { user: { id: string } } | null) => void;
-let mockAuthListeners: AuthListener[] = [];
-const switchAccount = (account: string | null) =>
+let authListeners: AuthListener[] = [];
+let fake: ReturnType<typeof fakeAccountClient>;
+let mockClient: Client;
+const setAccount = (id: string | null) =>
   act(async () => {
-    mockAccount = account;
-    for (const l of mockAuthListeners) {
-      l(account ? 'SIGNED_IN' : 'SIGNED_OUT', account ? { user: { id: account } } : null);
+    fake.account.signedIn = id !== null;
+    if (id) fake.account.id = id;
+    for (const l of [...authListeners]) {
+      l(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
     }
   });
-const mockClient = {
-  rpc: mockRpc,
-  invoke: mockInvoke,
-  auth: {
-    getSession: async () => ({
-      data: { session: mockAccount ? { user: { id: mockAccount } } : null },
-    }),
-    onAuthStateChange: (listener: AuthListener) => {
-      mockAuthListeners.push(listener);
-      return {
-        data: {
-          subscription: {
-            unsubscribe: () => {
-              mockAuthListeners = mockAuthListeners.filter((l) => l !== listener);
-            },
-          },
-        },
-      };
-    },
-  },
-} as unknown as Client;
 jest.mock('@/session', () => ({ getClient: () => mockClient }));
 
 const mockData = new Map<string, string>();
@@ -58,20 +42,41 @@ const mockStorage = {
 };
 jest.mock('@/storage', () => ({ deviceStorage: () => mockStorage }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-555555555555' }));
+jest.mock('@/push', () => ({ PushSetup: () => null }));
+
+let mockGate: GateController;
+jest.mock('@/gate/appGate', () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
+  return {
+    get appGate() {
+      return mockGate;
+    },
+    useGateDecision: () =>
+      useSyncExternalStore(mockGate.subscribe, mockGate.decision, mockGate.decision),
+  };
+});
+
+/* eslint-disable import/first -- the layouts load after the mocks above */
+import AppLayout from '../app/(app)/_layout';
+import GateLayout from '../app/(gate)/_layout';
+import Index from '../app/index';
+/* eslint-enable import/first */
 
 // The app's state changes, as AppState reports them.
 let changeListeners: ((s: AppStateStatus) => void)[] = [];
 const goTo = (state: AppStateStatus) =>
   act(async () => {
-    for (const l of changeListeners) l(state);
+    for (const l of [...changeListeners]) l(state);
   });
+async function comeBack() {
+  await goTo('inactive');
+  await goTo('background');
+  await goTo('active');
+}
 
-let member = true;
-let rendered: Awaited<ReturnType<typeof renderRouter>>;
 function Root() {
   return (
     <>
-      <AskToSendFeedback member={member} />
       <Stack screenOptions={{ headerShown: false }} />
       <PortalHost />
     </>
@@ -82,17 +87,57 @@ const stub = (name: string) =>
     return <Text>{name} stand-in</Text>;
   };
 
-async function open(url = '/home') {
-  rendered = await renderRouter(
+/** Opens the app, signed in with a kept session or not, and lets its reads land. */
+async function open(account: Parameters<typeof fakeAccountClient>[0]) {
+  fake = fakeAccountClient({ id: 'a1', ...account });
+  mockClient = {
+    ...fake.client,
+    invoke: mockInvoke,
+    rpc: (name: string, args: Record<string, unknown>) =>
+      name === 'feedback_quota' ? mockQuota() : fake.client.rpc(name as never, args as never),
+    auth: {
+      getSession: fake.client.auth.getSession,
+      onAuthStateChange: (listener: AuthListener) => {
+        authListeners.push(listener);
+        const unsubscribe = () => {
+          authListeners = authListeners.filter((l) => l !== listener);
+        };
+        return { data: { subscription: { unsubscribe } } };
+      },
+    },
+  } as unknown as Client;
+  mockGate = createGateController({
+    client: mockClient,
+    languageStore: memoryLanguageStore('en').store,
+  });
+  mockGate.start();
+  const app = await renderRouter(
     {
       _layout: Root,
-      home: stub('home'),
+      index: Index,
+      '(app)/_layout': AppLayout,
+      '(app)/home': stub('home'),
+      '(gate)/_layout': GateLayout,
+      '(gate)/sign-in': stub('sign-in'),
+      '(gate)/rules': stub('rules'),
       'feedback/history': stub('history'),
       'feedback/review': stub('review'),
     },
-    { initialUrl: url },
+    { initialUrl: '/' },
   );
-  await act(async () => undefined);
+  await settled();
+  return app;
+}
+const settled = () =>
+  act(async () => {
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  });
+
+/** The app open at sign-in, then `id` signs in and Home opens. */
+async function signIn(id = 'a1') {
+  await setAccount(id);
+  await screen.findByText('home stand-in');
+  await settled();
 }
 
 async function saveWaiting(account = 'a1') {
@@ -108,17 +153,15 @@ const settle = <T,>(late: { resolve: (v: T) => Promise<void> }, value: T) =>
   });
 
 const askTitle = () => screen.queryByRole('header', { name: 'Send your saved feedback?' });
-const quotaReads = () => mockRpc.mock.calls.filter((c) => c[0] === 'feedback_quota').length;
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  mockAccount = 'a1';
-  member = true;
   mockData.clear();
-  mockRpc.mockReset();
-  mockRpc.mockImplementation(async () => quota(0));
+  mockQuota.mockReset();
+  mockQuota.mockImplementation(async () => quota(0));
   mockInvoke.mockClear();
   changeListeners = [];
-  mockAuthListeners = [];
+  authListeners = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     changeListeners.push(listener as (s: AppStateStatus) => void);
     return {
@@ -129,9 +172,15 @@ beforeEach(() => {
   });
 });
 
-test('with waiting items and a read that worked, it asks once; nothing is sent', async () => {
+afterEach(() => jest.restoreAllMocks());
+
+test('a sign-in with waiting items asks once; nothing is sent', async () => {
   await saveWaiting();
-  await open();
+  await open({ signedIn: false });
+  expect(screen.getByText('sign-in stand-in')).toBeTruthy();
+  expect(askTitle()).toBeNull();
+
+  await signIn();
   expect(askTitle()).toBeTruthy();
   expect(
     screen.getByText(
@@ -141,153 +190,155 @@ test('with waiting items and a read that worked, it asks once; nothing is sent',
   for (const name of ['Review', 'Not now']) {
     expect(screen.getByRole('button', { name }).props.accessibilityLabel).toBe(name);
   }
-  expect(quotaReads()).toBe(1);
-  expect(mockInvoke).not.toHaveBeenCalled();
+  expect(mockQuota).toHaveBeenCalledTimes(1);
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
-  expect(askTitle()).toBeNull();
-  // Still the same foreground: no second ask, no second read.
-  await goTo('active');
+  await press('Not now');
   expect(askTitle()).toBeNull();
   expect(mockInvoke).not.toHaveBeenCalled();
   await expect(createFeedbackStore(mockStorage).list('a1')).resolves.toHaveLength(1);
 });
 
-test('the next foreground asks again; Review opens the history and sends nothing', async () => {
+test('coming back from the background after a sign-in does not ask again', async () => {
   await saveWaiting();
-  await open();
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
-  await goTo('background');
-  await goTo('active');
+  await open({ signedIn: false });
+  await signIn();
+  await press('Not now');
+  await comeBack();
+  await comeBack();
+  expect(askTitle()).toBeNull();
+  expect(mockQuota).toHaveBeenCalledTimes(1);
+});
+
+test('the app opened with a kept session asks nothing, then or on a later return', async () => {
+  await saveWaiting();
+  await open({ signedIn: true });
+  expect(screen.getByText('home stand-in')).toBeTruthy();
+  expect(askTitle()).toBeNull();
+  await comeBack();
+  expect(askTitle()).toBeNull();
+  // A renewed session is reported as "signed in" too.
+  await setAccount('a1');
+  await settled();
+  expect(askTitle()).toBeNull();
+  expect(mockQuota).not.toHaveBeenCalled();
+});
+
+test('the next sign-in asks again; Review opens the history and sends nothing', async () => {
+  await saveWaiting();
+  await open({ signedIn: true });
+  // The session ended by itself, so the feedback stayed.
+  await setAccount(null);
+  await screen.findByText('sign-in stand-in');
+  await signIn();
   expect(askTitle()).toBeTruthy();
-  expect(quotaReads()).toBe(2);
-  await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+  await press('Review');
   expect(await screen.findByText('history stand-in')).toBeTruthy();
   expect(askTitle()).toBeNull();
   expect(mockInvoke).not.toHaveBeenCalled();
 });
 
-test('nothing waiting: no read and no question', async () => {
-  await open();
-  expect(askTitle()).toBeNull();
-  expect(quotaReads()).toBe(0);
-});
-
-test('offline (the read failed) or at the daily limit: no question', async () => {
+test('a sign-in with steps left asks once the app opens, and not after a later step', async () => {
   await saveWaiting();
-  mockRpc.mockImplementation(async () => err('network'));
-  await open();
+  await open({ signedIn: false, state: 'pending_rules' });
+  await setAccount('a1');
+  await screen.findByText('rules stand-in');
   expect(askTitle()).toBeNull();
-  mockRpc.mockImplementation(async () => quota(5));
-  await goTo('background');
-  await goTo('active');
-  expect(quotaReads()).toBe(2);
-  expect(askTitle()).toBeNull();
-  // Back online: this foreground asks.
-  mockRpc.mockImplementation(async () => quota(1));
-  await goTo('background');
-  await goTo('active');
+  expect(mockQuota).not.toHaveBeenCalled();
+  fake.account.state = 'active';
+  await act(async () => mockGate.refresh());
+  await screen.findByText('home stand-in');
+  await settled();
   expect(askTitle()).toBeTruthy();
+  await press('Not now');
+
+  // New rules close the app and open it again: no sign-in.
+  fake.account.rulesVersionDue = 2;
+  await act(async () => mockGate.refresh());
+  await screen.findByText('rules stand-in');
+  fake.account.rulesVersionDue = null;
+  await act(async () => mockGate.refresh());
+  await screen.findByText('home stand-in');
+  await settled();
+  expect(askTitle()).toBeNull();
+  expect(mockQuota).toHaveBeenCalledTimes(1);
 });
 
-test("another account's waiting items don't ask", async () => {
+test('nothing waiting, or only for another account: no read and no question', async () => {
   await saveWaiting('a2');
-  await open();
+  await open({ signedIn: false });
+  await signIn('a1');
   expect(askTitle()).toBeNull();
-  expect(quotaReads()).toBe(0);
-});
-
-test('an account not past the gate is not asked', async () => {
-  await saveWaiting('a1');
-  member = false;
-  await open();
-  expect(askTitle()).toBeNull();
-  expect(quotaReads()).toBe(0);
-});
-
-test('a read that finishes after the shell closed changes nothing', async () => {
-  await saveWaiting();
-  const late = deferred<Result<unknown>>();
-  mockRpc.mockImplementation(() => late.promise);
-  await open();
-  await act(async () => rendered.unmount());
-  await settle(late, quota(0));
-  expect(askTitle()).toBeNull();
-  expect(mockInvoke).not.toHaveBeenCalled();
+  expect(mockQuota).not.toHaveBeenCalled();
 });
 
 test.each([
-  ['another account signed in', 'a2'],
-  ['the account signed out', null],
-])('a read that finishes after %s asks nothing', async (_case, next) => {
-  await saveWaiting('a1');
-  const late = deferred<Result<unknown>>();
-  mockRpc.mockImplementation(() => late.promise);
-  await open();
-  expect(quotaReads()).toBe(1);
-  await switchAccount(next);
-  await settle(late, quota(0));
+  ['the read failed', async () => err('network')],
+  ['at the daily limit', async () => quota(5)],
+])('%s: no question until the next sign-in', async (_case, answer) => {
+  await saveWaiting();
+  mockQuota.mockImplementation(answer);
+  await open({ signedIn: false });
+  await signIn();
+  expect(mockQuota).toHaveBeenCalledTimes(1);
   expect(askTitle()).toBeNull();
-  // The new account has nothing waiting: no read of its own, and nothing sent.
-  expect(quotaReads()).toBe(1);
-  expect(mockInvoke).not.toHaveBeenCalled();
+  mockQuota.mockImplementation(async () => quota(1));
+  await comeBack();
+  expect(askTitle()).toBeNull();
+  expect(mockQuota).toHaveBeenCalledTimes(1);
+  await setAccount(null);
+  await screen.findByText('sign-in stand-in');
+  await signIn();
+  expect(askTitle()).toBeTruthy();
 });
 
-test("another account's own waiting items ask with its own read, once", async () => {
+test('a read that finishes after the app closed changes nothing', async () => {
+  await saveWaiting();
+  const late = deferred<Result<unknown>>();
+  mockQuota.mockImplementation(() => late.promise);
+  const { outcomes, applied } = watchGate('ask');
+  const app = await open({ signedIn: false });
+  await signIn();
+  await act(async () => app.unmount());
+  await settle(late, quota(0));
+  await expect(Promise.all(outcomes)).resolves.toEqual([false]);
+  expect(applied).not.toHaveBeenCalled();
+});
+
+test('a read that finishes after the account signed out asks nothing', async () => {
+  await saveWaiting();
+  const late = deferred<Result<unknown>>();
+  mockQuota.mockImplementationOnce(() => late.promise);
+  await open({ signedIn: false });
+  await signIn();
+  await setAccount(null);
+  await screen.findByText('sign-in stand-in');
+  await settle(late, quota(0));
+  expect(askTitle()).toBeNull();
+});
+
+test("another account that signs in is asked for its own items, not by the first one's read", async () => {
   await saveWaiting('a1');
   await saveWaiting('a2');
   const late = deferred<Result<unknown>>();
-  mockRpc.mockImplementationOnce(() => late.promise);
-  await open();
-  await switchAccount('a2');
-  expect(quotaReads()).toBe(2);
+  mockQuota.mockImplementationOnce(() => late.promise);
+  await open({ signedIn: false });
+  await signIn('a1');
+  await signIn('a2');
+  expect(mockQuota).toHaveBeenCalledTimes(2);
   expect(askTitle()).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
-  // a1's answer, late: it doesn't ask again.
+  await press('Not now');
   await settle(late, quota(0));
   expect(askTitle()).toBeNull();
 });
 
-test('two foregrounds in quick succession: one read, and it asks once, for the newest', async () => {
+test('it does not ask over the feedback screens', async () => {
   await saveWaiting();
   const late = deferred<Result<unknown>>();
-  mockRpc.mockImplementation(() => late.promise);
-  await open();
-  await goTo('background');
-  await goTo('active');
-  expect(quotaReads()).toBe(1);
+  mockQuota.mockImplementation(() => late.promise);
+  await open({ signedIn: false });
+  await signIn();
+  await act(async () => router.push('/feedback/review'));
   await settle(late, quota(0));
-  expect(askTitle()).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
-  // The answer was the newest foreground's: no second question on it.
-  await act(async () => undefined);
-  expect(askTitle()).toBeNull();
-  // The next foreground reads again.
-  mockRpc.mockImplementation(async () => quota(0));
-  await goTo('background');
-  await goTo('active');
-  expect(quotaReads()).toBe(2);
-  expect(askTitle()).toBeTruthy();
-});
-
-test('an inactive spell (Control Center, Face ID, a permission dialog) is not a new foreground', async () => {
-  await saveWaiting();
-  await open();
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
-  await goTo('inactive');
-  await goTo('active');
-  expect(askTitle()).toBeNull();
-  expect(quotaReads()).toBe(1);
-  // On the way to the background iOS passes through inactive: that one counts.
-  await goTo('inactive');
-  await goTo('background');
-  await goTo('active');
-  expect(askTitle()).toBeTruthy();
-  expect(quotaReads()).toBe(2);
-});
-
-test('on the feedback screens it does not ask over them', async () => {
-  await saveWaiting();
-  await open('/feedback/review');
+  expect(screen.getByText('review stand-in')).toBeTruthy();
   expect(askTitle()).toBeNull();
 });
