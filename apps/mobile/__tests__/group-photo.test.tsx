@@ -2,9 +2,13 @@ import { err, ok, type Client } from '@kv/kernel';
 import type { GroupView } from '@kv/groups';
 import { PortalHost } from '@kv/ui/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Image } from 'react-native';
+import { Text } from 'react-native';
 
-import { smallTouchTargets, unlabeledControls } from '../../../tools/jest/a11y-helpers';
+import {
+  hostElements,
+  smallTouchTargets,
+  unlabeledControls,
+} from '../../../tools/jest/a11y-helpers';
 
 import { useGroupsVersion } from '@/groups/changed';
 import { GroupPhoto } from '@/groups/GroupPhoto';
@@ -41,11 +45,11 @@ function fakeClient(answer: () => unknown = () => ok(null)) {
   return { client: { rpc, view, storage } as unknown as Client, rpc };
 }
 
-let version = 0;
+// How often the groups lists were told to read again.
 function Version() {
-  version = useGroupsVersion();
-  return null;
+  return <Text testID="version">{useGroupsVersion()}</Text>;
 }
+const version = () => Number(screen.getByTestId('version').children.join(''));
 
 const tree = (client: Client, photo: string | null) => (
   <>
@@ -57,7 +61,9 @@ const tree = (client: Client, photo: string | null) => (
 
 const button = (name: string) => screen.getByRole('button', { name });
 const shown = () =>
-  screen.UNSAFE_queryAllByType(Image).map((i) => (i.props.source as { uri: string }).uri);
+  hostElements(screen.toJSON() as Parameters<typeof hostElements>[0])
+    .filter((el) => el.type === 'Image')
+    .map((el) => (el.props.source as { uri: string }).uri);
 
 beforeEach(() => {
   mockPick.mockReset();
@@ -71,7 +77,7 @@ describe('GroupPhoto', () => {
     mockPick.mockResolvedValue(ok('file:///porch.jpg'));
     mockUpload.mockResolvedValue(ok('p1'));
     const { toJSON } = await render(tree(client, null));
-    const before = version;
+    const before = version();
     expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
     await fireEvent.press(button('Add a photo'));
     await waitFor(() =>
@@ -81,7 +87,7 @@ describe('GroupPhoto', () => {
     expect(mockUpload).toHaveBeenCalledWith('file:///porch.jpg', 'group');
     expect(await screen.findByRole('button', { name: 'Change photo' })).toBeTruthy();
     expect(shown()).toEqual(['file:///porch.jpg']);
-    expect(version).toBe(before + 1);
+    expect(version()).toBe(before + 1);
     expect(unlabeledControls(toJSON())).toEqual([]);
     expect(smallTouchTargets(toJSON())).toEqual([]);
   });
@@ -126,13 +132,13 @@ describe('GroupPhoto', () => {
     mockPick.mockResolvedValue(ok('file:///new.jpg'));
     mockUpload.mockResolvedValue(ok('p1'));
     await render(tree(client, 'p0'));
-    const before = version;
+    const before = version();
     await fireEvent.press(button('Change photo'));
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(version).toBe(before);
+    expect(version()).toBe(before);
     code = 'network';
     await fireEvent.press(button('Change photo'));
-    await waitFor(() => expect(version).toBe(before + 1));
+    await waitFor(() => expect(version()).toBe(before + 1));
     await waitFor(() => expect(shown()).toEqual(['https://photos.test/a/p0/thumb.jpg']));
   });
 
@@ -141,11 +147,11 @@ describe('GroupPhoto', () => {
     mockPick.mockReturnValue(new Promise(() => {}));
     await render(tree(client, null));
     const add = button('Add a photo');
+    // Both before the button is drawn again as disabled.
     await act(async () => {
-      add.props.onClick?.();
-      add.props.onClick?.();
+      void fireEvent.press(add);
+      void fireEvent.press(add);
     });
-    await fireEvent.press(add);
     expect(mockPick).toHaveBeenCalledTimes(1);
   });
 
@@ -155,13 +161,13 @@ describe('GroupPhoto', () => {
     mockPick.mockResolvedValue(ok('file:///porch.jpg'));
     mockUpload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const { rerender } = await render(tree(client, null));
-    const before = version;
+    const before = version();
     await fireEvent.press(button('Add a photo'));
     expect(await screen.findByText('Adding your photo')).toBeTruthy();
     await rerender(<Version />);
     await act(async () => finish(ok('p1')));
     expect(rpc).toHaveBeenCalledWith('set_group_photo', { group: 'g1', photo: 'p1' });
-    expect(version).toBe(before + 1);
+    expect(version()).toBe(before + 1);
   });
 
   test('once the group is read again, its own photo wins', async () => {

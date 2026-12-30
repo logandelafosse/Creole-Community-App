@@ -1,6 +1,12 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { decideJoinRequest, listJoinRequests, removeMember, setGroupPhoto, setOrganizer } from '../index';
+import {
+  decideJoinRequest,
+  listJoinRequests,
+  removeMember,
+  setGroupPhoto,
+  setOrganizer,
+} from '../index';
 
 function fakeClient(result: unknown = ok(null)) {
   const rpc = jest.fn(async () => result);

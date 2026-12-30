@@ -643,6 +643,9 @@ export type Database = {
 "set_going":
 { Args: { "event": string,"going": boolean }; Returns: number
                            },
+"set_group_photo":
+{ Args: { "group": string,"photo"?: string }; Returns: undefined
+                           },
 "set_message_policy":
 { Args: { "policy": string }; Returns: undefined
                            },
