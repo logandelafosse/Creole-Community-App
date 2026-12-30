@@ -20,6 +20,8 @@ export type SheetProps = {
    * large text size, or a text field with its buttons above the keyboard.
    */
   scrolls?: boolean;
+  /** Stays above what scrolls, such as Done over a long list. */
+  fixed?: ReactNode;
   /**
    * Most of the screen's height, on the screen's ground: for a list that
    * scrolls by itself with a bar under it, such as comments. Not with scrolls.
@@ -37,6 +39,7 @@ export function Sheet({
   description,
   children,
   scrolls = false,
+  fixed,
   tall = false,
   className,
 }: SheetProps) {
@@ -68,7 +71,9 @@ export function Sheet({
               accessibilityViewIsModal
               className={cn(
                 'gap-3 rounded-t-sheet bg-card px-4 pb-10 pt-2.5 dark:bg-card-dark',
-                scrolls && 'max-h-full',
+                // On the web the dialog adds a box of its own around this one, which has no
+                // height to be full of: the window's height less the room above.
+                scrolls && 'web:max-h-[calc(100dvh-4rem)] max-h-full',
                 tall && 'flex-1 bg-background dark:bg-background-dark',
                 className,
               )}
@@ -95,6 +100,7 @@ export function Sheet({
                 </DialogPrimitive.Description>
               ) : null}
               <OnCardProvider value={!tall}>
+                {fixed}
                 {tall ? (
                   <View className="flex-1">{children}</View>
                 ) : scrolls ? (

@@ -18,6 +18,7 @@ const row = {
   place: null,
   languages: ['en', 'lou'],
   kv_level: 'learning',
+  professions: ['plumber'],
   setup_done: true,
 };
 
@@ -29,6 +30,7 @@ const profile: MyProfile = {
   place: null,
   languages: ['en', 'lou'],
   kvLevel: 'learning',
+  professions: ['plumber'],
   setupDone: true,
 };
 
@@ -74,6 +76,15 @@ describe('profilePatch', () => {
     expect(profilePatch(profile, { ...draftOf(profile), languages: ['lou', 'en'] })).toEqual({});
   });
 
+  it('sends professions when one is added or taken off, whatever their order', () => {
+    const two = { ...profile, professions: ['plumber' as const, 'nurse' as const] };
+    expect(profilePatch(two, { ...draftOf(two), professions: ['nurse', 'plumber'] })).toEqual({});
+    expect(profilePatch(two, { ...draftOf(two), professions: ['nurse'] })).toEqual({
+      professions: ['nurse'],
+    });
+    expect(profilePatch(two, { ...draftOf(two), professions: [] })).toEqual({ professions: [] });
+  });
+
   it('sends only changed fields, with empty text as null', () => {
     const draft = { ...draftOf(profile), bio: '  ', place: ' Opelousas ', kvLevel: null };
     expect(profilePatch(profile, draft)).toEqual({
@@ -96,10 +107,14 @@ describe('getMyProfile', () => {
     expect(view).toHaveBeenCalledWith('my_profile');
   });
 
-  it('drops an unknown level and fills empty languages', async () => {
-    const { client } = fakeClient(ok([{ ...row, kv_level: 'expert', languages: null }]));
+  it('drops an unknown level or profession and fills empty languages', async () => {
+    const { client } = fakeClient(
+      ok([{ ...row, kv_level: 'expert', languages: null, professions: ['wizard', 'nurse'] }]),
+    );
     const res = await getMyProfile(client);
-    expect(res).toEqual(ok(expect.objectContaining({ kvLevel: null, languages: [] })));
+    expect(res).toEqual(
+      ok(expect.objectContaining({ kvLevel: null, languages: [], professions: ['nurse'] })),
+    );
   });
 
   it('is not_found with no row', async () => {

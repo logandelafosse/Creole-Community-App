@@ -15,7 +15,7 @@ Nouzòt is a community app for people connected to Louisiana Creole language and
 
 **Age check.** You enter your birth month and year. The app can also ask Apple or Google whether the store knows you are an adult. We keep only the result (adult or not), how it was decided (you told us, or the store told us), and the time. **We do not keep your birth month or year.** If the result is "not an adult", the account is closed. We erase it after 30 days.
 
-**Your profile.** Display name, short bio, place, the languages you use, how well you speak Kouri-Vini, and a profile photo. All are optional except the display name.
+**Your profile.** Display name, short bio, place, the languages you use, how well you speak Kouri-Vini, what you do for work (up to three professions from our list), and a profile photo. All are optional except the display name. [TODO(owner): confirm the words about professions here and in section 3.]
 
 **Sign-up records.** The invite code you used, the times you entered a code (to limit guessing), and counters that limit how fast you can post or report. These are kept with your account and erased with it.
 
@@ -53,7 +53,8 @@ We do not sell your data.
 
 ## 3. Who can see what
 
-- **Other members** see your display name, bio, place, languages, photo, and posts, comments, and events, as the visibility rules allow (for example, posts in a private group are for that group's members). Blocked members are hidden both ways, with one exception: moderators and admins can still see the profile and posts of a member who blocks them, and a group's organizers can still see that member's posts, comments and membership in their group.
+- **Other members** see your display name, bio, place, languages, professions, photo, and posts, comments, and events, as the visibility rules allow (for example, posts in a private group are for that group's members). Blocked members are hidden both ways, with one exception: moderators and admins can still see the profile and posts of a member who blocks them, and a group's organizers can still see that member's posts, comments and membership in their group.
+- **Finding people by profession.** If you choose a profession, other members can find you in a list by your profession, name or place. If you choose none, you are not in that list. We do not check professions.
 - **Moderators and admins** see reported content, the evidence copy, and the moderation log. A report about content in a group also goes to that group's queue, where the group's organizers can read it, as well as to the global queue. Admins can see the email address of a person waiting for approval. Admins can see which invite code a member joined with.
 - **Only the people in a conversation** see its messages, apart from reports (section 5).
 - **Photos.** Post photos are private. The app opens them through links that stop working after 15 minutes, and only for people who can see the post and for people who can open a moderation case that names the photo: moderators and admins, and a group's organizers for a case in their group. Those who can open the case can open the photo even if the post is held for review, hidden, deleted, or in a private group they are not in, for as long as the case keeps its evidence. A link opened before a post was hidden or deleted can keep working until it runs out. When you delete a post, its photo files are removed by a daily cleanup, usually within two days (longer if many files are waiting), unless a moderator report about the post or one of its comments is kept; then they stay until your account is erased (section 7). Profile photos and group photos are stored in a public bucket: anyone who has their web address can open them, without signing in. Each address contains your account identifier and a random part. It cannot be guessed, but anyone who has it can open it and pass it on. Claim proof photos are private.
@@ -80,7 +81,7 @@ When an account is erased:
 
 - Reports that account filed are deleted.
 - Moderation log entries are kept, but the account identifier is removed from them.
-- Evidence about that account is kept for **[365 days]** (a setting we can change), then deleted. During this time the account identifier is not removed. The former member's internal profile identifier stays in the evidence, but it no longer points to anyone. **The kept copy is not anonymous:** it still holds the display name, bio, place and languages, and the post text, as they were when the copy was made.
+- Evidence about that account is kept for **[365 days]** (a setting we can change), then deleted. During this time the account identifier is not removed. The former member's internal profile identifier stays in the evidence, but it no longer points to anyone. **The kept copy is not anonymous:** it still holds the display name, bio, place, languages and professions, and the post text, as they were when the copy was made.
 - Comments other people wrote on your posts are erased with your posts.
 - [TODO(owner): K95. Final wording of the evidence retention period and of what happens to evidence about content from accounts that are not erased. Today evidence about a still-active member has no end date.]
 

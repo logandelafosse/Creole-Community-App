@@ -6,7 +6,7 @@ import { GroupRow } from '@kv/groups/native';
 import type { Client } from '@kv/kernel';
 import { errorText, shownLabel, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
-import { Button, ErrorState, FormScroll, Input, Text } from '@kv/ui/native';
+import { Button, ErrorState, FormScroll, Input, ListRow, Text } from '@kv/ui/native';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -22,6 +22,8 @@ type Props = {
   onEvents: () => void;
   /** Opens the directory of organizations (K80). */
   onDirectory?: () => void;
+  /** Opens Find people, members by what they do for work. */
+  onPeople?: () => void;
   /** Opens Start a group (K56), which says so when I may not. */
   onStartGroup: () => void;
 };
@@ -129,7 +131,8 @@ function Groups({ client, onOpenGroup }: { client: Client; onOpenGroup: (id: str
   );
 }
 
-export function GroupsBrowser({ client, onOpenGroup, onEvents, onDirectory, onStartGroup }: Props) {
+export function GroupsBrowser(props: Props) {
+  const { client, onOpenGroup, onEvents, onDirectory, onPeople, onStartGroup } = props;
   const title = term('screens.community.title');
   const headerHeight = useContext(HeaderHeightContext);
   return (
@@ -159,6 +162,15 @@ export function GroupsBrowser({ client, onOpenGroup, onEvents, onDirectory, onSt
           ) : null}
           <Button variant="ghost" label={term('screens.community.openEvents')} onPress={onEvents} />
         </View>
+        {onPeople ? (
+          <ListRow
+            testID="community-people"
+            variant="card"
+            title={term('screens.people.open')}
+            subtitle={term('screens.people.openHint')}
+            onPress={onPeople}
+          />
+        ) : null}
         <View className="flex-row flex-wrap items-center gap-2">
           <Text variant="heading" accessibilityRole="header" className="flex-1">
             <ShownText value={term('screens.community.groupsTitle')} />

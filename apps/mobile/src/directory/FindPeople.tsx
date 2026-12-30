@@ -1,0 +1,155 @@
+// Find people: members by what they do for work, by name or place, and by
+// whether they speak Kouri-Vini. The search runs as the member types, and Show
+// more reads on after a full page. A row opens the profile, where Message is.
+import { listPeople, type PersonCard, type Profession } from '@kv/actors';
+import { PersonRow, ProfessionSheet } from '@kv/actors/native';
+import { useRequestGate, type Client } from '@kv/kernel';
+import { errorText, t, term } from '@kv/localization';
+import { ShownText } from '@kv/localization/native';
+import { Button, Chip, ErrorState, Input, Text } from '@kv/ui/native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Keyboard, View } from 'react-native';
+
+import { useHiddenPeople } from '@/changes';
+import { useAvatarUrls } from '@/media/avatars';
+
+type Props = { client: Client | null; onOpenPerson: (id: string) => void };
+
+/** How long after the last key the search runs. */
+const SEARCH_DELAY_MS = 300;
+
+/** A page of results and the filter they answer. */
+type List = { key: string; items: PersonCard[]; next: string | null };
+
+export function FindPeople({ client, onOpenPerson }: Props) {
+  const gate = useRequestGate(client);
+  const [profession, setProfession] = useState<Profession | null>(null);
+  const [speaksKv, setSpeaksKv] = useState(false);
+  const [search, setSearch] = useState('');
+  const [choosing, setChoosing] = useState(false);
+  const [list, setList] = useState<List | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The filter whose next page is being read.
+  const [loadingMore, setLoadingMore] = useState<string | null>(null);
+  // Somebody I block or mute leaves at once.
+  const hidden = useHiddenPeople().all;
+  const photo = useAvatarUrls(client, list?.items.map((p) => p.avatarMediaId) ?? []);
+  const key = `${profession ?? ''}|${speaksKv}|${search.trim()}`;
+
+  // The first page of this filter, or the one after what is shown.
+  const read = useCallback(
+    (shown?: List) => {
+      if (!client) return;
+      void gate.latest(
+        'list',
+        () => listPeople(client, { profession, speaksKv, search }, shown?.next),
+        (res) => {
+          setLoadingMore(null);
+          setError(res.ok ? null : res.code);
+          if (res.ok)
+            setList({ ...res.value, key, items: [...(shown?.items ?? []), ...res.value.items] });
+          else if (!shown) setList(null);
+        },
+      );
+    },
+    [client, gate, profession, speaksKv, search, key],
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => read(), search === '' ? 0 : SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [read, search]);
+
+  if (!client) return <Text tone="muted">{errorText('unavailable')}</Text>;
+
+  const people = list?.items.filter((p) => !hidden.has(p.id)) ?? [];
+  const next = list?.next;
+  const filtered = list !== null && list.key !== '|false|';
+  return (
+    <View className="gap-3">
+      <Text tone="muted">
+        <ShownText value={term('screens.people.intro')} />
+      </Text>
+      <Input
+        testID="people-search"
+        label={term('screens.people.search')}
+        value={search}
+        onChangeText={setSearch}
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      <View className="flex-row flex-wrap gap-2">
+        <Button
+          testID="people-profession"
+          variant="secondary"
+          label={term(profession ? `profile.professions.${profession}` : 'screens.people.anyWork')}
+          onPress={() => {
+            Keyboard.dismiss();
+            setChoosing(true);
+          }}
+        />
+        {profession ? (
+          <Button
+            testID="people-any-profession"
+            variant="ghost"
+            label={term('screens.people.anyWork')}
+            onPress={() => setProfession(null)}
+          />
+        ) : null}
+        <Chip
+          testID="people-speaks-kv"
+          label={term('screens.people.speaksKv')}
+          selected={speaksKv}
+          onPress={() => setSpeaksKv((on) => !on)}
+        />
+      </View>
+      {error && !list ? (
+        <ErrorState
+          title={errorText(error)}
+          retryLabel={term('app.error.retry')}
+          onRetry={() => read()}
+        />
+      ) : !list ? (
+        <ActivityIndicator accessibilityLabel={t('app.loading')} />
+      ) : people.length === 0 && !next ? (
+        <Text tone="muted" className="py-4 text-center" accessibilityLiveRegion="polite">
+          <ShownText value={term(filtered ? 'screens.people.noMatch' : 'screens.people.none')} />
+        </Text>
+      ) : (
+        people.map((p) => (
+          <PersonRow
+            key={p.id}
+            person={p}
+            photoUri={p.avatarMediaId ? photo(p.avatarMediaId) : null}
+            onOpen={() => onOpenPerson(p.id)}
+          />
+        ))
+      )}
+      {list && error ? (
+        <Text tone="destructive" accessibilityRole="alert">
+          {errorText(error)}
+        </Text>
+      ) : null}
+      {list && next && list.key === key ? (
+        <Button
+          testID="people-more"
+          variant="secondary"
+          label={term('screens.people.more')}
+          disabled={loadingMore === key}
+          onPress={() => {
+            setLoadingMore(key);
+            setError(null);
+            read(list);
+          }}
+        />
+      ) : null}
+      <ProfessionSheet
+        open={choosing}
+        onClose={() => setChoosing(false)}
+        title={term('screens.people.choose')}
+        selected={profession ? [profession] : []}
+        onPress={setProfession}
+        single
+      />
+    </View>
+  );
+}

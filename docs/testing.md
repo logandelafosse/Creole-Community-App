@@ -325,6 +325,7 @@ How each check is made:
 | `app/(app)/actor/followers/[id].tsx` | Followers | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-view |
 | `app/(app)/actor/following/[id].tsx` | Following | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-view |
 | `app/(app)/directory.tsx` | Page directory | audit, render, device | audit, render | tokens | lint, audit, render, device |  pages |
+| `app/(app)/people.tsx` | Find people by profession | audit, render, device | audit, render | tokens | lint, audit, render |  find-people |
 | `app/(app)/edit-profile.tsx` | Edit my profile | audit, render, device | audit, render | tokens | lint, audit, render, device |  profile-editor |
 | `app/(app)/conversation/[id].tsx` | A conversation | audit, render, device | audit, render | tokens | lint, audit, render, device |  chat-screen, ChatThread |
 | `app/(app)/group-chat/new.tsx` | New group chat | audit, render, device | audit, render | tokens | lint, audit, render, device |  new-group-chat |

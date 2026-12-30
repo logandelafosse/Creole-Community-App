@@ -24,6 +24,7 @@ const pageRow = {
   place: null,
   languages: null,
   kv_level: null,
+  professions: null,
   description: 'About',
   organization_type: 'cultural',
   contact: { email: 'hello@example.org', phone: 5 },

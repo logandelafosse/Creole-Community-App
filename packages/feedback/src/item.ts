@@ -32,6 +32,7 @@ const PATH_AREAS = new Map<string, Area>([
   ['community-rules', 'community'],
   ['group', 'community'],
   ['directory', 'community'],
+  ['people', 'community'],
   ['messages', 'messages'],
   ['conversation', 'messages'],
   ['group-chat', 'messages'],

@@ -4,6 +4,8 @@ import { Avatar, Text } from '@kv/ui/native';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { ProfessionNames } from './ProfessionNames';
+
 import type { Actor } from '../index';
 import { SPOKEN_LANGUAGES, type SpokenLanguage } from '../profile';
 
@@ -39,8 +41,8 @@ function Pill({ tone, children }: { tone: 'language' | 'level'; children: ReactN
 }
 
 /**
- * Who a member or page is: photo, name, place, bio, the languages they speak
- * and how well they know Kouri-Vini. Fields left empty are left out.
+ * Who a member or page is: photo, name, place, work, bio, the languages they
+ * speak and how well they know Kouri-Vini. Fields left empty are left out.
  */
 export function ActorHeader({ actor, avatarUri, children }: ActorHeaderProps) {
   const name = actor.name ?? t('profile.noName');
@@ -55,6 +57,11 @@ export function ActorHeader({ actor, avatarUri, children }: ActorHeaderProps) {
       {actor.place ? (
         <Text tone="muted" className="text-center">
           {actor.place}
+        </Text>
+      ) : null}
+      {actor.professions.length > 0 ? (
+        <Text variant="label" className="text-center" testID="actor-professions">
+          <ProfessionNames codes={actor.professions} />
         </Text>
       ) : null}
       {about ? <Text className="text-center">{about}</Text> : null}

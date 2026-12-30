@@ -70,6 +70,7 @@ beforeEach(() =>
     place: null,
     languages: [],
     kvLevel: null,
+    professions: [],
     setupDone: true,
   }),
 );

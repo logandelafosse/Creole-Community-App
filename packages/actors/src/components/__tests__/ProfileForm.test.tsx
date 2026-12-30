@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { PortalHost } from '@kv/ui/native';
 import { useState } from 'react';
 
 import {
@@ -21,7 +22,7 @@ type Extra = {
 
 function Harness({ errors, formError, photoUri, photoError, onSubmit, onSecondary, start }: Extra) {
   const [draft, setDraft] = useState(start ?? draftOf(null));
-  return (
+  const form = (
     <ProfileForm
       draft={draft}
       onChange={setDraft}
@@ -36,6 +37,12 @@ function Harness({ errors, formError, photoUri, photoError, onSubmit, onSecondar
       secondaryLabel={onSecondary ? 'Skip for now' : undefined}
       onSecondary={onSecondary}
     />
+  );
+  return (
+    <>
+      {form}
+      <PortalHost />
+    </>
   );
 }
 
@@ -57,6 +64,7 @@ describe('ProfileForm', () => {
       place: 'St. Landry',
       languages: ['lou'],
       kvLevel: 'learning',
+      professions: [],
       avatarMediaId: null,
     });
   });
@@ -68,6 +76,32 @@ describe('ProfileForm', () => {
     expect(screen.getByTestId('profile-level-fluent')).toBeChecked();
     await fireEvent.press(screen.getByTestId('profile-level-none'));
     expect(screen.getByTestId('profile-level-none')).toBeChecked();
+  });
+
+  test('chooses up to three professions from a list that can be searched', async () => {
+    const onSubmit = jest.fn();
+    await render(<Harness onSubmit={onSubmit} />);
+    await fireEvent.press(screen.getByLabelText('Choose professions'));
+    await fireEvent.changeText(screen.getByLabelText('Search professions'), ' plumb');
+    expect(screen.queryByTestId('profession-nurse')).toBeNull();
+    await fireEvent.press(screen.getByTestId('profession-plumber'));
+    await fireEvent.changeText(screen.getByLabelText('Search professions'), 'zzz');
+    expect(screen.getByText('No profession matches. Try another word.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Search professions'), '');
+    await fireEvent.press(screen.getByTestId('profession-nurse'));
+    await fireEvent.press(screen.getByTestId('profession-cook'));
+    // Three chosen: no fourth, and the sheet says why.
+    expect(screen.getByText('You have 3. Take one off to choose another.')).toBeTruthy();
+    expect(screen.getByTestId('profession-welder')).toBeDisabled();
+    expect(screen.getByTestId('profession-cook')).toBeChecked();
+    await fireEvent.press(screen.getByTestId('profession-cook'));
+    expect(screen.getByTestId('profession-welder')).toBeEnabled();
+    await fireEvent.press(screen.getByLabelText('Done'));
+    expect(screen.queryByTestId('profession-search')).toBeNull();
+    // The chosen ones show in the form, where a tap takes one off.
+    await fireEvent.press(screen.getByTestId('profile-profession-plumber'));
+    await fireEvent.press(screen.getByLabelText('Continue'));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ professions: ['nurse'] }));
   });
 
   test('shows field, photo and form errors', async () => {
@@ -105,7 +139,7 @@ describe('ProfileForm', () => {
   test('every control is named and large enough, and no text can clip at the largest size', async () => {
     const { toJSON } = await render(
       <Harness
-        start={{ ...draftOf(null), displayName: 'Rosa' }}
+        start={{ ...draftOf(null), displayName: 'Rosa', professions: ['nurse'] }}
         photoUri="file:///a.jpg"
         errors={{ displayName: 'too_long' }}
         formError="network"

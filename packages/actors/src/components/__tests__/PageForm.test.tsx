@@ -14,6 +14,7 @@ const page: Actor = {
   place: null,
   languages: [],
   kvLevel: null,
+  professions: [],
   description: null,
   organizationType: 'food',
   contact: {},

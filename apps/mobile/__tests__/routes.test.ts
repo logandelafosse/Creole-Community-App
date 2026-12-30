@@ -33,6 +33,7 @@ const ROUTES = [
     'actor/edit/[id]',
     'actor/claim/[id]',
     'directory',
+    'people',
     'group/[id]',
     'group/new',
     'group/manage/[id]',

@@ -15,6 +15,7 @@ const page: Actor = {
   place: null,
   languages: [],
   kvLevel: null,
+  professions: [],
   description: null,
   organizationType: 'food',
   contact: { phone: '337 555 0100', website: 'https://cafe.example' },

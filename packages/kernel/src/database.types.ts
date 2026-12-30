@@ -10,7 +10,7 @@ export type Database = {
           Views: {
             "actor_view": {
                   Row: {
-                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"claimed": boolean | null,"contact": Json | null,"description": string | null,"hours": Json | null,"kind": string,"kv_level": string | null,"languages": (string)[] | null,"links": (string)[] | null,"name": string | null,"organization_type": string | null,"place": string | null
+                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"claimed": boolean | null,"contact": Json | null,"description": string | null,"hours": Json | null,"kind": string,"kv_level": string | null,"languages": (string)[] | null,"links": (string)[] | null,"name": string | null,"organization_type": string | null,"place": string | null,"professions": (string)[] | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -54,7 +54,7 @@ export type Database = {
                   ]
                 },"my_profile": {
                   Row: {
-                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[],"place": string | null,"setup_done": boolean | null
+                    "actor_id": string,"avatar_media_id": string | null,"bio": string | null,"display_name": string | null,"kv_level": string | null,"languages": (string)[],"place": string | null,"professions": (string)[],"setup_done": boolean | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -409,6 +409,11 @@ export type Database = {
 "list_pending_accounts":
 { Args: Record<PropertyKey, never>; Returns: {
               "account_id": string,"email": string,"name": string,"waiting_since": string
+            }[]
+                           },
+"list_people":
+{ Args: { "cursor"?: string,"profession"?: string,"search"?: string,"speaks_kv"?: boolean }; Returns: {
+              "actor_id": string,"avatar_media_id": string,"kv_level": string,"languages": (string)[],"name": string,"next_cursor": string,"place": string,"professions": (string)[]
             }[]
                            },
 "list_queue":

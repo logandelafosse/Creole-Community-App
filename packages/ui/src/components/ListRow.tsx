@@ -11,6 +11,8 @@ import { Text } from './Text';
 export type ListRowProps = {
   title: Shown;
   subtitle?: Shown;
+  /** More lines under the subtitle, in kit Text. Give an accessibilityLabel that says them. */
+  details?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
@@ -27,6 +29,7 @@ export type ListRowProps = {
 export function ListRow({
   title,
   subtitle,
+  details,
   leading,
   trailing,
   onPress,
@@ -48,6 +51,7 @@ export function ListRow({
             <ShownText value={subtitle} />
           </Text>
         ) : null}
+        {details}
       </View>
       {trailing}
     </>

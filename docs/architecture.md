@@ -89,7 +89,7 @@ The following table lists every package. A package can import from lower layers 
 | 0 | `localization` | Looking up text, the interface language, and date formats |
 | 0 | `ui` | The UI kit and design tokens |
 | 1 | `identity` | Sign-in, the gate, community rules, invite codes, roles, and account deletion |
-| 2 | `actors` | Member profiles, pages, the directory, and page claims |
+| 2 | `actors` | Member profiles, finding members by profession, pages, the directory, and page claims |
 | 2 | `media` | Resizing, uploading, and linking to photos |
 | 3 | `graph` | Follows, blocks, and mutes |
 | 3 | `moderation` | Reports, the review queue, the action log, and the word filter |

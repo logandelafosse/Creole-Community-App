@@ -33,6 +33,8 @@ const SCREENS = {
   settings: '/settings',
   group: '/group/fake-club',
   profile: '/actor/fake-member',
+  editProfile: '/edit-profile',
+  people: '/people',
   learning: '/learning',
   resource: '/resource/fake-resource-1',
   feedback: '/feedback',
