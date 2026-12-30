@@ -60,7 +60,7 @@
       "usedBy": ["sync-sources", "packages/library"]
     },
     "YouTube": {
-      "signs": ["www.youtube.com"]
+      "signs": ["www.youtube.com", "i.ytimg.com"]
     },
     "GitHub": {
       "signs": ["api.github.com"]

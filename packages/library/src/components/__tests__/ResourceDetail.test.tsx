@@ -3,6 +3,7 @@ import { openExternal } from '@kv/kernel/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
@@ -32,7 +33,9 @@ const VIDEO = {
 /** The app's player, stood in for: what it was last given. */
 let played: VideoPlayerProps | null = null;
 const Player = (props: VideoPlayerProps) => {
-  played = props;
+  useEffect(() => {
+    played = props;
+  });
   return <View testID="player" />;
 };
 
