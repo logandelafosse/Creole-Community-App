@@ -181,7 +181,7 @@ A failed nightly run opens a GitHub issue labelled `bug` (or comments on the ope
 | `.maestro/feedback.yaml` | From Settings, send a problem, see its reference and find it under Your feedback; send a second with no connection, see it waiting (and counted in Settings), and send it with Send now |
 | `.maestro/appearance.yaml` | In Settings, choose Dark, go back to Match my phone, choose Dark again, and open the app anew: still dark. The screenshots show the colours and the phone's own bars |
 | `.maestro/article.yaml` | From News, open a story on the publisher's live page inside the app, read the comments' note, switch its language, go Back to News, and open it again in dark. It loads `https://example.com/`, so the emulator needs the internet |
-| `.maestro/library-video.yaml` | From the library, play a YouTube video on its own screen, leave with Back while it plays, and play it again in dark. It loads YouTube's player, so the emulator needs the internet. YouTube can refuse to play for a machine in a data center: look at the screenshots to see whether it did |
+| `.maestro/library-video.yaml` | From the library, press play on a YouTube video, leave with Back, and press play again in dark. YouTube's player has to load, so the emulator needs the internet. YouTube plays nothing for a machine in a data center, so whether a video plays is checked on a phone |
 
 - Run them locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro` (or one file, such as `maestro test .maestro/event-rsvp.yaml`) from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
@@ -264,6 +264,8 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 4. In Settings press Dark and open the story again. Our bars are dark; the page keeps its own colours.
 
 **Play a video** (`.maestro/library-video.yaml`)
+
+Do this one on Android too: the emulator can't show that a video plays.
 
 1. Open the Library tab and press Sample Story Hour. Press its picture. YouTube's player takes its place and the video plays, with sound.
 2. Press the full screen button in the player and turn the phone. Leave the full screen again.

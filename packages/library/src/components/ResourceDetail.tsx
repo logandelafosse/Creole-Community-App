@@ -74,8 +74,6 @@ function Detail({
 }: Omit<ResourceDetailProps, 'client' | 'onBack'> & { client: Client }) {
   const { resource, error, retry } = useResource(client, resourceId);
   const link = useOpenLink();
-  const [dbg, setDbg] = useState('D');
-  (globalThis as any).kvDbg = (w: string) => setDbg((d) => (d + ' | ' + w.replace('dbg:', '')).slice(0, 1500));
   if (error) {
     return (
       <ErrorState title={errorText(error)} retryLabel={term('app.error.retry')} onRetry={retry} />
@@ -87,7 +85,6 @@ function Detail({
   const media = youtubeMedia(resource.url);
   return (
     <Card testID="resource-detail" className="mx-3">
-      <Text testID="kv-dbg" variant="caption">{dbg}</Text>
       {media ? (
         <Video
           resource={resource}
