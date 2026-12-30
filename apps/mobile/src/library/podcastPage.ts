@@ -7,8 +7,8 @@ import type { SpotifyMedia } from '@kv/library';
 
 import { LOAD_MS } from './playerPage';
 
-/** The height of Spotify's player with the cover, in points. */
-export const PODCAST_HEIGHT = 352;
+/** The height of Spotify's player with the cover, in points: ResourceDetail leaves it that room. */
+const PODCAST_HEIGHT = 352;
 
 // `hidden` holds a pause that came too early for the player.
 const SCRIPT = `
@@ -23,12 +23,13 @@ function show() { hidden = false; }
 window.onSpotifyIframeApiReady = function (api) {
   api.createController(document.getElementById('player'), OPTIONS, function (made) {
     var ready = false;
+    // Spotify's player is in the page now, and draws its own wait.
+    say('shown');
     made.addListener('ready', function () {
       if (ready) return;
       ready = true;
       controller = made;
       clearTimeout(late);
-      say('shown');
       if (!hidden) made.play();
     });
     made.addListener('playback_update', function (e) {

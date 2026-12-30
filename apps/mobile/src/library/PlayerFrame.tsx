@@ -89,6 +89,8 @@ export function PlayerFrame({
       <WebView<object>
         ref={view}
         source={source}
+        // Its own ground is white, which would flash in the dark.
+        style={{ backgroundColor: 'transparent' }}
         originWhitelist={['*']}
         onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
           // The player itself is a frame in our page (iOS asks about those too).

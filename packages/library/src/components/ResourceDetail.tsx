@@ -57,15 +57,24 @@ type PlayableProps = {
 /** The picture with a play button, then the player in its place. */
 function Playable({ resource, media, player: Player, onOutsideLink }: PlayableProps) {
   const [state, setState] = useState<'ready' | 'playing' | PlayerFailure>('ready');
+  const newest =
+    media.kind === 'show' ? (
+      <Text tone="muted">
+        <ShownText value={term('screens.library.newestEpisode')} />
+      </Text>
+    ) : null;
   if (state === 'playing') {
     // YouTube asks for at least 200 points each way. Spotify's player with the cover is 352 high.
     const size = isPodcast(media)
       ? 'h-[352px]'
       : 'bg-muted dark:bg-muted-dark aspect-video min-h-[200px]';
     return (
-      <View className={`w-full ${size}`}>
-        <Player media={media} onOutsideLink={onOutsideLink} onFailed={setState} />
-      </View>
+      <>
+        <View className={`w-full ${size}`}>
+          <Player media={media} onOutsideLink={onOutsideLink} onFailed={setState} />
+        </View>
+        {newest}
+      </>
     );
   }
   return (
@@ -76,7 +85,9 @@ function Playable({ resource, media, player: Player, onOutsideLink }: PlayablePr
         podcast={isPodcast(media)}
         onPlay={state === 'refused' ? undefined : () => setState('playing')}
       />
-      {state === 'ready' || state === 'stopped' ? null : (
+      {state === 'ready' || state === 'stopped' ? (
+        newest
+      ) : (
         <Text tone="destructive" accessibilityRole="alert">
           {state === 'offline' ? (
             errorText('network')
@@ -136,11 +147,6 @@ function Detail({
         {resource.title}
       </Text>
       {resource.description ? <Text>{resource.description}</Text> : null}
-      {media?.kind === 'show' ? (
-        <Text tone="muted">
-          <ShownText value={term('screens.library.newestEpisode')} />
-        </Text>
-      ) : null}
       <Button
         label={term(`screens.library.${openLabel}`)}
         accessibilityHint={media ? undefined : t('screens.library.openHint')}

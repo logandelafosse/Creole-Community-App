@@ -219,6 +219,8 @@ describe('a Spotify podcast', () => {
     expect(smallTouchTargets(json)).toEqual([]);
     await play();
     expect(played?.media).toEqual({ kind: 'show', id: '7AE8J1XDKV7k1Gq8uXV3Sn' });
+    expect(screen.queryByRole('button', { name: 'Play podcast' })).toBeNull();
+    expect(screen.getByText(/newest episode plays here/)).toBeTruthy();
   });
 
   test('Open on Spotify opens its link', async () => {
@@ -237,6 +239,10 @@ describe('a Spotify podcast', () => {
     expect(
       screen.getByText("This podcast can't play in the app. You can listen on Spotify."),
     ).toBeTruthy();
+    expect(screen.queryByText(/newest episode plays here/)).toBeNull();
+    await play();
+    expect(screen.getByTestId('player')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('music stays a link', async () => {

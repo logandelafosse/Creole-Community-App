@@ -193,10 +193,10 @@ For the export format and the command, see [Nouzòt import](agents/functions.md#
 A library resource that is a podcast on Spotify plays without leaving the app. Music on Spotify stays a link.
 
 - **Service:** Spotify's [embedded player](https://developer.spotify.com/documentation/embeds). It's free, and needs no key and no account. Using it accepts Spotify's [Developer Terms](https://developer.spotify.com/terms) and [Widget Terms](https://developer.spotify.com/documentation/embeds/terms).
-- **Data exchanged:** nothing until a member presses play. Then the member's device loads Spotify's player. We send no name or account, and record nothing.
+- **Data exchanged:** nothing until a member presses play. Then the member's device loads Spotify's player. Spotify gets the member's IP address, facts about the device, the app's address, the podcast and how the player is used. We send no name or account, and record nothing.
 - **Code:** `packages/library/src/spotify.ts` says which links can play. `apps/mobile/src/library/PodcastPlayer.tsx` is the player on phones, and `PodcastPlayer.web.tsx` is the one on the web.
 - **Settings:** none.
-- **Status:** built, and not yet tried on a phone. Spotify gives only a preview of less than 30 seconds where a browser can't play protected sound, and developers have reported that in Android apps. Check on an Android phone that a whole episode plays.
+- **Status:** built, and not yet tried on a phone. Spotify gives only a preview of less than 30 seconds where a browser can't play protected sound, and developers have reported that in Android apps. Check on an Android phone that a whole episode plays ([Listen to a podcast](testing.md)). On the web, the member presses play once more in Spotify's player.
 
 For a show, Spotify's player has the newest episode only. The app says so, and **Open on Spotify** has the others. Don't draw anything over the player or change its look.
 

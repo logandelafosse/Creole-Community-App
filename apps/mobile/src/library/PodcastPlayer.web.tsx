@@ -1,4 +1,5 @@
-// The web build's podcast player: Spotify's own, in a frame. This file also keeps
+// The web build's podcast player: Spotify's own, in a frame. The member presses play
+// there once more, since the frame's address can't ask it to start. This file also keeps
 // the web view's package out of the web bundle.
 import type { PodcastPlayerProps } from '@kv/library/native';
 import { t } from '@kv/localization';

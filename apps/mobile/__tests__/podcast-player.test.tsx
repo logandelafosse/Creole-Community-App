@@ -64,6 +64,8 @@ describe('the podcast player on a phone', () => {
     await render(<PodcastPlayer {...props()} />);
     expect(mockPage?.source.html).toContain('src="https://open.spotify.com/embed/iframe-api/v1"');
     expect(mockPage).toMatchObject({ allowsProtectedMedia: true, thirdPartyCookiesEnabled: false });
+    // The web view's own ground is white, also in dark mode.
+    expect(mockPage?.style).toEqual({ backgroundColor: 'transparent' });
   });
 
   test('goes on in the background, and pauses when another screen is over it', async () => {
@@ -137,9 +139,10 @@ describe('the page that holds the podcast player', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  test('plays the show once it is ready, and only once', () => {
+  test('shows the player, and plays the show once it is ready, only once', () => {
     const page = run();
     expect(page.arrive()).toMatchObject({ uri: 'spotify:show:7AE8J1XDKV7k1Gq8uXV3Sn' });
+    expect(page.words).toEqual(['shown']);
     expect(page.play).not.toHaveBeenCalled();
     page.ready();
     page.ready();
@@ -152,7 +155,26 @@ describe('the page that holds the podcast player', () => {
     const page = run();
     page.arrive();
     jest.advanceTimersByTime(LOAD_MS);
+    expect(page.words).toEqual(['shown', 'offline']);
+  });
+
+  test("says that it didn't load when Spotify's script can't be reached", () => {
+    expect(podcastPage(SHOW_LINK)).toContain(
+      `src="https://open.spotify.com/embed/iframe-api/v1" onerror="say('offline')"`,
+    );
+    const page = run();
+    page.js("say('offline')");
     expect(page.words).toEqual(['offline']);
+  });
+
+  test('left right after it was told to play, it stops as soon as it starts', () => {
+    const page = run();
+    page.arrive();
+    page.ready();
+    page.js(HIDE);
+    expect(page.pause).toHaveBeenCalledTimes(1);
+    page.plays();
+    expect(page.pause).toHaveBeenCalledTimes(2);
   });
 
   test('left before it was ready, it does not start; back, the member can play it', () => {

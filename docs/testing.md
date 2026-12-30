@@ -273,6 +273,17 @@ Do this one on Android too: the emulator can't show that a video plays.
 4. Play it, and press YouTube's name in the player. It opens in YouTube or the browser, not over the player.
 5. Turn on airplane mode, press Back, open it again and press its picture. It says that there is no connection. Turn airplane mode off and press the picture: it plays.
 
+**Listen to a podcast**
+
+Only a phone shows this. Do it on Android first.
+
+1. Open the Library tab and press Sample Talk Show, or a real podcast on dev. Press its picture. Spotify's player takes its place, as wide as the card, and plays with sound. In dark mode no white box shows first.
+2. Listen for more than 30 seconds, then move to the middle of the episode. It is the whole episode, not a preview.
+3. Lock the phone, then unlock it. Go to the Home Screen and come back. Note whether the sound goes on.
+4. Open another screen over it, such as a tab. The sound stops.
+5. Press the show's name in the player. It opens in Spotify or the browser, not over the player.
+6. Turn on airplane mode and press the picture of another podcast. It says that there is no connection.
+
 **The keyboard**
 
 Only a phone shows this: the tests check the room a sheet and a form screen make, not what is drawn. Do it on one iPhone and one Android phone. On Android do it in Expo Go and in a build.
