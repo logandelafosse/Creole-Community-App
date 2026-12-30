@@ -1,5 +1,5 @@
 // Outside calls for send-feedback: the RPCs api.feedback_settings,
-// api.admit_feedback and api.record_feedback_issue, a visitor's hashes, and
+// api.feedback_names, api.admit_feedback and api.record_feedback_issue, a visitor's hashes, and
 // GitHub through the App client in _shared/github.ts.
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
@@ -13,6 +13,7 @@ import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { Budget } from './budget.ts';
 import { type Admitted, matchesReference, type SendFeedbackAdapter } from './handler.ts';
+import type { Names } from './identity.ts';
 
 /** One GitHub call (feedback.github_timeout_ms's default; no api read exposes it yet). */
 const GITHUB_TIMEOUT_MS = 8_000;
@@ -126,7 +127,6 @@ function readAdmitted(v: unknown): Admitted | null {
     typeof r.reference !== 'string' ||
     (r.state !== 'pending' && r.state !== 'sent') ||
     typeof r.first_try !== 'boolean' ||
-    (r.member_code !== null && typeof r.member_code !== 'string') ||
     typeof r.created_at !== 'string'
   ) {
     return null;
@@ -136,9 +136,19 @@ function readAdmitted(v: unknown): Admitted | null {
     reference: r.reference,
     state: r.state,
     firstTry: r.first_try,
-    memberCode: r.member_code as string | null,
     createdAt: r.created_at,
   };
+}
+
+function readNames(v: unknown): Names | null {
+  const r = v as { own?: unknown; others?: unknown } | null;
+  const own = r?.own;
+  const others = r?.others;
+  return (own === null || typeof own === 'string') &&
+    Array.isArray(others) &&
+    others.every((n): n is string => typeof n === 'string')
+    ? { own, others }
+    : null;
 }
 
 export function makeAdapter(deps: AdapterDeps): SendFeedbackAdapter {
@@ -154,6 +164,13 @@ export function makeAdapter(deps: AdapterDeps): SendFeedbackAdapter {
       return typeof max === 'number' && Number.isInteger(max) && max >= 1
         ? ok(max)
         : err('unknown');
+    },
+    names: async (account) => {
+      const read = await rpc<unknown>('feedback_names', { account });
+      if (!read.ok) return read;
+      // Unreadable is an error, never "no names": nothing is sent unchecked.
+      const names = readNames(read.value);
+      return names ? ok(names) : err('unknown');
     },
     visitorHashes: async (deviceId) => {
       if (!deps.ipSalt) return err('not_configured');

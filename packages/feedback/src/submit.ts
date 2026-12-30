@@ -1,4 +1,4 @@
-// The press of "Send to the team" (or "Try again"), and nothing else, calls
+// The press of "Send publicly" (or "Try again"), and nothing else, calls
 // this: it keeps the item on the phone as waiting, sends it once, and records
 // what came back, so an item is never only in memory while it is sent (PRD 3.9).
 import type { Client } from '@kv/kernel';
@@ -35,7 +35,7 @@ export type Submitted = {
 };
 
 /**
- * The press of "Send to the team" for an item with screenshots (US-FB-04):
+ * The press of "Send publicly" for an item with screenshots (US-FB-04):
  * keeps it on the phone, uploads each screenshot not yet uploaded, keeps their
  * media ids on the waiting item, then sends. A failed upload, or a screenshot
  * whose file has gone, sends nothing: the screen shows it and offers the press

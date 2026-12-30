@@ -409,7 +409,7 @@ describe('screenshots', () => {
     // Back, not Done: the covered file is what Write and Review now have.
     await act(async () => router.back());
     await fireEvent.press(await screen.findByRole('button', { name: 'Check before sending' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
     expect(await screen.findByText('sent stand-in')).toBeTruthy();
     expect(jest.mocked(uploadFromDevice).mock.calls).toEqual([
       [mockClient, 'file:///covered.jpg', 'feedback'],
@@ -441,7 +441,7 @@ describe('screenshots', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Check before sending' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
     expect(await screen.findByText('sent stand-in')).toBeTruthy();
     expect(jest.mocked(uploadFromDevice).mock.calls).toEqual([
       [mockClient, 'file:///cropped.jpg', 'feedback'],

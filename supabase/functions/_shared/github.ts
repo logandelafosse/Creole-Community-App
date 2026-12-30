@@ -1,4 +1,4 @@
-// GitHub, server side, as a GitHub App installed on one private repo with
+// GitHub, server side, as a GitHub App installed on one repo (the public code repo) with
 // Issues read and write: an RS256 JWT signed with the App's key mints a
 // one-hour installation token, which files, lists and (for a deleted account)
 // erases issues. Used by the send-feedback and feedback-erase adapters; their
@@ -27,7 +27,7 @@ export interface GitHubAppConfig {
   /** The App id (digits) or its client id. */
   appId: string;
   installationId: string;
-  /** The App's key as PKCS #8 PEM (GitHub's download is PKCS #1; convert it once). */
+  /** The App's key as PEM: the file GitHub downloads (PKCS #1), or its PKCS #8 form. */
   privateKey: string;
   owner: string;
   repo: string;
@@ -50,11 +50,33 @@ export function githubConfig(env: {
   return { appId, installationId, privateKey, owner: m[1], repo: m[2] };
 }
 
+/** DER: a tag, the length, the content. */
+function der(tag: number, content: Uint8Array): Uint8Array<ArrayBuffer> {
+  const n = content.length;
+  const length = n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff];
+  return Uint8Array.from([tag, ...length, ...content]);
+}
+
+/**
+ * The key as PKCS #8, the only form Web Crypto reads. GitHub's file is PKCS #1,
+ * which PKCS #8 holds as it is after a version and the name of the algorithm
+ * (RFC 5208), so the owner pastes the file into the secret with nothing to convert.
+ */
+export function pkcs8(pem: string): Uint8Array<ArrayBuffer> {
+  const key = pemBody(pem);
+  if (!pem.includes('BEGIN RSA PRIVATE KEY')) return key;
+  const version = [0x02, 0x01, 0x00];
+  // rsaEncryption, 1.2.840.113549.1.1.1, with no parameters.
+  const oid = [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const algorithm = der(0x30, Uint8Array.from(oid));
+  return der(0x30, Uint8Array.from([...version, ...algorithm, ...der(0x04, key)]));
+}
+
 /** The App JWT: RS256; iat a minute back for clock drift, nine minutes in all (GitHub allows ten). */
 export async function appJwt(config: GitHubAppConfig, nowSeconds: number): Promise<string> {
   const key = await crypto.subtle.importKey(
     'pkcs8',
-    pemBody(config.privateKey),
+    pkcs8(config.privateKey),
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['sign'],
@@ -213,7 +235,7 @@ export interface GitHubClient {
   /** Files an issue; its number. */
   createIssue(issue: IssueDraft): Promise<Result<number>>;
   /**
-   * The newest issue updated since `since` that `matches` takes (body '' when
+   * The newest issue labelled `feedback` and updated since `since` that `matches` takes (body '' when
    * GitHub gives none), or null; provider_unavailable (reason too_many) when
    * every page it reads is full, since the issue may lie past them.
    */
@@ -233,6 +255,13 @@ export interface GitHubClient {
   /** Locks the issue as resolved; 'gone' on 404 or 410. */
   lockIssue(issue: number): Promise<Result<'done' | 'gone'>>;
 }
+
+/**
+ * On every feedback issue. In a public repo anyone can open an issue with
+ * somebody's reference in its title, but only the repo's own people and the App
+ * can put a label on it. It also keeps pull requests out of the pages read.
+ */
+export const FEEDBACK_LABEL = 'feedback';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 3;
@@ -270,7 +299,7 @@ export function githubClient(
       if (!token.ok) return token;
       for (let page = 1; page <= MAX_PAGES; page++) {
         const url =
-          `${base}?state=all&since=${from}&sort=created&direction=desc` +
+          `${base}?state=all&labels=${FEEDBACK_LABEL}&since=${from}&sort=created&direction=desc` +
           `&per_page=${PAGE_SIZE}&page=${page}`;
         const res = await send('find', url, token.value);
         if (!res.ok) return res;

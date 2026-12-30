@@ -1,7 +1,6 @@
 import path from 'node:path';
 
 import { err, ok, type Client, type Result } from '@kv/kernel';
-import { t } from '@kv/localization';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo, TextInput } from 'react-native';
 import type { JsonElement, JsonNode } from 'test-renderer';
@@ -17,7 +16,6 @@ import {
   type FeedbackEnv,
   type FeedbackOwner,
   type Kind,
-  type UiLanguage,
   type WaitingItem,
 } from '../../index';
 import { ReviewFeedback } from '../../native';
@@ -27,7 +25,6 @@ import {
   memberEnv,
   memoryStorage,
   visitorEnv,
-  watchGate,
 } from '../../__tests__/fakes';
 
 afterEach(() => jest.restoreAllMocks());
@@ -68,7 +65,7 @@ function show(
   return { view, props, store, storage, invoke: fake.invoke };
 }
 
-const sendButton = () => screen.getByRole('button', { name: 'Send to the team' });
+const sendButton = () => screen.getByRole('button', { name: 'Send publicly' });
 
 describe('ReviewFeedback, what is shown', () => {
   test('a member sees the feedback and everything the app adds, with the email switch off', async () => {
@@ -80,169 +77,52 @@ describe('ReviewFeedback, what is shown', () => {
     expect(screen.getByText('The Messages tab stays blank')).toBeTruthy();
     expect(screen.getByText('1.0.0 (build 42), prod')).toBeTruthy();
     expect(screen.getByText('Phone')).toBeTruthy();
-    expect(screen.getByText('Pixel 8, Android 15')).toBeTruthy();
-    expect(screen.getByText('App language')).toBeTruthy();
-    expect(screen.getByText('English')).toBeTruthy();
-    expect(screen.getByText('M-7F3A9')).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The code lets the team look into the problem. Your name, posts and messages aren't included.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('Android 15')).toBeTruthy();
     expect(
       screen.getByRole('switch', { name: 'Let the team email me' }).props.accessibilityState,
     ).toMatchObject({ checked: false });
-    expect(
-      screen.getByText('Only the app team sees it. Automated tools help sort it.'),
-    ).toBeTruthy();
     expectAccessible((await view).toJSON() as never);
   });
 
-  const CODE_NOTE =
-    "The code lets the team look into the problem. Your name, posts and messages aren't included.";
-
-  test("a member's problem shows the code the server read for them", async () => {
-    const fake = fakeClient(undefined, { feedback_member_code: ok('M-9QRT2') });
-    const { view } = show({ client: fake.client, env: { ...memberEnv, memberCode: null } });
-    await view;
-    await act(async () => undefined);
-    expect(screen.getByText('Member code')).toBeTruthy();
-    expect(screen.getByText('M-9QRT2')).toBeTruthy();
-    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
-    expect(fake.rpc).toHaveBeenCalledWith('feedback_member_code', {});
+  test('before the press, it says that everyone can read it, for a member and a visitor', async () => {
+    for (const env of [memberEnv, visitorEnv]) {
+      const { view } = show({ env, owner: feedbackOwner(env.signedIn ? 'a1' : null) });
+      await view;
+      expect(screen.getByRole('header', { name: 'Everyone can read this' })).toBeTruthy();
+      expect(screen.getByText(/^It goes on GitHub word for word, and stays there\./)).toBeTruthy();
+      expect(sendButton()).toBeTruthy();
+      expect(screen.queryByText(/Only the app team sees it\. /)).toBeNull();
+      await (await view).unmount();
+    }
   });
 
-  test('while the code is read, the row says it is added when sent', async () => {
-    const late = deferred<Result<unknown>>();
-    const fake = fakeClient(undefined, { feedback_member_code: late.promise });
-    const { view } = show({ client: fake.client });
+  test('screenshots are said to be for the team alone, when there are any', async () => {
+    const note = 'Only the app team can open your screenshots.';
+    const { view } = show();
     await view;
-    expect(screen.getByText('Member code')).toBeTruthy();
-    expect(screen.getByText('Added when you send')).toBeTruthy();
-    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
-    await act(() => late.resolve(ok('M-9QRT2')));
-    expect(screen.getByText('M-9QRT2')).toBeTruthy();
-    expect(screen.queryByText('Added when you send')).toBeNull();
-  });
-
-  test('when the read fails, the row still says it is added when sent', async () => {
-    const fake = fakeClient(undefined, { feedback_member_code: err('network') });
-    const { view } = show({ client: fake.client });
-    await view;
-    await act(async () => undefined);
-    expect(screen.getByText('Member code')).toBeTruthy();
-    expect(screen.getByText('Added when you send')).toBeTruthy();
-    expect(screen.getByText(CODE_NOTE)).toBeTruthy();
-  });
-
-  test('with member codes off, there is no code row and no note', async () => {
-    const off = fakeClient(undefined, { feedback_member_code: ok(null) });
-    const { view } = show({ client: off.client });
-    await view;
-    await act(async () => undefined);
-    expect(screen.queryByText('Member code')).toBeNull();
-    expect(screen.queryByText(CODE_NOTE)).toBeNull();
-    expect(screen.getByText('App language')).toBeTruthy();
-  });
-
-  test('the setting off hides the row even when the code read fails', async () => {
-    const settings = {
-      enabled: true,
-      visitor_enabled: true,
-      attach_member_code: false,
-      screenshots_enabled: true,
-      max_text_chars: 2000,
-      max_screenshots: 3,
-      crash_exception: true,
-    };
-    const fake = fakeClient(undefined, {
-      feedback_member_code: err('network'),
-      feedback_settings: ok([settings]),
-    });
-    const { view } = show({ client: fake.client });
-    await view;
-    await act(async () => undefined);
-    expect(screen.queryByText('Member code')).toBeNull();
-    expect(screen.queryByText('Added when you send')).toBeNull();
-    expect(screen.queryByText(CODE_NOTE)).toBeNull();
-  });
-
-  test('a failed code read is read again on Send and on Try again', async () => {
-    const fake = fakeClient(err('timeout'));
-    const codes: Result<unknown>[] = [err('network'), err('network'), ok('M-9QRT2')];
-    fake.rpc.mockImplementation(async (name: string) =>
-      name === 'feedback_member_code' ? (codes.shift() ?? ok('M-9QRT2')) : ok([]),
-    );
-    const codeReads = () =>
-      fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code').length;
-    const { view } = show({ client: fake.client });
-    await view;
-    await act(async () => undefined);
-    expect(screen.getByText('Added when you send')).toBeTruthy();
-    await fireEvent.press(sendButton());
-    const tryAgain = () => screen.getByRole('button', { name: 'Try again' });
-    await waitFor(() => expect(tryAgain()).toBeTruthy());
-    expect(codeReads()).toBe(2);
-    await fireEvent.press(tryAgain());
-    await waitFor(() => expect(codeReads()).toBe(3));
-    // Read now: the next Try again reads nothing more.
-    await waitFor(() => expect(tryAgain()).toBeEnabled());
-    await fireEvent.press(tryAgain());
-    await waitFor(() => expect(fake.invoke).toHaveBeenCalledTimes(3));
-    expect(codeReads()).toBe(3);
-  });
-
-  test('a code that was read is not read again on Send', async () => {
-    const fake = fakeClient(err('timeout'));
-    const { view } = show({ client: fake.client });
-    await view;
-    await act(async () => undefined);
-    await fireEvent.press(sendButton());
-    await screen.findByRole('button', { name: 'Try again' });
-    expect(fake.rpc.mock.calls.filter(([name]) => name === 'feedback_member_code')).toHaveLength(1);
-  });
-
-  test('a code read that finishes after the screen closed changes nothing', async () => {
-    const late = deferred<Result<unknown>>();
-    const fake = fakeClient(undefined, { feedback_member_code: late.promise });
-    const gate = watchGate('memberCode');
-    const { view } = show({ client: fake.client });
+    expect(screen.queryByText(note)).toBeNull();
     await (await view).unmount();
-    await act(() => late.resolve(ok('M-9QRT2')));
-    // The screen is gone and never renders again: the drop shows at the gate.
-    expect(await Promise.all(gate.outcomes)).toEqual([false]);
-    expect(gate.applied).not.toHaveBeenCalled();
+    const item = { ...problem(), screenshots: [{ uri: 'file:///s.jpg', mediaId: 'm1' }] };
+    await show({ item }).view;
+    expect(screen.getByText(note)).toBeTruthy();
   });
 
-  test('a visitor reads no code', async () => {
+  test('nothing about who sends it is read or shown', async () => {
     const fake = fakeClient();
-    const { view } = show({ client: fake.client, env: visitorEnv, owner: feedbackOwner(null) });
+    const { view } = show({ client: fake.client });
     await view;
     await act(async () => undefined);
-    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain('feedback_member_code');
+    expect(fake.rpc).not.toHaveBeenCalled();
+    for (const label of ['Member code', 'App language'])
+      expect(screen.queryByText(label)).toBeNull();
   });
 
-  test('an idea reads no code: it carries the app version only', async () => {
-    const fake = fakeClient();
-    const item = newFeedback({ kind: 'idea', text: 'Bookmarks' }, idMaker());
-    const { view } = show({ client: fake.client, item });
-    await view;
-    await act(async () => undefined);
-    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain('feedback_member_code');
-    expect(screen.queryByText('Member code')).toBeNull();
-  });
-
-  test('a visitor sees the app version, the browser and the app language, and no email switch', async () => {
+  test('a visitor sees the app version, the browser, and no email switch', async () => {
     const { view } = show({ env: visitorEnv, owner: feedbackOwner(null) });
     await view;
     expect(screen.getByText('App version')).toBeTruthy();
     expect(screen.getByText('Browser')).toBeTruthy();
     expect(screen.getByText('Firefox, Linux')).toBeTruthy();
-    // The request carries the app language and the issue writes it for a visitor too.
-    expect(screen.getByText('App language')).toBeTruthy();
-    expect(screen.getByText('English')).toBeTruthy();
-    // The issue's member-code line only says "signed out": nothing about them.
-    expect(screen.queryByText('Member code')).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
@@ -255,7 +135,7 @@ describe('ReviewFeedback, what is shown', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
   });
 
-  test('the lock icon is hidden from screen readers', async () => {
+  test('the globe icon is hidden from screen readers', async () => {
     const { view } = show();
     expect(exposedIcons((await view).toJSON() as JsonElement)).toBe(0);
   });
@@ -268,8 +148,6 @@ describe('ReviewFeedback, what is shown', () => {
     expect(screen.getByText('Read later')).toBeTruthy();
     expect(screen.getByText('App version')).toBeTruthy();
     expect(screen.queryByText('Phone')).toBeNull();
-    expect(screen.queryByText('App language')).toBeNull();
-    expect(screen.queryByText('Member code')).toBeNull();
   });
 
   test('Edit goes back to the form', async () => {
@@ -331,7 +209,7 @@ describe('ReviewFeedback, sending', () => {
       expect(invoke).toHaveBeenCalledTimes(1);
       // The summary of what was written stays in view; the full review is gone.
       expect(screen.getByText('The Messages tab stays blank')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Send to the team' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send publicly' })).toBeNull();
     },
   );
 });
@@ -367,10 +245,9 @@ describe('ReviewFeedback, a send that finishes late', () => {
 // The rows on screen against the send-feedback function's own issue: parse()
 // and issueBody() in supabase/functions/send-feedback/handler.ts, run on the
 // request sendFeedback sends for the same item.
-type Caller = { kind: 'member'; accountId: string } | { kind: 'visitor' };
 type Handler = {
   parse(body: unknown): { ok: true; value: unknown } | { ok: false; code: string };
-  issueBody(input: unknown, admitted: Record<string, unknown>, caller: Caller): string;
+  issueBody(input: unknown, reference: string): string;
 };
 // Loaded at run time (Babel strips its types); the type check does not reach Deno code.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -382,10 +259,10 @@ const handler = require(
 const ISSUE_LABEL: Record<string, string> = {
   'App version': 'App version',
   Phone: 'Phone',
-  Browser: 'Phone',
-  'App language': 'App language',
-  'Member code': 'Member code',
+  Browser: 'Browser',
 };
+/** Shown as pills over the text, or once it is sent. Any other line must have its row. */
+const SHOWN_ELSEWHERE = new Set(['Reference', 'Type', 'Where']);
 
 function textOf(el: JsonElement): string {
   return (el.children ?? [])
@@ -412,29 +289,13 @@ function rowsOnScreen(tree: JsonElement): Map<string, string> {
 function issueAsShown(item: WaitingItem, env: FeedbackEnv): Map<string, string> {
   const parsed = handler.parse(feedbackRequest(item, env));
   if (!parsed.ok) throw new Error(`the function refused the body: ${parsed.code}`);
-  const caller: Caller = env.signedIn ? { kind: 'member', accountId: 'a1' } : { kind: 'visitor' };
-  const body = handler.issueBody(
-    parsed.value,
-    {
-      submissionId: 's',
-      reference: '7KQ-4M2',
-      state: 'pending',
-      firstTry: true,
-      memberCode: item.kind === 'problem' && env.signedIn ? env.memberCode : null,
-      createdAt: '2026-12-23T15:04:05Z',
-    },
-    caller,
-  );
+  const body = handler.issueBody(parsed.value, '7KQ-4M2');
   const lines = body.slice(body.indexOf('### Added by the app')).split('\n');
-  const wanted = new Set(Object.values(ISSUE_LABEL));
   return new Map(
     lines.flatMap((line): [string, string][] => {
       const m = /^- ([^:]+): (.*)$/.exec(line);
       const [label, raw] = [m?.[1], (m?.[2] ?? '').replace(/`+/g, '')];
-      if (!label || !wanted.has(label)) return [];
-      // A visitor's member-code line only says "signed out"; the screen leaves it out.
-      if (label === 'Member code' && !env.signedIn) return [];
-      return [[label, label === 'App language' ? t(`language.${raw as UiLanguage}`) : raw]];
+      return label && !SHOWN_ELSEWHERE.has(label) ? [[label, raw]] : [];
     }),
   );
 }
@@ -539,9 +400,7 @@ describe("ReviewFeedback, a visitor's email for a reply", () => {
     await view;
     expect(field()).toBeTruthy();
     expect(field().props.keyboardType).toBe('email-address');
-    expect(
-      screen.getByText("Only used to answer this. You're not signed in, so no account is added."),
-    ).toBeTruthy();
+    expect(screen.getByText('Only the app team sees it, to answer this.')).toBeTruthy();
     expectAccessible((await view).toJSON() as never);
     await (await view).unmount();
 
@@ -970,6 +829,19 @@ describe('ReviewFeedback, the states after a send', () => {
     expect(props.onDone).toHaveBeenCalledTimes(1);
   });
 
+  test('it may identify someone: what to take out, with Edit and Save for later', async () => {
+    const { props, store } = await failWith('personal_details');
+    expectAlert(
+      'This may identify someone',
+      'Everyone can read feedback. Yours seems to have a name, an email, a phone number, a link to a profile or a code in it. Take it out, then check it again.',
+    );
+    // Never admitted, so the edited text goes under the same key.
+    expect(await store.list('a1')).toEqual([expect.objectContaining({ admitted: false })]);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(props.onEdit).toHaveBeenCalledTimes(1);
+  });
+
   test('turned off: a plain error, saved, with Okay and See your feedback', async () => {
     const { props, store } = await failWith('feedback_off');
     expectAlert(
@@ -982,7 +854,13 @@ describe('ReviewFeedback, the states after a send', () => {
   });
 
   test('the icons in the alerts are hidden from screen readers', async () => {
-    for (const code of ['network', 'timeout', 'rate_limited', 'unauthenticated']) {
+    for (const code of [
+      'network',
+      'timeout',
+      'rate_limited',
+      'unauthenticated',
+      'personal_details',
+    ]) {
       const { view } = await failWith(code);
       expect(exposedIcons((await view).toJSON() as JsonElement)).toBe(0);
       await (await view).unmount();

@@ -159,6 +159,11 @@ export function FeedbackForm({
             <Term k="feedback.write.hint" />
           </Text>
         ) : null}
+        {!textNote.error ? (
+          <Text variant="caption" tone="muted">
+            <Term k="feedback.write.public" />
+          </Text>
+        ) : null}
       </View>
       {idea ? (
         <View className="gap-2">

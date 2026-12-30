@@ -183,6 +183,9 @@ export type Database = {
 "feedback_member_code":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"feedback_names":
+{ Args: { "account": string }; Returns: Json
+                           },
 "feedback_quota":
 { Args: Record<PropertyKey, never>; Returns: {
               "crash_left": number,"daily_limit": number,"resets_at": string,"used": number

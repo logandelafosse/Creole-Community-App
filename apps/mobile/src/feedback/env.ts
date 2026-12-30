@@ -1,12 +1,10 @@
 // What the app adds to feedback (PRD 3.9, "Added for you"): the app's version,
-// build number and variant, the platform, the UI language, and the phone's
-// model and system. The member code is null here: the review screen reads it
-// (api.feedback_member_code) and the server adds the same code to the issue.
+// build number and variant, the platform, and the system version (and browser on
+// web). Feedback is public, so nothing here is about the person.
 import { feedbackOwner, getDeviceId, type FeedbackEnv, type FeedbackOwner } from '@kv/feedback';
 import { getGate, isParticipant, signedInAccount, watchSession } from '@kv/identity';
 import { useRequestGate, type Client } from '@kv/kernel';
 import { inExpoGo } from '@kv/kernel/native';
-import { useUiLanguage, type UiLanguage } from '@kv/localization';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
@@ -20,7 +18,7 @@ import { phoneDetails } from './device';
 /** Ids for feedback items, their idempotency keys and a visitor's device id. */
 export const makeId = () => Crypto.randomUUID();
 
-export function appDetails(uiLanguage: UiLanguage): FeedbackEnv['app'] {
+export function appDetails(): FeedbackEnv['app'] {
   const config = Constants.expoConfig;
   const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
   // Expo Go's own build number says nothing about this app.
@@ -35,21 +33,15 @@ export function appDetails(uiLanguage: UiLanguage): FeedbackEnv['app'] {
     build,
     variant: String(config?.extra?.variant ?? 'unknown'),
     platform,
-    uiLanguage,
   };
 }
 
-export function feedbackEnv(
-  uiLanguage: UiLanguage,
-  signedIn: boolean,
-  deviceId: string | null,
-): FeedbackEnv {
+export function feedbackEnv(signedIn: boolean, deviceId: string | null): FeedbackEnv {
   return {
-    app: appDetails(uiLanguage),
+    app: appDetails(),
     device: phoneDetails(),
     signedIn,
     deviceId: signedIn ? null : deviceId,
-    memberCode: null,
   };
 }
 
@@ -66,7 +58,6 @@ type Who = { owner: FeedbackOwner; deviceId: string | null };
 /** The account on this phone and what the app adds; null while it is read. */
 export function useFeedbackSession(client: Client | null): FeedbackSession | null {
   const gate = useRequestGate();
-  const lang = useUiLanguage();
   const [who, setWho] = useState<Who | null>(null);
   useEffect(() => {
     const read = (known?: string | null) =>
@@ -91,9 +82,9 @@ export function useFeedbackSession(client: Client | null): FeedbackSession | nul
       who && {
         account: who.owner.account,
         owner: who.owner,
-        env: feedbackEnv(lang, who.owner.account !== null, who.deviceId),
+        env: feedbackEnv(who.owner.account !== null, who.deviceId),
       },
-    [who, lang],
+    [who],
   );
 }
 

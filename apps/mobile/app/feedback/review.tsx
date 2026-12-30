@@ -19,7 +19,7 @@ import { endSessionHere } from '@/signOut';
 import { deviceStorage } from '@/storage';
 
 // "Check before you send" (US-FB-06, US-FB-07) for the item Write or the
-// history holds. Only the press of "Send to the team" (or "Try again") sends;
+// history holds. Only the press of "Send publicly" (or "Try again") sends;
 // Sending and each way a send can end badly (US-FB-08 to 11) are states of this screen.
 export default function ReviewFeedbackScreen() {
   const client = getClient();

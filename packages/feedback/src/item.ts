@@ -54,7 +54,6 @@ export function areaForPath(path: string): Area | null {
 }
 
 export type Platform = 'ios' | 'android' | 'web';
-export type UiLanguage = 'en' | 'fr' | 'lou' | 'es';
 
 /** Why a waiting item was kept: no connection, the member chose to, the daily limit, or the session ended. */
 export type SavedWhy = 'offline' | 'later' | 'limit' | 'session';
@@ -122,19 +121,16 @@ export type FeedbackEnv = {
     build: string;
     variant: string;
     platform: Platform;
-    uiLanguage: UiLanguage;
   };
-  /** Model and system version (browser on web); null when unknown. */
-  device: { model: string; os: string } | null;
+  /**
+   * The system version, and the browser on web; null when unknown. Never the
+   * phone's model: feedback is public, and among a few testers the model says whose it is.
+   */
+  device: { browser: string | null; os: string } | null;
   /** The app has a session. False for a visitor. */
   signedIn: boolean;
   /** A visitor's id from getDeviceId; null for a member. */
   deviceId: string | null;
-  /**
-   * The member's code, for the review screen only: the server adds it to the
-   * issue. ReviewFeedback reads it itself (useFeedbackMemberCode) and sets it here.
-   */
-  memberCode: string | null;
 };
 
 /**
@@ -160,11 +156,10 @@ const line = (s: string, max: number) =>
     .join('')
     .trim();
 
-/** The phone details the function takes (model ≤ 60, system ≤ 40); null when nothing is left. */
+/** The details the function takes (browser ≤ 60, system ≤ 40); null when nothing is left. */
 export function cleanDevice(device: FeedbackEnv['device']): FeedbackEnv['device'] {
-  const model = device ? line(device.model, 60) : '';
   const os = device ? line(device.os, 40) : '';
-  return model && os ? { model, os } : null;
+  return os ? { browser: line(device?.browser ?? '', 60) || null, os } : null;
 }
 
 function fields(d: FeedbackDraft) {

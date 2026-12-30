@@ -155,7 +155,7 @@ test('supabase-js signs out before the function answers: "Please sign in again",
   const late = deferred<Result<unknown>>();
   mockInvoke.mockImplementation(() => late.promise);
   await open();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
   // The refresh token expired: the library clears the session, then the call is refused.
   await act(async () => {
     mockSession = null;
@@ -180,7 +180,7 @@ test('supabase-js signs out before the function answers: "Please sign in again",
 test('the server refused a session this phone still has: Sign in ends it here, keeping the feedback', async () => {
   mockInvoke.mockImplementation(async () => err('unauthenticated'));
   await open();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
   expect(await screen.findByText('Please sign in again')).toBeTruthy();
   expect(mockSignOut).not.toHaveBeenCalled();
 
@@ -197,7 +197,7 @@ test('the server refused a session this phone still has: Sign in ends it here, k
 
 test('signed out with no send out: the item is not shown to whoever is here now', async () => {
   await open();
-  await screen.findByRole('button', { name: 'Send to the team' });
+  await screen.findByRole('button', { name: 'Send publicly' });
   await act(async () => {
     mockSession = null;
     emit('SIGNED_OUT');

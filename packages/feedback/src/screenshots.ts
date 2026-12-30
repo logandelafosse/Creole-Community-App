@@ -1,5 +1,5 @@
 // Screenshots on a waiting item (US-FB-04, PRD 3.4): edited files on this
-// device until the member presses "Send to the team". Only then is each one
+// device until the member presses "Send publicly". Only then is each one
 // uploaded, through @kv/media, which removes its metadata first.
 import type { Result } from '@kv/kernel';
 

@@ -8,7 +8,9 @@ import {
   githubConfig,
   installationToken,
   matchesReference,
+  pkcs8,
 } from './github.ts';
+import { pemBody } from './jwt.ts';
 import { err, ok, type Result } from './result.ts';
 
 // An RSA key made for each run; nothing key-like is stored in the repo.
@@ -257,6 +259,20 @@ const forRef =
   ({ title, body }: { title: string; body: string }) =>
     title.startsWith(`Feedback ${ref} ·`) || body.split('\n').includes(`- Reference: ${ref}`);
 
+Deno.test("GitHub's own key file works as it is, with nothing to convert", async () => {
+  const { pem } = await testKey();
+  const whole = pemBody(pem);
+  // PKCS #8 for a 2048-bit key: 26 bytes of header, then the PKCS #1 key.
+  const word = ['RSA', 'PRIVATE KEY'].join(' ');
+  const inner = btoa(String.fromCharCode(...whole.slice(26))).match(/.{1,64}/g) ?? [];
+  const file = [`-----BEGIN ${word}-----`, ...inner, `-----END ${word}-----`, ''];
+  assertEquals(pkcs8(file.join('\n')), whole);
+  // A form that turns line breaks into spaces, or into backslash-n, changes nothing.
+  assertEquals(pkcs8(file.join(' ')), whole);
+  assertEquals(pkcs8(file.join('\\n')), whole);
+  assertEquals(pkcs8(pem), whole);
+});
+
 Deno.test('findIssue lists issues since the item was admitted and matches them', async () => {
   const f = fakeFetch([
     reply(200, [
@@ -273,6 +289,9 @@ Deno.test('findIssue lists issues since the item was admitted and matches them',
   // Five minutes before the item, for clock skew; `since` is GitHub's updated-at filter.
   assertEquals(url.searchParams.get('since'), '2026-12-23T14:59:05Z');
   assertEquals(url.searchParams.get('state'), 'all');
+  // Only the repo's people and the App can set a label, so an outsider's issue that
+  // carries somebody's reference in its title is never taken for theirs.
+  assertEquals(url.searchParams.get('labels'), 'feedback');
   assertEquals(url.searchParams.get('per_page'), '100');
   assertEquals(url.searchParams.get('page'), '1');
 

@@ -135,7 +135,7 @@ test('with waiting items and a read that worked, it asks once; nothing is sent',
   expect(askTitle()).toBeTruthy();
   expect(
     screen.getByText(
-      "Feedback you saved on this phone is waiting to send. You'll check it before it goes.",
+      'Feedback you saved on this phone is waiting to send. Everyone will be able to read it, so check it before it goes.',
     ),
   ).toBeTruthy();
   for (const name of ['Review', 'Not now']) {

@@ -13,7 +13,7 @@ Members, and people who can't sign in yet, tell the app team about a problem or 
 
 ## What has to stay true
 
-- Nothing goes out until the person presses Send to the team, or Try again. The app may ask about saved feedback, but never sends it by itself.
+- Nothing goes out until the person presses Send publicly, or Try again. The app may ask about saved feedback, but never sends it by itself.
 - The check screen lists everything that the app adds. For an idea, that is only the app version.
 - The team sees a member code, not a name. The email address isn't in the feedback.
 - What they wrote is never lost when a send fails. It waits on this phone, and only for the account that wrote it.

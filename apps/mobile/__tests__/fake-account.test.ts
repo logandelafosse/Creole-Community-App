@@ -56,7 +56,6 @@ import {
   editFeedback,
   getFeedbackQuota,
   feedbackRequest,
-  getFeedbackMemberCode,
   getFeedbackSettings,
   newFeedback,
   sendFeedback,
@@ -89,7 +88,6 @@ import {
   FAKE_ACCOUNT_CLIENT_MARKER,
   FAKE_EMAIL_CODE,
   FAKE_INVITE_CODE,
-  FAKE_MEMBER_CODE,
   FAKE_OFFLINE_MARKER,
   FAKE_POST_IDS,
   FAKE_SECOND_EMAIL,
@@ -842,11 +840,10 @@ describe('fake account client', () => {
 
   describe('feedback (FB13)', () => {
     const memberEnv: FeedbackEnv = {
-      app: { version: '1.0.0', build: '1', variant: 'dev', platform: 'android', uiLanguage: 'en' },
-      device: { model: 'Pixel 8', os: 'Android 15' },
+      app: { version: '1.0.0', build: '1', variant: 'dev', platform: 'android' },
+      device: { browser: null, os: 'Android 15' },
       signedIn: true,
       deviceId: null,
-      memberCode: null,
     };
     const visitorEnv: FeedbackEnv = {
       ...memberEnv,
@@ -866,7 +863,6 @@ describe('fake account client', () => {
         value: {
           enabled: true,
           visitorEnabled: true,
-          attachMemberCode: true,
           screenshotsEnabled: true,
           maxTextChars: 2000,
           maxScreenshots: 3,
@@ -877,14 +873,15 @@ describe('fake account client', () => {
       expect(await getFeedbackSettings(await activeClient())).toEqual(settings);
     });
 
-    test("a member reads their own code, the same every time; a visitor can't", async () => {
+    test('a text with an email address is refused, as the server would; without it, it goes', async () => {
       const client = await activeClient();
-      expect(FAKE_MEMBER_CODE).toMatch(/^M-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/);
-      expect(await getFeedbackMemberCode(client)).toEqual({ ok: true, value: FAKE_MEMBER_CODE });
-      expect(await getFeedbackMemberCode(client)).toEqual({ ok: true, value: FAKE_MEMBER_CODE });
-      expect(await getFeedbackMemberCode(createFakeAccountClient(NOW))).toEqual({
-        ok: false,
-        code: 'unauthenticated',
+      const address = ['me', 'example.com'].join('@');
+      expect(await sendFeedback(client, item(`Write to ${address}`), memberEnv)).toEqual({
+        state: 'personal',
+        admitted: false,
+      });
+      expect(await sendFeedback(client, item('It is blank'), memberEnv)).toMatchObject({
+        state: 'sent',
       });
     });
 
