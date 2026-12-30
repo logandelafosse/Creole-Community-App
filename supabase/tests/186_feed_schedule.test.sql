@@ -2,7 +2,7 @@
 -- how a source's health follows its feeds, Jou Jordi's feeds, and stories kept out of the
 -- timelines and the source cap. All story text is an English placeholder.
 begin;
-select plan(65);
+select plan(64);
 
 -- As the server; the first column as text, or the error.
 create function pg_temp.as_server(sql text) returns text
@@ -100,9 +100,10 @@ select is(
      and f.interval_minutes = 60 and f.feed_url ~ '^https://joujordi\.org/[a-z0-9-]+\?format=RSS$'),
   16, 'every one is paused, hourly and read by its own adapter');
 select is(
-  (select row(config ? 'feed_url', config ? 'events_url', config ? 'sections')::text
+  (select row(array(select jsonb_object_keys(config) order by 1), config ->> 'content_language')::text
    from sources.sources where source_key = 'jou_jordi'),
-  '(f,f,t)', 'the placeholder addresses are gone and the rest of the settings stay');
+  '("{content_language,events_time_zone}",lou)',
+  'its own settings hold no address and no section names (0169)');
 select is(
   (select row(last_error, events_error)::text from sources.sync_state where source_key = 'jou_jordi'),
   '(,)', 'and no error of theirs is left');
@@ -131,13 +132,6 @@ select sources.register_feed('test_feeds', 'https://example.com/daily/news', 'en
 select is(pg_temp.rollup('test_feeds'), '(,)', 'the check knows a new source from its first feed on');
 delete from sources.sources where source_key = 'test_feeds';
 select is(pg_temp.rollup('test_feeds'), null, 'a source can still be deleted with its feeds');
-
-update sources.sources set config = config || '{"feed_url": "https://example.com/feed"}'
-where source_key = 'jou_jordi';
-update sources.sync_state set last_ok_at = now() - interval '5 minutes' where source_key = 'jou_jordi';
-select pg_temp.switch('rst-en', 'paused');
-select is(pg_temp.rollup(), '(00:05:00,)', 'a source read by its feed_url keeps its own state');
-update sources.sources set config = config - 'feed_url' where source_key = 'jou_jordi';
 
 -- Due feeds -----------------------------------------------------------------------------------
 select pg_temp.switch(n, 'active') from unnest(array['rst-en', 'lapolitik-en', 'lapolitik-kr']) n;
@@ -200,8 +194,8 @@ select is(
   2, 'each with its request');
 select is(pg_temp.due(), 'lapolitik-en', 'a claimed run isn''t due again');
 select ok(pg_get_functiondef('sources.sync_tick()'::regprocedure)
-  ~ 'sources\.due_sources\(\).*sources\.claim_feeds\(\).*/sync-sources.*timeout_milliseconds := due\.timeout_ms',
-  'the tick posts the sources and the claimed feeds');
+  ~ 'sources\.claim_feeds\(\).*sources\.claim_events\(\).*/sync-sources.*timeout_milliseconds := due\.timeout_ms',
+  'the tick posts the claimed feeds, then the claimed events feeds');
 select is(sources.sync_tick(), null, 'the tick is a no-op until configured');
 select is(pg_temp.due(), 'lapolitik-en', 'and claims nothing then');
 

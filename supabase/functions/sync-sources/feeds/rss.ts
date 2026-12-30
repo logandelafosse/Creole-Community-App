@@ -3,17 +3,17 @@
 import { err, ok, type Result } from '../../_shared/result.ts';
 import { isLink } from '../fields.ts';
 
-/** One article as sources.ingest_articles reads it. Absent keys are unknown. */
-export interface ArticleItem {
+/** One article as api.sync_feed reads it. Absent keys are unknown. The feed's row holds its
+ *  language and section. */
+export interface FeedItem {
   external_id: string;
   headline: string;
   teaser?: string;
   author?: string;
   published_at?: string;
   image_url?: string;
-  /** A section name of the source, as written in its config. */
-  section?: string;
   url: string;
+  slug?: string;
 }
 
 /** An item left out: its position in the feed, its id if it had one, and why. */
@@ -182,11 +182,7 @@ function imageOf(body: string, description: string): string | undefined {
 
 type Left = Omit<Skip, 'index'>;
 
-function itemOf(
-  body: string,
-  cdata: string[],
-  sections: Record<string, string>,
-): ArticleItem | Left {
+function itemOf(body: string, cdata: string[]): FeedItem | Left {
   const first = (name: string) => {
     const raw = children(body, name, 1)[0];
     const value = raw === undefined ? '' : text(raw, cdata).trim();
@@ -204,11 +200,6 @@ function itemOf(
 
   const description = first('description') ?? '';
   const date = Date.parse(first('pubDate') ?? '');
-  // The first category that is one of the source's sections, compared as Unicode NFC.
-  const names = new Map(Object.keys(sections).map((n) => [n.normalize('NFC'), n]));
-  const section = children(body, 'category')
-    .map((c) => names.get(text(c, cdata).trim().normalize('NFC')))
-    .find((n) => n !== undefined);
 
   const item = {
     external_id: id,
@@ -217,27 +208,24 @@ function itemOf(
     author: first('dc:creator') ?? first('author'),
     published_at: Number.isNaN(date) ? undefined : new Date(date).toISOString(),
     image_url: imageOf(body, description),
-    section,
     url,
+    slug: slugOf(url),
   };
   // Unknown keys are left out, not sent as null.
   return Object.fromEntries(
     Object.entries(item).filter(([, v]) => v !== undefined),
-  ) as unknown as ArticleItem;
+  ) as unknown as FeedItem;
 }
 
 /** RSS 2.0 items; err('not_rss') when the text is not an RSS feed. */
-export function parseFeed(
-  xml: string,
-  sections: Record<string, string>,
-): Result<{ items: ArticleItem[]; skips: Skip[] }> {
+function parseFeed(xml: string): Result<{ items: FeedItem[]; skips: Skip[] }> {
   const { body, cdata } = mask(xml);
   const channel = children(body, 'channel', 1)[0];
   if (!/<rss[\s>]/.test(body) || channel === undefined) return err('not_rss');
-  const items: ArticleItem[] = [];
+  const items: FeedItem[] = [];
   const skips: Skip[] = [];
   for (const [index, itemBody] of children(channel, 'item', MAX_ITEMS).entries()) {
-    const item = itemOf(itemBody, cdata, sections);
+    const item = itemOf(itemBody, cdata);
     if ('reason' in item) skips.push({ index, ...item });
     else items.push(item);
   }
@@ -245,9 +233,6 @@ export function parseFeed(
 }
 
 // The adapter ---------------------------------------------------------------------------
-
-/** One article as api.sync_feed reads it. The feed's row holds its language and section. */
-export type FeedItem = Omit<ArticleItem, 'section'> & { slug?: string };
 
 export interface FeedAdapter {
   /** Whether older items are read with `offset`, a page at a time. */
@@ -272,15 +257,4 @@ export function slugOf(link: string): string | undefined {
   return slug.toLowerCase().normalize('NFC');
 }
 
-export const rss: FeedAdapter = {
-  paged: false,
-  read: (xml) => {
-    const parsed = parseFeed(xml, {});
-    if (!parsed.ok) return parsed;
-    const items = parsed.value.items.map((item) => {
-      const slug = slugOf(item.url);
-      return slug === undefined ? item : { ...item, slug };
-    });
-    return ok({ items, skips: parsed.value.skips });
-  },
-};
+export const rss: FeedAdapter = { paged: false, read: parseFeed };

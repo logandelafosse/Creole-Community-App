@@ -2,7 +2,7 @@
 -- matching, announcing and withdrawing (0162). All text is an English placeholder, also in
 -- the versions of other languages.
 begin;
-select plan(166);
+select plan(155);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -665,43 +665,6 @@ select is(pg_temp.trio('fr-', 'lou+'), 'fr fr tt fr fr+lou',
 select is(pg_temp.trio('fr-'), 'lou lou tt lou lou', 'and takes its place, not the one long gone');
 select is(pg_temp.trio('lou-', 'lou-'), 'lou lou tt lou en+fr+lou withdrawn', 'none left: withdrawn');
 select is(pg_temp.trio('en+'), 'en en tt en en', 'the return of one brings the story back in it');
-
--- The old path or feeds, never both ---------------------------------------------------------------
-select sources.register_source('both', actors.upsert_organization('both', 'both', 'Both',
-  organization_type => 'media'), 'rss', '{"content_language": "en"}') \g /dev/null
-select sources.register_feed('both', 'https://example.com/both', 'en', 'news', 'Name') as id \gset both_
-create function pg_temp.old_path(id text) returns text
-language sql as $$
-  select pg_temp.as_server(format(
-    'select row(i.ingested, i.updated, i.unchanged, i.skipped)::text
-     from sources.ingest_articles(%L, %L) i', 'both', jsonb_build_array(jsonb_build_object(
-       'external_id', id, 'headline', id, 'url', 'https://example.com/' || id))))
-$$;
-create function pg_temp.switch(feed uuid, state text) returns text
-language sql as $$
-  select pg_temp.as_server(format('select sources.switch_feed(%L, %L)::text', feed, state))
-$$;
-create function pg_temp.both() returns text
-language sql as $$
-  select string_agg(a.headline, ',' order by a.headline) from sources.articles a
-  where a.source_key = 'both'
-$$;
-select is(pg_temp.old_path('plain'), '(1,0,0,0)', 'with its feeds paused, a source''s old path works');
-select is(pg_temp.switch(:'both_id', 'active'), 'kv:has_old_articles',
-  'no feed goes on while an article of the old path is there');
-select is(pg_temp.switch(:'both_id', 'paused'), '', 'it can always be paused');
-delete from sources.articles where source_key = 'both';
-select is(pg_temp.switch(:'both_id', 'active'), '', 'without old articles it goes on');
-select is(pg_temp.old_path('plain'), '(0,0,0,0)', 'and at once the old path stores nothing');
-select is(pg_temp.both(), null, 'not even before the feed''s first read');
-select is(pg_temp.sync(:'both_id', jsonb_build_array(pg_temp.item('en', 'story', 1))), '(1,0,0,0)',
-  'the feed brings a story');
-select is(pg_temp.switch(:'both_id', 'paused'), '', 'paused again');
-select is(pg_temp.old_path('en:story') || pg_temp.old_path('plain'), '(0,0,0,0)(0,0,0,0)',
-  'the old path stays off, since the source has a feed''s story');
-select is(pg_temp.both(), 'story en', 'which is still its only one, as the feed left it');
-select is(pg_temp.as_server($$select api.sync_source('both', '[]')::text$$), '(0,0,0,0)',
-  'and the old sync is a good run that changes nothing');
 
 select * from finish();
 rollback;
