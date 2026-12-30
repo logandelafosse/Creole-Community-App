@@ -307,6 +307,19 @@ describe('queries by role and label', () => {
     expect(initials('Ada King Lovelace')).toBe('AL');
   });
 
+  test('Avatar shows initials for a photo that fails, and tries the next one', async () => {
+    const photo = () => {
+      const [frame] = screen.getByRole('image', { name: 'Ada Lovelace' }).children;
+      if (!frame || typeof frame === 'string') throw new Error('an empty frame');
+      return frame;
+    };
+    const { rerender } = await render(<Avatar name="Ada Lovelace" uri="https://a.test/1.jpg" />);
+    await fireEvent(photo(), 'error');
+    expect(photo()).toHaveTextContent('AL');
+    await rerender(<Avatar name="Ada Lovelace" uri="https://a.test/2.jpg" />);
+    expect(photo().props.source).toEqual({ uri: 'https://a.test/2.jpg' });
+  });
+
   test('ErrorState shows an alert and a retry button', async () => {
     const onRetry = jest.fn();
     await render(

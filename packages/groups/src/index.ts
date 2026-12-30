@@ -386,3 +386,19 @@ export async function setOrganizer(
   const res = await client.rpc('set_organizer', { group: groupId, actor: actorId, on });
   return res.ok ? ok(null) : res;
 }
+
+/**
+ * Give a group a photo I uploaded (media purpose 'group'), or remove its photo (null).
+ * For its owner and organizers. Sending it again changes nothing more.
+ */
+export async function setGroupPhoto(
+  client: Client,
+  groupId: string,
+  photoId: string | null,
+): Promise<Result<null>> {
+  const res = await client.rpc('set_group_photo', {
+    group: groupId,
+    ...(photoId ? { photo: photoId } : {}),
+  });
+  return res.ok ? ok(null) : res;
+}

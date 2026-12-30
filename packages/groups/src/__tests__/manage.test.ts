@@ -1,6 +1,12 @@
 import { err, ok, type Client } from '@kv/kernel';
 
-import { decideJoinRequest, listJoinRequests, removeMember, setOrganizer } from '../index';
+import {
+  decideJoinRequest,
+  listJoinRequests,
+  removeMember,
+  setGroupPhoto,
+  setOrganizer,
+} from '../index';
 
 function fakeClient(result: unknown = ok(null)) {
   const rpc = jest.fn(async () => result);
@@ -99,5 +105,20 @@ describe('setOrganizer', () => {
     expect(await setOrganizer(fakeClient(err('forbidden')).client, 'g1', 'a1', true)).toEqual(
       err('forbidden'),
     );
+  });
+});
+
+describe('setGroupPhoto', () => {
+  it('sends the photo, or none to remove it', async () => {
+    const { client, rpc } = fakeClient();
+    expect(await setGroupPhoto(client, 'g1', 'p1')).toEqual(ok(null));
+    expect(rpc).toHaveBeenLastCalledWith('set_group_photo', { group: 'g1', photo: 'p1' });
+    expect(await setGroupPhoto(client, 'g1', null)).toEqual(ok(null));
+    expect(rpc).toHaveBeenLastCalledWith('set_group_photo', { group: 'g1' });
+  });
+
+  it('passes a refusal on', async () => {
+    const { client } = fakeClient(err('forbidden'));
+    expect(await setGroupPhoto(client, 'g1', 'p1')).toEqual(err('forbidden'));
   });
 });
