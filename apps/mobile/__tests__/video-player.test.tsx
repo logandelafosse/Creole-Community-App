@@ -155,6 +155,14 @@ describe('the player on a phone', () => {
     expect(mockInject.mock.calls).toEqual([[LEAVE_FULLSCREEN], [HIDE]]);
   });
 
+  test('left before its page was there, it is told again once the player is', async () => {
+    await open();
+    appState?.('background');
+    mockInject.mockClear();
+    await say('shown');
+    expect(mockInject.mock.calls).toEqual([[HIDE]]);
+  });
+
   test('asks for no place, files, camera or cookies of others', async () => {
     await open();
     expect(page()).toMatchObject({
@@ -315,6 +323,22 @@ describe('the page that holds the player', () => {
     js(HIDE);
     enters(PLAYING);
     expect(pauseVideo).toHaveBeenCalledTimes(1);
+  });
+
+  test('left between two videos of a playlist, the next one does not start', () => {
+    const list = ran(LIST, ['a', 'b']);
+    list.enters(PLAYING);
+    list.enters(ENDED);
+    list.js(HIDE);
+    list.pauseVideo.mockClear();
+    list.enters(PLAYING);
+    expect(list.pauseVideo).toHaveBeenCalledTimes(1);
+    // One video that has ended starts again only when the member presses it.
+    const one = ran(MEDIA);
+    one.enters(ENDED);
+    one.js(HIDE);
+    one.enters(PLAYING);
+    expect(one.pauseVideo).not.toHaveBeenCalled();
   });
 
   test.each([

@@ -39,7 +39,8 @@ function say(word) { window.ReactNativeWebView.postMessage(word); }
 var late = setTimeout(function () { say('offline'); }, ${LOAD_MS});
 function hide() {
   var state = player && player.getPlayerState ? player.getPlayerState() : -1;
-  if (state === 0 || state === 2) return;
+  // Ended is the end, except between two videos of a playlist.
+  if (state === 2 || (state === 0 && !player.getPlaylist())) return;
   hidden = true;
   if (player && player.pauseVideo) player.pauseVideo();
 }

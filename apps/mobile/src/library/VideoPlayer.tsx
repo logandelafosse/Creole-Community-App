@@ -32,11 +32,16 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
   const [shown, setShown] = useState(false);
   const view = useRef<WebView<object>>(null);
   const fullscreen = useRef(false);
+  const outOfSight = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
       const web = view.current;
-      web?.injectJavaScript(SHOW);
+      const seen = (now: boolean) => {
+        outOfSight.current = !now;
+        web?.injectJavaScript(now ? SHOW : HIDE);
+      };
+      seen(true);
       // Android's Back button leaves the full screen first, then the resource.
       const back = BackHandler.addEventListener('hardwareBackPress', () => {
         if (!fullscreen.current) return false;
@@ -44,15 +49,14 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
         return true;
       });
       const state = AppState.addEventListener('change', (now) => {
-        if (now === 'background') view.current?.injectJavaScript(HIDE);
-        if (now === 'active') view.current?.injectJavaScript(SHOW);
+        if (now === 'background' || now === 'active') seen(now === 'active');
       });
       return () => {
         back.remove();
         state.remove();
         // Android draws the full screen over every screen of the app.
         web?.injectJavaScript(LEAVE_FULLSCREEN);
-        web?.injectJavaScript(HIDE);
+        seen(false);
       };
     }, []),
   );
@@ -62,8 +66,12 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
     /^(about:blank$|data:)/i.test(url) || url.replace(/\/$/, '') === origin;
 
   const heard = (word: PlayerWord) => {
-    if (word === 'shown') setShown(true);
-    else if (word === 'fullscreen' || word === 'inline') fullscreen.current = word === 'fullscreen';
+    if (word === 'shown') {
+      setShown(true);
+      // The page may not have been there to hear it.
+      if (outOfSight.current) view.current?.injectJavaScript(HIDE);
+    } else if (word === 'fullscreen' || word === 'inline')
+      fullscreen.current = word === 'fullscreen';
     else onFailed(word);
   };
 
