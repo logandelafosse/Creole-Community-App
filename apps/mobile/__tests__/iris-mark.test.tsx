@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react-native';
+import { colorScheme } from 'nativewind';
+import { act } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { IrisMark } from '@/components/IrisMark';
 import { Placeholder } from '@/components/Placeholder';
 import { AppHeader } from '@/navigation/AppHeader';
 
@@ -43,5 +46,15 @@ describe('the iris', () => {
       </SafeAreaProvider>,
     );
     expect(screen.queryByTestId('iris-mark', { includeHiddenElements: true })).toBeNull();
+  });
+
+  test("dark mode shows the icon's dark colours, so the leaves stay clear", async () => {
+    await render(<IrisMark size={34} />);
+    const iris = () => screen.getByTestId('iris-mark', { includeHiddenElements: true });
+    const light = iris().props.source;
+    await act(async () => colorScheme.set('dark'));
+    expect(iris().props.source).not.toEqual(light);
+    await act(async () => colorScheme.set('light'));
+    expect(iris().props.source).toEqual(light);
   });
 });

@@ -89,16 +89,18 @@ stacks use a gap of 10 to 14.
 
 ## The iris
 
-The iris from the app icon, without its night blue square
-(`apps/mobile/assets/iris-mark.png`, drawn with `IrisMark`), appears in three
-places only, and empty states stay text only:
+The iris from the app icon, without its square (`iris-mark.png` and
+`iris-mark-dark.png` in `apps/mobile/assets/`, drawn with `IrisMark`), appears
+in three places only, and empty states stay text only:
 
-- The tab header: 28 points, before the app's name, in place of the flag dots.
+- The tab header: 34 points, before the app's name, in place of the flag dots.
 - The first steps in (Language and Sign in): 120 points with the app's name
   under it, above the screen's title (`Placeholder hero`).
-- The splash screen: the iris on the icon's night blue `#0E1B5C`, in light and
-  dark mode (Logan, 2026-12-23), so opening the app looks like the icon. Expo
-  Go shows the app icon instead; a release build shows the real splash.
+- The splash screen: the iris on the icon's ground, white in light mode and
+  `#1E1238` in dark mode, so opening the app looks like the icon (Logan,
+  2026-12-23). Expo Go shows the app icon instead; a release build shows the
+  real splash. Android 12 and later cut the splash to a circle 192 points wide,
+  so the leaf tips stay inside it.
 
 The picture is hidden from screen readers; the app's name beside or under it
 is read instead.
@@ -204,11 +206,12 @@ look needs to change.
 
 ## App icon
 
-A purple Louisiana iris with gold signals and a gold sparkle, on deep blue
-`#0E1B5C`, chosen by Logan on 2026-12-22. iOS shows the same iris on sand
-(`background`) in dark mode and a grayscale version when tinted; Android has
-no dark icon, so its adaptive icon stays blue, with the iris inside the safe
-circle and a one-colour outline for themed icons. Dev builds add a red band.
+A purple Louisiana iris with yellow signals, in front of three green leaves that
+make an N, on white. Logan chose it on 2026-12-29, until an artist's final
+design replaces it. iOS shows it on `#1E1238` in dark mode and a grayscale
+version when tinted; Android has no dark icon, so its adaptive icon stays white,
+with the drawing inside the safe circle and a one-colour version for themed
+icons. Dev builds add a red band.
 The SVG sources are in `docs/design/app-icon/`; the PNGs in `apps/mobile/assets/`
 are exported from them.
 
