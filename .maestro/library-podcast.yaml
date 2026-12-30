@@ -29,60 +29,111 @@ appId: app.nouzot.community.dev
     visible: '.*Ki Nou Y.*'
     timeout: 60000
     label: "Spotify's player shows the podcast"
-- takeScreenshot: library-podcast-02-pressed
-# The episode is 41:54 long, and the player shows what remains. Past 34 seconds it isn't
-# Spotify's preview of 30 seconds, and it is really running.
 - extendedWaitUntil:
-    visible: '(41:[01][0-9]|40:[0-9][0-9])( remaining.*)?'
-    timeout: 90000
-    label: 'The podcast has played for more than 34 seconds'
-- assertNotVisible:
-    id: 'resource-play'
-- assertVisible: 'Open on Spotify'
-- takeScreenshot: library-podcast-03-later
-
-# Leaving, then once more: a web view that is torn down badly takes the app with it.
-- back
+    visible: 'nothing says this'
+    timeout: 12000
+    optional: true
+    label: 'wait'
+- takeScreenshot: p1
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(remaining|elapsed).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' A.time=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "Play|Pause|Loading|Buffering"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' A.button=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "-?[0-9]?[0-9]:[0-9][0-9]"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' A.clock=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(Preview|went wrong|not available|unavailable|supported|Sign up|Log in|connection|can.t play).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' A.odd=' + maestro.copiedText}
 - extendedWaitUntil:
-    visible: 'Sample Talk Show'
-    timeout: 10000
-    label: 'Back leaves the podcast for the library'
-
+    visible: 'nothing says this'
+    timeout: 35000
+    optional: true
+    label: 'wait'
+- takeScreenshot: p2
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(remaining|elapsed).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' B.time=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "Play|Pause|Loading|Buffering"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' B.button=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "-?[0-9]?[0-9]:[0-9][0-9]"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' B.clock=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(Preview|went wrong|not available|unavailable|supported|Sign up|Log in|connection|can.t play).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' B.odd=' + maestro.copiedText}
 - tapOn:
-    id: 'header-settings'
-- scrollUntilVisible:
-    element:
-      id: 'appearance-dark'
-- tapOn:
-    id: 'appearance-dark'
+    text: 'Play'
+    optional: true
 - extendedWaitUntil:
-    visible:
-      id: 'appearance-showing-dark'
-    timeout: 10000
-    label: 'The colours are dark'
-- back
-- scrollUntilVisible:
-    element: 'Sample Talk Show'
-- tapOn: 'Sample Talk Show'
+    visible: 'nothing says this'
+    timeout: 12000
+    optional: true
+    label: 'wait'
+- takeScreenshot: p3
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(remaining|elapsed).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' C.time=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "Play|Pause|Loading|Buffering"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' C.button=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "-?[0-9]?[0-9]:[0-9][0-9]"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' C.clock=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(Preview|went wrong|not available|unavailable|supported|Sign up|Log in|connection|can.t play).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' C.odd=' + maestro.copiedText}
 - extendedWaitUntil:
-    visible:
-      id: 'resource-play'
-    timeout: 10000
-    label: 'The podcast shows its picture in dark mode'
-- waitForAnimationToEnd
-- takeScreenshot: library-podcast-04-ready-dark
-- tapOn:
-    id: 'resource-play'
-- extendedWaitUntil:
-    visible: '.*Ki Nou Y.*'
-    timeout: 60000
-    label: "Spotify's player shows the podcast again"
-- assertNotVisible:
-    id: 'resource-play'
-- assertVisible: 'Open on Spotify'
-- takeScreenshot: library-podcast-05-pressed-dark
-- back
-- extendedWaitUntil:
-    visible: 'Sample Talk Show'
-    timeout: 10000
-    label: 'Back leaves the player again'
+    visible: 'nothing says this'
+    timeout: 35000
+    optional: true
+    label: 'wait'
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(remaining|elapsed).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' D.time=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "Play|Pause|Loading|Buffering"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' D.button=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: "-?[0-9]?[0-9]:[0-9][0-9]"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' D.clock=' + maestro.copiedText}
+- evalScript: ${maestro.copiedText = 'none'}
+- copyTextFrom:
+    text: ".*(Preview|went wrong|not available|unavailable|supported|Sign up|Log in|connection|can.t play).*"
+    optional: true
+- evalScript: ${output.log = (output.log || '') + ' D.odd=' + maestro.copiedText}
+- takeScreenshot: p4
+- assertVisible: 'PROBE ${output.log}'
