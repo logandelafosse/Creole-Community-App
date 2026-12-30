@@ -309,7 +309,7 @@ How each check is made:
 | `app/feedback/index.tsx` | Help and feedback: choose a problem or an idea; both off at the daily limit | audit, render | audit, render | tokens | lint, audit, render | ChooseFeedback, feedback-write |
 | `app/feedback/write.tsx` | Write a problem or an idea | audit, render | audit, render | tokens | lint, audit, render | FeedbackForm, feedback-write |
 | `app/feedback/screenshot.tsx` | Check your screenshot: Remove and Done; cover and crop need a drag | audit, render | audit, render | tokens | lint, audit, render | CheckScreenshot, feedback-write |
-| `app/feedback/review.tsx` | Check before you send, Sending, and a send that did not go through: offline, didn't send, daily limit, signed out, refused, turned off | audit, render | audit, render | tokens | lint, audit, render | ReviewFeedback, feedback-review |
+| `app/feedback/review.tsx` | Check before you send, Sending, and a send that did not go through: offline, didn't send, daily limit, signed out, refused, may identify someone, turned off | audit, render | audit, render | tokens | lint, audit, render | ReviewFeedback, feedback-review |
 | `app/feedback/sent.tsx` | Thanks, with the reference | audit, render | audit, render | tokens | lint, audit, render | FeedbackSent, feedback-review |
 | `app/(app)/(tabs)/home.tsx` | Home feed | audit, render, device | audit, render | tokens | lint, audit, render, device |  home-feed |
 | `app/(app)/(tabs)/news.tsx` | News | audit, render, device | audit, render | tokens | lint, audit, render, device |  NewsList |

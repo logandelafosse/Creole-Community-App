@@ -248,7 +248,7 @@ Edge Functions are in `supabase/functions/`. They exist only for work that needs
 | `ping` | Answers with the time, to test a deployment | On request |
 | `robot-check` | Signs in as our robots, loads Home, checks that a block works, and once a day posts, comments, messages, joins, goes to an event and reports | Every 15 minutes, once turned on |
 | `screen-content` | Sends a post or comment to a screening provider | After an event, and every 15 minutes for anything missed |
-| `send-feedback` | Files feedback as an issue in the private repository | When a person sends feedback |
+| `send-feedback` | Files feedback as a public issue in this repository, unless its text identifies someone | When a person sends feedback |
 | `send-push` | Sends push notifications | After an event, and each minute for anything missed |
 | `sync-sources` | Reads outside feeds and exports | When a source is due, or on request |
 | `unfurl-link` | Reads the title and picture of a linked page | When a member adds a link to a post |
