@@ -676,7 +676,7 @@ describe('ReviewFeedback, the states after a send', () => {
     const { props, store, view, invoke } = await failWith('network');
     expectAlert(
       "You're offline",
-      "Your feedback is saved under Your feedback in Settings. When you're back online, the app will ask before sending it.",
+      "Your feedback is saved. When you're back online, open Your feedback in Settings to send it.",
     );
     expect(await store.list('a1')).toEqual([
       expect.objectContaining({ state: 'waiting', savedWhy: 'offline' }),

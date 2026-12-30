@@ -1528,7 +1528,7 @@
     },
     "state": {
       "offlineTitle": "You're offline",
-      "offlineBody": "Your feedback is saved under Your feedback in Settings. When you're back online, the app will ask before sending it.",
+      "offlineBody": "Your feedback is saved. When you're back online, open Your feedback in Settings to send it.",
       "offlineVisitor": "Nothing was sent. Try again when you're back online.",
       "okay": "Okay",
       "retryTitle": "It didn't go through",

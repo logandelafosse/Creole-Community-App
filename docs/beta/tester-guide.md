@@ -45,7 +45,7 @@ Settings, Your feedback lists what you have sent from this phone, with each refe
 
 **Can't sign in?** On the sign-in screen, press "Trouble signing in? Tell the team". You can leave an email address if you'd like an answer; it is used only for that.
 
-**Offline, or it didn't go through?** Nothing is lost. Your feedback waits under Your feedback in Settings. The app never sends it by itself: when you're back online it asks first, and you check it before it goes. You can also open it there and press Send now, or delete it.
+**Offline, or it didn't go through?** Nothing is lost. Your feedback waits under Your feedback in Settings. The app never sends it by itself: when you're back online, open it there and press Send now, or delete it. You check it before it goes. If something still waits when you sign in, the app asks about it once.
 
 You can send a few items a day. If you reach the limit, the app says so; anything you write is kept until the next day.
 
