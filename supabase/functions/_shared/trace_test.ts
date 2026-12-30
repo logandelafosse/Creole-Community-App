@@ -1,4 +1,7 @@
 import { assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
+import { crashFields } from './crash.ts';
+import { ok } from './result.ts';
+import { serve, type FunctionSpec } from './serve.ts';
 import { MAX_SPANS, parentOf, requestName, traced, tracedFetch, type TraceDeps } from './trace.ts';
 
 const DSN = 'https://abc123@o42.ingest.us.sentry.io/99';
@@ -28,10 +31,10 @@ function setup(env: Record<string, string> = {}, random = 0) {
     random: () => random,
   };
   /** What the function's own calls reached, and with which headers. */
-  const reached: { url: string; headers: Headers }[] = [];
+  const reached: { url: string; headers: Headers; init?: RequestInit }[] = [];
   const call = tracedFetch((input, init) => {
     const url = input instanceof Request ? input.url : String(input);
-    reached.push({ url, headers: new Headers(init?.headers) });
+    reached.push({ url, headers: new Headers(init?.headers), init });
     if (url.includes('down')) return Promise.reject(new TypeError(`no route to ${url}`));
     return Promise.resolve(new Response('{}', { status: url.includes('refused') ? 403 : 200 }));
   }, deps);
@@ -64,8 +67,12 @@ Deno.test('a request goes to Sentry as one trace, with a span for each call', as
   const [head, item] = (t.sent[0]?.body ?? '').split('\n').map((line) => JSON.parse(line));
   const [event] = t.events();
   assertEquals(item, { type: 'transaction' });
-  assertEquals(head, { event_id: event.event_id, sent_at: '2026-12-30T12:00:00.060Z' });
   const { trace_id, span_id } = event.contexts.trace;
+  assertEquals(head, {
+    event_id: event.event_id,
+    sent_at: '2026-12-30T12:00:00.060Z',
+    trace: { trace_id, public_key: 'abc123', sample_rate: '1', sampled: 'true' },
+  });
   assertMatch(trace_id, /^[0-9a-f]{32}$/);
   assertMatch(span_id, /^[0-9a-f]{16}$/);
   const span = { trace_id, parent_span_id: span_id, op: 'http.client' };
@@ -162,7 +169,7 @@ Deno.test('nothing about a person, and no address, is in a trace', async () => {
 });
 
 Deno.test('each service we call has a word', () => {
-  const word = (url: string) => requestName(url, `${PROJECT}/`);
+  const word = (url: string) => requestName(url, 'POST', `${PROJECT}/`);
   assertEquals(word('https://exp.host/--/api/v2/push/send'), 'expo');
   assertEquals(word('https://api.github.com/repos/a/b/issues'), 'github');
   assertEquals(word('https://api.openai.com/v1/moderations'), 'openai');
@@ -170,7 +177,18 @@ Deno.test('each service we call has a word', () => {
   assertEquals(word('https://ntfy.sh/secret-topic'), 'ntfy');
   assertEquals(word('https://s3.us-west-004.backblazeb2.com/x/y.jpg'), 'backblaze');
   assertEquals(word(`${PROJECT}/functions/v1/send-push`), 'function send-push');
-  assertEquals(requestName(`${PROJECT}/rest/v1/rpc/x`, undefined), 'other site');
+  assertEquals(requestName(`${PROJECT}/rest/v1/rpc/x`, 'POST', undefined), 'other site');
+});
+
+Deno.test('a link to our own address says nothing of what is written in it', () => {
+  for (const path of [
+    'rest/v1/rpc/ann_is_sick',
+    'functions/v1/ann-boudreaux',
+    'auth/v1/annboudreaux',
+    'storage/v1/annboudreaux',
+  ]) {
+    assertEquals(requestName(`${PROJECT}/${path}`, 'GET', PROJECT), 'supabase');
+  }
 });
 
 Deno.test('requests that overlap keep their own calls', async () => {
@@ -182,7 +200,7 @@ Deno.test('requests that overlap keep their own calls', async () => {
       ask(),
       async () => {
         await new Promise<void>((resolve) => waits.push(resolve));
-        await t.call(`${PROJECT}/rest/v1/rpc/${rpc}`);
+        await t.call(`${PROJECT}/rest/v1/rpc/${rpc}`, { method: 'POST' });
         return new Response(rpc);
       },
       t.deps,
@@ -199,12 +217,16 @@ Deno.test('requests that overlap keep their own calls', async () => {
 
 Deno.test('a trace the app or another function started goes on', async () => {
   const t = setup({}, 0.99);
+  const { signal } = new AbortController();
+  const sending = { method: 'POST', body: '{"n":1}', headers: { authorization: 'x' }, signal };
+  const baggage = 'sentry-environment=dev,sentry-sample_rate=0.25,sentry-sampled=true';
   const header = `${PARENT.id}-${PARENT.spanId}-1`;
   await traced(
     'dispatch-events',
-    ask({ 'sentry-trace': header }),
+    ask({ 'sentry-trace': header, baggage }),
     async () => {
-      await t.call(`${PROJECT}/functions/v1/send-push`, { headers: { authorization: 'x' } });
+      await t.call(`${PROJECT}/functions/v1/send-push`, sending);
+      await t.call(new Request(`${PROJECT}/functions/v1/ping`, sending));
       await t.call('https://exp.host/push');
       return new Response('{}');
     },
@@ -214,11 +236,16 @@ Deno.test('a trace the app or another function started goes on', async () => {
   const [event] = t.events();
   const { trace } = event.contexts;
   assertEquals([trace.trace_id, trace.parent_span_id], [PARENT.id, PARENT.spanId]);
-  assertEquals(trace.data['sentry.sample_rate'], 1);
+  assertEquals(trace.data['sentry.sample_rate'], 0.25);
   // Our own function gets the trace, with what it was sent before. Nobody else does.
-  const [own, other] = t.reached;
+  const [own, asRequest, other] = t.reached;
   assertEquals(own?.headers.get('sentry-trace'), `${PARENT.id}-${event.spans[0].span_id}-1`);
+  assertEquals(own?.headers.get('baggage'), 'sentry-sample_rate=0.25');
   assertEquals(own?.headers.get('authorization'), 'x');
+  assertEquals([own?.init?.method, own?.init?.body], ['POST', sending.body]);
+  assertEquals(own?.init?.signal === signal, true);
+  assertEquals(asRequest?.headers.get('authorization'), 'x');
+  assertEquals(asRequest?.headers.has('sentry-trace'), true);
   assertEquals(other?.headers.has('sentry-trace'), false);
 
   await traced('unfurl-link', ask({ 'sentry-trace': header.replace(/1$/, '0') }), okay, t.deps);
@@ -227,7 +254,7 @@ Deno.test('a trace the app or another function started goes on', async () => {
 
 Deno.test('a trace header that is not one is not passed on', () => {
   const read = (value: string) => parentOf(new Headers({ 'sentry-trace': value }));
-  assertEquals(read(`${PARENT.id}-${PARENT.spanId}-1`), { ...PARENT, sampled: true });
+  assertEquals(read(`${PARENT.id}-${PARENT.spanId}-1`), { ...PARENT, sampled: true, rate: 1 });
   for (const odd of ['', 'ann@example.com', PARENT.id, `${ID}-${PARENT.spanId}-1`]) {
     assertEquals(read(odd), null);
   }
@@ -273,6 +300,65 @@ Deno.test('calls to Sentry, and calls after the answer, are not in it', async ()
   await late;
   assertEquals(t.events()[0].spans, []);
   assertEquals(t.reached.length, 2, 'both were still made');
+});
+
+Deno.test('a call the function stopped waiting for is in it', async () => {
+  const t = setup();
+  const never = tracedFetch(() => new Promise(() => {}), t.deps);
+  await traced(
+    'send-feedback',
+    ask(),
+    () => {
+      void never('https://api.github.com/repos');
+      return okay();
+    },
+    t.deps,
+  );
+  const [event] = t.events();
+  const [span] = event.spans;
+  assertEquals([span.description, span.status], ['github', 'cancelled']);
+  assertEquals(span.timestamp, event.timestamp);
+});
+
+Deno.test('serve() traces every request, through the fetch that every function uses', async () => {
+  const t = setup();
+  const kept = { serve: Deno.serve, get: Deno.env.get, fetch: globalThis.fetch };
+  let answerTo: (req: Request) => Promise<Response> = okay;
+  const reached: string[] = [];
+  try {
+    Deno.serve = ((handler: typeof answerTo) => (answerTo = handler)) as never;
+    Deno.env.get = t.deps.env;
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      reached.push(url);
+      return url.includes('sentry') ? t.deps.fetch(input, init) : okay();
+    };
+    const spec: FunctionSpec<unknown, string, null> = {
+      name: 'ping',
+      callers: ['visitor'],
+      parse: ok,
+      handle: async () => ok((await fetch('https://exp.host/')) && 'done'),
+    };
+    const callers = { cronSecret: '', serviceKey: '', verifyMember: () => Promise.resolve(null) };
+    serve(spec, () => ({ callers, adapter: null, log: () => {} }));
+    assertEquals(await (await answerTo(ask())).json(), { ok: true, value: 'done' });
+  } finally {
+    Deno.serve = kept.serve;
+    Deno.env.get = kept.get;
+    globalThis.fetch = kept.fetch;
+  }
+  assertEquals(reached, ['https://exp.host/', 'https://o42.ingest.us.sentry.io/api/99/envelope/']);
+  const [event] = t.events();
+  assertEquals([event.transaction, event.spans[0].description], ['ping', 'expo']);
+});
+
+Deno.test('a call that fails is still placed in the code that made it', async () => {
+  const t = setup();
+  const failing = tracedFetch(() => Promise.reject(new TypeError('down')), t.deps);
+  const thrown = await failing('https://down.test/').catch((e) => e);
+  const inner = '    at call (file:///x/_shared/trace.ts:5:1)';
+  thrown.stack = `TypeError: down\n${inner}\n    at load (file:///x/ping/handler.ts:7:3)`;
+  assertEquals(crashFields(thrown).stack, ['ping/handler.ts:7:3 load']);
 });
 
 Deno.test('only so many calls are written down, and the rest are counted', async () => {
