@@ -74,6 +74,7 @@ Deno.test('a phone number is refused, however it is written', () => {
 Deno.test("the app's own codes and ids are refused", () => {
   all(true, [
     'my code is M-7F3A9',
+    "my code is 'M-7F3A9'",
     'The code ABCDE-FGHJK says it is used up',
     'the code abcd2-fghjk does not work',
     'ABCD2FGHJK does not work',
@@ -139,6 +140,12 @@ Deno.test('an own name that is also a word counts when it is written like a name
     },
   );
   all(false, ['Mark all as read does nothing', 'I’m-stuck here'], { own: 'Mark', others: [] });
+  all(false, ["Don't see my photos", 'It crashed. Don’t know why'], {
+    own: 'Don',
+    others: ['Don'],
+  });
+  all(true, ["Don's photo is grey"], { own: null, others: ['Don'] });
+  all(false, ['Mark-as-read does nothing', 'Mark "all as read"'], { own: 'Mark', others: [] });
   all(true, ['May cannot post'], { own: 'May', others: [] });
   all(false, ['It worked in May', 'Since May 5 it crashes', 'on 5 May', 'THE APP MAY NOT OPEN'], {
     own: 'May',

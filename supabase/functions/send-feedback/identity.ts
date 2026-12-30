@@ -37,7 +37,7 @@ const PATTERNS: readonly RegExp[] = [
   // An id of the app, as in a link to a member's profile.
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu,
   // A member code (0080), and a join code (0007), which would let anybody in.
-  /(?<![\p{L}\p{N}'’])M-[2-9A-HJKMNP-Z]{5}(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}]|\p{L}['’])M-[2-9A-HJKMNP-Z]{5}(?![\p{L}\p{N}])/iu,
   /(?<![\p{L}\p{N}])[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}(?![\p{L}\p{N}])/u,
   /(?<![\p{L}\p{N}])(?=[a-z-]*[2-9])(?=[2-9-]*[a-z])[2-9a-hj-np-z]{5}-?[2-9a-hj-np-z]{5}(?![\p{L}\p{N}])/iu,
 ];
@@ -170,7 +170,7 @@ function wordsOf(text: string): Word[] {
     found.push({
       w: fold(m[0]),
       capital: /^\p{Lu}/u.test(m[0]),
-      loud: m[0] === m[0].toUpperCase(),
+      loud: m[0] !== m[0].toLowerCase() && m[0] === m[0].toUpperCase(),
       starts: found.length === 0 || /[.!?:;\n\r"“«(*•]/u.test(between),
       line,
       after: '',
@@ -239,7 +239,8 @@ function named(text: readonly Word[], at: number): boolean {
   // "It crashed. Mark", "Mark, Lafayette", "Mark can't post", "Mark's photo".
   return (
     next?.line !== x.line ||
-    /^\s*[^\s\p{L}\p{N}\p{Cf}]/u.test(x.after) ||
+    /^\s*[,(]|^\s+\p{Pd}\s/u.test(x.after) ||
+    (/^['’]$/.test(x.after) && next.w === 's') ||
     /^(?:can|cannot|is|isn|was|wasn|has|hasn|had|got|could|couldn|from|sent|posted|wrote|said)$/.test(
       next.w,
     )
