@@ -21,6 +21,7 @@ import { DevVersion } from '@/dev/DevVersion';
 import { useAppFonts } from '@/fonts';
 import { appGate } from '@/gate/appGate';
 import { startReporting } from '@/reporting';
+import { ScreenTimer } from '@/ScreenTimer';
 import { useAppearanceReady } from '@/useAppearanceReady';
 
 startReporting();
@@ -52,6 +53,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <SystemBars />
+      <ScreenTimer />
       <Stack screenOptions={{ headerShown: false }} />
       <DevVersion />
       <PortalHost />
