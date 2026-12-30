@@ -93,6 +93,7 @@ describe('LibraryList', () => {
     ['book', 'book', {}, 'Books'],
     ['music', 'musical-notes', {}, 'Music'],
     ['video', 'videocam', {}, 'Videos'],
+    ['podcast', 'headset', {}, 'Podcasts'],
     ['learning', 'videocam', { url: 'https://youtu.be/x' }, 'Learning. Video'],
     ['learning', 'document-text', { url: 'https://example.com/a.pdf' }, 'Learning. Document'],
     ['learning', 'headset', { url: 'https://podcasts.apple.com/x' }, 'Learning. Audio'],
@@ -150,6 +151,28 @@ describe('LibraryList', () => {
     expect(screen.queryByText('Zydeco book')).toBeNull();
     expect(searches(calls)).toEqual([{}, { type: 'video' }, { type: 'video', search: 'zydeco' }]);
     expect(screen.getByLabelText('Videos').props.accessibilityState.checked).toBe(true);
+  });
+
+  test('podcasts have a filter of their own, between Learning and Videos', async () => {
+    const show = row('p1', 'podcast');
+    const { client, calls } = fakeClient({
+      search_resources: ({ type }) => ok(type === 'podcast' ? [show] : [...ALL, show]),
+    });
+    await library(client);
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(5));
+    const chips = screen.getAllByRole('radio').map((c) => c.props.accessibilityLabel);
+    expect(chips.slice(-6)).toEqual([
+      'All types',
+      'Books',
+      'Learning',
+      'Podcasts',
+      'Videos',
+      'Music',
+    ]);
+    await fireEvent.press(screen.getByLabelText('Podcasts'));
+    await waitFor(() => expect(screen.getAllByTestId('resource-row')).toHaveLength(1));
+    expect(screen.getByText('Title p1')).toBeTruthy();
+    expect(searches(calls)).toEqual([{}, { type: 'podcast' }]);
   });
 
   test('a language filter combines with the type; a row shows its languages', async () => {

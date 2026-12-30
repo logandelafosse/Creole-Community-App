@@ -11,7 +11,7 @@
 //                         "contact"?: { "email"?, "phone"?, "website"?, "address"? },
 //                         "links"?: ["https://..."] }] }
 // `languages` holds library language codes (kouri_vini, louisiana_french, louisiana_spanish).
-// `type` is a library type code (book, learning, video, music) for a resource and an
+// `type` is a library type code (book, learning, podcast, video, music) for a resource and an
 // organization type code (shops are `business`) for an organization.
 
 import { err, ok, type Result } from '../_shared/result.ts';

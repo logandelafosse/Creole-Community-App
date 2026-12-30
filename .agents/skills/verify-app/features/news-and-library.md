@@ -1,6 +1,6 @@
 # News and library
 
-News shows the headlines of Jou Jòrdi, an outside publication. The library lists books, videos, music and lessons about Louisiana's languages. Both lead to the site that made the thing.
+News shows the headlines of Jou Jòrdi, an outside publication. The library lists books, podcasts, videos, music and lessons about Louisiana's languages. Both lead to the site that made the thing.
 
 ## What people can do
 
@@ -45,8 +45,9 @@ A new local database has no articles and no resources, so fill it first, from th
 2. `ann tap "#news-lead"` opens the story. `ann fill "Add a comment" "Good read"` and `ann tap "button:Send"`: the comment shows. `ben open /home` has the story with 1 comment.
 3. `ann open /settings`, `ann tap "radio:Kouri-Vini"`, `ann open /news`. Now "Test story one in lou" is on top without a label, "Test story two in en" has the label English, and the section's chip has its Kouri-Vini name. `ann tap "#news-lead"`: the story opens in Kouri-Vini too. `ann tap "radio:English@2"` changes its headline to "Test story one in en", and the app stays in Kouri-Vini. `ann open /settings` and `ann tap "radio:English@1"` go back.
 4. `ben open /library`, then `ben fill "Search the library" gumbo`. Only what matches stays. `ben tap "#resource-row"` opens it, and `ben back` returns to the same search.
-5. `ben fill "Search the library" zzz` says that nothing matches. `ben tap "button:Clear search"` brings everything back.
-6. `ben tap "#library-learn"` opens the lessons. `ben tap "radio:Louisiana French"` leaves only those in that language, or says that there are none yet.
+5. `ben tap "radio:Podcasts"` leaves only podcasts, each with headphones. `ben tap "radio:All types"` brings the rest back.
+6. `ben fill "Search the library" zzz` says that nothing matches. `ben tap "button:Clear search"` brings everything back.
+7. `ben tap "#library-learn"` opens the lessons. `ben tap "radio:Louisiana French"` leaves only those in that language, or says that there are none yet.
 
 ## Gotchas
 

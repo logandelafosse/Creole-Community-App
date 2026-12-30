@@ -75,6 +75,27 @@ describe('library import', () => {
     expect(doc.resources.length).toBeGreaterThan(200);
   });
 
+  it('lists every podcast as one', () => {
+    const file = fs.readFileSync(path.join(root, 'data/library/nouzot.json'), 'utf8');
+    const { resources } = JSON.parse(file);
+    const shows = resources.filter(
+      (r) =>
+        /^https:\/\/(open\.spotify\.com\/(show|episode)|podcasts\.apple\.com)\//.test(r.url) ||
+        /^podcast/i.test(r.description ?? ''),
+    );
+    expect(shows.map((r) => r.external_id)).toEqual(
+      expect.arrayContaining([
+        'pr-louisiane-podcast',
+        'pd-polyglot-kinda',
+        'pd-ki-nou-ye',
+        'pd-bonjour-louisiane',
+        'pd-charrer-veiller',
+        'pd-louisiane-en-vers',
+      ]),
+    );
+    expect(shows.filter((r) => r.type !== 'podcast')).toEqual([]);
+  });
+
   it('has something to learn each language with', () => {
     const file = fs.readFileSync(path.join(root, 'data/library/nouzot.json'), 'utf8');
     const learning = JSON.parse(file).resources.filter((r) => r.type === 'learning');

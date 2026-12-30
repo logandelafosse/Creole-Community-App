@@ -2,7 +2,7 @@
 -- type, idempotent upsert, and an announcing post only when asked.
 -- Test data is neutral English; Nouzòt's own names are not written here.
 begin;
-select plan(64);
+select plan(67);
 
 create function pg_temp.as_anon(sql text) returns text
 language plpgsql as $$
@@ -59,8 +59,8 @@ select tests.make_account() as id \gset gate_
 
 -- Schema --------------------------------------------------------------------------------
 select is(
-  (select string_agg(code, ',' order by code) from library.resource_types),
-  'book,learning,music,video', 'four resource types, stored as codes');
+  (select string_agg(code, ',' order by sort) from library.resource_types),
+  'book,learning,podcast,video,music', 'five resource types, stored as codes in the app''s order');
 select is(
   (select row(a.kind, p.source, p.external_id, p.claimed, p.organization_type)::text
    from library.providers v join actors.actors a on a.actor_id = v.page_actor_id
@@ -308,6 +308,15 @@ select is(
   (select row(resource_id, languages)::text from library.resources where external_id = 'l2'),
   row(:'l2_id'::uuid, '{kouri_vini}'::text[])::text,
   'a changed language alone updates the resource in place');
+
+-- Podcasts, a type of their own (0172) ---------------------------------------------------------
+select pg_temp.upsert('t1', 'Talk show', 'learning') as id \gset t1_
+select is(pg_temp.upsert('t1', 'Talk show', 'podcast'), :'t1_id',
+  'a learning resource that becomes a podcast stays the same resource');
+select is(pg_temp.titles(:'m_id', type => 'podcast'), 'Talk show', 'the podcast filter finds it');
+select ok(
+  tests.as_account(:'m_id', $$select string_agg(title, ',') from api.list_learning_resources()$$)
+    not like '%Talk show%', 'and the learning list no longer has it');
 
 select * from finish();
 rollback;

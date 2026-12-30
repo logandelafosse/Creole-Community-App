@@ -168,6 +168,7 @@
         "all": "All types",
         "book": "Books",
         "learning": "Learning",
+        "podcast": "Podcasts",
         "video": "Videos",
         "music": "Music"
       },
@@ -187,7 +188,7 @@
       },
       "empty": {
         "title": "No resources yet",
-        "body": "Books, videos and music will show here."
+        "body": "Books, podcasts, videos and music will show here."
       },
       "noMatch": "No resources match your search",
       "clear": "Clear search",

@@ -121,6 +121,8 @@ describe('resourceFormat', () => {
     ['book', 'https://example.com/study.pdf', 'book'],
     ['music', 'https://www.youtube.com/watch?v=x', 'music'],
     ['video', 'https://example.com/programs', 'video'],
+    ['podcast', 'https://example.com/show', 'audio'],
+    ['podcast', 'https://www.youtube.com/watch?v=x', 'audio'],
     // A learning resource goes by its link.
     ['learning', 'https://www.youtube.com/watch?v=x', 'video'],
     ['learning', 'https://youtu.be/x', 'video'],
@@ -132,6 +134,7 @@ describe('resourceFormat', () => {
     ['learning', 'not a link', 'website'],
     // A type this build doesn't know goes by its link too.
     [null, 'https://YouTube.com/x', 'video'],
+    [null, 'https://open.spotify.com/show/x', 'audio'],
     [null, 'https://example.com', 'website'],
   ] as const)('%s at %s is %s', (type, url, format) => {
     expect(resourceFormat({ type, url })).toBe(format);
