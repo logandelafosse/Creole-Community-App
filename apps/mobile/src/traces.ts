@@ -111,8 +111,8 @@ export function safeTransaction(event: Transaction): Transaction | null {
   if (!trace || (trace.op !== 'navigation' && trace.op !== 'ui.load')) return null;
   const { trace_id, span_id, op, status } = trace;
   const spans = (event.spans ?? []).flatMap((span) => safeSpan(span) ?? []).slice(0, MAX_SPANS);
-  // A screen that waited for nothing has no time to show.
-  if (!spans.length) return null;
+  // A screen that waited for nothing has no time to show, unless it is the first.
+  if (!spans.length && op !== 'ui.load') return null;
   const system = event.contexts?.os?.name;
   const rate = trace.data?.['sentry.sample_rate'];
   return {

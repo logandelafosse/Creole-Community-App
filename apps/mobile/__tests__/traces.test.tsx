@@ -341,6 +341,9 @@ describe('what the kit gathered', () => {
       safeTransaction(event({ contexts: { trace: { ...trace, op: 'ui.action' } } })),
     ).toBeNull();
     expect(safeTransaction(event({ spans: [] }))).toBeNull();
+    // The app's start can stand alone in the first one.
+    const first = event({ spans: [], contexts: { trace: { ...trace, op: 'ui.load' } } });
+    expect(safeTransaction(first)).not.toBeNull();
     const odd = event();
     Object.defineProperty(odd, 'spans', {
       get: () => {
