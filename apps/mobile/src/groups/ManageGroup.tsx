@@ -301,6 +301,10 @@ export function ManageGroup({ client, groupId }: Props) {
     );
   }
   const { group } = state.data;
+  const reload = (code?: string) => {
+    setNotice(code ?? null);
+    setAttempt((a) => a + 1);
+  };
   return (
     <View className="gap-4">
       {organizes(group) ? (
@@ -309,19 +313,10 @@ export function ManageGroup({ client, groupId }: Props) {
             {group.name}
           </Text>
           {/* Outside Ready, which starts afresh with each read, so an upload goes on. */}
-          <GroupPhoto client={client} group={group} />
+          <GroupPhoto client={client} group={group} reload={reload} />
         </>
       ) : null}
-      <Ready
-        key={state.n}
-        client={client}
-        data={state.data}
-        notice={notice}
-        reload={(code) => {
-          setNotice(code ?? null);
-          setAttempt((a) => a + 1);
-        }}
-      />
+      <Ready key={state.n} client={client} data={state.data} notice={notice} reload={reload} />
     </View>
   );
 }

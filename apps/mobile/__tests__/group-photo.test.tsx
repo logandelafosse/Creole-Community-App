@@ -51,9 +51,11 @@ function Version() {
 }
 const version = () => Number(screen.getByTestId('version').children.join(''));
 
+const reload = jest.fn();
+
 const tree = (client: Client, photo: string | null) => (
   <>
-    <GroupPhoto client={client} group={group(photo)} />
+    <GroupPhoto client={client} group={group(photo)} reload={reload} />
     <PortalHost />
     <Version />
   </>
@@ -68,6 +70,7 @@ const shown = () =>
 beforeEach(() => {
   mockPick.mockReset();
   mockUpload.mockReset();
+  reload.mockReset();
   clearAvatarCache();
 });
 
@@ -136,9 +139,11 @@ describe('GroupPhoto', () => {
     await fireEvent.press(button('Change photo'));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(version()).toBe(before);
+    expect(reload).not.toHaveBeenCalled();
     code = 'network';
     await fireEvent.press(button('Change photo'));
     await waitFor(() => expect(version()).toBe(before + 1));
+    expect(reload).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(shown()).toEqual(['https://photos.test/a/p0/thumb.jpg']));
   });
 
@@ -175,5 +180,19 @@ describe('GroupPhoto', () => {
     await waitFor(() => expect(shown()).toEqual(['file:///porch.jpg']));
     await rerender(tree(client, 'p9'));
     await waitFor(() => expect(shown()).toEqual(['https://photos.test/a/p9/thumb.jpg']));
+  });
+
+  test('a photo set here is forgotten once a later read has none, as before it was set', async () => {
+    const { client } = fakeClient();
+    mockPick.mockResolvedValue(ok('file:///porch.jpg'));
+    mockUpload.mockResolvedValue(ok('p1'));
+    const { rerender } = await render(tree(client, null));
+    await fireEvent.press(button('Add a photo'));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await rerender(tree(client, 'p1'));
+    expect(shown()).toEqual(['file:///porch.jpg']);
+    await rerender(tree(client, null));
+    expect(shown()).toEqual([]);
+    expect(button('Add a photo')).toBeTruthy();
   });
 });

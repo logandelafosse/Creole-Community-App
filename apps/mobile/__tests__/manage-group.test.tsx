@@ -9,7 +9,10 @@ import { useGroupsVersion } from '@/groups/changed';
 import { ManageGroup } from '@/groups/ManageGroup';
 import { clearAvatarCache } from '@/media/avatars';
 
-jest.mock('@kv/media/native', () => ({ pickPhoto: jest.fn(), uploadFromDevice: jest.fn() }));
+jest.mock('@kv/media/native', () => ({
+  pickPhoto: async () => ({ ok: true, value: 'file:///porch.jpg' }),
+  uploadFromDevice: async () => ({ ok: true, value: 'p1' }),
+}));
 
 type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
 
@@ -275,6 +278,48 @@ describe('ManageGroup', () => {
     );
     expect(screen.queryByRole('button', { name: 'Remove Max' })).toBeNull();
     expect(new Set(changes).size).toBe(1);
+  });
+
+  test('a set photo reads the group again, and an older read that lands late is dropped', async () => {
+    let photo: string | null = null;
+    let late: (value: Result<unknown>) => void = () => {};
+    let hold = false;
+    const { client, calls } = fakeClient('owner', {
+      group_view: () => {
+        const now = ok([{ ...view('owner'), photo_media_id: photo }]);
+        if (!hold) return now;
+        hold = false;
+        return new Promise((resolve) => (late = () => resolve(now)));
+      },
+      set_group_photo: ({ photo: id }) => {
+        photo = (id as string | undefined) ?? null;
+        return ok(null);
+      },
+    });
+    await show(client);
+    await screen.findByRole('button', { name: 'Add a photo' });
+    hold = true; // The read after this decision answers only after the photo is set.
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline Rae' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a photo' }));
+    expect(await screen.findByRole('button', { name: 'Change photo' })).toBeTruthy();
+    await waitFor(() => expect(sent(calls, 'group_view')).toHaveLength(3));
+    await act(async () => late(ok(null)));
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeTruthy();
+  });
+
+  test('a removal with no answer shows what the server has', async () => {
+    let photo: string | null = 'p1';
+    const { client } = fakeClient('owner', {
+      group_view: () => ok([{ ...view('owner'), photo_media_id: photo }]),
+      set_group_photo: () => {
+        photo = null;
+        return err('network');
+      },
+    });
+    await show(client);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove photo' }));
+    await fireEvent.press(screen.getByTestId('manage-photo-remove-confirm'));
+    expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
   });
 
   test('the group name is a header', async () => {
