@@ -1,7 +1,7 @@
-// Checks the limits that count writes, the claims of feed runs, that a source's old path and its
-// feeds exclude each other, and that two feeds bringing one new story at once make one, with real
-// parallel connections, which one pgTAP session can't show. It commits, so it only runs on a
-// throwaway local database; scripts/db/test-local.sh runs it after pgTAP.
+// Checks the limits that count writes, the claims of feed and events runs, and that two feeds
+// bringing one new story at once make one, with real parallel connections, which one pgTAP session
+// can't show. It commits, so it only runs on a throwaway local database; scripts/db/test-local.sh
+// runs it after pgTAP.
 //   node scripts/db/test-parallel.mjs <local database url>
 import pg from 'pg';
 import { isLocalUrl } from '../../tools/db/migrate-lib.mjs';
@@ -125,11 +125,38 @@ try {
     Object.fromEntries(feeds.split(' ').map((url) => [url, 1])),
   );
 
-  // A source's articles come from the old path or from its feeds, whichever is first.
-  const oldPath = `select ingested::text as answer from sources.ingest_articles($1,
-    '[{"external_id": "a", "headline": "a", "url": "https://example.com/a"}]')`;
-  const switchOn = `select sources.switch_feed(feed_id, 'active')::text as answer
-    from sources.feeds where source_key = $1`;
+  // Ticks that overlap ask for a calendar once, and don't wait for a source's row to do so.
+  await own.query(
+    `update sources.sources set config = config || '{"events_url": "https://example.com/e.ics"}'
+     where source_key = 'jou_jordi'`,
+  );
+  const calendars = await Promise.all(
+    clients.map(async (client) => {
+      await client.query('begin');
+      const { rowCount } = await client.query('select sources.claim_events()');
+      await wait(HOLD_MS);
+      await client.query('commit');
+      return rowCount;
+    }),
+  );
+  expect(
+    'events runs claimed by ticks that overlap',
+    calendars.sort(),
+    calendars.map((_, i) => (i === PARALLEL - 1 ? 1 : 0)),
+  );
+  await own.query(
+    "update sources.sync_state set events_run_at = null where source_key = 'jou_jordi'",
+  );
+  await own.query('begin');
+  await own.query(
+    "update sources.sync_state set last_run_at = now() where source_key = 'jou_jordi'",
+  );
+  await clients[0].query("set lock_timeout = '1s'");
+  const { rowCount: heldBack } = await clients[0].query('select sources.claim_events()');
+  await own.query('rollback');
+  expect('an events run while a feed holds the row', { heldBack }, { heldBack: 0 });
+  await clients[0].query('reset lock_timeout');
+
   /** One transaction, open for `hold` milliseconds. */
   const asServer = async (client, sql, key, hold) => {
     await client.query('begin');
@@ -143,24 +170,6 @@ try {
       return e.message;
     }
   };
-  for (const [key, first, second, answers] of [
-    ['old_first', oldPath, switchOn, ['1', 'kv:has_old_articles']],
-    ['feed_first', switchOn, oldPath, ['', '0']],
-  ]) {
-    await own.query(
-      `select sources.register_source($1, actors.upsert_organization($1, $1, $1,
-         organization_type => 'media'), 'rss', '{"content_language": "en"}')`,
-      [key],
-    );
-    await own.query(
-      "select sources.register_feed($1, 'https://example.com/' || $1, 'en', 'news', 'Name')",
-      [key],
-    );
-    const running = asServer(clients[0], first, key, HOLD_MS * 3);
-    await wait(HOLD_MS);
-    const late = await asServer(clients[1], second, key, 0);
-    expect(`the old path and a feed at once, ${key}`, { ...[await running, late] }, { ...answers });
-  }
 
   // Two languages of a new story, read at the same moment: one story, one post.
   await own.query(

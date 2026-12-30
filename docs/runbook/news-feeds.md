@@ -39,14 +39,6 @@ select job, status, started_at from kernel.job_runs where started_at > now() - i
 
 A gap of a minute or more in `dispatch-events` or `send-push` while the feed loads means that the load holds them up. Switch on the other feeds at a quiet hour then, still one at a time.
 
-If the source still has a `feed_url` in its config (`sources.sources`), take that out first: it stores nothing once a feed is on, but its runs would write over the health row.
-
-`kv:has_old_articles` means that the source has articles from that older path. It refuses every feed until those articles and their posts are removed, because the feeds would list the same stories again. Dev has none (Jou Jòrdi's old address was only a placeholder). To see how many there are:
-
-```sql
-select source_key, count(*) from sources.articles where pair_key is null group by source_key;
-```
-
 ## Switch a feed off
 
 ```sql
@@ -74,7 +66,7 @@ It keeps the state, and the next good read announces nothing. Then [read it now]
 
 In a migration, as `0163_feed_schedule.sql` does for Jou Jòrdi:
 
-1. `sources.register_source('<key>', actors.upsert_organization('<key>', '<key>', '<name>', organization_type => 'media'), 'rss', '{"content_language": "en"}')` makes its page and its source. Leave `feed_url` out of the config.
+1. `sources.register_source('<key>', actors.upsert_organization('<key>', '<key>', '<name>', organization_type => 'media'), 'rss', '{"content_language": "en"}')` makes its page and its source.
 2. `sources.register_feed('<key>', '<https address>', '<language>', '<section code>', '<section name>')` for each feed. The section name is the publisher's own word, copied from its site. The adapter `rss` fits any RSS 2.0 feed ([Source sync](../agents/functions.md#source-sync-sync-sources)). Leave the interval at 60 minutes or less: the health check expects an hourly read of every feed.
 3. Once it is applied, [switch the feeds on](#switch-a-feed-on) one by one.
 

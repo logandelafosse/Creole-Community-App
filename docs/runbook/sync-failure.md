@@ -6,13 +6,13 @@ Check `sync_sources`. Owner: Logan. Level: ticket. Thresholds follow `sources.sy
 
 `kv-sources-sync` (each minute) sends at most two due feeds of `sources.feeds` (Jou Jòrdi's) to the `sync-sources` function, which records each result in `sources.feed_state`. The publisher's one row in `sources.sync_state` is worked out from its active feeds: `last_ok_at` is the oldest of theirs, and `last_error` has the last part of the failing feed's address and its code, such as `lapolitik-kr fetch:timeout`. For a feed not read since it was switched on, `last_ok_at` takes the time it was switched on (`feed_state.active_since`), and the code is `not_read_yet` until there is an error or a good read. The row is empty while no feed is on. The Nouzòt import runs only when started by hand and records its result in the same table. A failing source means new articles or library resources stop arriving. `observed` is the number of sources in trouble.
 
-A source with one `feed_url` in its config, and an `events_url`, still works as before and writes `last_ok_at`, `last_error`, `events_ok_at` and `events_error` itself. No source has them now. The Nouzòt export address is a placeholder (`example.com`) until they share theirs.
+A source with an `events_url` in its config has that calendar read each hour too, which sets `events_run_at`, then `events_ok_at` or `events_error`. No source has one now. The Nouzòt export address is a placeholder (`example.com`) until they share theirs.
 
 ## First checks
 
-1. `select source_key, last_run_at, last_ok_at, last_error, events_ok_at, events_error from sources.sync_state;`
+1. `select source_key, last_run_at, last_ok_at, last_error, events_run_at, events_ok_at, events_error from sources.sync_state;`
 2. Each feed's own state: [News feeds](news-feeds.md#read-the-feeds-state). Others may fail behind the one that `last_error` names.
-3. The source's settings: `select source_key, kind, config from sources.sources;` (`feed_url`, `events_url`, `export_url`).
+3. The source's settings: `select source_key, kind, config from sources.sources;` (`events_url`, `export_url`).
 4. The function's logs in the Supabase dashboard (`sync-sources`). Codes look like `fetch:timeout`, `fetch:provider_refused`, `parse:not_rss`. A feed asked for (`last_run_at`) with no new result and no error means that the function never answered.
 5. The publisher's page is active: `select s.source_key, a.status from sources.sources s join actors.actors a on a.actor_id = s.page_actor_id;` While it is `inactive`, none of its feeds is asked for (`last_run_at` stands still, with no new error), and the check warns after 3 hours and fails after 6. Make the page active again, or switch its feeds off.
 6. The cron job ran: see [cron job failure](job-failure.md), step 2, for `kv-sources-sync`.

@@ -5,7 +5,6 @@
 
 import { err, ok, type Result } from '../../_shared/result.ts';
 import { clamp, isHttps, validatorOf } from '../fields.ts';
-import type { SyncCounts } from '../handler.ts';
 import { type AdapterName, ADAPTERS, isAdapter } from './registry.ts';
 import { type FeedItem, MAX_ITEMS, type Skip } from './rss.ts';
 
@@ -51,8 +50,10 @@ export type FeedSkip = Skip & { page: number };
 /** Why the page after a full one could not be asked for. */
 export type NotFollowed = 'no_dates' | 'offset_ignored';
 
+export type SyncCounts = Record<'ingested' | 'updated' | 'unchanged' | 'skipped', number>;
+
 export interface FeedsAdapter {
-  /** One page over https, or not_modified. Never throws: the codes of fetchFeed. */
+  /** One page over https, or not_modified. Never throws: the codes of fetchText. */
   fetchPage(request: FeedRequest): Promise<Result<FeedPage>>;
   wait(ms: number): Promise<void>;
   /** api.sync_feed: takes the items, or records the outcome. */

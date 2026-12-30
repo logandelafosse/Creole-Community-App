@@ -1,13 +1,13 @@
-// Outside calls for sync-sources: the feed or export fetch, api.sync_source,
-// api.import_source and api.sync_feed.
+// Outside calls for sync-sources: the fetches, api.sync_feed, api.import_source and
+// api.sync_events.
 
 import { callRpc, type RpcCall } from '../_shared/db.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { EventCounts, EventsAdapter } from './events.ts';
-import type { FeedsAdapter } from './feeds/run.ts';
+import type { FeedsAdapter, SyncCounts } from './feeds/run.ts';
 import { validatorOf } from './fields.ts';
-import type { SyncAdapter, SyncCounts } from './handler.ts';
+import type { SyncAdapter } from './handler.ts';
 import type { ImportCounts } from './importer.ts';
 
 export interface SyncDeps {
@@ -56,7 +56,6 @@ interface Ask {
   headers: Record<string, string>;
   timeoutMs: number;
   maxBytes: number;
-  httpsOnly: boolean;
 }
 
 /** What a GET brought: null text for the 304 a conditional one may get. */
@@ -70,8 +69,8 @@ async function get(deps: SyncDeps, url: string, ask: Ask): Promise<Result<Got>> 
       signal: AbortSignal.timeout(ask.timeoutMs),
     });
     const drop = () => res.body?.cancel().catch(() => {});
-    // Redirects are followed; an https-only fetch must still end on https.
-    if (ask.httpsOnly && !/^https:\/\//i.test(res.url || url)) {
+    // Redirects are followed, and must end on https.
+    if (!/^https:\/\//i.test(res.url || url)) {
       await drop();
       return err('not_https');
     }
@@ -92,19 +91,10 @@ async function get(deps: SyncDeps, url: string, ask: Ask): Promise<Result<Got>> 
 
 export function makeAdapter(deps: SyncDeps): SyncAdapter {
   return {
-    fetchFeed: async (url, { timeoutMs, maxBytes, accept = ACCEPT, httpsOnly = false }) => {
+    fetchText: async (url, { timeoutMs, maxBytes, accept }) => {
       const headers = { accept, 'user-agent': 'kv-sync-sources' };
-      const got = await get(deps, url, { headers, timeoutMs, maxBytes, httpsOnly });
+      const got = await get(deps, url, { headers, timeoutMs, maxBytes });
       return got.ok ? ok(got.value.text ?? '') : got;
-    },
-    sync: async (sourceKey, items, error) => {
-      const args = { source_key: sourceKey, items, error };
-      const rows = await callRpc<SyncCounts[] | null>(deps.service, 'sync_source', args);
-      if (!rows.ok) return rows;
-      return ok(rows.value?.[0] ?? { ingested: 0, updated: 0, unchanged: 0, skipped: 0 });
-    },
-    skipped: (skips) => {
-      for (const skip of skips) deps.log('warn', 'item_skipped', { ...skip });
     },
     importSource: async (sourceKey, rows, error) => {
       const args = { source_key: sourceKey, export: rows, error };
@@ -141,7 +131,7 @@ export function makeFeedsAdapter(deps: SyncDeps): FeedsAdapter {
       const headers: Record<string, string> = { accept: ACCEPT, 'user-agent': FEED_AGENT };
       if (etag !== undefined) headers['if-none-match'] = etag;
       if (lastModified !== undefined) headers['if-modified-since'] = lastModified;
-      const got = await get(deps, url, { headers, timeoutMs, maxBytes, httpsOnly: true });
+      const got = await get(deps, url, { headers, timeoutMs, maxBytes });
       if (!got.ok) return got;
       const validators = {
         etag: validatorOf(got.value.headers.get('etag')),

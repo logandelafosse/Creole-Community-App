@@ -2,7 +2,7 @@ import { assertEquals } from '@std/assert';
 import { makeLogger } from '../../_shared/log.ts';
 import { err, ok, type Result } from '../../_shared/result.ts';
 import { makeAdapter, makeEventsAdapter, makeFeedsAdapter } from '../adapter.ts';
-import { spec, type SyncCounts } from '../handler.ts';
+import { spec } from '../handler.ts';
 import { ADAPTERS } from './registry.ts';
 import { slugOf } from './rss.ts';
 import {
@@ -14,6 +14,7 @@ import {
   type FeedSkip,
   handleFeedRow,
   parseFeedRow,
+  type SyncCounts,
 } from './run.ts';
 
 const fixture = (name: string) =>
@@ -97,7 +98,7 @@ const failure = (error: string): FeedOutcome => ({ items: [], error });
 
 // The request -------------------------------------------------------------------------------
 
-Deno.test('a request with a feed_id is a feed row; the old shapes stay as they were', () => {
+Deno.test('a request with a feed_id is a feed row', () => {
   assertEquals(
     spec.parse(body({ etag: 'W/"abc"', last_modified: 'Tue, 20 Oct 2026 15:00:00 GMT' })),
     ok({
@@ -111,10 +112,6 @@ Deno.test('a request with a feed_id is a feed row; the old shapes stay as they w
       max_bytes: 2000000,
     }),
   );
-  const old = spec.parse({ source_key: 'jou_jordi', feed_url: 'https://e.com/f' });
-  assertEquals(old.ok && 'source_key' in old.value && !('feed_id' in old.value), true);
-  const load = spec.parse({ source_key: 'nouzot', export_url: 'https://e.com/x' });
-  assertEquals(load.ok && 'export_url' in load.value, true);
 });
 
 Deno.test('an unknown adapter, an http feed or a bad uuid is refused', () => {

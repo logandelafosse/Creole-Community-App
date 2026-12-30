@@ -186,7 +186,6 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.store_apple_token(uuid, text)` |
 | `api.sync_events(text, jsonb, text)` |
 | `api.sync_feed(uuid, jsonb, text, text, text, boolean)` |
-| `api.sync_source(text, jsonb, text)` |
 | `api.take_sli_days()` |
 | `api.weekly_report(date)` |
 
@@ -588,7 +587,6 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.suggestions_due()` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.sync_events(text, jsonb, text)` | `sources.record_events` |
 | `api.sync_feed(uuid, jsonb, text, text, text, boolean)` | `sources.record_feed_sync` |
-| `api.sync_source(text, jsonb, text)` | `sources.record_sync` |
 | `api.take_sli_days()` | none |
 | `api.touch_active_day()` | `auth.uid`, `kv:forbidden`, `kv:not_found`, `kv:unauthenticated` |
 | `api.unblock(uuid)` | `auth.uid x2`, `kv:unauthenticated` |
@@ -963,14 +961,13 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `ops.weekly_report(date)` | `identity.is_robot x4` |
 | `ops.worst(text, text)` | none |
 | `ops.worst_part(ops.part[])` | none |
+| `sources.claim_events()` | none |
 | `sources.claim_feeds(integer)` | none |
 | `sources.due_feeds(integer)` | none |
-| `sources.due_sources()` | none |
 | `sources.feed_request(uuid)` | none |
 | `sources.import_reason(text)` | none |
 | `sources.import_request(text)` | none |
 | `sources.import_row_text(jsonb, text)` | none |
-| `sources.ingest_articles(text, jsonb)` | `kv:invalid`, `kv:not_active`, `kv:not_found` |
 | `sources.is_source_page(uuid)` | none |
 | `sources.on_feed_change()` | none |
 | `sources.record_events(text, jsonb, text)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
@@ -978,7 +975,6 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.record_feed_sync(uuid, jsonb, text, text, text, boolean)` | `kv:invalid x2`, `kv:not_active`, `kv:not_found` |
 | `sources.record_import(text, jsonb, text)` | `library.upsert_resource('title', 'type', 'description', 'url', 'image_url')`, `kv:invalid x3`, `kv:not_found` |
 | `sources.record_missing(sources.feeds, uuid, text[])` | none |
-| `sources.record_sync(text, jsonb, text)` | `sources.ingest_articles`, `kv:not_found` |
 | `sources.refresh_story(uuid)` | none |
 | `sources.register_feed(text, text, text, text, text, text, boolean, integer, integer)` | `kv:invalid` |
 | `sources.register_source(text, uuid, text, jsonb)` | `kv:invalid x2` |
@@ -987,7 +983,6 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `sources.row_languages(jsonb)` | `kv:invalid x2` |
 | `sources.start_import(text)` | `kv:not_found` |
 | `sources.story_preview(uuid)` | none |
-| `sources.switch_feed(uuid, text)` | `kv:has_old_articles`, `kv:invalid`, `kv:not_found` |
-| `sources.sync_request(text)` | none |
+| `sources.switch_feed(uuid, text)` | `kv:invalid`, `kv:not_found` |
 | `sources.sync_tick()` | none |
 | `sources.withdraw_story(uuid)` | `kv:not_found` |

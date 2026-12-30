@@ -2,7 +2,7 @@
 -- list_article_sections' names per language, order, and live sections only. Who may read a
 -- story is as before. All text is an English placeholder, also in other languages.
 begin;
-select plan(28);
+select plan(27);
 
 create function pg_temp.as_account(account uuid, sql text) returns text
 language plpgsql as $$
@@ -31,14 +31,18 @@ language sql as $$
     'image_url', 'https://example.com/' || lang || '.jpg',
     'published_at', '2026-12-10T12:00:00Z'::timestamptz - case slug when 'old' then 9 else 1 end * interval '1 day')
 $$;
--- One read of the test source's feed for a language and section, with these stories.
-create function pg_temp.sync(lang text, section text, variadic slugs text[]) returns text
+-- One read of a source's feed for a language and section.
+create function pg_temp.read(source text, lang text, section text, items jsonb) returns text
 language sql as $$
   select row(s.ingested, s.updated, s.unchanged, s.skipped)::text
-  from sources.feeds f
-  cross join lateral api.sync_feed(f.feed_id,
-    (select jsonb_agg(pg_temp.item(lang, u.slug)) from unnest(slugs) u (slug))) s
-  where f.source_key = 'test_news' and f.language = lang and f.section_code = section
+  from sources.feeds f cross join lateral api.sync_feed(f.feed_id, items) s
+  where f.source_key = source and f.language = lang and f.section_code = section
+$$;
+-- One of the test source, with these stories.
+create function pg_temp.sync(lang text, section text, variadic slugs text[]) returns text
+language sql as $$
+  select pg_temp.read('test_news', lang, section,
+    (select jsonb_agg(pg_temp.item(lang, u.slug)) from unnest(slugs) u (slug)))
 $$;
 create function pg_temp.story(slug text) returns sources.articles
 language sql as $$
@@ -76,7 +80,7 @@ select tests.make_account() as id \gset gate_
 update kernel.config set value = '0' where key = 'feed.source_daily_cap';
 
 select sources.register_source('test_news', actors.upsert_organization('test', 'news', 'Test News'),
-  'rss', '{"content_language": "en", "sections": {"Old Front": "news"}}') \g /dev/null
+  'rss', '{"content_language": "en"}') \g /dev/null
 select page_actor_id as id from sources.sources where source_key = 'test_news' \gset page_
 -- Registered out of order: the position says where each section goes.
 select sources.register_feed('test_news', 'https://example.com/f/' || l || '/' || c, l, c,
@@ -142,8 +146,8 @@ select is(pg_temp.listed(:'m_id'), 'old,single', 'a withdrawn story is not liste
 -- Sections -------------------------------------------------------------------------------------
 select pg_temp.sync('lou', 'notices', 'notice') \g /dev/null
 select pg_temp.sync('en', 'reviews', 'review', 'review2') \g /dev/null
-select is(pg_temp.sections(:'m_id'), 'news=Old Front,reviews=Reviews lou,notices=Notices lou',
-  'live sections in the publisher''s order; name is the one of before, or the first feed''s');
+select is(pg_temp.sections(:'m_id'), 'news=News lou,reviews=Reviews lou,notices=Notices lou',
+  'live sections in the publisher''s order; name is the first feed''s');
 select is(
   pg_temp.as_account(:'m_id', $$select string_agg(row(t.section_code, t.names, t."position")::text, ' '
     order by t.ordinality) from api.list_article_sections() with ordinality t$$),
@@ -152,7 +156,7 @@ select is(
    from (values ('news', 1), ('reviews', 3), ('notices', 5)) x (c, p)),
   'with its name in each language');
 update sources.feeds set state = 'paused' where source_key = 'test_news';
-select is(pg_temp.sections(:'m_id'), 'news=Old Front,reviews=Reviews lou,notices=Notices lou',
+select is(pg_temp.sections(:'m_id'), 'news=News lou,reviews=Reviews lou,notices=Notices lou',
   'a paused feed keeps the section, as it keeps its stories');
 
 -- The same rules as the list on who sees a story ----------------------------------------------
@@ -160,14 +164,14 @@ insert into moderation.hidden_subjects (subject_type, subject_id)
 values ('post', (pg_temp.story('review')).post_id);
 select is(pg_temp.listed(:'m_id'), 'notice,old,review2,single',
   'a story whose post is held or hidden is not listed');
-select is(pg_temp.sections(:'m_id'), 'news=Old Front,reviews=Reviews lou,notices=Notices lou',
+select is(pg_temp.sections(:'m_id'), 'news=News lou,reviews=Reviews lou,notices=Notices lou',
   'its section stays while it has another');
 insert into moderation.hidden_subjects (subject_type, subject_id)
 values ('post', (pg_temp.story('review2')).post_id);
-select is(pg_temp.sections(:'m_id'), 'news=Old Front,notices=Notices lou',
+select is(pg_temp.sections(:'m_id'), 'news=News lou,notices=Notices lou',
   'and goes with the last one');
 select sources.withdraw_story((pg_temp.story('notice')).article_id) \g /dev/null
-select is(pg_temp.sections(:'m_id'), 'news=Old Front', 'as when the last one is withdrawn');
+select is(pg_temp.sections(:'m_id'), 'news=News lou', 'as when the last one is withdrawn');
 
 insert into graph.blocks (blocker_actor_id, blocked_actor_id)
 values (actors.actor_of(:'o_id'), :'page_id');
@@ -177,25 +181,24 @@ select is(pg_temp.listed(:'m_id'), 'old,single', 'others still do');
 
 -- A second source: one row per code, named by the older source that has a story there.
 select sources.register_source('test_two', actors.upsert_organization('test', 'two', 'Two'), 'rss',
-  '{"content_language": "en", "sections": {"Two Front": "news", "Odd": "weather"}}') \g /dev/null
-select sources.ingest_articles('test_two', '[{"external_id": "w", "headline": "w", "section": "weather",
-  "url": "https://example.com/w"}, {"external_id": "n", "headline": "n", "section": "news",
-  "url": "https://example.com/n"}]') \g /dev/null
-select is(pg_temp.sections(:'m_id'), 'news=Old Front,weather=Odd',
-  'one row per code; a section without a feed comes last');
-select is(pg_temp.as_account(:'m_id', $$select t.versions::text from api.list_articles() t
-  where t.headline = 'w'$$), '{}', 'an article that came without a feed has no versions');
+  '{"content_language": "en"}') \g /dev/null
+select sources.switch_feed(sources.register_feed('test_two', 'https://example.com/two/' || c, 'en', c,
+  'Two ' || c, 'rss', true, p), 'active')
+from (values ('news', 1), ('weather', 2)) x (c, p) \g /dev/null
+select pg_temp.read('test_two', 'en', c, jsonb_build_array(jsonb_build_object('external_id', c,
+  'headline', left(c, 1), 'url', 'https://example.com/' || c))) from unnest(array['news', 'weather']) c \g /dev/null
+select is(pg_temp.sections(:'m_id'), 'news=News lou,weather=Two weather', 'one row per code');
 update actors.actors set status = 'inactive' where actor_id = :'page_id';
 select is(pg_temp.listed(:'m_id') || ' ' || pg_temp.sections(:'m_id'),
-  'n,w news=Two Front,weather=Odd', 'an inactive page gives neither stories nor names');
+  'n,w news=Two news,weather=Two weather', 'an inactive page gives neither stories nor names');
 
 -- At volume, a section reads its newest stories, not every post (as 102 checks for other lists):
 -- 3,000 stories in two sections, among 6,000 posts.
-select sources.ingest_articles('test_two', (
-  select jsonb_agg(jsonb_build_object('external_id', 'v' || i, 'headline', 'v' || i,
-    'section', case when i % 2 = 0 then 'news' else 'weather' end, 'url', 'https://example.com/v' || i,
+select pg_temp.read('test_two', 'en', c, (
+  select jsonb_agg(jsonb_build_object('external_id', c || i, 'headline', 'v' || i,
+    'url', 'https://example.com/' || c || i,
     'published_at', '2026-12-01T00:00:00Z'::timestamptz - i * interval '1 hour'))
-  from generate_series(1, 3000) i)) \g /dev/null
+  from generate_series(1, 1500) i)) from unnest(array['news', 'weather']) c \g /dev/null
 insert into content.posts (author_actor_id, account_id, text, content_language, created_at)
 select actors.actor_of(:'m_id'), :'m_id', 'seed post', 'en',
   '2026-12-01T00:00:00Z'::timestamptz - i * interval '1 minute'
@@ -203,7 +206,7 @@ from generate_series(1, 3000) i;
 analyze content.posts;
 analyze sources.articles;
 select pg_stat_get_xact_numscans('content.posts'::regclass) as n \gset before_
-select is(pg_temp.sections(:'m_id'), 'news=Two Front,weather=Odd', 'the same sections at volume');
+select is(pg_temp.sections(:'m_id'), 'news=Two news,weather=Two weather', 'the same sections at volume');
 select is(pg_stat_get_xact_numscans('content.posts'::regclass) - :before_n, 0::bigint,
   'with no sequential scan of posts');
 
