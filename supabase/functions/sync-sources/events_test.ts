@@ -2,18 +2,15 @@ import { assertEquals } from '@std/assert';
 import { makeLogger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import { makeEventsAdapter } from './adapter.ts';
-import { DEFAULT_ZONE, eventsConfig, parseCalendar } from './events.ts';
-import type { EventCounts, EventItem, EventsAdapter, EventSkip } from './events.ts';
-import { handleSource, parse, type SyncAdapter, type SyncInput } from './handler.ts';
+import { DEFAULT_ZONE, parseCalendar, syncEvents } from './events.ts';
+import type { EventCounts, EventItem, EventsAdapter, EventsInput, EventSkip } from './events.ts';
+import { parse, type SyncAdapter } from './handler.ts';
 
-const input: SyncInput = {
+const input: EventsInput = {
   source_key: 'jou_jordi',
-  feed_url: 'https://e.com/f',
   timeout_ms: 15000,
   max_bytes: 2000000,
-  sections: {},
-  events_url: 'https://e.com/e.ics',
-  events_time_zone: DEFAULT_ZONE,
+  calendar: { url: 'https://e.com/e.ics', time_zone: DEFAULT_ZONE },
 };
 
 const NOW = Date.UTC(2026, 11, 18);
@@ -160,56 +157,39 @@ Deno.test('events clearly over are left out before the cap; the overflow is coun
   );
 });
 
-Deno.test('a source without an events feed sends nothing; a bad one is marked', () => {
-  const url = 'https://e.com/events.ics';
-  assertEquals(eventsConfig({}), {});
-  assertEquals(eventsConfig({ events_url: url }), {
-    events_url: url,
-    events_time_zone: DEFAULT_ZONE,
-  });
-  for (const bad of ['file:///etc/passwd', 'http://e.com/e.ics', 'HTTPS://e.com/e.ics']) {
-    assertEquals(eventsConfig({ events_url: bad }), { events_invalid: true }, bad);
+Deno.test('a request names the calendar and its zone; a bad one is marked, not refused', () => {
+  const source_key = 'jou_jordi';
+  const events_url = 'https://e.com/e.ics';
+  assertEquals(parse({ source_key, events_url }), ok(input));
+  const { calendar: _c, ...bad } = input;
+  for (const url of ['file:///etc/passwd', 'http://e.com/e.ics', 'HTTPS://e.com/e.ics']) {
+    assertEquals(parse({ source_key, events_url: url }), ok(bad), url);
   }
-  const zone = { events_url: url, events_time_zone: 'Mars/Base' };
-  assertEquals(eventsConfig(zone), { events_invalid: true });
-  const { timeout_ms: _t, max_bytes: _m, ...sent } = input;
-  assertEquals(parse(sent), ok(input));
+  assertEquals(parse({ source_key, events_url, events_time_zone: 'Mars/Base' }), ok(bad));
+  const large = parse({ source_key, events_url, timeout_ms: 1e9, max_bytes: 1e9 });
+  assertEquals(large, ok({ ...input, timeout_ms: 60000, max_bytes: 10_000_000 }));
 });
 
 // The run ----------------------------------------------------------------------------------
 
-const FEED = { ingested: 0, updated: 0, unchanged: 0, skipped: 0 };
-const RSS = '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></channel></rss>';
-
-type Fake = SyncAdapter &
+type Fake = Pick<SyncAdapter, 'fetchText'> &
   EventsAdapter & {
-    calls: string[];
-    limits: Array<{ accept?: string; httpsOnly?: boolean }>;
-    events: Array<[string, EventItem[], string | null]>;
+    asked: Array<[string, string]>;
+    synced: Array<[string, EventItem[], string | null]>;
     skips: EventSkip[][];
   };
 
-function fake(pages: Record<string, Result<string>>, events?: Result<EventCounts>): Fake {
+function fake(page: Result<string>, events?: Result<EventCounts>): Fake {
   const f: Fake = {
-    calls: [],
-    limits: [],
-    events: [],
+    asked: [],
+    synced: [],
     skips: [],
-    fetchFeed: (url, { accept, httpsOnly }) => {
-      f.calls.push(`fetch ${url}`);
-      f.limits.push({ accept, httpsOnly });
-      return Promise.resolve(pages[url] ?? err('network'));
+    fetchText: (url, { accept }) => {
+      f.asked.push([url, accept]);
+      return Promise.resolve(page);
     },
-    sync: (_key, _items, error) => {
-      f.calls.push(`sync ${error}`);
-      return Promise.resolve(ok(FEED));
-    },
-    skipped: () => {},
-    importSource: () => Promise.resolve(err('unknown')),
-    rowsFailed: () => {},
     syncEvents: (key, items, error) => {
-      f.calls.push(`events ${error}`);
-      f.events.push([key, items, error]);
+      f.synced.push([key, items, error]);
       return Promise.resolve(events ?? ok({ synced: items.length, past: 0, skipped: 0 }));
     },
     eventsSkipped: (skips) => {
@@ -219,62 +199,40 @@ function fake(pages: Record<string, Result<string>>, events?: Result<EventCounts
   return f;
 }
 
-Deno.test('a run syncs the feed, then the events feed through one RPC', async () => {
-  const f = fake({
-    'https://e.com/f': ok(RSS),
-    'https://e.com/e.ics': ok(await fixture('events.ics')),
-  });
-  const result = await handleSource(input, f, NOW);
+Deno.test('a run sends the calendar through one RPC', async () => {
+  const f = fake(ok(await fixture('events.ics')));
+  const result = await syncEvents(input, f, NOW);
+  assertEquals(f.asked, [['https://e.com/e.ics', 'text/calendar, */*;q=0.1']]);
   assertEquals(
-    f.calls.join(),
-    'fetch https://e.com/f,sync null,fetch https://e.com/e.ics,events null',
+    f.synced.map(([key, items, error]) => [key, items.map((e) => e.external_id), error]),
+    [['jou_jordi', ['ev-1@example.com', 'ev-2@example.com', 'ev-3@example.com'], null]],
   );
-  assertEquals(f.limits[1], { accept: 'text/calendar, */*;q=0.1', httpsOnly: true });
-  const ids = f.events[0]?.[1].map((e) => e.external_id.slice(0, 4));
-  assertEquals(ids, ['ev-1', 'ev-2', 'ev-3']);
   assertEquals(f.skips[0]?.length, 6);
   assertEquals(JSON.stringify(f.skips).includes('Placeholder'), false, 'skips carry no text');
-  const events = { synced: 3, past: 0, skipped: 0, malformed: 6, overflow: 0 };
-  assertEquals(result, ok({ ...FEED, malformed: 0, events }));
+  assertEquals(result, ok({ synced: 3, past: 0, skipped: 0, malformed: 6, overflow: 0 }));
 });
 
-Deno.test('without an events feed, only the feed runs', async () => {
-  const f = fake({ 'https://e.com/f': ok(RSS) });
-  const { events_url: _u, events_time_zone: _z, ...feedOnly } = input;
-  const result = await handleSource(feedOnly, f, NOW);
-  assertEquals(f.calls, ['fetch https://e.com/f', 'sync null']);
-  assertEquals(result.ok, true);
+Deno.test('a failed fetch or a page that is no calendar is recorded and returned', async () => {
+  const f = fake(err('timeout'));
+  assertEquals(await syncEvents(input, f, NOW), err('timeout'));
+  assertEquals(f.synced, [['jou_jordi', [], 'fetch:timeout']]);
+  const junk = fake(ok('<rss version="2.0"/>'));
+  assertEquals(await syncEvents(input, junk, NOW), err('not_ical'));
+  assertEquals(junk.synced, [['jou_jordi', [], 'parse:not_ical']]);
 });
 
-Deno.test('a failed events fetch is recorded and returned, not thrown', async () => {
-  const f = fake({ 'https://e.com/f': ok(RSS), 'https://e.com/e.ics': err('timeout') });
-  assertEquals(await handleSource(input, f, NOW), err('timeout'));
-  assertEquals(f.calls.at(-1), 'events fetch:timeout');
-  const junk = fake({ 'https://e.com/f': ok(RSS), 'https://e.com/e.ics': ok(RSS) });
-  assertEquals(await handleSource(input, junk, NOW), err('not_ical'));
-  assertEquals(junk.calls.at(-1), 'events parse:not_ical');
-});
-
-Deno.test('a failed feed still lets the events sync, and its code is returned', async () => {
-  const f = fake({ 'https://e.com/e.ics': ok(cal()) });
-  assertEquals(await handleSource(input, f, NOW), err('network'));
+Deno.test('a calendar that cannot be used is recorded, and nothing is fetched', async () => {
+  const f = fake(ok(cal()));
   assertEquals(
-    f.calls.join(),
-    'fetch https://e.com/f,sync fetch:network,fetch https://e.com/e.ics,events null',
+    await syncEvents({ ...input, calendar: undefined }, f, NOW),
+    err('events_config_invalid'),
   );
-});
-
-Deno.test('a bad events config still syncs the feed, and is recorded', async () => {
-  const bad = parse({ ...input, events_time_zone: 'Mars/Base' });
-  if (!bad.ok) throw new Error(bad.code);
-  const f = fake({ 'https://e.com/f': ok(RSS) });
-  assertEquals(await handleSource(bad.value, f, NOW), err('events_config_invalid'));
-  assertEquals(f.calls, ['fetch https://e.com/f', 'sync null', 'events config:invalid']);
+  assertEquals([f.asked, f.synced], [[], [['jou_jordi', [], 'config:invalid']]]);
 });
 
 Deno.test('a failed events RPC is returned', async () => {
-  const f = fake({ 'https://e.com/f': ok(RSS), 'https://e.com/e.ics': ok(cal()) }, err('no'));
-  assertEquals(await handleSource(input, f, NOW), err('no'));
+  assertEquals(await syncEvents(input, fake(ok(cal()), err('no')), NOW), err('no'));
+  assertEquals(await syncEvents(input, fake(err('timeout'), err('no')), NOW), err('no'));
 });
 
 Deno.test('the adapter calls api.sync_events and logs skips by index only', async () => {

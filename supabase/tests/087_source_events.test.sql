@@ -2,7 +2,7 @@
 -- page through events.upsert_external, skips past and refused events, and
 -- records a failed fetch in sources.sync_state apart from the feed's outcome.
 begin;
-select plan(24);
+select plan(30);
 -- The events here are years ahead.
 update kernel.config set value = '36500' where key = 'events.max_days_ahead';
 
@@ -58,23 +58,55 @@ end $$;
 
 select tests.make_member() as id \gset m_
 
--- Setup and privileges ------------------------------------------------------------------------
--- No source has an events feed since 0163.
+-- When the calendar is asked for --------------------------------------------------------------
+-- The sources whose events feed is due, claimed as the tick does.
+create function pg_temp.claimed() returns text
+language sql as $$
+  select coalesce(string_agg(e ->> 'source_key', ',' order by e ->> 'source_key'), '')
+  from sources.claim_events() e
+$$;
+create function pg_temp.ran_ago(minutes integer) returns void
+language sql as $$
+  update sources.sync_state set events_run_at = now() - make_interval(mins => minutes)
+  where source_key = 'jou_jordi'
+$$;
+select is(pg_temp.claimed(), '', 'no source has an events feed since 0163');
 update sources.sources set config = config || '{"events_url": "https://example.com/events.ics"}'
 where source_key = 'jou_jordi';
+select sources.register_source('test_calendar', actors.upsert_organization('test', 'calendar', 'Test'),
+  'rss', '{"content_language": "en", "events_url": "https://example.com/test.ics"}') \g /dev/null
+select sources.register_source('test_quiet', actors.upsert_organization('test', 'quiet', 'Quiet'),
+  'rss', '{"content_language": "en", "events_url": null}') \g /dev/null
 select is(
-  sources.sync_request('jou_jordi') - 'source_key' - 'feed_url' - 'timeout_ms' - 'max_bytes'
-    - 'sections',
-  (select jsonb_build_object('events_url', config ->> 'events_url',
-     'events_time_zone', 'America/Chicago')
-   from sources.sources where source_key = 'jou_jordi'),
-  'the tick also posts the events feed and its zone');
+  array(select e from sources.claim_events() e order by e ->> 'source_key'),
+  array['{"source_key": "jou_jordi", "events_url": "https://example.com/events.ics",
+          "events_time_zone": "America/Chicago", "timeout_ms": 15000, "max_bytes": 2000000}',
+        '{"source_key": "test_calendar", "events_url": "https://example.com/test.ics",
+          "timeout_ms": 15000, "max_bytes": 2000000}']::jsonb[],
+  'a calendar never read is due, with its zone and the fetch limits; no feed is needed');
+select is(pg_temp.claimed(), '', 'a claimed run isn''t due again');
+select pg_temp.ran_ago(59);
+select is(pg_temp.claimed(), '', 'nor 59 minutes later');
+select pg_temp.ran_ago(60);
+select is(pg_temp.claimed(), 'jou_jordi', 'but after 60 it is');
+update kernel.config set value = '10' where key = 'sources.sync_interval_minutes';
+select pg_temp.ran_ago(11);
+select is(pg_temp.claimed(), 'jou_jordi', 'the interval is read from kernel.config');
+update kernel.config set value = '60' where key = 'sources.sync_interval_minutes';
+select is(
+  (select row(last_run_at, last_error)::text from sources.sync_state where source_key = 'jou_jordi'),
+  '(,)', 'a claim leaves the state of the news feeds alone');
+
+-- Privileges -----------------------------------------------------------------------------------
 select ok(
   not has_function_privilege('authenticated', 'api.sync_events(text,jsonb,text)', 'execute')
   and not has_function_privilege('anon', 'api.sync_events(text,jsonb,text)', 'execute')
   and has_function_privilege('service_role', 'api.sync_events(text,jsonb,text)', 'execute')
   and not has_function_privilege('authenticated', 'sources.record_events(text,jsonb,text)',
-    'execute'),
+    'execute')
+  and not has_function_privilege('authenticated', 'sources.claim_events()', 'execute')
+  and not has_function_privilege('anon', 'sources.claim_events()', 'execute')
+  and has_function_privilege('service_role', 'sources.claim_events()', 'execute'),
   'only the server may sync events');
 select is(
   pg_temp.as_member(:'m_id', $$select (api.sync_events('jou_jordi', '[]', null)).synced::text$$),
