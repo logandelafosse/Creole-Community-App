@@ -10,15 +10,33 @@ import type { VideoPlayerProps } from '@kv/library/native';
 import { t } from '@kv/localization';
 import * as Application from 'expo-application';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { LEAVE_FULLSCREEN, PAUSE, playerOrigin, playerPage, type PlayerWord } from './playerPage';
 
-export function VideoPlayer({ media, onOutsideLink: out, onFailed: fail }: VideoPlayerProps) {
+const VARIANTS = [
+  { o: '', c: false, id: 'M7lc1UVf-VE' },
+  { o: '', c: true, id: 'M7lc1UVf-VE' },
+  { o: '', c: true, id: '-ocIfjydeYA' },
+  { o: 'https://nouzot.app', c: true, id: 'M7lc1UVf-VE' },
+  { o: '', c: false, id: '0Eq9mkAegf4' },
+];
+export function VideoPlayer(props: VideoPlayerProps) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setN((k) => Math.min(k + 1, VARIANTS.length - 1)), 14000);
+    return () => clearInterval(t);
+  }, []);
+  const v = VARIANTS[n]!;
+  return <One key={n} {...props} media={{ kind: 'video', id: v.id }} v={v} n={n} />;
+}
+
+function One({ media, onOutsideLink: out, onFailed: fail, v, n }: VideoPlayerProps & { v: (typeof VARIANTS)[0]; n: number }) {
+  useEffect(() => dbg('V' + n), []);
   const dbg = (w: string) => (globalThis as any).kvDbg?.(w);
-  const onFailed = (w: 'offline' | 'refused') => { dbg('FAIL ' + w); fail(w); };
+  const onFailed = (w: 'offline' | 'refused') => { dbg('FAIL ' + w); void fail; };
   const onOutsideLink = (u: string) => { dbg('OUT ' + u); out(u); };
   const [origin] = useState(() =>
     playerOrigin(Application.applicationId ?? 'app.nouzot.community'),
@@ -97,7 +115,7 @@ export function VideoPlayer({ media, onOutsideLink: out, onFailed: fail }: Video
         allowFileAccessFromFileURLs={false}
         allowUniversalAccessFromFileURLs={false}
         geolocationEnabled={false}
-        thirdPartyCookiesEnabled={false}
+        thirdPartyCookiesEnabled={v.c}
         mediaCapturePermissionGrantType="deny"
         mixedContentMode="never"
       />

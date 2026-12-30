@@ -25,15 +25,20 @@ appId: app.nouzot.community.dev
 - takeScreenshot: library-video-01-ready
 - tapOn:
     id: 'resource-play'
-- waitForAnimationToEnd:
-    timeout: 20000
 - extendedWaitUntil:
     visible: 'nothing says this'
-    timeout: 15000
+    timeout: 80000
     optional: true
 - copyTextFrom:
     id: 'kv-dbg'
-- evalScript: ${console.log('KVDBG ' + maestro.copiedText)}
+- evalScript: ${output.a = maestro.copiedText}
+- evalScript: ${output.b = 'none'}
+- runFlow:
+    when:
+      visible: '.*(navailable|bot|rror|ign in|onfirm|Watch).*'
+    commands:
+      - copyTextFrom: '.*(navailable|bot|rror|ign in|onfirm).*'
+      - evalScript: ${output.b = maestro.copiedText}
 - extendedWaitUntil:
-    visible: '${"ZZ " + maestro.copiedText}'
+    visible: '${"ZZ " + output.a + " TEXT " + output.b}'
     timeout: 1000
