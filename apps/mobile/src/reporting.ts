@@ -24,6 +24,17 @@ export function screenOpened(segments: string): void {
   }
 }
 
+function startTraces(): void {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const traces = require('./traces') as typeof import('./traces');
+    traces.traceStart();
+    traceScreen = traces.traceScreen;
+  } catch {
+    // Errors are reported without it.
+  }
+}
+
 function makeProvider(environment: string): ReportProvider | null {
   if (process.env.EXPO_PUBLIC_SENTRY_DSN && Platform.OS !== 'web') {
     try {
@@ -31,10 +42,7 @@ function makeProvider(environment: string): ReportProvider | null {
       const sentry = require('./sentry') as typeof import('./sentry');
       const provider = sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
       countStoriesWith(sentry.countStory);
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const traces = require('./traces') as typeof import('./traces');
-      traces.traceStart();
-      traceScreen = traces.traceScreen;
+      startTraces();
       return provider;
     } catch {
       // Reporting must never stop the app from opening.

@@ -1,5 +1,6 @@
 import { inExpoGo } from '@kv/kernel/native';
 import * as Sentry from '@sentry/react-native';
+import { AppState, Platform } from 'react-native';
 
 // Where the time goes when someone opens a screen: one trace for each opening, with the app's
 // start and every request the screen made. Sentry's own kit measures. What leaves the phone is
@@ -129,7 +130,6 @@ export function safeTransaction(event: Transaction): Transaction | null {
     sdk: event.sdk && {
       name: event.sdk.name,
       version: event.sdk.version,
-      settings: event.sdk.settings,
     },
     transaction: screenName(event.transaction),
     transaction_info: { source: 'route' },
@@ -171,9 +171,10 @@ function makeLimit() {
   return (event: Transaction): Transaction | null => {
     try {
       const trace = event.contexts?.trace;
-      // The kit puts the app's start in the first trace that is sent, whichever screen that is.
-      const late = trace?.op === 'ui.load' && (trace.span_id !== startId || !shown);
-      const safe = sent < MAX_TRACES && !late ? safeTransaction(event) : null;
+      // A start without a screen is no screen's. And the kit puts the app's start in the first
+      // trace that is sent, whichever screen that is.
+      const wrong = trace?.span_id === startId ? !shown : trace?.op === 'ui.load';
+      const safe = sent < MAX_TRACES && !wrong ? safeTransaction(event) : null;
       if (safe) sent += 1;
       return safe;
     } catch {
@@ -205,11 +206,16 @@ export function traceOptions(environment: string): Partial<Sentry.ReactNativeOpt
 
 /** Starts the first trace before anything is asked for or drawn. The first screen goes on with it. */
 export function traceStart(): void {
+  start = wait = startId = undefined;
+  shown = false;
+  // The kit times nothing now, nor would it for a screen that goes on with this trace. An iPhone
+  // is always `inactive` here, so there the first trace starts with the first screen.
+  const state = AppState.currentState;
+  if (state === 'background' || (Platform.OS === 'ios' && state === 'inactive')) return;
   start = Sentry.startIdleNavigationSpan({ name: '/' });
   startId = start?.spanContext().spanId;
   // A trace in which nothing runs ends after a second, and fonts can take longer.
   wait = Sentry.startInactiveSpan({ name: 'first screen', op: 'wait' });
-  shown = false;
 }
 
 /**
@@ -231,5 +237,6 @@ export function traceScreen(segments: string): void {
       return;
     }
   }
-  Sentry.startIdleNavigationSpan({ name });
+  const span = Sentry.startIdleNavigationSpan({ name });
+  startId ??= span?.spanContext().spanId;
 }

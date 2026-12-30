@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { report } from '@kv/kernel';
 import { inExpoGo } from '@kv/kernel/native';
 import * as Sentry from '@sentry/react-native';
 import { router, Slot } from 'expo-router';
 import { act, renderRouter } from 'expo-router/testing-library';
 import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { startReporting } from '../src/reporting';
 import { ScreenTimer } from '../src/ScreenTimer';
@@ -16,6 +18,8 @@ import {
   safeTransaction,
   screenName,
   traceOptions,
+  traceScreen,
+  traceStart,
 } from '../src/traces';
 
 jest.mock('@sentry/react-native', () => {
@@ -431,6 +435,105 @@ describe('what the kit gathered', () => {
     for (let i = 0; i < MAX_TRACES; i++)
       expect(beforeSendTransaction?.(event(), {})).not.toBeNull();
     expect(beforeSendTransaction?.(event(), {})).toBeNull();
+  });
+});
+
+describe('the first screen', () => {
+  const state = AppState.currentState;
+  const system = Platform.OS;
+  let ended: number | undefined;
+  const fake = (id: string) => ({
+    spanContext: () => ({ spanId: id }),
+    updateName: jest.fn(),
+    end: jest.fn(),
+  });
+  let spans: ReturnType<typeof fake>[];
+  let wait: ReturnType<typeof fake>;
+  let open: jest.SpyInstance;
+  let loaded: jest.SpyInstance;
+  beforeEach(() => {
+    ended = undefined;
+    spans = [fake('1'.repeat(16)), fake('2'.repeat(16))];
+    wait = fake('3'.repeat(16));
+    let next = 0;
+    open = jest
+      .spyOn(Sentry, 'startIdleNavigationSpan')
+      .mockImplementation(() => spans[next++] as never);
+    jest.spyOn(Sentry, 'startInactiveSpan').mockImplementation(() => wait as never);
+    jest.spyOn(Sentry, 'spanToJSON').mockImplementation(() => ({ timestamp: ended }) as never);
+    loaded = jest.spyOn(Sentry, 'appLoaded').mockImplementation(() => undefined);
+    AppState.currentState = 'active';
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    AppState.currentState = state;
+    Platform.OS = system;
+  });
+  const sends = (id: string, op: string) =>
+    traceOptions('dev').beforeSendTransaction?.(
+      event({ contexts: { trace: { ...trace, op, span_id: id.repeat(16) } } }),
+      {},
+    ) !== null;
+
+  test('goes on with the trace of the start, which waits for it', () => {
+    traceStart();
+    expect(wait.end).not.toHaveBeenCalled();
+    expect(sends('1', 'navigation')).toBe(false);
+    traceScreen('(auth)/welcome');
+    expect(spans[0]!.updateName).toHaveBeenCalledWith('/welcome');
+    expect(wait.end).toHaveBeenCalledTimes(1);
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(sends('1', 'ui.load')).toBe(true);
+    traceScreen('find');
+    expect(open).toHaveBeenLastCalledWith({ name: '/find' });
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(sends('2', 'navigation')).toBe(true);
+    expect(sends('2', 'ui.load')).toBe(false);
+  });
+
+  test('has a trace of its own when that of the start is over', () => {
+    traceStart();
+    ended = 1;
+    traceScreen('welcome');
+    expect(open).toHaveBeenLastCalledWith({ name: '/welcome' });
+    expect(spans[0]!.updateName).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['ios', 'inactive'],
+    ['ios', 'background'],
+    ['android', 'background'],
+  ] as const)('starts the first trace on %s when the app opens %s', (os, before) => {
+    Platform.OS = os;
+    AppState.currentState = before;
+    traceStart();
+    expect(open).not.toHaveBeenCalled();
+    AppState.currentState = 'active';
+    traceScreen('welcome');
+    expect(open).toHaveBeenCalledWith({ name: '/welcome' });
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(sends('1', 'ui.load')).toBe(true);
+  });
+
+  test('is no matter for the native code in Expo Go, which has none', () => {
+    jest.mocked(inExpoGo).mockReturnValue(true);
+    traceStart();
+    traceScreen('welcome');
+    expect(loaded).not.toHaveBeenCalled();
+  });
+
+  test('may fail: errors are still reported', () => {
+    open.mockImplementation(() => {
+      throw new Error('no trace');
+    });
+    jest.mocked(Sentry.init).mockImplementation(() => undefined);
+    const caught = jest.spyOn(Sentry, 'captureException').mockReturnValue('');
+    // By which reporting knows that it runs in Jest, where it is off.
+    delete process.env.JEST_WORKER_ID;
+    startReporting(false);
+    report(new Error('broken'), { route: '/', module: 'app', code: 'x' });
+    expect(caught).toHaveBeenCalled();
   });
 });
 
