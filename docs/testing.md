@@ -182,7 +182,6 @@ A failed nightly run opens a GitHub issue labelled `bug` (or comments on the ope
 | `.maestro/appearance.yaml` | In Settings, choose Dark, go back to Match my phone, choose Dark again, and open the app anew: still dark. The screenshots show the colours and the phone's own bars |
 | `.maestro/article.yaml` | From News, open a story on the publisher's live page inside the app, read the comments' note, switch its language, go Back to News, and open it again in dark. It loads `https://example.com/`, so the emulator needs the internet |
 | `.maestro/library-video.yaml` | From the library, press play on a YouTube video, leave with Back, and press play again in dark. YouTube's player has to load, so the emulator needs the internet. YouTube plays nothing for a machine in a data center, so whether a video plays is checked on a phone |
-| `.maestro/library-podcast.yaml` | From the library, play a Spotify podcast past 34 seconds, leave with Back, and press play again in dark. It needs the internet |
 
 - Run them locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro` (or one file, such as `maestro test .maestro/event-rsvp.yaml`) from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
@@ -274,7 +273,7 @@ Do this one on Android too: the emulator can't show that a video plays.
 4. Play it, and press YouTube's name in the player. It opens in YouTube or the browser, not over the player.
 5. Turn on airplane mode, press Back, open it again and press its picture. It says that there is no connection. Turn airplane mode off and press the picture: it plays.
 
-**Listen to a podcast** (`.maestro/library-podcast.yaml`)
+**Listen to a podcast**
 
 Only a phone shows this. Do it on Android first.
 
