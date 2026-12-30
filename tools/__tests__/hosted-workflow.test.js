@@ -89,17 +89,35 @@ test('deploys with the CLI version that CI tests with', () => {
   expect(pinned(text)).toEqual(pinned(fs.readFileSync(path.join(dir, 'ci.yml'), 'utf8')));
 });
 
-test('no other workflow uses these environments or secrets', () => {
+/** The environments of the other workflows. */
+const ENVIRONMENTS = {
+  'owner-review.yml': ["${{ needs.look.outputs.ask == 'true' && 'owner-review' || '' }}"],
+  'random-failures.yml': [{ name: 'dev', deployment: false }],
+};
+
+test('no other workflow uses these environments or secrets, but for one address', () => {
   for (const file of fs.readdirSync(dir).filter((f) => f !== 'hosted.yml')) {
     const other = fs.readFileSync(path.join(dir, file), 'utf8');
-    const used = [...other.matchAll(/^\s+environment:(.*)$/gm)].map(([, name]) => name.trim());
-    expect(used).toEqual(
-      file === 'owner-review.yml'
-        ? ["${{ needs.look.outputs.ask == 'true' && 'owner-review' || '' }}"]
-        : [],
-    );
+    const used = Object.values(yaml.load(other).jobs).flatMap((job) => job.environment ?? []);
+    expect([file, used]).toEqual([file, ENVIRONMENTS[file] ?? []]);
     // One address to send problems to. It can't read Sentry or change anything there.
     const send = file === 'random-failures.yml' ? /secrets\.SENTRY_DSN\b/g : /(?!)/;
     expect(other.replace(send, '')).not.toMatch(/secrets\.(SUPABASE|SENTRY)_/);
   }
+});
+
+test('the look for random failures gets one secret of `dev`, in its last step, from main only', () => {
+  const other = yaml.load(fs.readFileSync(path.join(dir, 'random-failures.yml'), 'utf8'));
+  expect(Object.keys(other.jobs)).toEqual(['look']);
+  const { look } = other.jobs;
+  expect(look.if).toBe("github.ref == 'refs/heads/main'");
+  // Never for a pull request, whose code or text could ask for more.
+  expect(Object.keys(other.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  const [last, ...before] = [...look.steps].reverse();
+  expect(last).toEqual({
+    run: 'node tools/ci/random-failures.mjs',
+    env: { GH_TOKEN: '${{ github.token }}', SENTRY_DSN: '${{ secrets.SENTRY_DSN }}' },
+  });
+  // Any other way to a secret: another name, `secrets[…]`, or all of them at once.
+  expect(JSON.stringify([other.env, { ...look, steps: before }])).not.toMatch(/secrets/i);
 });

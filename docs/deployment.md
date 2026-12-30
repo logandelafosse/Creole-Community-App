@@ -118,6 +118,7 @@ Each environment has these secrets, with the values of its own Supabase project:
 | `SUPABASE_PUBLISHABLE_KEY` | The publishable key, for the check that only the `api` schema is exposed |
 | `SUPABASE_ACCESS_TOKEN` | A Supabase access token for this project only, with **Read and write** on **Edge Functions** and **Edge function secrets**, and nothing else |
 | `SENTRY_SETUP_TOKEN` | On `dev` only. A Sentry personal token with **Project** and **Organization** on Read, **Alerts** on Read & Write, and nothing else |
+| `SENTRY_DSN` | On `dev` only, and not for these jobs. The app's Sentry address, for the daily look at [tests that fail at random](testing.md#tests-that-fail-at-random). It can only send |
 
 The logs are public. They show file names, error codes, and how many problems `verify` found, and never a secret, a member's data, or which table has a problem. For the full text of a database error, see the project's Postgres logs.
 
