@@ -104,13 +104,13 @@ async function writeFromSettings(text = 'Blank feed') {
   await act(() => router.push({ pathname: '/feedback/write', params: { kind: 'problem' } }));
   await fireEvent.changeText(await screen.findByLabelText('What happened?'), text);
   await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-  return screen.findByRole('button', { name: 'Send to the team' });
+  return screen.findByRole('button', { name: 'Send publicly' });
 }
 
 test('Review sends nothing until the press, then shows Sent with the reference', async () => {
   hold('a1');
   await open('/feedback/review');
-  const send = await screen.findByRole('button', { name: 'Send to the team' });
+  const send = await screen.findByRole('button', { name: 'Send publicly' });
   await act(async () => undefined);
   expect(mockInvoke).not.toHaveBeenCalled();
   expect(mockData.size).toBe(0);
@@ -138,7 +138,7 @@ test('a visitor sends with the device id, and Sent goes back to the start', asyn
   await open('/feedback/review');
   expect(await screen.findByText('App version')).toBeTruthy();
   expect(screen.queryByText('Member code')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Send to the team' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Send publicly' }));
   expect(await screen.findByRole('button', { name: 'Back to sign-in' })).toBeTruthy();
   expect(mockInvoke.mock.calls[0]?.[1]).toMatchObject({
     signed_in: false,
@@ -216,7 +216,7 @@ describe('Edit after a send that did not go through', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
     await fireEvent.changeText(await screen.findByLabelText('What happened?'), 'Blank feed, again');
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Send to the team' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Send publicly' }));
     await screen.findByRole('header', { name: 'Thanks. The team has it.' });
     expect(mockInvoke).toHaveBeenCalledTimes(2);
     const [a, b] = keys();
@@ -232,7 +232,7 @@ describe('Edit after a send that did not go through', () => {
     // A send from Review got past admission while Write stayed open under it.
     holdFeedback('a1', { ...opened, admitted: true });
     await fireEvent.press(screen.getByRole('button', { name: 'Check before sending' }));
-    await screen.findByRole('button', { name: 'Send to the team' });
+    await screen.findByRole('button', { name: 'Send publicly' });
     expect(heldFeedback('a1')).toMatchObject({ id: opened.id, admitted: false });
     expect(heldFeedback('a1')?.key).not.toBe(opened.key);
   });

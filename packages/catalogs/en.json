@@ -802,7 +802,9 @@
       "remove": "Remove",
       "removeName": "Remove {{name}}",
       "removeTitle": "Remove {{name}} from {{group}}?",
-      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides."
+      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides.",
+      "removePhotoTitle": "Remove the photo of {{group}}?",
+      "removePhotoBody": "The group shows its initials until an organizer adds a new photo."
     },
     "directory": {
       "open": "Directory",
@@ -1428,7 +1430,8 @@
       "ideaLine": "Something you'd like the app to do",
       "reportTitle": "About a post, message or member?",
       "reportBody": "Use Report on that post or profile instead. It goes to the community's moderators, who can act on it.",
-      "seeFirst": "You'll see exactly what gets sent before it goes.",
+      "public": "What you send goes on GitHub, where everyone can read it, without your name. You'll see all of it before it goes.",
+      "security": "Found a way to see or do something that should be private? Write only that you found one, and let the team email you.",
       "tomorrow": "Available again tomorrow"
     },
     "write": {
@@ -1440,6 +1443,7 @@
       "ideaEmpty": "Write a few words about your idea.",
       "detail": "What would it help you do? (optional)",
       "hint": "Write in whatever language is easiest for you.",
+      "public": "Everyone will be able to read this. Leave out names, emails and phone numbers, yours too.",
       "invalid": "This has a character the app can't send. Remove it and try again.",
       "charsLeft": "{{count}} characters left",
       "charsOver": "{{count}} characters too many. Make it shorter to continue.",
@@ -1505,17 +1509,16 @@
       "phone": "Phone",
       "browser": "Browser",
       "notGiven": "Not given",
-      "memberCode": "Member code",
-      "memberCodeLater": "Added when you send",
-      "codeNote": "The code lets the team look into the problem. Your name, posts and messages aren't included.",
+      "publicTitle": "Everyone can read this",
+      "publicBody": "It goes on GitHub word for word, and stays there. The app doesn't add your name, your email or your phone's model. Check that you haven't named anyone, yourself included.",
+      "screenshotsNote": "Only the app team can open your screenshots.",
       "email": "Let the team email me",
       "emailNote": "Your email isn't in the feedback. If on, the team can write to your account's email, only about this.",
       "replyEmail": "Email for a reply (optional)",
       "replyPlaceholder": "you@example.com",
-      "replyNote": "Only used to answer this. You're not signed in, so no account is added.",
+      "replyNote": "Only the app team sees it, to answer this.",
       "replyInvalid": "This doesn't look like an email address. Check it, or leave it empty.",
-      "who": "Only the app team sees it. Automated tools help sort it.",
-      "send": "Send to the team",
+      "send": "Send publicly",
       "sending": "Sending…",
       "keepOpen": "Keep the app open for a moment."
     },
@@ -1537,13 +1540,15 @@
       "signIn": "Sign in",
       "invalidTitle": "This feedback can't be sent",
       "invalidBody": "Something in it can't go to the team as it is. Edit it, then check it again.",
+      "personalTitle": "This may identify someone",
+      "personalBody": "Everyone can read feedback. Yours seems to have a name, an email, a phone number, a link to a profile or a code in it. Take it out, then check it again.",
       "offTitle": "The team isn't taking feedback right now",
       "offBody": "Your feedback is saved under Your feedback in Settings.",
       "offVisitor": "Nothing was sent. Please try again another day."
     },
     "sent": {
       "heading": "Thanks. The team has it.",
-      "body": "The team reads feedback, with help from automated sorting, to find and fix problems. You'll hear back only if you let the team email you.",
+      "body": "The team reads feedback, with help from automated sorting, to find and fix problems. It's on GitHub for everyone to read, without your name. You'll hear back only if you let the team email you.",
       "reference": "Reference",
       "listed": "It's listed under Your feedback in Settings.",
       "back": "Back to settings",
@@ -1570,7 +1575,7 @@
     },
     "ask": {
       "title": "Send your saved feedback?",
-      "body": "Feedback you saved on this phone is waiting to send. You'll check it before it goes.",
+      "body": "Feedback you saved on this phone is waiting to send. Everyone will be able to read it, so check it before it goes.",
       "review": "Review",
       "notNow": "Not now"
     },

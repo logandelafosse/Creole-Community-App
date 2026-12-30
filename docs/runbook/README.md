@@ -32,7 +32,7 @@ Each row is `pass`, `warn`, `fail` or `skip`, worst first, with a number (`obser
 | `purge_overdue` | Accounts past `purge_at` and not purged | 26 h past | 48 h past | ticket | [purge-failure.md](purge-failure.md) |
 | `moderation_cases` | Open moderation cases | 12 h old | 24 h old | ticket | [moderation-queue.md](moderation-queue.md) |
 | `feedback_unsent` | Feedback items admitted but not yet filed as an issue (`feedback.submissions`, state `pending`) | 10 min old | 1 h old | ticket | [feedback.md](feedback.md) |
-| `feedback_unerased` | A deleted account's feedback issues not yet erased in the private repo (`feedback.erasures`, not done) | 26 h old | 2 days old | ticket | [feedback.md](feedback.md#erasing-feedback-when-an-account-is-deleted) |
+| `feedback_unerased` | A deleted account's feedback issues not yet erased (`feedback.erasures`, not done) | 26 h old | 2 days old | ticket | [feedback.md](feedback.md#erasing-feedback-when-an-account-is-deleted) |
 
 A run left `running` for more than `ops.stuck_run_minutes` (10), with no finished run of the same job after it, fails its check at ticket level; the next finished run clears it. A job that has never run warns (`never_ran`) until its `fail_after` has passed since its expectation row was made (`ops.expectations.created_at`), then fails. A fresh database therefore shows the recording jobs and the feeds, all still off, as `warn`.
 

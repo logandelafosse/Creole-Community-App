@@ -1,20 +1,30 @@
 // send-feedback: files a member's or a visitor's problem or idea as an issue in
-// the private feedback repo (PRD "Help and feedback" 3.6, 3.7). The database
-// admits the item (api.admit_feedback: switches, limits, the reference, the
-// member code) without ever seeing the text; the text goes from the request
-// through this function's memory to GitHub. A retry with the same idempotency
-// key finds the same row, and a retry after GitHub accepted but the record
-// failed finds the issue by its reference before making a new one.
+// the public code repo (PRD "Help and feedback" 3.6, 3.7; public since Logan's
+// choice of 2026-12-29). The database admits the item (api.admit_feedback:
+// switches, limits, the reference) without ever seeing the text; the text goes
+// from the request through this function's memory to GitHub. A retry with the
+// same idempotency key finds the same row, and a retry after GitHub accepted but
+// the record failed finds the issue by its reference before making a new one.
+//
+// Everyone can read the issue, so nothing in it says who sent it. The words go
+// as written or not at all: a text that identifies someone who uses the app is
+// refused before anything is admitted (identity.ts), and so is a request without
+// `public_ok`, from an app that still told its user "only the team sees it".
 //
 // Without the GitHub App secrets the answer is `not_configured` and nothing is
 // admitted. Logs carry ids and codes only: never the text, an email address,
 // a device id, an IP, the key or the reference.
 
-import type { Caller } from '../_shared/caller.ts';
-import { type IssueDraft, matchesReference, titleStart } from '../_shared/github.ts';
+import {
+  FEEDBACK_LABEL,
+  type IssueDraft,
+  matchesReference,
+  titleStart,
+} from '../_shared/github.ts';
 import type { Logger } from '../_shared/log.ts';
 import { err, ok, type Result } from '../_shared/result.ts';
 import type { FunctionSpec } from '../_shared/serve.ts';
+import { identifies, type Names, NO_NAMES } from './identity.ts';
 
 export type { IssueDraft };
 // The reference match lives in _shared/github.ts, since feedback-erase uses it too.
@@ -38,7 +48,6 @@ export const AREAS = {
 export type Area = keyof typeof AREAS;
 
 const PLATFORMS = ['ios', 'android', 'web'] as const;
-const UI_LANGUAGES = ['en', 'fr', 'lou', 'es'] as const;
 
 /** Fixed upper bounds; the configured text limit (feedback.max_text_chars) is checked in handle. */
 export const MAX_TEXT_BOUND = 10_000;
@@ -60,10 +69,12 @@ export interface FeedbackInput {
     build: string;
     variant: string;
     platform: (typeof PLATFORMS)[number];
-    uiLanguage: (typeof UI_LANGUAGES)[number];
   };
-  /** Problems only. */
-  device: { model: string; os: string } | null;
+  /**
+   * Problems only: the system version, and on web the browser. Never a phone's
+   * model: among a few testers it says whose phone it is.
+   */
+  device: { browser: string | null; os: string } | null;
   /** Ignored for a visitor. */
   allowEmail: boolean;
   /** Visitors only. */
@@ -95,8 +106,6 @@ export interface Admitted {
   reference: string;
   state: 'pending' | 'sent';
   firstTry: boolean;
-  /** A member's problem only, while feedback.attach_member_code is on. */
-  memberCode: string | null;
   createdAt: string;
 }
 
@@ -105,6 +114,8 @@ export interface SendFeedbackAdapter {
   configured: boolean;
   /** feedback.max_text_chars, through api.feedback_settings. */
   maxTextChars(): Promise<Result<number>>;
+  /** The member's own name and the other members' (api.feedback_names), to look for in the text. */
+  names(account: string): Promise<Result<Names>>;
   /** A visitor's device and IP hashes; not_configured without the IP salt. */
   visitorHashes(deviceId: string): Promise<Result<{ device: string; ip: string }>>;
   admit(request: AdmitRequest): Promise<Result<Admitted>>;
@@ -151,6 +162,9 @@ function nullable<T>(v: unknown, read: (v: unknown) => T | undefined): T | null 
 
 export function parse(body: unknown): Result<FeedbackInput> {
   if (!isObj(body) || !isObj(body.app)) return err('invalid');
+  // An app from before feedback was public promised that only the team would
+  // read it. It says "The team isn't taking feedback right now" to this code.
+  if (body.public_ok !== true) return err('feedback_off');
   const { app } = body;
   const key = body.idempotency_key;
   const text = words(body.text);
@@ -163,9 +177,9 @@ export function parse(body: unknown): Result<FeedbackInput> {
   );
   const device = nullable(body.device, (v) => {
     if (!isObj(v)) return undefined;
-    const model = short(v.model, 60);
+    const browser = nullable(v.browser, (b) => short(b, 60));
     const os = short(v.os, 40);
-    return model && os ? { model, os } : undefined;
+    return os && browser !== undefined ? { browser, os } : undefined;
   });
   const reply = nullable(body.reply_email, (v) =>
     typeof v === 'string' && v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)
@@ -193,7 +207,6 @@ export function parse(body: unknown): Result<FeedbackInput> {
     !build ||
     !variant ||
     !oneOf(PLATFORMS, app.platform) ||
-    !oneOf(UI_LANGUAGES, app.ui_language) ||
     device === undefined ||
     typeof body.allow_email !== 'boolean' ||
     reply === undefined ||
@@ -210,12 +223,15 @@ export function parse(body: unknown): Result<FeedbackInput> {
     signedIn: body.signed_in,
     kind: body.kind,
     text,
-    // An idea's detail only; the phone only for a problem (ideas carry the app version alone).
+    // An idea's detail only; the system only for a problem (ideas carry the app version alone).
     detail: idea ? detailText : null,
     area,
     crash: body.crash,
-    app: { version, build, variant, platform: app.platform, uiLanguage: app.ui_language },
-    device: idea ? null : device,
+    app: { version, build, variant, platform: app.platform },
+    device:
+      idea || !device
+        ? null
+        : { ...device, browser: app.platform === 'web' ? device.browser : null },
     allowEmail: body.allow_email,
     replyEmail: reply,
     deviceId,
@@ -229,21 +245,16 @@ export function issueTitle(input: FeedbackInput, reference: string): string {
   return `${titleStart(reference)} ${input.kind}${input.area ? ` · ${input.area}` : ''}`;
 }
 
-const emailOk = (input: FeedbackInput, caller: Caller) =>
-  caller.kind === 'visitor' ? input.replyEmail !== null : input.allowEmail;
-
-export function issueLabels(input: FeedbackInput, caller: Caller): string[] {
+export function issueLabels(input: FeedbackInput): string[] {
   const problem = input.kind === 'problem';
   return [
-    'feedback',
+    FEEDBACK_LABEL,
     'needs-triage',
     `kind:${input.kind}`,
     ...(input.area ? [`area:${input.area}`] : []),
     ...(problem ? [`platform:${input.app.platform}`] : []),
     ...(input.crash ? ['crash'] : []),
-    ...(caller.kind === 'visitor' ? ['signed-out'] : []),
     ...(input.screenshots.length > 0 ? ['has-screenshots'] : []),
-    ...(emailOk(input, caller) ? ['email-ok'] : []),
   ];
 }
 
@@ -268,51 +279,37 @@ function fenced(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
-/** The time to the second in UTC; the database's own text if it is not a time. */
-function received(createdAt: string): string {
-  const at = Date.parse(createdAt);
-  return Number.isNaN(at) ? plain(createdAt) : new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-export function issueBody(input: FeedbackInput, admitted: Admitted, caller: Caller): string {
+/**
+ * Everything here is public. The app's lines are what the review screen shows
+ * under "Added for you" (packages/feedback/src/review.ts; a test compares
+ * them), the reference and the number of screenshots. Who sent it, the time, the
+ * app language and the email choice stay out: the reference finds them in the
+ * database (docs/runbook/feedback.md). Only members can send screenshots, so a
+ * count of them does say that a member wrote it.
+ */
+export function issueBody(input: FeedbackInput, reference: string): string {
   const problem = input.kind === 'problem';
-  const visitor = caller.kind === 'visitor';
   const { app, device } = input;
-  const lines = ['### What the member wrote', fenced(input.text)];
+  const lines = ['### What the person wrote', fenced(input.text)];
   if (input.detail) lines.push('### What it would help them do', fenced(input.detail));
   lines.push(
     '### Added by the app',
-    `- Reference: ${plain(admitted.reference)}`,
+    `- Reference: ${plain(reference)}`,
     `- Type: ${problem ? "Something isn't working" : 'An idea'}`,
     `- Where: ${input.area ? AREAS[input.area] : 'not chosen'}`,
     `- App version: ${span(app.version)} (build ${span(app.build)}), ${span(app.variant)}`,
   );
   if (problem) {
-    const code = visitor
-      ? 'signed out'
-      : admitted.memberCode
-        ? plain(admitted.memberCode)
-        : 'not attached';
-    lines.push(
-      `- Phone: ${device ? `${span(device.model)}, ${span(device.os)}` : 'not given'}`,
-      `- App language: ${app.uiLanguage}`,
-      `- Member code: ${code}`,
-    );
+    const system = device
+      ? [device.browser, device.os].flatMap((v) => (v ? [span(v)] : [])).join(', ')
+      : 'not given';
+    lines.push(`- ${app.platform === 'web' ? 'Browser' : 'Phone'}: ${system}`);
   }
-  const email = visitor
-    ? input.replyEmail
-      ? 'address given'
-      : 'not allowed'
-    : input.allowEmail
-      ? 'allowed'
-      : 'not allowed';
-  lines.push(`- Email follow-up: ${email}`);
   if (input.screenshots.length > 0) {
-    lines.push(`- Screenshots: ${input.screenshots.length} (private storage; see the runbook)`);
+    lines.push(`- Screenshots: ${input.screenshots.length}, which only the team can open`);
   }
   if (input.crash) lines.push('- Crash exception: yes');
-  lines.push(`- Received: ${received(admitted.createdAt)}`, '');
-  return lines.join('\n');
+  return [...lines, ''].join('\n');
 }
 
 // handle ----------------------------------------------------------------------------------
@@ -321,7 +318,6 @@ export function issueBody(input: FeedbackInput, admitted: Admitted, caller: Call
 async function file(
   input: FeedbackInput,
   a: SendFeedbackAdapter,
-  caller: Caller,
   item: Admitted,
 ): Promise<Result<{ issue: number; found: boolean }>> {
   if (!item.firstTry) {
@@ -331,8 +327,8 @@ async function file(
   }
   const made = await a.createIssue({
     title: issueTitle(input, item.reference),
-    body: issueBody(input, item, caller),
-    labels: issueLabels(input, caller),
+    body: issueBody(input, item.reference),
+    labels: issueLabels(input),
   });
   return made.ok ? ok({ issue: made.value, found: false }) : made;
 }
@@ -360,6 +356,15 @@ export const spec: FunctionSpec<FeedbackInput, { reference: string }, SendFeedba
     if (!max.ok) return err(max.code);
     if (chars(input.text) > max.value || (input.detail && chars(input.detail) > max.value)) {
       return err('invalid');
+    }
+
+    // A visitor's text is checked for ways to reach a person, not for members'
+    // names: the answer would tell anyone at all who is a member.
+    const names = caller.kind === 'member' ? await a.names(caller.accountId) : ok(NO_NAMES);
+    if (!names.ok) return err(names.code);
+    if ([input.text, input.detail ?? ''].some((words) => identifies(words, names.value))) {
+      a.log('info', 'feedback_personal', { caller: caller.kind });
+      return err('personal_details');
     }
 
     let hashes: { device: string; ip: string } | null = null;
@@ -399,7 +404,7 @@ export const spec: FunctionSpec<FeedbackInput, { reference: string }, SendFeedba
       return ok(reference);
     }
 
-    const filed = await file(input, a, caller, item);
+    const filed = await file(input, a, item);
     if (!filed.ok) {
       a.log(filed.code === 'provider_config' ? 'error' : 'warn', 'feedback_github_failed', {
         code: filed.code,

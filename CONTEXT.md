@@ -200,9 +200,9 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
 
 ## Help and feedback
 
-- **Feedback**: A problem or an idea that a member or a visitor sends to the app team from Help and feedback. It is filed as an issue in a private repo; its text is never stored in the app's database.
+- **Feedback**: A problem or an idea that a member or a visitor sends to the app team from Help and feedback. It becomes a public issue in this repo, in the sender's words and with nothing that says who sent it. Its text is never stored in the app's database.
   - Not: A report. A report flags content or a member for moderators; feedback is about the app itself.
 - **Reference**: The code (`XXX-XXX`) a feedback item gets when the team receives it. The sender sees it and can quote it.
   - Not: The issue number. A reference gives no count of feedback away and opens nothing in the app.
-- **Member code**: A short code (`M-` and five characters), one per account, that tells the team which feedback items came from the same member without naming the account.
+- **Member code**: A short code (`M-` and five characters), one per account, that told the team which feedback items came from the same member. Off since feedback is public: a code would tie one person's issues together.
   - Not: An account ID or a reference. It names a member, not an item.

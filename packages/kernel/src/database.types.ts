@@ -183,6 +183,9 @@ export type Database = {
 "feedback_member_code":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"feedback_names":
+{ Args: { "account": string }; Returns: Json
+                           },
 "feedback_quota":
 { Args: Record<PropertyKey, never>; Returns: {
               "crash_left": number,"daily_limit": number,"resets_at": string,"used": number
@@ -642,6 +645,9 @@ export type Database = {
                            },
 "set_going":
 { Args: { "event": string,"going": boolean }; Returns: number
+                           },
+"set_group_photo":
+{ Args: { "group": string,"photo"?: string }; Returns: undefined
                            },
 "set_message_policy":
 { Args: { "policy": string }; Returns: undefined

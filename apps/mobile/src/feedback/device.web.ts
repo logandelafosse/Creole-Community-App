@@ -24,11 +24,11 @@ function system(ua: string): string | null {
 
 export function phoneDetails(
   ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
-): { model: string; os: string } | null {
+): { browser: string; os: string } | null {
   const os = system(ua);
   for (const [name, pattern] of BROWSERS) {
     const m = pattern.exec(ua);
-    if (m && os) return { model: `${name} ${m[1]}`, os };
+    if (m && os) return { browser: `${name} ${m[1]}`, os };
   }
   return null;
 }

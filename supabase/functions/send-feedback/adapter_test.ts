@@ -189,6 +189,30 @@ Deno.test('the text limit is read from api.feedback_settings', async () => {
   }
 });
 
+Deno.test(
+  "names come from api.feedback_names; anything unreadable is an error, not 'no names'",
+  async () => {
+    const account = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+    const names = { own: 'Marguerite Thibodeaux', others: ['Odile Fontenot'] };
+    const t = adapter({}, { feedback_names: { data: names, error: null } });
+    assertEquals(await t.a.names(account), ok(names));
+    assertEquals(t.calls, [['feedback_names', { account }]]);
+    const none = adapter({}, { feedback_names: { data: { own: null, others: [] }, error: null } });
+    assertEquals(await none.a.names(account), ok({ own: null, others: [] }));
+    for (const data of [
+      null,
+      [],
+      {},
+      { own: null },
+      { own: 7, others: [] },
+      { own: 'x', others: [1] },
+    ]) {
+      const bad = adapter({}, { feedback_names: { data, error: null } });
+      assertEquals(await bad.a.names(account), err('unknown'));
+    }
+  },
+);
+
 const request: AdmitRequest = {
   key: IDEM,
   account: null,
@@ -208,7 +232,6 @@ Deno.test('admit sends every argument, nulls included, and reads the answer', as
     reference: '7KQ-4M2',
     state: 'pending',
     first_try: true,
-    member_code: null,
     created_at: '2026-12-23T15:04:05.123+00:00',
   };
   const t = adapter({}, { admit_feedback: { data: answer, error: null } });
@@ -219,7 +242,6 @@ Deno.test('admit sends every argument, nulls included, and reads the answer', as
       reference: '7KQ-4M2',
       state: 'pending',
       firstTry: true,
-      memberCode: null,
       createdAt: '2026-12-23T15:04:05.123+00:00',
     }),
   );

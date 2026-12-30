@@ -1,6 +1,6 @@
 // Asks, once each time the app comes to the foreground, whether to review
 // feedback saved on this phone (US-FB-12). It only asks: Review opens the
-// history, and an item goes out only on "Send to the team" in Review. There is
+// history, and an item goes out only on "Send publicly" in Review. There is
 // no connectivity library, so it asks only after a request made on this
 // foreground has worked: the member's daily quota, which also says whether a
 // send could go today. Nothing is read while nothing waits.

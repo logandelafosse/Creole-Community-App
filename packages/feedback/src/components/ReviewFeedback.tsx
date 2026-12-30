@@ -26,7 +26,6 @@ import {
   type Screenshot,
   type WaitingItem,
 } from '../item';
-import { useFeedbackMemberCode, useFeedbackSettings } from '../hooks';
 import { buildReview, type ReviewRow } from '../review';
 import type { ScreenshotUpload } from '../screenshots';
 import { afterSend, type SendTimer } from '../send';
@@ -68,8 +67,8 @@ export type ReviewFeedbackProps = {
 };
 
 /**
- * "Check before you send" (US-FB-06, US-FB-07): what the member wrote and
- * every line the app adds. Only the press of "Send to the team", or of "Try
+ * "Check before you send" (US-FB-06, US-FB-07): first that everyone can read it, then
+ * what the member wrote and every line the app adds. Only the press of "Send publicly", or of "Try
  * again" after a send that did not go through, sends. A send that ends any
  * other way than Sent shows its own state (US-FB-08 to US-FB-11).
  */
@@ -98,26 +97,7 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   const busy = useRef(false);
   const alert = useRef<ComponentRef<typeof View>>(null);
   const member = env.signedIn;
-  // A member's problem lists their code (US-FB-06): the one the server attaches,
-  // read from it. Until read, or when the read fails, the row says it is added
-  // when sent. With member codes off (the setting, or no code read) no row.
-  const wantsCode = member && props.item.kind === 'problem';
-  // A read that failed is read again on the next press of Send or Try again.
-  const [codeAttempt, setCodeAttempt] = useState(0);
-  const codeRead = useFeedbackMemberCode(wantsCode ? client : null, owner.account, codeAttempt);
-  const settings = useFeedbackSettings(wantsCode ? client : null, owner.account);
-  const codeOff =
-    settings?.attachMemberCode === false || (codeRead.state === 'read' && codeRead.code === null);
-  const shown: FeedbackEnv = {
-    ...env,
-    memberCode: codeRead.state === 'read' ? codeRead.code : null,
-  };
-  const rows = buildReview(props.item, shown).filter(
-    // Every value the phone sends is listed, a visitor's app language too. A
-    // visitor's member-code line in the issue only says "signed out" and
-    // carries nothing about them, so it is not listed.
-    (r) => r.row !== 'memberCode' || (member && !codeOff),
-  );
+  const rows = buildReview(props.item, env);
   // The alert takes focus each time a send ends that way, as Sent's heading does.
   useEffect(() => {
     if (failed) moveFocus(alert.current);
@@ -132,7 +112,6 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
       return;
     }
     busy.current = true;
-    if (codeRead.state === 'failed') setCodeAttempt((n) => n + 1);
     props.onSendStart?.();
     setSending(true);
     setGone(false);
@@ -172,7 +151,8 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
         void gate.latest(
           'quota',
           () => getFeedbackQuota(client),
-          (q) => setUsed(q.ok ? q.value.used : null),
+          // Below the limit, it was the day's checks that ran out: no number to give.
+          (q) => setUsed(q.ok && q.value.atLimit ? q.value.used : null),
         );
       }
     };
@@ -188,6 +168,22 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
   // What was written and everything the app adds, before a send ends badly.
   const review = (
     <>
+      <View className="rounded-row bg-accent-soft dark:bg-accent-soft-dark flex-row gap-3 p-4">
+        <Ionicons
+          name="globe-outline"
+          size={22}
+          color={color('foreground', scheme)}
+          {...decorative}
+        />
+        <View className="flex-1 gap-1">
+          <Text variant="label" accessibilityRole="header">
+            <Term k="feedback.review.publicTitle" />
+          </Text>
+          <Text variant="caption">
+            <Term k="feedback.review.publicBody" />
+          </Text>
+        </View>
+      </View>
       <Card className="gap-2">
         <View className="flex-row items-center justify-between">
           <Text variant="title" accessibilityRole="header">
@@ -229,6 +225,11 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
             ))}
           </View>
         ) : null}
+        {shots.length > 0 ? (
+          <Text variant="caption" tone="muted">
+            <Term k="feedback.review.screenshotsNote" />
+          </Text>
+        ) : null}
         {gone ? (
           <Text variant="caption" tone="destructive" accessibilityRole="alert">
             <Term k="feedback.screenshots.gone" />
@@ -244,11 +245,6 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
             <Row key={r.row} row={r} />
           ))}
         </View>
-        {rows.some((r) => r.row === 'memberCode') ? (
-          <Text variant="caption" tone="muted">
-            <Term k="feedback.review.codeNote" />
-          </Text>
-        ) : null}
       </Card>
       {member ? null : (
         <View className="gap-2">
@@ -288,17 +284,6 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
           </Text>
         </Card>
       ) : null}
-      <View className="mx-1 flex-row items-start gap-2">
-        <Ionicons
-          name="lock-closed-outline"
-          size={18}
-          color={color('muted-foreground', scheme)}
-          {...decorative}
-        />
-        <Text variant="caption" tone="muted" className="flex-1">
-          <Term k="feedback.review.who" />
-        </Text>
-      </View>
     </>
   );
 
@@ -400,12 +385,10 @@ function Row({ row }: { row: ReviewRow }) {
       case 'phone':
         return [
           t(row.web ? 'feedback.review.browser' : 'feedback.review.phone'),
-          row.device ? `${row.device.model}, ${row.device.os}` : t('feedback.review.notGiven'),
+          row.device
+            ? [row.device.browser, row.device.os].filter(Boolean).join(', ')
+            : t('feedback.review.notGiven'),
         ];
-      case 'appLanguage':
-        return [t('language.label'), t(`language.${row.language}`)];
-      case 'memberCode':
-        return [t('feedback.review.memberCode'), row.code ?? t('feedback.review.memberCodeLater')];
     }
   })();
   return (

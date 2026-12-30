@@ -195,22 +195,24 @@ Many of the library's resources are videos on YouTube. A member can play them wi
 - **Data exchanged:** nothing until a member presses play, apart from the picture, which comes from YouTube. Then the member's device loads YouTube's player, which gets the app's ID as the address it plays on (`https://app.nouzot.community`). YouTube requires that address, and refuses to play without it (error 153). In Expo Go, it's Expo Go's own ID. We send no name or account, and record nothing.
 - **Code:** `packages/library/src/youtube.ts` says which links can play. `apps/mobile/src/library/VideoPlayer.tsx` is the player on phones, and `VideoPlayer.web.tsx` is the one on the web.
 - **Settings:** none.
-- **Status:** built. Nobody has seen a video play on a phone yet. The emulator can't show it, because YouTube plays nothing for a machine in a data center.
+- **Status:** built. A video played on a real Android phone, in Expo Go, on Dec 29, 2026. The emulator can't show it, because YouTube plays nothing for a machine in a data center.
 
 The owner of a video can keep it from playing outside YouTube. The app then says so, and **Open on YouTube** opens it there. A playlist skips such a video. To follow [YouTube's rules for players](https://developers.google.com/youtube/terms/required-minimum-functionality), don't draw anything over the player, make it smaller than 200 by 200 points, or let it play in the background.
 
 ## GitHub for feedback
 
-Members and visitors can send a problem or an idea from the app. The `send-feedback` function files each one as an issue in a private GitHub repository. This public repository never receives feedback from the app.
+Members and visitors can send a problem or an idea from the app. The `send-feedback` function files each one as an issue in this public repository, in the person's own words, with nothing that says who sent it. The app says that everyone can read it before the person sends.
+
+If the text seems to identify someone who uses the app, the function refuses it and the person takes that part out. It looks for email addresses, phone numbers, @names, links to social profiles, the app's own codes and IDs, the sender's name, and the full names of other members. It can miss a first name or a description. For what it checks, see `supabase/functions/send-feedback/identity.ts`.
 
 - **Service:** the GitHub API, through a GitHub App that can only read and write issues in that one repository.
-- **Data it receives:** what the person wrote, the area of the app, the app version, whether they allow a follow-up email, and how many screenshots they sent. A problem report also includes the platform, phone model, system version, and app language, and, for a member, a short code that stands for them. The app doesn't add a name, an email address, or an account ID, but the person's own text might contain them.
-- **Data that stays in Supabase:** the screenshots, and a record of each item without its text. For a visitor, the record has a hashed device ID, a hashed IP address, and, for 90 days, a reply email address if they gave one.
+- **Data it receives:** what the person wrote, the area of the app, a reference, the app version, and how many screenshots they sent. A problem report also includes the platform and the system version, and in a browser, the browser's name. It never includes a name, an email address, an account ID, or the phone's model. It doesn't say whether the sender is a member, but only members can send screenshots, so a screenshot count shows one.
+- **Data that stays in Supabase:** the screenshots, whether the person allows a follow-up email, and a record of each item without its text. For a visitor, the record has a hashed device ID, a hashed IP address, and, for 90 days, a reply email address if they gave one.
 - **Code:** `packages/feedback/` for the client. `supabase/functions/send-feedback/`, `supabase/functions/feedback-erase/`, and `supabase/functions/_shared/github.ts` for the server.
-- **Settings:** the function secrets `KV_FEEDBACK_GITHUB_APP_ID`, `KV_FEEDBACK_GITHUB_INSTALLATION_ID`, `KV_FEEDBACK_GITHUB_PRIVATE_KEY`, `KV_FEEDBACK_REPO`, and `KV_FEEDBACK_IP_SALT`. See [Turning on feedback](agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
+- **Settings:** the function secrets `KV_FEEDBACK_GITHUB_APP_ID`, `KV_FEEDBACK_GITHUB_INSTALLATION_ID`, `KV_FEEDBACK_GITHUB_PRIVATE_KEY`, `KV_FEEDBACK_PUBLIC_REPO`, and `KV_FEEDBACK_IP_SALT`. See [Turning on feedback](agents/session-facts.md#turning-on-feedback-needs-logan-not-done-yet).
 - **Status:** built, not turned on.
 
-When a member's account is erased, the `feedback-erase` function replaces the text of that member's issues, and then closes and locks them. GitHub keeps the earlier text in each issue's edit history, so a person must delete those revisions or the issue. Feedback from visitors isn't tied to an account, so deleting an account doesn't erase it.
+When a member's account is erased, the `feedback-erase` function replaces the text of that member's issues, and then closes and locks them. GitHub keeps the earlier text in each issue's edit history, where everyone can still read it, so a person must delete the issue or those revisions. Feedback from visitors isn't tied to an account, so deleting an account doesn't erase it.
 
 For how the flow works day to day, see the [feedback runbook](runbook/feedback.md).
 

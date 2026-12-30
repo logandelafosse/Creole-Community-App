@@ -108,7 +108,10 @@ export function ChooseFeedback({ onChoose, onBack, limit = null }: ChooseFeedbac
             </View>
           </View>
           <Text variant="caption" tone="muted" className="mx-1 mt-1">
-            <Term k="feedback.choose.seeFirst" />
+            <Term k="feedback.choose.public" />
+          </Text>
+          <Text variant="caption" tone="muted" className="mx-1">
+            <Term k="feedback.choose.security" />
           </Text>
         </>
       )}

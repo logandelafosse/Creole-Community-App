@@ -37,35 +37,36 @@ afterAll(() => {
   config.extra = saved.extra;
 });
 
-test('the app details: version, build number, variant, platform and UI language', () => {
-  expect(appDetails('fr')).toEqual({
+test('the app details: version, build number, variant and platform', () => {
+  expect(appDetails()).toEqual({
     version: '1.0.0',
     build: '42',
     variant: 'prod',
     platform: 'ios',
-    uiLanguage: 'fr',
   });
 });
 
 test('in Expo Go the build reads "Expo Go"', () => {
   jest.mocked(isRunningInExpoGo).mockReturnValue(true);
-  expect(appDetails('en').build).toBe('Expo Go');
+  expect(appDetails().build).toBe('Expo Go');
   jest.mocked(isRunningInExpoGo).mockReturnValue(false);
 });
 
-test('a member has no device id and no member code yet; a visitor has the device id', () => {
-  const member = feedbackEnv('en', true, null);
-  expect(member).toMatchObject({ signedIn: true, deviceId: null, memberCode: null });
+test('a member has no device id; a visitor has the device id', () => {
+  const member = feedbackEnv(true, null);
+  expect(member).toMatchObject({ signedIn: true, deviceId: null });
   // The system is named by the app: on Android osName can be a build fingerprint.
-  expect(member.device).toEqual({ model: 'Pixel 8', os: 'iOS 15' });
-  const visitor = feedbackEnv('en', false, 'd1');
-  expect(visitor).toMatchObject({ signedIn: false, deviceId: 'd1', memberCode: null });
+  expect(member.device).toEqual({ browser: null, os: 'iOS 15' });
+  const visitor = feedbackEnv(false, 'd1');
+  expect(visitor).toMatchObject({ signedIn: false, deviceId: 'd1' });
 });
 
-test("never the phone's own name, which can hold a person's name", () => {
+test("never the phone's own name, which can hold a person's name, nor its model", () => {
   const before = Constants.deviceName;
   Object.defineProperty(Constants, 'deviceName', { value: "Logan's phone", configurable: true });
-  expect(JSON.stringify(feedbackEnv('en', true, null))).not.toContain('Logan');
+  const sent = JSON.stringify(feedbackEnv(true, null));
+  expect(sent).not.toContain('Logan');
+  expect(sent).not.toContain('Pixel');
   Object.defineProperty(Constants, 'deviceName', { value: before, configurable: true });
 });
 
@@ -94,7 +95,7 @@ describe('useFeedbackSession', () => {
     expect(result.current).toMatchObject({
       account: 'a1',
       owner: { account: 'a1' },
-      env: { signedIn: true, deviceId: null, memberCode: null },
+      env: { signedIn: true, deviceId: null },
     });
   });
 
@@ -123,23 +124,23 @@ describe('the browser on web, from its user agent', () => {
   test.each([
     [
       'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
-      { model: 'Firefox 133', os: 'Linux' },
+      { browser: 'Firefox 133', os: 'Linux' },
     ],
     [
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
-      { model: 'Edge 131', os: 'Windows' },
+      { browser: 'Edge 131', os: 'Windows' },
     ],
     [
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1',
-      { model: 'Safari 17', os: 'iOS 17.2' },
+      { browser: 'Safari 17', os: 'iOS 17.2' },
     ],
     [
       'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-      { model: 'Chrome 131', os: 'Android 15' },
+      { browser: 'Chrome 131', os: 'Android 15' },
     ],
     [
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
-      { model: 'Safari 18', os: 'macOS' },
+      { browser: 'Safari 18', os: 'macOS' },
     ],
   ])('%s', (ua, details) => {
     expect(browserDetails(ua)).toEqual(details);

@@ -21,7 +21,6 @@ export type {
   SavedWhy,
   Screenshot,
   SentItem,
-  UiLanguage,
   WaitingItem,
 } from './item';
 export {
@@ -34,15 +33,13 @@ export {
 } from './store';
 export type { FeedbackOwner, FeedbackStore } from './store';
 export { DEVICE_ID_KEY, getDeviceId } from './device';
-export { getFeedbackMemberCode, getFeedbackQuota, getFeedbackSettings } from './server';
+export { getFeedbackQuota, getFeedbackSettings } from './server';
 export {
   DEFAULT_MAX_TEXT_CHARS,
   useFeedbackItems,
-  useFeedbackMemberCode,
   useFeedbackQuota,
   useFeedbackSettings,
 } from './hooks';
-export type { MemberCodeRead } from './hooks';
 export type { FeedbackQuota, FeedbackSettings } from './server';
 export {
   afterSend,

@@ -23,7 +23,8 @@ export function initials(name: string): string {
 // One accessible image named after the person. The initials are decorative:
 // screen readers read the name instead.
 export function Avatar({ name, uri, size = 'md', className }: AvatarProps) {
-  const [failed, setFailed] = useState(false);
+  // The address that failed, so a new photo in the same place is tried.
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <View
       accessible
@@ -35,10 +36,10 @@ export function Avatar({ name, uri, size = 'md', className }: AvatarProps) {
         className,
       )}
     >
-      {uri && !failed ? (
+      {uri && uri !== failed ? (
         <Image
           source={{ uri }}
-          onError={() => setFailed(true)}
+          onError={() => setFailed(uri)}
           className="h-full w-full"
           accessibilityIgnoresInvertColors
         />

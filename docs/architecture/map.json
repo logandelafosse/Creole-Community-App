@@ -8,7 +8,7 @@
     "kv-delete-account": "Erases accounts whose waiting period is over",
     "kv-dispatch-events": "Delivers what happened to notifications, screening and pushes",
     "kv-events-reminders": "Reminds people of events that start soon",
-    "kv-feedback-erase": "Erases a deleted account's feedback from the private repository",
+    "kv-feedback-erase": "Erases a deleted account's feedback from its public issues",
     "kv-feedback-prune": "Deletes feedback details that are past their time",
     "kv-health-watch": "Reads the health checks, and raises an alert when one fails",
     "kv-identity-cleanup-pending": "Removes sign-ups that nobody finished",

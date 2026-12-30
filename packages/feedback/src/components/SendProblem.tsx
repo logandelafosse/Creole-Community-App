@@ -20,6 +20,7 @@ const LOOK: Record<Failed, Look> = {
   limit: { tone: 'accent', icon: 'time-outline' },
   signedOut: { tone: 'info', icon: 'person-outline' },
   invalid: { tone: 'bad', icon: 'alert-circle-outline' },
+  personal: { tone: 'accent', icon: 'eye-outline' },
   off: { tone: 'info', icon: 'pause-circle-outline' },
 };
 
@@ -57,6 +58,8 @@ function copy(state: Failed, member: boolean, used: number | null): [TermRef, Te
       return [term('feedback.state.signedOutTitle'), term('feedback.state.signedOutBody')];
     case 'invalid':
       return [term('feedback.state.invalidTitle'), term('feedback.state.invalidBody')];
+    case 'personal':
+      return [term('feedback.state.personalTitle'), term('feedback.state.personalBody')];
     case 'off':
       return [
         term('feedback.state.offTitle'),
@@ -146,6 +149,7 @@ export function SendProblemActions(props: SendProblemActionsProps) {
     limit: okayThenHistory,
     signedOut: [{ label: term('feedback.state.signIn'), onPress: props.onSignIn }],
     invalid: [{ label: term('feedback.review.edit'), onPress: props.onEdit }, later],
+    personal: [{ label: term('feedback.review.edit'), onPress: props.onEdit }, later],
     off: okayThenHistory,
   };
   return (

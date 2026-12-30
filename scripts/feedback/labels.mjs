@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Creates the labels send-feedback puts on issues in the private feedback repo
+// Creates the labels send-feedback puts on its issues, in the repo that gets them
 // (FB14; PRD 3.7, owner setup step 3).
 //
 //   node scripts/feedback/labels.mjs --repo <owner/name> [--dry-run]
@@ -7,21 +7,12 @@
 // Runs `gh label create <name> --repo <owner/name> --color ... --description
 // ... --force` for each label in LABELS (tools/feedback/feedback-lib.mjs), so a
 // second run updates them instead of failing. Needs the GitHub CLI signed in
-// as an account that can write to that repo. The repo has no default and is
-// never written into this repo; the script refuses the public code repo, any
-// repo a remote of this checkout points at (any host), and runs nothing when
-// it can't read the remotes.
+// as an account that can write to that repo, which has no default.
 // --dry-run prints the commands and runs none.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  codeRepoRefusal,
-  labelCommands,
-  parseLabelsArgs,
-} from '../../tools/feedback/feedback-lib.mjs';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { labelCommands, parseLabelsArgs } from '../../tools/feedback/feedback-lib.mjs';
 
 const quote = (arg) => (/^[\w:./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
 
@@ -29,12 +20,6 @@ function main() {
   const opts = parseLabelsArgs(process.argv.slice(2));
   if (opts.error) {
     console.error(opts.error);
-    process.exit(1);
-  }
-  const remotes = spawnSync('git', ['remote', '-v'], { cwd: root, encoding: 'utf8' });
-  const refusal = codeRepoRefusal(opts.repo, remotes.status === 0 ? remotes.stdout : '');
-  if (refusal) {
-    console.error(refusal);
     process.exit(1);
   }
   const commands = labelCommands(opts.repo);
