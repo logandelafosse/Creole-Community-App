@@ -1845,6 +1845,22 @@
       "languages": ["louisiana_french"]
     },
     {
+      "external_id": "pd-polyglot-kinda",
+      "title": "Polyglot…Kinda",
+      "type": "learning",
+      "url": "https://open.spotify.com/show/0WIGZpglaejGT9o5mv0nCj",
+      "description": "Podcast by Jeaux Mayo of Yod University on learning languages, in English and Kouri-Vini",
+      "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "pd-ki-nou-ye",
+      "title": "Ki Nou Yê",
+      "type": "learning",
+      "url": "https://open.spotify.com/show/7AE8J1XDKV7k1Gq8uXV3Sn",
+      "description": "Podcast in Kouri-Vini hosted by Taalib Pierre-Auguste and Tégo Holmes",
+      "languages": ["kouri_vini"]
+    },
+    {
       "external_id": "pr-en-francais",
       "title": "En Français",
       "type": "video",
