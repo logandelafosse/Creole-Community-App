@@ -61,8 +61,8 @@ select is(
   'nouzot is an import source bound to the page the library announces from');
 select ok((select config ->> 'export_url' from sources.sources where source_key = 'nouzot')
   ~ '^https://', 'its config names the export');
-select ok(not exists (select from sources.due_sources() where source_key = 'nouzot'),
-  'the RSS tick never picks the import');
+select ok(not exists (select from sources.feeds where source_key = 'nouzot')
+  and not exists (select from sources.claim_events()), 'the tick never picks the import');
 select is(sources.import_request('nouzot') - 'export_url',
   '{"source_key": "nouzot", "timeout_ms": 15000, "max_bytes": 10000000}'::jsonb,
   'the import request carries the fetch limits from kernel.config');

@@ -1,9 +1,10 @@
-// Jou Jòrdi events (K86): a source whose config names an events_url has its iCalendar
-// (RFC 5545) feed read after the RSS feed. Each VEVENT becomes one event input for
+// Source events (K86): a source whose config names an events_url has that iCalendar
+// (RFC 5545) feed read each hour (sources.claim_events). Each VEVENT becomes one event input for
 // events.upsert_external, sent through api.sync_events with the error code if the fetch
 // or parse failed. Times keep the zone they name; the database converts them.
 
 import { err, ok, type Result } from '../_shared/result.ts';
+import { clamp } from './fields.ts';
 import type { SyncAdapter } from './handler.ts';
 
 /** The zone of floating and UTC times when the source names none. */
@@ -56,25 +57,29 @@ export const isZone = (tz: string) => {
 /** As the database checks online_url: `https://` in lower case, no spaces. */
 const isHttps = (s: string) => /^https:\/\/\S+$/.test(s) && s.length <= 2048;
 
-export type EventsConfig = {
-  events_url?: string;
-  events_time_zone?: string;
-  events_invalid?: true;
-};
+export interface EventsInput {
+  source_key: string;
+  /** Undefined when the config's address or zone can't be used; the run records it. */
+  calendar?: { url: string; time_zone: string };
+  timeout_ms: number;
+  max_bytes: number;
+}
 
-/** The source's events feed and zone, nothing when it has none, or events_invalid. */
-export function eventsConfig(body: Record<string, unknown>): EventsConfig {
+export function parseEvents(
+  source_key: string,
+  body: Record<string, unknown>,
+): Result<EventsInput> {
   const { events_url, events_time_zone = DEFAULT_ZONE } = body;
-  if (events_url === undefined || events_url === null) return {};
-  if (
-    typeof events_url !== 'string' ||
-    !isHttps(events_url) ||
-    typeof events_time_zone !== 'string' ||
-    !isZone(events_time_zone)
-  ) {
-    return { events_invalid: true };
-  }
-  return { events_url, events_time_zone };
+  if (typeof events_url !== 'string') return err('invalid');
+  const good = isHttps(events_url) && typeof events_time_zone === 'string';
+  return ok({
+    source_key,
+    ...(good && isZone(events_time_zone)
+      ? { calendar: { url: events_url, time_zone: events_time_zone } }
+      : {}),
+    timeout_ms: clamp(body.timeout_ms, 1000, 60000, 15000),
+    max_bytes: clamp(body.max_bytes, 1000, 10_000_000, 2_000_000),
+  });
 }
 
 // iCalendar ------------------------------------------------------------------------------
@@ -239,32 +244,28 @@ export function parseCalendar(
 
 // The run ---------------------------------------------------------------------------------
 
-export interface EventsRun {
-  source_key: string;
-  events_url: string;
-  events_time_zone: string;
-  timeout_ms: number;
-  max_bytes: number;
-}
-
 /** Fetches and parses the events feed, then records the events or the failure. */
 export async function syncEvents(
-  input: EventsRun,
-  adapter: EventsAdapter & Pick<SyncAdapter, 'fetchFeed'>,
+  input: EventsInput,
+  adapter: EventsAdapter & Pick<SyncAdapter, 'fetchText'>,
   now: number,
 ): Promise<Result<EventsResult>> {
-  const { timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
-  const limits = { timeoutMs, maxBytes, accept: 'text/calendar, */*;q=0.1', httpsOnly: true };
-  const doc = await adapter.fetchFeed(input.events_url, limits);
-  const parsed = doc.ok ? parseCalendar(doc.value, input.events_time_zone, now) : doc;
+  const { source_key, calendar, timeout_ms: timeoutMs, max_bytes: maxBytes } = input;
+  if (calendar === undefined) {
+    const recorded = await adapter.syncEvents(source_key, [], 'config:invalid');
+    return recorded.ok ? err('events_config_invalid') : recorded;
+  }
+  const limits = { timeoutMs, maxBytes, accept: 'text/calendar, */*;q=0.1' };
+  const doc = await adapter.fetchText(calendar.url, limits);
+  const parsed = doc.ok ? parseCalendar(doc.value, calendar.time_zone, now) : doc;
   if (!parsed.ok) {
     const error = `${doc.ok ? 'parse' : 'fetch'}:${parsed.code}`;
-    const recorded = await adapter.syncEvents(input.source_key, [], error);
+    const recorded = await adapter.syncEvents(source_key, [], error);
     return recorded.ok ? err(parsed.code) : recorded;
   }
   const { items, skips, past } = parsed.value;
   if (skips.length > 0) adapter.eventsSkipped(skips);
-  const synced = await adapter.syncEvents(input.source_key, items, null);
+  const synced = await adapter.syncEvents(source_key, items, null);
   if (!synced.ok) return synced;
   const overflow = skips.filter((s) => s.reason === 'overflow').length;
   const malformed = skips.length - overflow;

@@ -19,13 +19,7 @@ import {
   type WaitingItem,
 } from '../../index';
 import { ReviewFeedback } from '../../native';
-import {
-  fakeClient,
-  idMaker,
-  memberEnv,
-  memoryStorage,
-  visitorEnv,
-} from '../../__tests__/fakes';
+import { fakeClient, idMaker, memberEnv, memoryStorage, visitorEnv } from '../../__tests__/fakes';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -768,6 +762,16 @@ describe('ReviewFeedback, the states after a send', () => {
     expectAccessible((await view).toJSON() as never);
     await fireEvent.press(screen.getByRole('button', { name: 'Okay' }));
     expect(props.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  test("daily limit: the day's checks ran out on refused texts, so no number", async () => {
+    const fake = fakeClient(err('rate_limited'), { feedback_quota: Promise.resolve(quotaRow(1)) });
+    const { view } = show({ client: fake.client });
+    await view;
+    await fireEvent.press(sendButton());
+    expect(await screen.findByText("You've reached today's limit for feedback")).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByText(/You've sent feedback/)).toBeNull();
   });
 
   test('daily limit: until the number is read, or when the read fails, no number', async () => {

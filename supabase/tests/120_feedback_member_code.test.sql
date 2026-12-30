@@ -8,7 +8,7 @@
 -- reason (supabase/invariant_exemptions.sql, owner-approved).
 begin;
 select plan(20);
--- 0169 turned member codes off, since a public issue carries none. They still work when on.
+-- 0170 turned member codes off, since a public issue carries none. They still work when on.
 update kernel.config set value = 'true' where key = 'feedback.attach_member_code';
 
 -- Runs sql as the given role ('anon', 'service', or a member's account id).

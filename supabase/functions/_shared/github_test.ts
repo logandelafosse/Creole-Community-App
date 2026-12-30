@@ -97,7 +97,7 @@ Deno.test('githubConfig needs all four secrets and an owner/name repo', () => {
     KV_FEEDBACK_GITHUB_APP_ID: '123456',
     KV_FEEDBACK_GITHUB_INSTALLATION_ID: ' 7890 ',
     KV_FEEDBACK_GITHUB_PRIVATE_KEY: 'pem',
-    KV_FEEDBACK_REPO: 'example-org/app-feedback',
+    KV_FEEDBACK_PUBLIC_REPO: 'example-org/app-feedback',
   };
   assertEquals(githubConfig(env(all)), {
     appId: '123456',
@@ -110,7 +110,7 @@ Deno.test('githubConfig needs all four secrets and an owner/name repo', () => {
     assertEquals(githubConfig(env({ ...all, [name]: '' })), null, name);
   }
   for (const repo of ['app-feedback', 'a/b/c', '/b', 'a/', 'a b/c', 'a/b?x']) {
-    assertEquals(githubConfig(env({ ...all, KV_FEEDBACK_REPO: repo })), null, repo);
+    assertEquals(githubConfig(env({ ...all, KV_FEEDBACK_PUBLIC_REPO: repo })), null, repo);
   }
   assertEquals(githubConfig(env({ ...all, KV_FEEDBACK_GITHUB_INSTALLATION_ID: '78x' })), null);
 });

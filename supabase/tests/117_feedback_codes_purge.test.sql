@@ -7,7 +7,7 @@
 -- configured ages. None of the new functions is open to an API role.
 begin;
 select plan(54);
--- 0169 turned member codes off, since a public issue carries none. They still work when on.
+-- 0170 turned member codes off, since a public issue carries none. They still work when on.
 update kernel.config set value = 'true' where key = 'feedback.attach_member_code';
 
 -- Runs api.admit_feedback as service_role; the result, or {"error": message}.

@@ -124,24 +124,25 @@ App Store guideline 5.1.1(v): deleting an account revokes its Sign in with Apple
 
 The in-app help and feedback flow sends each item to the `send-feedback` function, which opens a public issue in this repo ([GitHub for feedback](../integrations.md#github-for-feedback)). Until the secrets below are set the function answers `not_configured` and admits nothing, and the app tells the member it didn't go through. The runbook for after it is on is [docs/runbook/feedback.md](../runbook/feedback.md).
 
-Steps 1 to 3 are Logan's (`AGENTS.md`, "Things that need a person"), and need no command. Steps 4 to 6 are an agent's, once he has said yes to turning it on.
+Steps 1, 2 and 4 are Logan's (`AGENTS.md`, "Things that need a person"), and need no command. Steps 3, 5 and 6 are an agent's, once he has said yes to turning it on. The secrets of step 4 are the switch: until they are in, nothing is sent.
 
 1. Create a GitHub App ([github.com/settings/apps/new](https://github.com/settings/apps/new)). Its name shows on every issue as the author. Turn the webhook off, give it the repository permission Issues, Read and write, and nothing else, and let it be installed on this account only. Note the App ID, and press Generate a private key, which downloads a `.pem` file.
 2. Install the App (Install App, in the App's own menu) on this repo only. The installation ID is the number at the end of the page's address.
-3. In Supabase, dev project, Edge Functions, Secrets, add the five below. Then delete the `.pem` file from the computer.
+3. Create the labels in this repo, from `LABELS` in `tools/feedback/feedback-lib.mjs` (`node scripts/feedback/labels.mjs --repo <owner/name>` with the GitHub CLI signed in, or the same through GitHub's API). Without them a retry can't find its issue. Then run the migrations and deploy `send-feedback`, `feedback-erase`, `delete-account` and `media-cleanup` on dev ([Hosted jobs](hosted-jobs.md)). The app also needs a build that says "Send publicly": the function tells older ones that feedback is off, since they promised that only the team would read it.
+4. In Supabase, dev project, Edge Functions, Secrets, add the five below. Then delete the `.pem` file from the computer.
 
    | Secret | Value |
    | --- | --- |
    | `KV_FEEDBACK_GITHUB_APP_ID` | the App ID |
    | `KV_FEEDBACK_GITHUB_INSTALLATION_ID` | the installation ID |
    | `KV_FEEDBACK_GITHUB_PRIVATE_KEY` | everything in the `.pem` file, as it is |
-   | `KV_FEEDBACK_REPO` | `logandelafosse/Creole-Community-App` |
+   | `KV_FEEDBACK_PUBLIC_REPO` | `logandelafosse/Creole-Community-App` |
    | `KV_FEEDBACK_IP_SALT` | about 40 random letters and digits; without it, only members can send |
 
-4. Create the labels in this repo, from `LABELS` in `tools/feedback/feedback-lib.mjs` (`node scripts/feedback/labels.mjs --repo <owner/name>` with the GitHub CLI signed in, or the same through GitHub's API). Without them a retry can't find its issue. Then run the migrations and deploy `send-feedback`, `feedback-erase`, `delete-account` and `media-cleanup` on dev ([Hosted jobs](hosted-jobs.md)).
-5. Check on dev, with Logan: he sends one problem with a screenshot from a build that says "Send publicly" (older builds are told that feedback is off, since they promised that only the team would read it). Its issue appears here, written by the App, titled `Feedback <reference> · problem ...`, and nothing on it says who sent it. `select * from api.health_checks();` shows `feedback_unsent` passing. Then he sends one that holds an email address: the app asks him to take it out, and no issue appears.
+   The repo's secret has another name than before feedback was public (`KV_FEEDBACK_REPO`), so that a function deployed before then stays off with these in place.
+5. Check on dev, with Logan: he sends one problem with a screenshot from a build that says "Send publicly". Its issue appears here, written by the App, titled `Feedback <reference> · problem ...`, and nothing on it says who sent it. `select * from api.health_checks();` shows `feedback_unsent` passing. Then he sends one that holds an email address: the app asks him to take it out, and no issue appears.
 6. Check the eraser: delete a test account that sent one item, wait for its purge and the next `feedback-erase` run (09:10 or 21:10 UTC), and check that the item's issue reads `Feedback <reference> · erased`, closed and locked. Its earlier text is still in the issue's edit history, which is public: [Erasing feedback when an account is deleted](../runbook/feedback.md#erasing-feedback-when-an-account-is-deleted) says how to remove it.
-7. Live: the same secrets with a new salt, and steps 4 to 6 there. Each needs Logan's yes.
+7. Live: the same secrets with a new salt, and steps 3 to 6 there. Each needs Logan's yes.
 8. Answer the open choices the flow ships with as placeholders (PRD "Help and feedback", section 7): screenshots, signed-out feedback and the daily limit are `kernel.config` settings (`feedback.screenshots_enabled`, `feedback.visitor_enabled`, `feedback.daily_limit`, `feedback.daily_limit_crash_extra`), changed without a release.
 9. Before public launch, Logan confirms what the privacy policy says about feedback (`docs/legal/privacy-policy.md`, sections 1 and 4).
 
@@ -155,4 +156,4 @@ Steps 1 to 3 are Logan's (`AGENTS.md`, "Things that need a person"), and need no
 - Photo backup (`photo-backup`): `KV_BACKUP_B2_KEY_ID` and `KV_BACKUP_B2_KEY`, a Backblaze B2 key that opens one private bucket. Both unset, the backup is off. See `docs/runbook/photo-backup.md`.
 - Web app origins (`KV_WEB_ORIGINS`, not secret; read by `send-feedback` and `unfurl-link`): the web app's addresses, separated by commas, such as `https://<web host>`, with no path. Unset, browsers can't call the functions, so in the web app a link gets no preview and feedback isn't sent; phones don't need it. See `docs/agents/functions.md`, "Rules".
 - Cron caller secret (`KV_CRON_SECRET`; the cron job sends it in the `x-kv-cron-secret` header)
-- Feedback to this repo's issues (`send-feedback`, and `feedback-erase`, which erases a deleted account's issues): `KV_FEEDBACK_GITHUB_APP_ID` (the GitHub App's id), `KV_FEEDBACK_GITHUB_INSTALLATION_ID` (its install on the repo), `KV_FEEDBACK_GITHUB_PRIVATE_KEY` (the App's key, the `.pem` file as GitHub gives it), `KV_FEEDBACK_REPO` (`owner/name`), and `KV_FEEDBACK_IP_SALT` (a random value; visitors' IP hashes). Unless the first four are set the function answers `not_configured` and admits nothing; without the salt, visitors get `not_configured` and members can still send. See "Turning on feedback" above.
+- Feedback to this repo's issues (`send-feedback`, and `feedback-erase`, which erases a deleted account's issues): `KV_FEEDBACK_GITHUB_APP_ID` (the GitHub App's id), `KV_FEEDBACK_GITHUB_INSTALLATION_ID` (its install on the repo), `KV_FEEDBACK_GITHUB_PRIVATE_KEY` (the App's key, the `.pem` file as GitHub gives it), `KV_FEEDBACK_PUBLIC_REPO` (`owner/name`), and `KV_FEEDBACK_IP_SALT` (a random value; visitors' IP hashes). Unless the first four are set the function answers `not_configured` and admits nothing; without the salt, visitors get `not_configured` and members can still send. See "Turning on feedback" above.

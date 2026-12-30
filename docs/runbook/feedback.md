@@ -16,7 +16,7 @@ An item stays pending when:
 - GitHub made the issue but recording it in the database failed (`feedback_not_recorded` in the logs). The issue exists; the row doesn't know its number yet. The function still answered the app with the reference, so the member's phone shows the item as sent and won't offer it again: only recording it by hand clears it.
 - The phone went offline or the app closed mid-send.
 
-**The app never sends again on its own.** A waiting item is sent only when the member presses Send to the team or Try again. When items are waiting and the app comes to the foreground online, it asks once each time it comes back to the foreground ("Send your saved feedback?"); Not now changes nothing until the next time. So a stuck item clears only if the member chooses to send it again, or if you clear it here. When they send it again unchanged, the same item key brings back the same row and reference, and the function first looks for an issue already made for that reference, so a resend never makes a second issue. That holds only while the item is unchanged: if the member edits it after a send got past admission, the app gives it a new key, so the next send is a new item with a new reference, and the old pending row stays and keeps `feedback_unsent` failing until you [clear it](#clear-an-item-that-wont-come-back). A second send of the same item within 60 seconds of the last is refused as busy, and the app says to try again.
+**The app never sends again on its own.** A waiting item is sent only when the member presses Send publicly or Try again. When items are waiting and the app comes to the foreground online, it asks once each time it comes back to the foreground ("Send your saved feedback?"); Not now changes nothing until the next time. So a stuck item clears only if the member chooses to send it again, or if you clear it here. When they send it again unchanged, the same item key brings back the same row and reference, and the function first looks for an issue already made for that reference, so a resend never makes a second issue. That holds only while the item is unchanged: if the member edits it after a send got past admission, the app gives it a new key, so the next send is a new item with a new reference, and the old pending row stays and keeps `feedback_unsent` failing until you [clear it](#clear-an-item-that-wont-come-back). A second send of the same item within 60 seconds of the last is refused as busy, and the app says to try again.
 
 The member's text is not in the database: it exists only on their phone and, once sent, in its issue. Nothing on the server can resend it.
 
@@ -24,7 +24,7 @@ The member's text is not in the database: it exists only on their phone and, onc
 
 1. From the SQL editor: `select submission_id, reference, kind, attempts, created_at, attempted_at from feedback.submissions where state = 'pending' order by created_at limit 20;` Many attempts on one item points at GitHub; many items at once points at the function or its secrets.
 2. The function's logs in the Supabase dashboard (Edge Functions, `send-feedback`). Log lines carry IDs and codes only, never text:
-   - `feedback_github_failed` with `provider_config` (logged as an error): GitHub refused the call (401, 403, 404, 410 or 422). The App key, its install, its permission or `KV_FEEDBACK_REPO` is wrong.
+   - `feedback_github_failed` with `provider_config` (logged as an error): GitHub refused the call (401, 403, 404, 410 or 422). The App key, its install, its permission or `KV_FEEDBACK_PUBLIC_REPO` is wrong.
    - `feedback_github_failed` with `provider_unavailable`, `timeout` or `network`: GitHub was down, slow or rate-limited.
    - `feedback_not_recorded`: the issue was made but its number was not saved.
 3. Is feedback on? `select key, value from kernel.config where key in ('feedback.enabled', 'feedback.visitor_enabled');`
@@ -32,7 +32,7 @@ The member's text is not in the database: it exists only on their phone and, onc
 
 ## Fix
 
-**GitHub refused the call (`provider_config`).** Check that the App is still installed on this repo with Issues read and write, that `KV_FEEDBACK_REPO` names that repo, and the key ([Rotate the GitHub App key](#rotate-the-github-app-key) below). Until it is fixed, you can stop new items ([Turn the flow off](#turn-the-flow-off-without-a-release)).
+**GitHub refused the call (`provider_config`).** Check that the App is still installed on this repo with Issues read and write, that `KV_FEEDBACK_PUBLIC_REPO` names that repo, and the key ([Rotate the GitHub App key](#rotate-the-github-app-key) below). Until it is fixed, you can stop new items ([Turn the flow off](#turn-the-flow-off-without-a-release)).
 
 **GitHub was down or slow.** Nothing to fix on the server. The item waits on the member's phone and goes only when the member presses Send again; you can't send it for them. If it has not come back after a few days, [clear it](#clear-an-item-that-wont-come-back).
 
@@ -102,13 +102,13 @@ It prints the address, or `not allowed`. It needs the same database values as th
 
 ## Member codes
 
-Off since feedback is public (`0169_public_feedback.sql`): the same code on several issues would tie them to one person. No code is made, shown or sent. Codes made before stay in `feedback.member_codes` until their account goes. Leave `feedback.attach_member_code` false: the function no longer writes a code into an issue, whatever the setting.
+Off since feedback is public (`0170_public_feedback.sql`): the same code on several issues would tie them to one person. No code is made, shown or sent. Codes made before stay in `feedback.member_codes` until their account goes. Leave `feedback.attach_member_code` false: the function no longer writes a code into an issue, whatever the setting.
 
 To see which account sent an item, look its reference up in `feedback.submissions` (`account_id`). Do that only when you need to, and keep the answer out of GitHub.
 
 ## Take down an issue
 
-Do this when an issue names or describes someone who uses the app, or tells how to use a security flaw. The app refuses the texts it can recognize; a first name or a description gets through.
+Do this when an issue names or describes someone who uses the app, or tells how to use a security flaw. The app refuses the texts it can recognize; a first name or a description gets through. A member whose texts keep being refused can't send after 20 tries in a day (`feedback.daily_checks` in `kernel.config`).
 
 1. **Delete the issue** (the issue's page, Delete issue; only you can). Don't edit it: GitHub keeps what was there in the edit history, where everyone can read it. Deleting is for good, and it removes the comments too.
 2. Watching people may have the text in an email from GitHub, and a copy elsewhere can't be called back. If it named someone, tell them.
@@ -157,7 +157,7 @@ The check fails when an item is still not erased 2 days after it was queued: the
 
 ### Fix
 
-- **`provider_config` at step `token` (401, 403, 404 or 422).** The App key, its install or `KV_FEEDBACK_REPO` is wrong, as for `send-feedback` above ([Rotate the GitHub App key](#rotate-the-github-app-key)). Each run stops at the first such failure and leaves the rest for the next day.
+- **`provider_config` at step `token` (401, 403, 404 or 422).** The App key, its install or `KV_FEEDBACK_PUBLIC_REPO` is wrong, as for `send-feedback` above ([Rotate the GitHub App key](#rotate-the-github-app-key)). Each run stops at the first such failure and leaves the rest for the next day.
 - **`provider_unavailable`, `timeout`, `network`.** GitHub was down or slow; the next run (twice a day) tries again. To run it now: `select feedback.erase_tick();` (it needs the Vault secrets, like every scheduled function), or call the function with the service role key. Each run leases the rows it takes for 10 minutes, so running it again within 10 minutes of the last run skips those rows (they show `attempted_at` in the last 10 minutes); wait, or run it after 10 minutes.
 - **`provider_unavailable` with no status (a pending item, or a number GitHub answered 404 for).** The look-up by reference read three full pages of issues without finding it. Only that item fails; the run goes on with the rest. Find the issue by its reference, and give the row its number: `update feedback.erasures set issue_number = <number> where erasure_id = <id>;` If there is no such issue, finish the row: `select api.record_feedback_erasure(<id>, 'not_filed', null);`
 - **`mismatch`.** The number recorded for the item (usually one recorded by hand with `api.record_feedback_issue`) belongs to another issue. Nothing was changed. Find the item's own issue by its reference and correct the number as above; never point a row at an issue whose title or app section names another reference.

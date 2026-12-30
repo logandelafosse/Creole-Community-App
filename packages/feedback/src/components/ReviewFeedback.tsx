@@ -151,7 +151,8 @@ export function ReviewFeedback(props: ReviewFeedbackProps) {
         void gate.latest(
           'quota',
           () => getFeedbackQuota(client),
-          (q) => setUsed(q.ok ? q.value.used : null),
+          // Below the limit, it was the day's checks that ran out: no number to give.
+          (q) => setUsed(q.ok && q.value.atLimit ? q.value.used : null),
         );
       }
     };

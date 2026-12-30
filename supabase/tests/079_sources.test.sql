@@ -1,7 +1,7 @@
--- K73: sources bound to pages, article metadata, one subject post per article,
--- list_articles, get_subscribe_url, and the source cap counted by source page.
+-- K73: sources bound to pages, what a changed article does to its post, list_articles,
+-- get_subscribe_url, and the source cap counted by source page. Reading a feed is in 185.
 begin;
-select plan(50);
+select plan(38);
 
 create function pg_temp.as_anon(sql text) returns text
 language plpgsql as $$
@@ -17,20 +17,19 @@ exception when others then
   return sqlerrm;
 end $$;
 
--- Ingest as the server; the counts as text, or the error.
-create function pg_temp.ingest(source_key text, items jsonb) returns text
+-- One read, as the server, of a source's first feed of a section; the counts as text.
+create function pg_temp.read(source text, section text, variadic items jsonb[]) returns text
 language plpgsql as $$
 declare
   result text;
 begin
   perform tests.set_service();
-  select row(i.ingested, i.updated, i.unchanged, i.skipped)::text into result
-  from sources.ingest_articles(source_key, items) i;
+  select row(s.ingested, s.updated, s.unchanged, s.skipped)::text into result
+  from (select f.feed_id from sources.feeds f
+        where f.source_key = source and f.section_code = section
+        order by f."position" limit 1) f, api.sync_feed(f.feed_id, to_jsonb(items)) s;
   perform tests.reset_role();
   return result;
-exception when others then
-  perform tests.reset_role();
-  return sqlerrm;
 end $$;
 
 -- The headlines of a page of list_articles, newest first, or the error.
@@ -67,10 +66,8 @@ select is(
    join actors.pages p on p.actor_id = s.page_actor_id where s.source_key = 'jou_jordi'),
   row('rss', 'page', false)::text,
   'the Jou Jordi source is bound to an unclaimed organization page');
-select is(
-  (select count(*)::integer from jsonb_object_keys(
-    (select config -> 'sections' from sources.sources where source_key = 'jou_jordi'))),
-  6, 'its config maps the six section names to codes');
+select col_not_null('sources', 'articles', c, 'every article came from a feed: it has a ' || c)
+from unnest(array['pair_key', 'language']) c;
 select (select page_actor_id from sources.sources where source_key = 'jou_jordi') as id \gset jj_
 select throws_ok(
   format($$select sources.register_source('x', %L, 'rss', '{"content_language": "en"}')$$,
@@ -82,14 +79,6 @@ select throws_ok(
 
 -- Privileges ------------------------------------------------------------------------------
 select ok(
-  not has_function_privilege('authenticated', 'sources.ingest_articles(text,jsonb)', 'execute')
-  and not has_function_privilege('anon', 'sources.ingest_articles(text,jsonb)', 'execute')
-  and has_function_privilege('service_role', 'sources.ingest_articles(text,jsonb)', 'execute'),
-  'only the service role can ingest');
-select matches(
-  tests.as_account(:'m_id', $$select (sources.ingest_articles('jou_jordi', '[]')).ingested::text$$),
-  'permission denied', 'a member calling ingest_articles is refused');
-select ok(
   not has_function_privilege('anon', 'api.list_articles(text,text)', 'execute')
   and not has_function_privilege('anon', 'api.get_subscribe_url()', 'execute'),
   'visitors who are not signed in cannot list articles or read the subscribe link');
@@ -98,58 +87,34 @@ select matches(
   'permission denied', 'an anon call to list_articles is refused');
 select is(pg_temp.heads(:'gate_id'), 'kv:not_active', 'an account at the gate cannot list articles');
 
--- Ingest ---------------------------------------------------------------------------------
--- The source's own names for two sections, read from its config (data, not written here).
-create function pg_temp.section_name(code text) returns text
+-- Three articles -------------------------------------------------------------------------------
+-- As if each feed had its first read behind it, and whatever the date of a story, so that posts
+-- are announced.
+create function pg_temp.switch_on() returns void
 language sql as $$
-  select e.key from sources.sources s, jsonb_each_text(s.config -> 'sections') e
-  where s.source_key = 'jou_jordi' and e.value = code
+  update sources.feeds set state = 'active';
+  update sources.feed_state set backfilled_at = now();
 $$;
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(
-    pg_temp.item('a1', 'One', '{"teaser": "First", "author": "Writer", "body": "BODYTEXT full article",
-      "content": "BODYTEXT again", "language": "en"}'::jsonb
-      || jsonb_build_object('section', pg_temp.section_name('news'))),
-    pg_temp.item('a2', 'Two', '{"section": "music", "image_url": "https://example.com/i.jpg"}'))),
-  '(2,0,0,0)', 'two new items: two ingested');
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(
-    pg_temp.item('a1', 'One', '{"teaser": "First", "author": "Writer", "body": "BODYTEXT full article",
-      "language": "en"}'::jsonb || jsonb_build_object('section', pg_temp.section_name('news'))),
-    pg_temp.item('a2', 'Two', '{"section": "music", "image_url": "https://example.com/i.jpg"}'))),
-  '(0,0,2,0)', 'the same items again: nothing new, nothing changed');
-select is((select count(*)::integer from sources.articles where source_key = 'jou_jordi'), 2,
-  'one article per external id');
-select is(
-  (select count(*)::integer from content.posts
-   where author_actor_id = :'jj_id' and subject_type = 'article'), 2,
-  'one post per article');
+select pg_temp.switch_on();
+update kernel.config set value = '36500' where key = 'sources.announce_max_age_days';
+select is(pg_temp.read('jou_jordi', 'news', pg_temp.item('a1', 'Fish & chips <b>stay</b>'))
+  || pg_temp.read('jou_jordi', 'music', pg_temp.item('a2', 'Two'))
+  || pg_temp.read('jou_jordi', 'recipe', pg_temp.item('a3', 'Three')),
+  '(1,0,0,0)(1,0,0,0)(1,0,0,0)', 'one article in each of three sections');
 select is(
   (select count(*)::integer from sources.articles a
    join content.posts p on p.post_id = a.post_id
-   where p.subject_type = 'article' and p.subject_id = a.article_id), 2,
-  'each article points at its post, whose subject is the article');
-select is(
-  (select count(*)::integer from sources.articles a where to_jsonb(a)::text like '%BODYTEXT%')
-  + (select count(*)::integer from content.posts p
-     where p.author_actor_id = :'jj_id' and p.subject_preview::text like '%BODYTEXT%'),
-  0, 'the article body is never stored, in the article or in the preview');
-select is(
-  (select row(a.section, a.teaser, a.author, p.content_language, p.subject_preview ->> 'headline',
-              p.subject_preview ->> 'section', p.subject_preview ->> 'url')::text
-   from sources.articles a join content.posts p on p.post_id = a.post_id where a.external_id = 'a1'),
-  row('news', 'First', 'Writer', 'en', 'One', 'news', 'https://example.com/a/a1')::text,
-  'a section name maps to its code; the item''s language maps through the source config');
-select is(
-  (select row(a.section, p.content_language)::text
-   from sources.articles a join content.posts p on p.post_id = a.post_id where a.external_id = 'a2'),
-  row('music', 'lou')::text,
-  'a section code passes as is; with no language the source''s default applies');
+   where p.subject_type = 'article' and p.subject_id = a.article_id
+     and p.author_actor_id = :'jj_id'), 3,
+  'each article points at its post, from the source''s page, whose subject is the article');
+select is((select headline from sources.articles where external_id = 'a1'),
+  'Fish & chips <b>stay</b>', 'a headline is stored exactly as written');
 
 -- A changed article -------------------------------------------------------------------------
 select post_id as id from sources.articles where external_id = 'a2' \gset p2_
 select coalesce(max(id), 0) as id from kernel.domain_events \gset ev_
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(
-    pg_temp.item('a2', 'Two, revised', '{"section": "music", "teaser": "New teaser",
-      "image_url": "https://example.com/j.jpg"}'))),
+select is(pg_temp.read('jou_jordi', 'music', pg_temp.item('a2', 'Two, revised',
+    '{"teaser": "New teaser", "image_url": "https://example.com/j.jpg"}')),
   '(0,1,0,0)', 'a changed item counts as updated');
 select is(
   (select row(a.headline, a.teaser, a.image_url, a.post_id)::text
@@ -164,7 +129,7 @@ select is(
   'and its post''s preview is refreshed');
 select is(
   (select count(*)::integer from content.posts
-   where author_actor_id = :'jj_id' and subject_type = 'article'), 2,
+   where author_actor_id = :'jj_id' and subject_type = 'article'), 3,
   'without a second post');
 select is(
   (select row(p.edited_at, p.screening_state, p.state)::text
@@ -178,40 +143,15 @@ select is(
    where id > :ev_id and event_type like 'post.%'),
   0, 'and no post event (post.edited or other) is emitted');
 
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(pg_temp.item('d1', 'Gone', '{"teaser": "Before"}'))),
+select is(pg_temp.read('jou_jordi', 'literature', pg_temp.item('d1', 'Gone', '{"teaser": "Before"}')),
   '(1,0,0,0)', 'one more article');
 select post_id as id from sources.articles where external_id = 'd1' \gset pd_
 update content.posts set state = 'deleted', deleted_at = now() where post_id = :'pd_id';
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(pg_temp.item('d1', 'Gone', '{"teaser": "After"}'))),
+select is(pg_temp.read('jou_jordi', 'literature', pg_temp.item('d1', 'Gone', '{"teaser": "After"}')),
   '(0,1,0,0)', 'its change is counted');
 select is(
   (select p.subject_preview ->> 'teaser' from content.posts p where p.post_id = :'pd_id'),
   'Before', 'but a deleted post is not refreshed');
-
--- Malformed items --------------------------------------------------------------------------
-select is(pg_temp.ingest('jou_jordi', jsonb_build_array(
-    jsonb_build_object('headline', 'No id', 'url', 'https://example.com/x'),
-    jsonb_build_object('external_id', 'b2', 'url', 'https://example.com/x'),
-    jsonb_build_object('external_id', 'b3', 'headline', 'No url'),
-    jsonb_build_object('external_id', 'b4', 'headline', 'Bad url', 'url', 'javascript:alert(1)'),
-    pg_temp.item('b5', 'Bad date', '{"published_at": "not a date"}'),
-    '"not an object"'::jsonb,
-    pg_temp.item('b7', 'Good', jsonb_build_object('section', pg_temp.section_name('recipe'),
-      'image_url', 'ftp://bad')))),
-  '(1,0,0,6)', 'malformed items are skipped and the rest of the batch goes in');
-select is(
-  (select row(a.section, a.image_url)::text from sources.articles a where a.external_id = 'b7'),
-  row('recipe', null::text)::text, 'a bad image link is dropped, not the article');
-select is(pg_temp.ingest('nowhere', '[]'), 'kv:not_found', 'an unknown source is refused');
-select sources.register_source('test_off', actors.upsert_organization('test', 'off', 'Off Page'),
-  'rss', '{"content_language": "en"}');
-update actors.actors set status = 'inactive'
-where actor_id = (select page_actor_id from sources.sources where source_key = 'test_off');
-select is(pg_temp.ingest('test_off', jsonb_build_array(pg_temp.item('e1', 'One'))), 'kv:not_active',
-  'a source whose page is not active is refused before any item');
-select is((select count(*)::integer from sources.articles where source_key = 'test_off'), 0,
-  'and nothing of the batch goes in');
-select is(pg_temp.ingest('jou_jordi', '{}'), 'kv:invalid', 'items must be an array');
 
 -- The article's post is a post -----------------------------------------------------------
 select post_id as id from sources.articles where external_id = 'a1' \gset p1_
@@ -233,16 +173,16 @@ select is(
 -- list_articles ----------------------------------------------------------------------------
 update sources.articles set published_at = '2026-12-10T12:00:00Z'::timestamptz
   + (case external_id when 'a1' then 1 when 'a2' then 2 else 3 end) * interval '1 hour';
-select is(pg_temp.heads(:'m_id'), 'Good,Two, revised,One', 'newest first');
-select is(pg_temp.heads(:'m_id', 'news'), 'One', 'filtered by section code');
+select is(pg_temp.heads(:'m_id'), 'Three,Two, revised,Fish & chips <b>stay</b>', 'newest first');
+select is(pg_temp.heads(:'m_id', 'news'), 'Fish & chips <b>stay</b>', 'filtered by section code');
 select is(pg_temp.heads(:'m_id', 'podcast'), '', 'an empty section is an empty page');
 select is(
   tests.as_account(:'m_id', $$select string_agg(t.post_id::text || '/' || t.section_code, ',')
     from api.list_articles('news', null) t$$),
   :'p1_id' || '/news', 'an article carries its post id and section code');
 
-select is(pg_temp.ingest('jou_jordi', (select jsonb_agg(pg_temp.item('c' || i, 'C' || i,
-    jsonb_build_object('published_at', '2026-12-01T00:00:00Z'::timestamptz + i * interval '1 minute')))
+select is(pg_temp.read('jou_jordi', 'press', variadic array(select pg_temp.item('c' || i, 'C' || i,
+    jsonb_build_object('published_at', '2026-12-01T00:00:00Z'::timestamptz + i * interval '1 minute'))
   from generate_series(1, 20) i)), '(20,0,0,0)', 'twenty more');
 select tests.as_account(:'m_id', $$select t.next_cursor from api.list_articles(null, null)
   with ordinality t order by t.ordinality desc limit 1$$) as c \gset cur_
@@ -262,17 +202,18 @@ select is(tests.as_account(:'m_id', 'select coalesce(api.get_subscribe_url(), ''
   'none', 'no subscribe link is set until K74, so members read null');
 
 -- The source cap counts posts by source page ----------------------------------------------
-select sources.register_source('test_one', actors.upsert_organization('test', 'one', 'One Page'),
-  'rss', '{"content_language": "en"}');
-select sources.register_source('test_two', actors.upsert_organization('test', 'two', 'Two Page'),
-  'rss', '{"content_language": "en"}');
+select sources.register_source(k, actors.upsert_organization('test', k, 'Page ' || k),
+  'rss', '{"content_language": "en"}') from unnest(array['test_one', 'test_two']) k \g /dev/null
+select sources.register_feed(k, 'https://example.com/' || k, 'en', 'news', 'News')
+from unnest(array['test_one', 'test_two']) k \g /dev/null
+select pg_temp.switch_on();
 select page_actor_id as id from sources.sources where source_key = 'test_one' \gset s1_
 select page_actor_id as id from sources.sources where source_key = 'test_two' \gset s2_
 select is(
-  pg_temp.ingest('test_one', jsonb_build_array(pg_temp.item('f1', 'F1'), pg_temp.item('f2', 'F2'),
-    pg_temp.item('f3', 'F3')))
-  || pg_temp.ingest('test_two', jsonb_build_array(pg_temp.item('g1', 'G1'), pg_temp.item('g2', 'G2'),
-    pg_temp.item('g3', 'G3'))),
+  pg_temp.read('test_one', 'news', pg_temp.item('f1', 'F1'), pg_temp.item('f2', 'F2'),
+    pg_temp.item('f3', 'F3'))
+  || pg_temp.read('test_two', 'news', pg_temp.item('g1', 'G1'), pg_temp.item('g2', 'G2'),
+    pg_temp.item('g3', 'G3')),
   '(3,0,0,0)(3,0,0,0)', 'two sources, three articles each');
 update content.posts set created_at = '2026-12-16 09:00Z'::timestamptz + random() * interval '1 hour'
 where author_actor_id in (:'s1_id', :'s2_id');

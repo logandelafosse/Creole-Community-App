@@ -146,7 +146,7 @@ select is(
 select is(
   (select jsonb_object_agg(key, value) from kernel.config where key like 'feedback.%'),
   '{"feedback.enabled": true, "feedback.visitor_enabled": true,
-    "feedback.attach_member_code": false, "feedback.screenshots_enabled": true,
+    "feedback.attach_member_code": false, "feedback.daily_checks": 20, "feedback.screenshots_enabled": true,
     "feedback.daily_limit": 5, "feedback.daily_limit_crash_extra": 2,
     "feedback.visitor_daily_limit": 2, "feedback.visitor_ip_daily_limit": 10,
     "feedback.global_hourly_cap": 60, "feedback.visitor_hourly_cap": 20,

@@ -1,6 +1,6 @@
--- 0169: what the send-feedback function reads to keep names out of public feedback.
+-- 0170: what the send-feedback function reads to keep names out of public feedback.
 begin;
-select plan(9);
+select plan(13);
 
 create function pg_temp.names(account uuid) returns jsonb
 language plpgsql as $$
@@ -62,6 +62,29 @@ select is(pg_temp.names(gen_random_uuid()), '{"own": null, "others": []}'::jsonb
 
 select is((select attach_member_code from feedback.public_settings), false,
   'no member code is made or shown');
+
+-- One member can't try names all day.
+create function pg_temp.checks(account uuid) returns text
+language plpgsql as $$
+begin
+  perform pg_temp.names(account);
+  return 'ok';
+exception when others then
+  perform tests.reset_role();
+  return sqlerrm;
+end $$;
+
+update kernel.config set value = '2' where key = 'feedback.daily_checks';
+select is(array[pg_temp.checks(:'b_id'), pg_temp.checks(:'b_id'), pg_temp.checks(:'b_id')],
+  array['ok', 'ok', 'kv:rate_limited'], 'the names are read so many times a day, then no more');
+select is((select count from moderation.rate_counters
+           where account_id = :'b_id' and action_kind = 'feedback_check'), 2,
+  'a refused read is not counted');
+update moderation.rate_counters set window_start = window_start - interval '1 day'
+where account_id = :'b_id' and action_kind = 'feedback_check';
+select is(pg_temp.checks(:'b_id'), 'ok', 'the next day starts again');
+update kernel.config set value = '0' where key = 'feedback.daily_checks';
+select is(pg_temp.checks(:'c_id'), 'kv:rate_limited', 'at 0 nothing is read, so nothing is sent');
 
 select * from finish();
 rollback;

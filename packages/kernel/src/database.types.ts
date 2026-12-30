@@ -691,11 +691,6 @@ export type Database = {
               "ingested": number,"skipped": number,"unchanged": number,"updated": number
             }[]
                            },
-"sync_source":
-{ Args: { "error"?: string,"items": Json,"source_key": string }; Returns: {
-              "ingested": number,"skipped": number,"unchanged": number,"updated": number
-            }[]
-                           },
 "take_sli_days":
 { Args: Record<PropertyKey, never>; Returns: {
               "day": string,"good": number,"sli": string,"total": number

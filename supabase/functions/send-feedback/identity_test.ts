@@ -20,6 +20,12 @@ Deno.test('ordinary reports pass, dates, versions and errors included', () => {
     'I wrote to them after-lunch about a photo-album.',
     'The count says 1,234 likes and 555 comments.',
     'Naïve question 🙂',
+    'It froze at 03-12-2026 15:04, and on 3.12.2026, 12/30/2026 9:05 and 2026/12/30.',
+    'It said error 500 2026 times.',
+    'The log says 1767139200 and 1767139200123',
+    'https://www.youtube.com/watch?v=abc_123-x does not play',
+    'facebook.com/events/123456789 opens a white page, x.com/news too',
+    'Stuck @home, and the icon@2x is blurry',
   ]);
 });
 
@@ -33,6 +39,10 @@ Deno.test('an email address, an @name or a profile is refused', () => {
     'https://www.instagram.com/someperson/ has the video',
     'https://www.linkedin.com/in/some-person',
     'wa.me/15555550123',
+    '@_bayou wrote it',
+    'ask @337tidoc',
+    'linktr.ee/someperson',
+    'youtube.com/@someperson',
   ]);
 });
 
@@ -46,6 +56,12 @@ Deno.test('a phone number is refused, however it is written', () => {
     `${b}-${c} is my number`,
     '06 12 34 56 78',
     '+33 6 12 34 56 78',
+    `${a} - ${b} - ${c}`,
+    `${a}\u2013${b}\u2013${c}`,
+    `${a}\u2011${b}\u2011${c}`,
+    `${a}/${b}/${c}`,
+    `${a}-${b}-${c}x12`,
+    `on 2026-12-30 I called ${a}.${b}.${c}`,
     // Full-width digits.
     `${a}-${b}-${c}`.replace(/\d/g, (d) => String.fromCharCode(0xff10 + Number(d))),
   ]);
@@ -82,12 +98,29 @@ Deno.test("the writer's own name is refused, in full or one part of it", () => {
 
 Deno.test('an own name that is also a word counts when it is written like a name', () => {
   const names = { own: 'Will', others: [] };
-  all(true, ['My name is Will and it crashed', 'Hello, Will here'], names);
+  all(
+    true,
+    [
+      'My name is Will and it crashed',
+      'my name is will',
+      'Hello, Will here',
+      'Will here. It crashed.',
+      'It crashed.\nWill',
+      'It crashed.\n- will',
+      "I'm will",
+      'thanks, will',
+    ],
+    names,
+  );
   all(false, ['It will crash. Will you fix it?', 'the app will not open'], names);
+  const page = { own: 'Rose Page', others: [] };
+  all(true, ['Rose Page here', 'It crashed.\nrose page', 'Thanks.\nRose', 'My name is page'], page);
+  all(false, ['The Home Page is blank', 'the page rose up the screen'], page);
 });
 
 Deno.test("another member's name is refused where they go by it in full", () => {
-  const names = { own: null, others: ['Odile Fontenot', 'Tijean', 'bayou_reader', 'Sunshine'] };
+  const others = ['Odile Fontenot', 'Tijean', 'bayou_reader', 'Rose Marie', 'Jack Page', 'Will'];
+  const names = { own: null, others };
   all(
     true,
     [
@@ -95,24 +128,44 @@ Deno.test("another member's name is refused where they go by it in full", () => 
       'odile  fontenot wrote to me',
       'I messaged Tijean and it failed',
       'Tijean’s photo',
+      'posts by tijean are cut off',
       'posts by bayou_reader are cut off',
+      'Rose Marie cannot post',
+      'rose marie cannot post',
+      'a photo by Jack Page',
+      'I wrote to Will about it',
     ],
     names,
   );
-  all(false, ['I read this in the sunshine', 'The Fontenot family recipe page is blank'], names);
+  all(
+    false,
+    ['The Fontenot family recipe page is blank', 'Will it load? It will not.', 'a rose photo'],
+    names,
+  );
 });
 
 Deno.test('a member who goes by a word of the app stops no report', () => {
-  const names = { own: null, others: ['Home', 'Kouri-Vini', 'Test User', 'News', '🙂', '', 'La'] };
+  const names = {
+    own: null,
+    others: ['Home', 'Kouri-Vini', 'Test User', 'News', 'the', 'Crash', '🙂', '', 'La'],
+  };
   all(
     false,
-    ['The Home tab, then News.', 'Kouri-Vini is cut off', 'I am a Test User', 'La page', '🙂'],
+    [
+      'The Home tab, then News.',
+      'Kouri-Vini is cut off',
+      'I am a Test User',
+      'La page',
+      'the crash',
+      '🙂',
+    ],
     names,
   );
 });
 
 Deno.test('a long text without spaces takes no time', () => {
   const started = Date.now();
-  for (const c of ['a', '1', '1-', '@', 'a@', 'A2']) says(c.repeat(10_000 / c.length));
+  for (const c of ['a', '1', '1-', '@', 'a@', 'A2', '2 ', '@1', '1.', 'x.com/'])
+    says(c.repeat(Math.floor(10_000 / c.length)));
   assertEquals(Date.now() - started < 2_000, true);
 });

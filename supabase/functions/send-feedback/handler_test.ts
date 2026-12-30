@@ -733,7 +733,7 @@ Deno.test('no issue holds an email address, a UUID, a path, an IP, the key or a 
 });
 
 Deno.test('without the yes to public, nothing is read, admitted or filed', () => {
-  // The apps from before 0169 send no public_ok; they say feedback is off.
+  // The apps from before 0170 send no public_ok; they say feedback is off.
   for (const public_ok of [undefined, false, 'true', null, 1]) {
     assertEquals(parse(body({ public_ok })), err('feedback_off'));
   }
