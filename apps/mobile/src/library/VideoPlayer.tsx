@@ -14,7 +14,14 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { LEAVE_FULLSCREEN, PAUSE, playerOrigin, playerPage, type PlayerWord } from './playerPage';
+import {
+  HIDE,
+  LEAVE_FULLSCREEN,
+  playerOrigin,
+  playerPage,
+  SHOW,
+  type PlayerWord,
+} from './playerPage';
 
 export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps) {
   const [origin] = useState(() =>
@@ -29,6 +36,7 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
   useFocusEffect(
     useCallback(() => {
       const web = view.current;
+      web?.injectJavaScript(SHOW);
       // Android's Back button leaves the full screen first, then the resource.
       const back = BackHandler.addEventListener('hardwareBackPress', () => {
         if (!fullscreen.current) return false;
@@ -36,12 +44,15 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
         return true;
       });
       const state = AppState.addEventListener('change', (now) => {
-        if (now === 'background') view.current?.injectJavaScript(PAUSE);
+        if (now === 'background') view.current?.injectJavaScript(HIDE);
+        if (now === 'active') view.current?.injectJavaScript(SHOW);
       });
       return () => {
         back.remove();
         state.remove();
-        web?.injectJavaScript(PAUSE);
+        // Android draws the full screen over every screen of the app.
+        web?.injectJavaScript(LEAVE_FULLSCREEN);
+        web?.injectJavaScript(HIDE);
       };
     }, []),
   );
@@ -52,8 +63,8 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
 
   const heard = (word: PlayerWord) => {
     if (word === 'shown') setShown(true);
-    else if (word === 'offline' || word === 'refused') onFailed(word);
-    else fullscreen.current = word === 'fullscreen';
+    else if (word === 'fullscreen' || word === 'inline') fullscreen.current = word === 'fullscreen';
+    else onFailed(word);
   };
 
   return (
@@ -72,11 +83,12 @@ export function VideoPlayer({ media, onOutsideLink, onFailed }: VideoPlayerProps
         }}
         // Android shows a page unasked when the rule's answer takes over 250 ms.
         onLoadStart={({ nativeEvent: { url } }) => {
-          if (!isOurs(url)) onFailed('refused');
+          if (!isOurs(url)) onFailed('broken');
         }}
         onMessage={({ nativeEvent }) => heard(nativeEvent.data as PlayerWord)}
-        onRenderProcessGone={() => onFailed('refused')}
-        onContentProcessDidTerminate={() => onFailed('refused')}
+        // The phone ended the page's process, for memory: it would stay blank.
+        onRenderProcessGone={() => onFailed('stopped')}
+        onContentProcessDidTerminate={() => onFailed('stopped')}
         // The member's press on our play button is the one that starts it.
         mediaPlaybackRequiresUserAction={false}
         allowsInlineMediaPlayback

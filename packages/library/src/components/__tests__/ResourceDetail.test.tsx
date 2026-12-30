@@ -104,7 +104,8 @@ describe('ResourceDetail', () => {
 
 describe('a YouTube video', () => {
   const play = () => fireEvent.press(screen.getByRole('button', { name: 'Play video' }));
-  const fails = (why: 'offline' | 'refused') => act(async () => played?.onFailed(why));
+  const fails = (why: Parameters<VideoPlayerProps['onFailed']>[0]) =>
+    act(async () => played?.onFailed(why));
 
   test('loads no player until the member presses its picture, then plays there', async () => {
     const { view } = show(ok([VIDEO]));
@@ -172,6 +173,27 @@ describe('a YouTube video', () => {
     await play();
     expect(screen.getByTestId('player')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('after another error it says so too, and can be tried again', async () => {
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await fails('broken');
+    expect(screen.getByText(/can't play in the app/)).toBeTruthy();
+    await play();
+    expect(screen.getByTestId('player')).toBeTruthy();
+  });
+
+  test('when the phone closed the player, its picture is back and nothing is blamed', async () => {
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await fails('stopped');
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await play();
+    expect(screen.getByTestId('player')).toBeTruthy();
   });
 
   test('a channel is a page, so it stays a link', async () => {

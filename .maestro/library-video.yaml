@@ -3,8 +3,9 @@
 # The sample is the video that YouTube's guide to its player uses. The runner
 # needs the internet for the player's script. YouTube plays nothing for a machine
 # in a data center, on Google's own demo page neither, and answers that the video
-# isn't available. So the flow passes when it plays and when the app says that it
-# can't, and fails when the player doesn't load: the play button is back then.
+# isn't available. So the flow passes when it plays and when YouTube refuses it. It
+# fails when the player doesn't load, or gives another error, such as 153 for an
+# app that doesn't say who it is: the play button is back then.
 appId: app.nouzot.community.dev
 ---
 - runFlow:

@@ -268,8 +268,8 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 Do this one on Android too: the emulator can't show that a video plays.
 
 1. Open the Library tab and press Sample Story Hour. Press its picture. YouTube's player takes its place and the video plays, with sound.
-2. Press the full screen button in the player and turn the phone. Leave the full screen again.
-3. Go to the Home Screen while it plays. The sound stops. Come back: it is paused.
+2. Press the full screen button in the player and turn the phone. Leave the full screen again: on Android with Back, which stays on the resource.
+3. Go to the Home Screen while it plays. The sound stops. Come back: it is paused. Then open the resource again, press play and go to the Home Screen at once: no sound starts.
 4. Play it, and press YouTube's name in the player. It opens in YouTube or the browser, not over the player.
 5. Turn on airplane mode, press Back, open it again and press its picture. It says that there is no connection. Turn airplane mode off and press the picture: it plays.
 

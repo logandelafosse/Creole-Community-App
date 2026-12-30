@@ -10,33 +10,57 @@ import type { YouTubeMedia } from '@kv/library';
 export type PlayerWord =
   /** YouTube's player is there and draws itself from now on. */
   | 'shown'
-  /** YouTube's script did not load. */
+  /** YouTube's script did not come. */
   | 'offline'
-  /** YouTube can't play it here: its owner allows it on YouTube only, or it is gone. */
+  /** YouTube won't play it here: its owner allows it on YouTube only, or it is gone. */
   | 'refused'
+  /** Any other error of the player, such as an app that did not say who it is. */
+  | 'broken'
   | 'fullscreen'
   | 'inline';
 
 /** The address the player says it is on. YouTube refuses to play for an app that gives none. */
 export const playerOrigin = (appId: string) => `https://${appId.toLowerCase()}`;
 
-export const PAUSE = 'window.player && player.pauseVideo && player.pauseVideo(); true;';
-export const LEAVE_FULLSCREEN = 'document.exitFullscreen && document.exitFullscreen(); true;';
+/** Out of sight: what plays pauses, and what is still loading doesn't start. */
+export const HIDE = 'window.hide && hide(); true;';
+/** Back in sight. */
+export const SHOW = 'window.show && show(); true;';
+export const LEAVE_FULLSCREEN = 'document.fullscreenElement && document.exitFullscreen(); true;';
 
+/** How long YouTube's scripts may take. */
+export const LOAD_MS = 20000;
+
+// `hidden` holds a pause that came too early for the player, until it starts or the member is back.
 // In a playlist the next video gets its turn when one can't play here.
 const SCRIPT = `
-var player, refused = 0;
+var player, hidden = false, played = false, refused = 0;
 function say(word) { window.ReactNativeWebView.postMessage(word); }
+var late = setTimeout(function () { say('offline'); }, ${LOAD_MS});
+function hide() {
+  var state = player && player.getPlayerState ? player.getPlayerState() : -1;
+  if (state === 0 || state === 2) return;
+  hidden = true;
+  if (player && player.pauseVideo) player.pauseVideo();
+}
+function show() { hidden = false; }
 function onYouTubeIframeAPIReady() {
+  clearTimeout(late);
   say('shown');
   player = new YT.Player('player', Object.assign({ width: '100%', height: '100%' }, OPTIONS, {
     events: {
-      onStateChange: function (e) { if (e.data === 1) refused = 0; },
-      onError: function () {
+      onStateChange: function (e) {
+        if (e.data !== 1) return;
+        if (hidden) return player.pauseVideo();
+        played = true;
+        refused = 0;
+      },
+      onError: function (e) {
+        if ([100, 101, 150].indexOf(e.data) === -1) return say('broken');
         var list = player.getPlaylist && player.getPlaylist();
         refused += 1;
         if (list && refused < list.length && player.getPlaylistIndex() < list.length - 1) player.nextVideo();
-        else say('refused');
+        else if (!played) say('refused');
       }
     }
   }));

@@ -12,13 +12,21 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useResource, youtubeMedia, type Resource, type YouTubeMedia } from '../index';
 import { languageLabel, ResourceImage, typeLabel, useOpenLink } from './ResourceParts';
 
+export type PlayerFailure =
+  | 'offline'
+  /** YouTube doesn't let it play here, or it is gone. */
+  | 'refused'
+  /** Something else went wrong. */
+  | 'broken'
+  /** The phone closed the player to free memory. */
+  | 'stopped';
+
 export type VideoPlayerProps = {
   /** Read once: to play another, give the component a new key. */
   media: YouTubeMedia;
   /** A link pressed in the player. */
   onOutsideLink: (url: string) => void;
-  /** `refused`: YouTube doesn't let it play here, or it is gone. */
-  onFailed: (why: 'offline' | 'refused') => void;
+  onFailed: (why: PlayerFailure) => void;
 };
 
 export type ResourceDetailProps = {
@@ -38,7 +46,7 @@ type VideoProps = {
 
 /** The picture with a play button, then the player in its place. */
 function Video({ resource, media, player: Player, onOutsideLink }: VideoProps) {
-  const [state, setState] = useState<'ready' | 'playing' | 'offline' | 'refused'>('ready');
+  const [state, setState] = useState<'ready' | 'playing' | PlayerFailure>('ready');
   if (state === 'playing') {
     // YouTube asks for at least 200 points each way.
     return (
@@ -54,7 +62,7 @@ function Video({ resource, media, player: Player, onOutsideLink }: VideoProps) {
         wide
         onPlay={state === 'refused' ? undefined : () => setState('playing')}
       />
-      {state === 'ready' ? null : (
+      {state === 'ready' || state === 'stopped' ? null : (
         <Text tone="destructive" accessibilityRole="alert">
           {state === 'offline' ? (
             errorText('network')

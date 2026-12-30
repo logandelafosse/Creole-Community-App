@@ -22,7 +22,7 @@ The following table shows the state of each integration on December 29, 2026. Wh
 | [Link previews](#link-previews) | Showing the title and picture of a link | Deployed |
 | [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, with every feed switched off |
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
-| [YouTube](#youtube) | Playing the library's videos in the app | Works, no setup needed |
+| [YouTube](#youtube) | Playing the library's videos in the app | Built, no setup needed, to be checked on a phone |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
 | [Health alerts](#health-alerts) | Telling the operator that something stopped | On, with Sentry only |
@@ -195,7 +195,7 @@ Many of the library's resources are videos on YouTube. A member can play them wi
 - **Data exchanged:** nothing until a member presses play, apart from the picture, which comes from YouTube. Then the member's device loads YouTube's player, which gets the app's ID as the address it plays on (`https://app.nouzot.community`). YouTube requires that address, and refuses to play without it (error 153). In Expo Go, it's Expo Go's own ID. We send no name or account, and record nothing.
 - **Code:** `packages/library/src/youtube.ts` says which links can play. `apps/mobile/src/library/VideoPlayer.tsx` is the player on phones, and `VideoPlayer.web.tsx` is the one on the web.
 - **Settings:** none.
-- **Status:** works.
+- **Status:** built. Nobody has seen a video play on a phone yet. The emulator can't show it, because YouTube plays nothing for a machine in a data center.
 
 The owner of a video can keep it from playing outside YouTube. The app then says so, and **Open on YouTube** opens it there. A playlist skips such a video. To follow [YouTube's rules for players](https://developers.google.com/youtube/terms/required-minimum-functionality), don't draw anything over the player, make it smaller than 200 by 200 points, or let it play in the background.
 
