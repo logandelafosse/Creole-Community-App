@@ -11,6 +11,8 @@
 --   went before it.
 -- * A source's events_url could only be read together with a feed_url. sources.claim_events now
 --   gives it a run of its own, every sources.sync_interval_minutes. No source has one yet.
+-- * Feeds with a headline stored before HTML's names were decoded are read in full once more, so
+--   that the stray &nbsp; goes. As any first load, that read puts nothing in a timeline.
 --
 -- Security summary: no new table, policy or member call. What stays keeps its arguments and
 -- rights; the new function is for the service role only.
@@ -27,6 +29,11 @@ where config ?| array['feed_url', 'sections', 'languages'];
 alter table sources.articles
   alter column pair_key set not null,
   alter column language set not null;
+
+update sources.feed_state st set etag = null, last_modified = null, backfilled_at = null
+where exists (
+  select from sources.article_versions v
+  where v.feed_id = st.feed_id and v.headline like '%&nbsp;%');
 
 -- Events --------------------------------------------------------------------------------------
 
