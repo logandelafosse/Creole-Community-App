@@ -33,7 +33,7 @@ People join groups and post in them. The person who starts a group owns it, and 
 5. `one-1 tap "#group-write"`, `one-1 fill "#compose-text" "Hello quiet corner"`, `one-1 tap "#compose-send"`. The post is in the group and in Following, not in Everyone. Somebody outside sees it nowhere.
 6. Reports: another member reports the post. `cora tap "#group-reports"`, `cora tap "#queue-row"`, `cora tap "radio:Hide"`, `cora fill "Note for the record (required)" "Not for this group"`, `cora tap "button:Hide"`. The post is gone for the others.
 7. Remove: on Manage group, `cora tap "Remove One Tester"` and `cora tap "#manage-remove-confirm"`. One Tester's next tap on a post says it is in a private group, and the button is Ask to join, also in an open group.
-8. Photo: on Manage group, `cora tap "#manage-photo"` and pick a file. The group page and Community show it. `cora tap "#manage-photo-remove"`, then `cora tap "#manage-photo-remove-confirm"`: the initials are back. One Tester has no such buttons.
+8. Photo: on Manage group, `cora photo "#manage-photo"`. The group page and Community show it. `cora tap "#manage-photo-remove"`, then `cora tap "#manage-photo-remove-confirm"`: the initials are back. One Tester has no such buttons.
 9. Leave: `one-1 tap "#group-leave"`, then `one-1 tap "#group-leave-confirm"`.
 
 ## Gotchas

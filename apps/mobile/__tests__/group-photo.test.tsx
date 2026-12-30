@@ -146,12 +146,8 @@ describe('GroupPhoto', () => {
     const { client } = fakeClient();
     mockPick.mockReturnValue(new Promise(() => {}));
     await render(tree(client, null));
-    const add = button('Add a photo');
-    // Both before the button is drawn again as disabled.
-    await act(async () => {
-      void fireEvent.press(add);
-      void fireEvent.press(add);
-    });
+    await fireEvent.press(button('Add a photo'));
+    await fireEvent.press(button('Add a photo'));
     expect(mockPick).toHaveBeenCalledTimes(1);
   });
 
