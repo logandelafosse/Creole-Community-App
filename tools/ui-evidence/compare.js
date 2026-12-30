@@ -32,6 +32,7 @@ const SCREENS = {
   notifications: '/notifications',
   settings: '/settings',
   group: '/group/fake-club',
+  manageGroup: '/group/manage/fake-club',
   profile: '/actor/fake-member',
   editProfile: '/edit-profile',
   people: '/people',

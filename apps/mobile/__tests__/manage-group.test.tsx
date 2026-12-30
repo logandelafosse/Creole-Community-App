@@ -9,6 +9,11 @@ import { useGroupsVersion } from '@/groups/changed';
 import { ManageGroup } from '@/groups/ManageGroup';
 import { clearAvatarCache } from '@/media/avatars';
 
+jest.mock('@kv/media/native', () => ({
+  pickPhoto: async () => ({ ok: true, value: 'file:///porch.jpg' }),
+  uploadFromDevice: async () => ({ ok: true, value: 'p1' }),
+}));
+
 type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
 
 const view = (role: string) => ({
@@ -119,6 +124,7 @@ describe('ManageGroup', () => {
     expect(screen.queryByRole('button', { name: 'Remove Gus' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Make Max an organizer' })).toBeNull();
     expect(screen.queryByRole('button', { name: /as organizer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a photo' })).toBeTruthy();
   });
 
   test('someone I just blocked leaves the members', async () => {
@@ -135,6 +141,7 @@ describe('ManageGroup', () => {
     await show(client);
     expect(await screen.findByText("Only the group's organizers can manage it.")).toBeTruthy();
     expect(sent(calls, 'list_join_requests')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /photo/ })).toBeNull();
   });
 
   test('approving reads the lists again and tells the groups lists', async () => {
@@ -271,6 +278,83 @@ describe('ManageGroup', () => {
     );
     expect(screen.queryByRole('button', { name: 'Remove Max' })).toBeNull();
     expect(new Set(changes).size).toBe(1);
+  });
+
+  // A server that keeps the group's photo, for the tests of the photo beside the lists.
+  function withPhoto(first: string | null, handlers: Record<string, Handler> = {}) {
+    const server = { photo: first };
+    const made = fakeClient('owner', {
+      group_view: () => ok([{ ...view('owner'), photo_media_id: server.photo }]),
+      set_group_photo: ({ photo }) => {
+        server.photo = (photo as string | undefined) ?? null;
+        return ok(null);
+      },
+      ...handlers,
+    });
+    return { ...made, server };
+  }
+  const press = async (name: string) =>
+    fireEvent.press(await screen.findByRole('button', { name }));
+
+  test('a read that began before a photo was set brings no old photo back', async () => {
+    let late: () => void = () => {};
+    let hold = false;
+    const { client } = withPhoto(null, {
+      list_join_requests: () => {
+        const answer = ok([ask('r1', 'Rae')]);
+        return hold ? new Promise((resolve) => (late = () => resolve(answer))) : answer;
+      },
+    });
+    await show(client);
+    await screen.findByRole('button', { name: 'Add a photo' });
+    hold = true; // The read after this decision ends only once the photo is set.
+    await press('Decline Rae');
+    await press('Add a photo');
+    await screen.findByRole('button', { name: 'Change photo' });
+    await act(async () => late());
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeTruthy();
+    // The lists started afresh, so their buttons work again.
+    expect(screen.getByRole('button', { name: 'Approve Rae' })).toBeEnabled();
+  });
+
+  test('a photo set here is forgotten once a later read has none, as before it', async () => {
+    const { client, server } = withPhoto(null);
+    await show(client);
+    await press('Add a photo');
+    await press('Make Max an organizer');
+    await screen.findByRole('button', { name: 'Change photo' });
+    server.photo = null; // Another organizer removed it.
+    await press('Make Max an organizer');
+    expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
+  });
+
+  test('a photo step with no answer shows what the server has', async () => {
+    const { client, server } = withPhoto('p1', {
+      set_group_photo: () => {
+        server.photo = null;
+        return err('network');
+      },
+    });
+    await show(client);
+    await press('Remove photo');
+    await fireEvent.press(screen.getByTestId('manage-photo-remove-confirm'));
+    expect(await screen.findByRole('button', { name: 'Add a photo' })).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  test('a photo step leaves an open question and a running decision alone', async () => {
+    let answer: (value: Result<unknown>) => void = () => {};
+    const { client } = withPhoto(null, {
+      decide_join_request: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await show(client);
+    await press('Remove Max');
+    await press('Approve Rae');
+    await press('Add a photo');
+    await screen.findByRole('button', { name: 'Change photo' });
+    expect(screen.getByText('Remove Max from Porch Talk?')).toBeTruthy();
+    await act(async () => answer(err('network')));
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
   test('the group name is a header', async () => {

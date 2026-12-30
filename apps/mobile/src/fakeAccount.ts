@@ -831,6 +831,15 @@ export function createFakeAccountClient(now: () => Date = () => new Date()): Cli
       club.set(String(args.actor), args.on ? 'organizer' : 'member');
       return ok(null);
     },
+    set_group_photo: (args) => {
+      if (state !== 'active') return err('not_active');
+      const g = findGroup(args.group);
+      const role = roles.get(String(args.group));
+      if (!g || (role !== 'owner' && role !== 'organizer')) return err('forbidden');
+      const photo = typeof args.photo === 'string' ? args.photo : null;
+      groups[groups.indexOf(g)] = { ...g, photo_media_id: photo };
+      return ok(null);
+    },
     can_create_group: () =>
       state === 'active'
         ? ok([{ allowed: true, reason: null, active_days: 30, required_days: 30 }])

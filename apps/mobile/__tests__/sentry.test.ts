@@ -91,11 +91,8 @@ describe('Sentry', () => {
       enableCaptureFailedRequests: false,
     });
     expect(options.beforeBreadcrumb?.({ message: 'x' })).toBeNull();
-    for (const off of [
-      'tracesSampleRate',
-      'replaysSessionSampleRate',
-      'replaysOnErrorSampleRate',
-    ]) {
+    // Traces are on: traces.test.tsx says what is in them.
+    for (const off of ['replaysSessionSampleRate', 'replaysOnErrorSampleRate']) {
       expect(options).not.toHaveProperty(off);
     }
   });

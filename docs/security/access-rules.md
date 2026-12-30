@@ -113,6 +113,7 @@ Photos in the `media` storage bucket are open to anyone who has their address ([
 | `api.search_resources(text, text, text, text)` | the owner's rights |
 | `api.send(uuid, text, uuid)` | the owner's rights |
 | `api.set_going(uuid, boolean)` | the owner's rights |
+| `api.set_group_photo(uuid, uuid)` | the owner's rights |
 | `api.set_message_policy(text)` | the owner's rights |
 | `api.set_organizer(uuid, uuid, boolean)` | the owner's rights |
 | `api.set_preference(text, boolean)` | the owner's rights |
@@ -576,6 +577,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `api.search_resources(text, text, text, text)` | `auth.uid x2`, `identity.require_participant`, `kv:unauthenticated` |
 | `api.send(uuid, text, uuid)` | `auth.uid`, `kernel.first_result('send')`, `messaging.send`, `kv:unauthenticated` |
 | `api.set_going(uuid, boolean)` | `auth.uid x2`, `events.set_going`, `kv:unauthenticated` |
+| `api.set_group_photo(uuid, uuid)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.set_message_policy(text)` | `auth.uid x2`, `kv:unauthenticated` |
 | `api.set_organizer(uuid, uuid, boolean)` | `auth.uid x2`, `groups.set_organizer`, `kv:unauthenticated` |
 | `api.set_preference(text, boolean)` | `auth.uid x2`, `kv:unauthenticated` |
@@ -763,6 +765,7 @@ Each call to a function that says who is asking, or that can refuse, with the fi
 | `groups.search_groups(uuid, text, text, uuid, integer)` | `groups.hidden_from`, `groups.me`, `kv:invalid` |
 | `groups.seed_group_ids()` | none |
 | `groups.sees_past_block(uuid, uuid, uuid)` | `actors.actor_of`, `graph.hides`, `graph.sees_past_block`, `groups.is_organizer`, `identity.can_participate` |
+| `groups.set_group_photo(uuid, uuid, uuid)` | `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:invalid` |
 | `groups.set_organizer(uuid, uuid, uuid, boolean)` | `groups.is_owner`, `groups.lock_member`, `groups.me`, `groups.require_organizer`, `moderation.admit('manage_group')`, `moderation.require('manage_group')`, `kv:forbidden`, `kv:invalid x2` |
 | `groups.was_removed(uuid, uuid)` | none |
 | `identity.active_days(uuid)` | none |
