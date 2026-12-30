@@ -12,6 +12,7 @@ import { crashFields } from './crash.ts';
 import { corsFor, preflight, webOrigins } from './cors.ts';
 import { type Logger, makeLogger } from './log.ts';
 import { err, type Result } from './result.ts';
+import { traced, traceFetches } from './trace.ts';
 
 export interface FunctionSpec<I, O, A> {
   /** Must equal the function's directory name. */
@@ -155,5 +156,8 @@ export function serve<I, O, A>(
   spec: FunctionSpec<I, O, A>,
   makeDeps: (req: Request) => ServeDeps<A>,
 ): void {
-  Deno.serve((req) => answer(req, spec, makeDeps, Deno.env.get('KV_WEB_ORIGINS')));
+  traceFetches();
+  Deno.serve((req) =>
+    traced(spec.name, req, () => answer(req, spec, makeDeps, Deno.env.get('KV_WEB_ORIGINS'))),
+  );
 }
