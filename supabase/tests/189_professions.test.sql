@@ -2,7 +2,7 @@
 -- api.list_people lists only members who chose a profession, by name, filtered by
 -- profession, name or place, and Kouri-Vini, and leaves out whoever the caller may not see.
 begin;
-select plan(39);
+select plan(40);
 
 create function pg_temp.patch(account uuid, patch jsonb) returns text
 language sql as $$
@@ -43,6 +43,8 @@ select is(tests.as_account(:'v_id', format(
   '{plumber,musician}', 'and other members see them there');
 select ok(actors.profile_snapshot(:'a_actor') @> '{"professions": ["musician", "plumber"]}',
   'the copy of a reported profile has them');
+select is(pg_temp.patch(:'d_id', '{"professions": ["locksmith", "language_teacher"]}'), 'ok',
+  'and those added later (0168)');
 select is(pg_temp.patch(:'a_id', '{"bio": "Hello"}'), 'ok', 'another change');
 select is(tests.as_account(:'a_id', 'select professions::text from api.my_profile'),
   '{plumber,musician}', 'leaves them as they were');
@@ -65,7 +67,8 @@ select is(pg_temp.patch(:'b_id', '{"display_name": "amos", "place": "Lafayette",
   "languages": ["lou", "en"], "professions": ["plumber"]}'), 'ok', 'fixture');
 select is(pg_temp.patch(:'c_id', '{"display_name": "Cora", "languages": ["lou"],
   "kv_level": "learning", "professions": ["nurse"]}'), 'ok', 'fixture');
-select is(pg_temp.patch(:'d_id', '{"display_name": "Dee", "kv_level": "native"}'), 'ok',
+select is(pg_temp.patch(:'d_id', '{"display_name": "Dee", "kv_level": "native",
+  "professions": null}'), 'ok',
   'fixture: a member with no profession');
 
 select is(pg_temp.people(:'v_id'), 'amos,Cora,Zoë',
