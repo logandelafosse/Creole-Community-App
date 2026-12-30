@@ -1,7 +1,7 @@
 // A resource's screen (K79): its picture, type, title and description, and
 // Open resource, which opens the link outside the app. A YouTube video or
-// playlist also plays here, in the player the app passes in, once the member
-// presses its picture. Nothing of the player loads before that.
+// playlist and a Spotify podcast also play here, in the player the app passes in,
+// once the member presses the picture. Nothing of the player loads before that.
 import type { Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
 import { ShownText } from '@kv/localization/native';
@@ -9,7 +9,15 @@ import { Badge, Button, Card, ErrorState, ScreenTop, Text } from '@kv/ui/native'
 import { useState, type ComponentType } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 
-import { useResource, youtubeMedia, type Resource, type YouTubeMedia } from '../index';
+import {
+  isPodcast,
+  playableMedia,
+  useResource,
+  type PlayableMedia,
+  type Resource,
+  type SpotifyMedia,
+  type YouTubeMedia,
+} from '../index';
 import { languageLabel, ResourceImage, typeLabel, useOpenLink } from './ResourceParts';
 
 export type PlayerFailure =
@@ -21,36 +29,39 @@ export type PlayerFailure =
   /** The phone closed the player to free memory. */
   | 'stopped';
 
-export type VideoPlayerProps = {
+export type PlayerProps<Media extends PlayableMedia = PlayableMedia> = {
   /** Read once: to play another, give the component a new key. */
-  media: YouTubeMedia;
+  media: Media;
   /** A link pressed in the player. */
   onOutsideLink: (url: string) => void;
   onFailed: (why: PlayerFailure) => void;
 };
+export type VideoPlayerProps = PlayerProps<YouTubeMedia>;
+export type PodcastPlayerProps = PlayerProps<SpotifyMedia>;
 
 export type ResourceDetailProps = {
   client: Client | null;
   resourceId: string;
-  /** What plays YouTube videos in the app. */
-  player: ComponentType<VideoPlayerProps>;
+  /** What plays videos and podcasts in the app. */
+  player: ComponentType<PlayerProps>;
   onBack: () => void;
 };
 
-type VideoProps = {
+type PlayableProps = {
   resource: Resource;
-  media: YouTubeMedia;
+  media: PlayableMedia;
   player: ResourceDetailProps['player'];
   onOutsideLink: (url: string) => void;
 };
 
 /** The picture with a play button, then the player in its place. */
-function Video({ resource, media, player: Player, onOutsideLink }: VideoProps) {
+function Playable({ resource, media, player: Player, onOutsideLink }: PlayableProps) {
   const [state, setState] = useState<'ready' | 'playing' | PlayerFailure>('ready');
   if (state === 'playing') {
-    // YouTube asks for at least 200 points each way.
+    // YouTube asks for at least 200 points each way. Spotify's player with the cover is 352 high.
+    const size = isPodcast(media) ? 'h-[352px]' : 'bg-muted dark:bg-muted-dark aspect-video min-h-[200px]';
     return (
-      <View className="bg-muted dark:bg-muted-dark aspect-video min-h-[200px] w-full">
+      <View className={`w-full ${size}`}>
         <Player media={media} onOutsideLink={onOutsideLink} onFailed={setState} />
       </View>
     );
@@ -60,6 +71,7 @@ function Video({ resource, media, player: Player, onOutsideLink }: VideoProps) {
       <ResourceImage
         resource={resource}
         wide
+        playLabel={isPodcast(media) ? 'playPodcast' : 'play'}
         onPlay={state === 'refused' ? undefined : () => setState('playing')}
       />
       {state === 'ready' || state === 'stopped' ? null : (
@@ -67,7 +79,13 @@ function Video({ resource, media, player: Player, onOutsideLink }: VideoProps) {
           {state === 'offline' ? (
             errorText('network')
           ) : (
-            <ShownText value={term('screens.library.cannotPlay')} />
+            <ShownText
+              value={term(
+                isPodcast(media)
+                  ? 'screens.library.cannotPlayPodcast'
+                  : 'screens.library.cannotPlay',
+              )}
+            />
           )}
         </Text>
       )}
@@ -90,11 +108,12 @@ function Detail({
   if (!resource) {
     return <ActivityIndicator className="py-10" accessibilityLabel={t('app.loading')} />;
   }
-  const media = youtubeMedia(resource.url);
+  const media = playableMedia(resource.url);
+  const openLabel = !media ? 'open' : isPodcast(media) ? 'openOnSpotify' : 'openOnYouTube';
   return (
     <Card testID="resource-detail" className="mx-3">
       {media ? (
-        <Video
+        <Playable
           resource={resource}
           media={media}
           player={player}
@@ -115,8 +134,13 @@ function Detail({
         {resource.title}
       </Text>
       {resource.description ? <Text>{resource.description}</Text> : null}
+      {media?.kind === 'show' ? (
+        <Text tone="muted">
+          <ShownText value={term('screens.library.newestEpisode')} />
+        </Text>
+      ) : null}
       <Button
-        label={term(media ? 'screens.library.openOnYouTube' : 'screens.library.open')}
+        label={term(`screens.library.${openLabel}`)}
         accessibilityHint={media ? undefined : t('screens.library.openHint')}
         variant={media ? 'secondary' : 'primary'}
         onPress={() => void link.open(resource.url)}

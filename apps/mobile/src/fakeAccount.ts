@@ -192,6 +192,12 @@ const SAMPLES: {
     url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
     image_url: 'https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg',
   },
+  {
+    type_code: 'learning',
+    title: 'Sample Talk Show',
+    languages: ['kouri_vini'],
+    url: 'https://open.spotify.com/show/7AE8J1XDKV7k1Gq8uXV3Sn',
+  },
 ];
 const SAMPLE_RESOURCES = SAMPLES.map((r, i) => ({
   resource_id: `fake-resource-${i + 1}`,

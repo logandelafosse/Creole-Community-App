@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
-import { ResourceDetail, type VideoPlayerProps } from '../../native';
+import { ResourceDetail, type PlayerProps } from '../../native';
 
 jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
@@ -31,8 +31,8 @@ const VIDEO = {
 };
 
 /** The app's player, stood in for: what it was last given. */
-let played: VideoPlayerProps | null = null;
-const Player = (props: VideoPlayerProps) => {
+let played: PlayerProps | null = null;
+const Player = (props: PlayerProps) => {
   useEffect(() => {
     played = props;
   });
@@ -104,7 +104,7 @@ describe('ResourceDetail', () => {
 
 describe('a YouTube video', () => {
   const play = () => fireEvent.press(screen.getByRole('button', { name: 'Play video' }));
-  const fails = (why: Parameters<VideoPlayerProps['onFailed']>[0]) =>
+  const fails = (why: Parameters<PlayerProps['onFailed']>[0]) =>
     act(async () => played?.onFailed(why));
 
   test('loads no player until the member presses its picture, then plays there', async () => {
@@ -200,6 +200,49 @@ describe('a YouTube video', () => {
     show(ok([{ ...VIDEO, url: 'https://www.youtube.com/@someone' }]));
     await waitFor(() => expect(screen.getByText('Open resource')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Play video' })).toBeNull();
+  });
+});
+
+describe('a Spotify podcast', () => {
+  const PODCAST = { ...ROW, url: 'https://open.spotify.com/show/7AE8J1XDKV7k1Gq8uXV3Sn' };
+  const play = () => fireEvent.press(screen.getByRole('button', { name: 'Play podcast' }));
+
+  test('loads no player until the member presses play, and says which episode it has', async () => {
+    const { view } = show(ok([PODCAST]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    expect(played).toBeNull();
+    expect(
+      screen.getByText('The newest episode plays here. The others are on Spotify.'),
+    ).toBeTruthy();
+    const json = (await view).toJSON();
+    expect(unlabeledControls(json)).toEqual([]);
+    expect(smallTouchTargets(json)).toEqual([]);
+    await play();
+    expect(played?.media).toEqual({ kind: 'show', id: '7AE8J1XDKV7k1Gq8uXV3Sn' });
+  });
+
+  test('Open on Spotify opens its link', async () => {
+    openLink.mockResolvedValue(ok(undefined));
+    show(ok([PODCAST]));
+    await waitFor(() => expect(screen.getByText('Open on Spotify')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Open on Spotify'));
+    expect(openLink).toHaveBeenCalledWith(PODCAST.url);
+  });
+
+  test('one that fails says so in words for a podcast', async () => {
+    show(ok([PODCAST]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await act(async () => played?.onFailed('broken'));
+    expect(
+      screen.getByText("This podcast can't play in the app. You can listen on Spotify."),
+    ).toBeTruthy();
+  });
+
+  test('music stays a link', async () => {
+    show(ok([{ ...PODCAST, url: 'https://open.spotify.com/playlist/7AE8J1XDKV7k1Gq8uXV3Sn' }]));
+    await waitFor(() => expect(screen.getByText('Open resource')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Play podcast' })).toBeNull();
   });
 });
 

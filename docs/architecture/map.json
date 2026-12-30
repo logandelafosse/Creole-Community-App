@@ -59,6 +59,9 @@
     "Nouzòt catalog": {
       "usedBy": ["sync-sources", "packages/library"]
     },
+    "Spotify": {
+      "signs": ["open.spotify.com"]
+    },
     "YouTube": {
       "signs": ["www.youtube.com", "i.ytimg.com"]
     },

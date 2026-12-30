@@ -12,6 +12,7 @@ News shows the headlines of Jou Jòrdi, an outside publication. The library list
 - Search the library, and narrow it by language and by type.
 - Open a resource, and open its link in the browser.
 - Play a YouTube video or playlist on its resource's screen, and open it on YouTube instead.
+- Play the newest episode of a Spotify podcast on its resource's screen, and open the show on Spotify instead.
 - Go straight to the lessons with Learn a language, and choose a language there.
 
 ## What has to stay true
@@ -20,7 +21,7 @@ News shows the headlines of Jou Jòrdi, an outside publication. The library list
 - Each article has one post, by the publication's page. Reading the feed again adds no second one, and a corrected headline changes the same post.
 - A story follows the rules for posts. One that a moderator hides leaves News and Home together.
 - The publication's page can't be muted.
-- Only an article's own page and YouTube's player open inside the app. The page opens only from a tap on its card or Read article, never from a notification or a link. The player loads only from a press on play. Every other link opens in the browser. When something can't open, the screen says so.
+- Only an article's own page, YouTube's player and Spotify's player open inside the app. The page opens only from a tap on its card or Read article, never from a notification or a link. The player loads only from a press on play. Every other link opens in the browser. When something can't open, the screen says so.
 - A story that the publication took down keeps its post and comments, says so, and has no Read article.
 - Headlines, section names, titles and descriptions show as their owner wrote them. The app never translates or corrects them.
 - A story shows in the app's language when the publication prints it in that one, else in English, else in the one it has. News, Home and the opened story choose alike, and Read article opens that language's page.

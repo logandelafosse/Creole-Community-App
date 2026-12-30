@@ -22,6 +22,7 @@ The following table shows the state of each integration on December 29, 2026. Wh
 | [Link previews](#link-previews) | Showing the title and picture of a link | Deployed |
 | [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, with every feed switched off |
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
+| [Spotify](#spotify) | Playing the library's podcasts in the app | Built, no setup needed, to be checked on a phone |
 | [YouTube](#youtube) | Playing the library's videos in the app | Built, no setup needed, to be checked on a phone |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
@@ -180,12 +181,24 @@ The first read of each feed adds its stories to the News tab without announcing 
 The Nouzòt catalog, at nouzot.app, lists learning resources and organizations. It's a separate website with its own database. An import copies its entries into the app's library and directory.
 
 - **Service:** a JSON export. The format is defined in this repository, and hasn't been checked against a real export yet.
-- **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them. A resource that is a YouTube video or playlist also plays in the app, in [YouTube's player](#youtube).
+- **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them. A resource that is a YouTube video or playlist also plays in the app, in [YouTube's player](#youtube), and a Spotify podcast in [Spotify's](#spotify).
 - **Code:** `supabase/functions/sync-sources/importer.ts` for the server, and `packages/library/` and `packages/actors/` for the client.
 - **Settings:** `export_url` and `announce` in the source's row in `sources.sources`.
 - **Status:** built, waiting for the export address. The import has no schedule. A person starts it with a SQL command. Until then, `scripts/db/import-library.mjs` loads the same data from `data/library/nouzot.json`.
 
 For the export format and the command, see [Nouzòt import](agents/functions.md#nouzòt-import-k78-sync-sourcesimporterts).
+
+## Spotify
+
+A library resource that is a podcast on Spotify plays without leaving the app. Music on Spotify stays a link.
+
+- **Service:** Spotify's [embedded player](https://developer.spotify.com/documentation/embeds). It's free, and needs no key and no account. Using it accepts Spotify's [Developer Terms](https://developer.spotify.com/terms) and [Widget Terms](https://developer.spotify.com/documentation/embeds/terms).
+- **Data exchanged:** nothing until a member presses play. Then the member's device loads Spotify's player. We send no name or account, and record nothing.
+- **Code:** `packages/library/src/spotify.ts` says which links can play. `apps/mobile/src/library/PodcastPlayer.tsx` is the player on phones, and `PodcastPlayer.web.tsx` is the one on the web.
+- **Settings:** none.
+- **Status:** built, and not yet tried on a phone. Spotify gives only a preview of less than 30 seconds where a browser can't play protected sound, and developers have reported that in Android apps. Check on an Android phone that a whole episode plays.
+
+For a show, Spotify's player has the newest episode only. The app says so, and **Open on Spotify** has the others. Don't draw anything over the player or change its look.
 
 ## YouTube
 

@@ -41,7 +41,7 @@ const phoneScheme = {
 const webView = {
   name: 'react-native-webview',
   message:
-    "Only two files show a web page in the app: apps/mobile/src/post/ArticlePage.tsx (a publisher's article) and apps/mobile/src/library/VideoPlayer.tsx (YouTube's player). Other links open with openExternal.",
+    "Only two files show a web page in the app: apps/mobile/src/post/ArticlePage.tsx (a publisher's article) and apps/mobile/src/library/PlayerFrame.tsx (YouTube's and Spotify's players). Other links open with openExternal.",
 };
 
 const restricted = (paths, ownsWebView = false) => ({
@@ -148,7 +148,7 @@ module.exports = defineConfig([
     rules: restricted([expoLinking, webBrowser]),
   },
   {
-    files: ['apps/mobile/src/post/ArticlePage.tsx', 'apps/mobile/src/library/VideoPlayer.tsx'],
+    files: ['apps/mobile/src/post/ArticlePage.tsx', 'apps/mobile/src/library/PlayerFrame.tsx'],
     rules: restricted([expoLinking, webBrowser], true),
   },
   {

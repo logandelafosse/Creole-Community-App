@@ -204,8 +204,12 @@
       "open": "Open resource",
       "openHint": "Opens the resource in your browser",
       "play": "Play video",
+      "playPodcast": "Play podcast",
       "openOnYouTube": "Open on YouTube",
-      "cannotPlay": "This video can't play in the app. You can watch it on YouTube."
+      "openOnSpotify": "Open on Spotify",
+      "newestEpisode": "The newest episode plays here. The others are on Spotify.",
+      "cannotPlay": "This video can't play in the app. You can watch it on YouTube.",
+      "cannotPlayPodcast": "This podcast can't play in the app. You can listen on Spotify."
     },
     "messages": {
       "title": "Messages",

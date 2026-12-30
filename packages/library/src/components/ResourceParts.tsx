@@ -50,7 +50,7 @@ function FormatIcon({ resource, size, onTile }: FormatIconProps) {
   );
 }
 
-/** Over the picture of a video that plays in the app; the whole picture is the button. */
+/** Over the picture of a video or podcast that plays in the app; the whole picture is the button. */
 function PlayMark() {
   const scheme = useColorScheme();
   return (
@@ -67,13 +67,15 @@ type ResourceImageProps = {
   wide?: boolean;
   /** Makes the picture a play button. */
   onPlay?: () => void;
+  /** What that button says to a screen reader. */
+  playLabel?: 'play' | 'playPodcast';
 };
 
 /**
  * The resource's picture with a small icon of its format in the corner, or,
  * with no picture or one that doesn't load, a lavender tile with a large one.
  */
-export function ResourceImage({ resource, wide, onPlay }: ResourceImageProps) {
+export function ResourceImage({ resource, wide, onPlay, playLabel = 'play' }: ResourceImageProps) {
   // The picture that failed, so that another resource's picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   const picture = resource.imageUrl !== failed ? resource.imageUrl : null;
@@ -91,7 +93,7 @@ export function ResourceImage({ resource, wide, onPlay }: ResourceImageProps) {
       <Pressable
         testID="resource-play"
         accessibilityRole="button"
-        accessibilityLabel={shownLabel(term('screens.library.play'))}
+        accessibilityLabel={shownLabel(term(`screens.library.${playLabel}`))}
         onPress={onPlay}
         className="min-h-touch w-full active:opacity-80"
       >
