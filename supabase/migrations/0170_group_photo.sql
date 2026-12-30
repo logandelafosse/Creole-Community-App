@@ -1,4 +1,4 @@
--- 0169 group photo: a group's organizers change or remove its photo.
+-- 0170 group photo: a group's organizers change or remove its photo.
 --
 -- Until now only the person starting a group could give it a photo (0032), and nobody could
 -- change it afterward. api.set_group_photo does, for the owner and the organizers (Logan's

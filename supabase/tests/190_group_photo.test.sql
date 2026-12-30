@@ -1,4 +1,4 @@
--- 0169: a group's owner and organizers change or remove its photo, and nobody else does.
+-- 0170: a group's owner and organizers change or remove its photo, and nobody else does.
 begin;
 select plan(22);
 
