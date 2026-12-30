@@ -679,7 +679,7 @@ Deno.test('an idea carries only the app version', () => {
 });
 
 Deno.test('the words go out as they were written', () => {
-  const text = 'Mo té gin   in problèm:\n\n  * "Send" does *nothing* & <b>stops</b> 🙂';
+  const text = 'The café   page:\n\n  * "Send" does *nothing* & <b>stops</b> 🙂';
   assert(issueBody(input({ text }), '7KQ-4M2').includes(`\`\`\`text\n${text}\n\`\`\``));
 });
 

@@ -15,11 +15,11 @@ Deno.test('ordinary reports pass, dates, versions and errors included', () => {
     'It crashed twice on 2026-12-30 15:04, then again at 9:12.',
     'Version 1.0.0 (42) on Android 15. Error 500 after 10 000 posts!',
     'Kouri-Vini text is cut off on the Home tab.',
-    'Les photos restent grises. Ça arrive @ 5pm, or @5pm.',
+    'The photos stay grey @ 5pm, or @5pm.',
     'https://joujordi.example.org/2026/12/an-article opens a white page',
     'I wrote to them after-lunch about a photo-album.',
     'The count says 1,234 likes and 555 comments.',
-    'mèsi 🙂',
+    'Naïve question 🙂',
   ]);
 });
 
@@ -76,7 +76,7 @@ Deno.test("the writer's own name is refused, in full or one part of it", () => {
   );
   all(false, ['The screen is blank.', 'I like royalty and margaritas.'], names);
   // Accents and case don't hide it.
-  all(true, ['josee ne marche pas', 'JOSÉE'], { own: 'Josée', others: [] });
+  all(true, ['josee here', 'JOSÉE'], { own: 'Josée', others: [] });
   all(true, ['tidoc337 here'], { own: 'TiDoc337', others: [] });
 });
 
