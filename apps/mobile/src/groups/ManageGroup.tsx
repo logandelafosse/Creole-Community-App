@@ -1,4 +1,4 @@
-// Managing a group's members (K58), for its organizers: join requests with
+// Managing a group (K58), for its organizers: its photo (GroupPhoto), join requests with
 // Approve and Decline, and members with Remove (asked first in a sheet, as
 // Leave is) and, for the owner, Make organizer or Remove organizer. The server
 // decides who may do what; this screen only leaves out what the caller's role
@@ -26,6 +26,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { groupsChanged } from './changed';
+import { GroupPhoto } from './GroupPhoto';
 
 import { useHiddenPeople } from '@/changes';
 import { useAvatarUrls } from '@/media/avatars';
@@ -138,9 +139,6 @@ function Ready({ client, data, reload, notice }: ReadyProps) {
 
   return (
     <View className="gap-4">
-      <Text variant="heading" accessibilityRole="header">
-        {group.name}
-      </Text>
       {error ? (
         <Text tone="destructive" accessibilityRole="alert">
           {errorText(error)}
@@ -302,16 +300,28 @@ export function ManageGroup({ client, groupId }: Props) {
       />
     );
   }
+  const { group } = state.data;
   return (
-    <Ready
-      key={state.n}
-      client={client}
-      data={state.data}
-      notice={notice}
-      reload={(code) => {
-        setNotice(code ?? null);
-        setAttempt((a) => a + 1);
-      }}
-    />
+    <View className="gap-4">
+      {organizes(group) ? (
+        <>
+          <Text variant="heading" accessibilityRole="header">
+            {group.name}
+          </Text>
+          {/* Outside Ready, which starts afresh with each read, so an upload goes on. */}
+          <GroupPhoto client={client} group={group} />
+        </>
+      ) : null}
+      <Ready
+        key={state.n}
+        client={client}
+        data={state.data}
+        notice={notice}
+        reload={(code) => {
+          setNotice(code ?? null);
+          setAttempt((a) => a + 1);
+        }}
+      />
+    </View>
   );
 }

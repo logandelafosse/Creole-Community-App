@@ -8,7 +8,8 @@ People join groups and post in them. The person who starts a group owns it, and 
 - Join an open group at once. Ask to join one that approves its members, and take the request back.
 - Read and write posts in a group, see who is in it, and leave it.
 - Start a group, once they have used the app on 30 days. It is public or private, and open or by approval.
-- As an organizer, answer requests, remove members, and hide or restore reported posts and comments in that group.
+- Give the group a photo of their own when they start it.
+- As an organizer, change or remove the group's photo, answer requests, remove members, and hide or restore reported posts and comments in that group.
 - As the owner, also make somebody an organizer, or stop it.
 
 ## What has to stay true
@@ -18,6 +19,7 @@ People join groups and post in them. The person who starts a group owns it, and 
 - Joining a group is following it. Its posts are in Following for as long as the person is a member.
 - Somebody who was removed can come back only when an organizer says yes, even to an open group. Somebody who left can join as before.
 - One request is waiting per person and group. The organizers are told about it, and the person is told the answer.
+- Only the group's organizers and its owner change its photo. The old one is gone from every screen at the next read.
 - An organizer has no power outside the group, and can't remove another organizer. Nobody can remove the owner, and the owner can't leave.
 - An organizer never sees who sent a report. Nobody decides on a report about themselves.
 - Creating again after a lost answer makes one group, not two.
@@ -31,7 +33,8 @@ People join groups and post in them. The person who starts a group owns it, and 
 5. `one-1 tap "#group-write"`, `one-1 fill "#compose-text" "Hello quiet corner"`, `one-1 tap "#compose-send"`. The post is in the group and in Following, not in Everyone. Somebody outside sees it nowhere.
 6. Reports: another member reports the post. `cora tap "#group-reports"`, `cora tap "#queue-row"`, `cora tap "radio:Hide"`, `cora fill "Note for the record (required)" "Not for this group"`, `cora tap "button:Hide"`. The post is gone for the others.
 7. Remove: on Manage group, `cora tap "Remove One Tester"` and `cora tap "#manage-remove-confirm"`. One Tester's next tap on a post says it is in a private group, and the button is Ask to join, also in an open group.
-8. Leave: `one-1 tap "#group-leave"`, then `one-1 tap "#group-leave-confirm"`.
+8. Photo: on Manage group, `cora tap "#manage-photo"` and pick a file. The group page and Community show it. `cora tap "#manage-photo-remove"`, then `cora tap "#manage-photo-remove-confirm"`: the initials are back. One Tester has no such buttons.
+9. Leave: `one-1 tap "#group-leave"`, then `one-1 tap "#group-leave-confirm"`.
 
 ## Gotchas
 

@@ -53,7 +53,7 @@ An account can hold these roles. Each one adds to what an ordinary member can do
 
 | Role | Scope | What it adds |
 | --- | --- | --- |
-| Group organizer | One group | Accepts join requests, removes members (who come back only when an organizer accepts their request), and hides or restores posts and comments in that group |
+| Group organizer | One group | Changes or removes the group's photo, accepts join requests, removes members (who come back only when an organizer accepts their request), and hides or restores posts and comments in that group |
 | Group owner | One group | Everything an organizer does, and also names and removes organizers. An owner can't leave the group |
 | Page manager | One page | Edits the page and posts as the page |
 | Moderator | The whole community | Reviews reports and page claims, hides content, and warns or suspends members |

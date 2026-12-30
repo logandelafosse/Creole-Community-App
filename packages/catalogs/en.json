@@ -799,7 +799,9 @@
       "remove": "Remove",
       "removeName": "Remove {{name}}",
       "removeTitle": "Remove {{name}} from {{group}}?",
-      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides."
+      "removeBody": "They will no longer see the group's private posts or its members. They can ask to join again, and an organizer decides.",
+      "removePhotoTitle": "Remove the photo of {{group}}?",
+      "removePhotoBody": "The group shows its initials until an organizer adds a new photo."
     },
     "directory": {
       "open": "Directory",

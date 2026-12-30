@@ -9,6 +9,8 @@ import { useGroupsVersion } from '@/groups/changed';
 import { ManageGroup } from '@/groups/ManageGroup';
 import { clearAvatarCache } from '@/media/avatars';
 
+jest.mock('@kv/media/native', () => ({ pickPhoto: jest.fn(), uploadFromDevice: jest.fn() }));
+
 type Handler = (args: Record<string, unknown>) => Result<unknown> | Promise<Result<unknown>>;
 
 const view = (role: string) => ({
@@ -119,6 +121,7 @@ describe('ManageGroup', () => {
     expect(screen.queryByRole('button', { name: 'Remove Gus' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Make Max an organizer' })).toBeNull();
     expect(screen.queryByRole('button', { name: /as organizer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a photo' })).toBeTruthy();
   });
 
   test('someone I just blocked leaves the members', async () => {
@@ -135,6 +138,7 @@ describe('ManageGroup', () => {
     await show(client);
     expect(await screen.findByText("Only the group's organizers can manage it.")).toBeTruthy();
     expect(sent(calls, 'list_join_requests')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /photo/ })).toBeNull();
   });
 
   test('approving reads the lists again and tells the groups lists', async () => {
