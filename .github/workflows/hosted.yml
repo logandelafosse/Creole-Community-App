@@ -3,7 +3,8 @@ name: Hosted project
 # Jobs on the hosted dev and live projects, started by hand or by a coding agent
 # (docs/agents/hosted-jobs.md). The project's secrets are in the GitHub
 # environments `dev` and `live`, never in the repo's own secrets: only `main` may
-# use either, and each run on `live` waits for the owner's approval. Nothing here
+# use either, and each run on `live` waits for the owner's approval. One other
+# workflow uses `dev`, for Sentry's address alone (random-failures.yml). Nothing here
 # runs for a pull request, so a fork never meets a secret. The log is public:
 # tools/hosted/run.mjs keeps secrets and what the database says out of it.
 
