@@ -11,7 +11,10 @@ import RootLayout from '../app/_layout';
 jest.mock('@/fonts', () => ({ useAppFonts: () => true }));
 jest.mock('@/gate/appGate', () => ({ appGate: { start: () => undefined } }));
 jest.mock('@/components/SystemBars', () => ({ SystemBars: () => null }));
-jest.mock('@/reporting', () => ({ startReporting: () => undefined }));
+jest.mock('@/reporting', () => ({
+  startReporting: () => undefined,
+  screenOpened: () => undefined,
+}));
 jest.mock('@/session', () => ({ getClient: () => null }));
 jest.mock('@kv/ui/native', () => {
   const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native');

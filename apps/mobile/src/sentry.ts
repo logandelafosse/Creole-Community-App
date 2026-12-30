@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import type { Try } from './stories';
+import { traceOptions } from './traces';
 
 // Sentry, the error-reporting provider. Loaded only by reporting.ts, and only in
 // a phone build that has a DSN.
@@ -118,6 +119,7 @@ export function sentryOptions(dsn: string, environment: string): Sentry.ReactNat
     enableCaptureFailedRequests: false,
     // Crash-free sessions per version: one start and end per use of the app.
     enableAutoSessionTracking: true,
+    ...traceOptions(environment),
   };
 }
 

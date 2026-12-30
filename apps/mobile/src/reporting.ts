@@ -13,6 +13,17 @@ import { countStoriesWith } from './stories';
 /** The names health-watch uses too, so Sentry shows one list of environments. */
 const ENVIRONMENTS: Record<string, string> = { development: 'dev', production: 'prod' };
 
+let traceScreen: ((segments: string) => void) | null = null;
+
+/** A screen has just opened: traces.ts times it. */
+export function screenOpened(segments: string): void {
+  try {
+    traceScreen?.(segments);
+  } catch {
+    // Nor may it stop a screen.
+  }
+}
+
 function makeProvider(environment: string): ReportProvider | null {
   if (process.env.EXPO_PUBLIC_SENTRY_DSN && Platform.OS !== 'web') {
     try {
@@ -20,6 +31,8 @@ function makeProvider(environment: string): ReportProvider | null {
       const sentry = require('./sentry') as typeof import('./sentry');
       const provider = sentry.startSentry(process.env.EXPO_PUBLIC_SENTRY_DSN, environment);
       countStoriesWith(sentry.countStory);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      traceScreen = (require('./traces') as typeof import('./traces')).traceScreen;
       return provider;
     } catch {
       // Reporting must never stop the app from opening.

@@ -236,6 +236,8 @@ When the phone app crashes or hits an error, it sends a report, so the operator 
 
 The app also counts whether twelve things members come to do work, such as posting (`apps/mobile/src/stories.ts`). For each try Sentry gets the story, how it ended, a code for the reason, how long it took, the app's version, iOS or Android, and dev or prod. It gets no member, install ID, or text, and two tries can't be told to come from one phone (`safeMetric`). [SLO report](runbook/slo-report.md) says how they are read.
 
+When a screen opens and asks the server for something, the app also sends a trace: how long the screen took to get its answers, and each request on the way (`apps/mobile/src/traces.ts`). Sentry gets the screen's pattern, such as `/post/[id]`, a word of ours for each request, such as `rpc get_post` or `other site`, the HTTP statuses, how long the app took to start, how many frames were slow, the app's version, iOS or Android, and dev or prod. It gets no address, member, install ID, phone model, or text (`safeTransaction`). A request to one of our functions carries the trace's random ID, so the function's own trace joins it; no other request does. On dev every such opening is sent. Elsewhere it is one in ten, and never more than 100 for one use of the app. If that ever passes what Sentry's free plan includes, Sentry drops the rest and charges nothing.
+
 The web app sends none of this: Sentry would add more than half to what a browser loads. The app has no other analytics.
 
 ## Health alerts

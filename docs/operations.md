@@ -139,6 +139,8 @@ Most warnings and errors also go to Sentry, under **Explore**, **Logs**, where y
 
 To see what makes a function slow, open **Explore**, **Traces** in Sentry. Search for `transaction:send-push` to see its requests, or for `span.op:http.client` to compare the calls that functions make to the database and to other services. The two functions that run each minute, `dispatch-events` and `send-push`, are traced one time in ten. A call's time ends when its answer starts, so a page that loads slowly after that shows as a gap behind it. A call marked `cancelled` was still going when the function answered.
 
+The phone app sends traces too, once a build has its settings: search for `span.op:navigation`, or for a screen, such as `transaction:"/post/[id]"`. The first screen after the app starts has `span.op:ui.load`, and holds the start as well. A trace of a screen that called one of our functions also shows what that function did.
+
 The phone app's crash reports go to Sentry once a build has its settings. See [Error reporting](integrations.md#error-reporting).
 
 ## Settings
