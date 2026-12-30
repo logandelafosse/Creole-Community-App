@@ -5,6 +5,8 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+export { youtubeMedia, type YouTubeMedia } from './youtube';
+
 /** The resource type codes the server stores. */
 export type ResourceType = 'book' | 'learning' | 'video' | 'music';
 

@@ -1,5 +1,9 @@
 // Library: React Native entry (module-owned components).
-export { ResourceDetail, type ResourceDetailProps } from './components/ResourceDetail';
+export {
+  ResourceDetail,
+  type ResourceDetailProps,
+  type VideoPlayerProps,
+} from './components/ResourceDetail';
 export {
   LearningList,
   LibraryList,

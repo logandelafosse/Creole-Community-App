@@ -22,6 +22,7 @@ The following table shows the state of each integration on December 29, 2026. Wh
 | [Link previews](#link-previews) | Showing the title and picture of a link | Deployed |
 | [Jou Jòrdi](#jou-jòrdi) | News articles and events | Built, with every feed switched off |
 | [Nouzòt catalog](#nouzòt-catalog) | Learning resources and directory pages | Built, waiting for the export address |
+| [YouTube](#youtube) | Playing the library's videos in the app | Built, no setup needed, to be checked on a phone |
 | [GitHub](#github-for-feedback) | Receiving feedback from the app | Built, not turned on |
 | [Calendars](#calendars) | Adding an event to a calendar | Works, no setup needed |
 | [Health alerts](#health-alerts) | Telling the operator that something stopped | On, with Sentry only |
@@ -179,12 +180,24 @@ The first read of each feed adds its stories to the News tab without announcing 
 The Nouzòt catalog, at nouzot.app, lists learning resources and organizations. It's a separate website with its own database. An import copies its entries into the app's library and directory.
 
 - **Service:** a JSON export. The format is defined in this repository, and hasn't been checked against a real export yet.
-- **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them.
+- **Data exchanged:** the app only reads. As with articles, each reader's device loads pictures from the site that hosts them. A resource that is a YouTube video or playlist also plays in the app, in [YouTube's player](#youtube).
 - **Code:** `supabase/functions/sync-sources/importer.ts` for the server, and `packages/library/` and `packages/actors/` for the client.
 - **Settings:** `export_url` and `announce` in the source's row in `sources.sources`.
 - **Status:** built, waiting for the export address. The import has no schedule. A person starts it with a SQL command. Until then, `scripts/db/import-library.mjs` loads the same data from `data/library/nouzot.json`.
 
 For the export format and the command, see [Nouzòt import](agents/functions.md#nouzòt-import-k78-sync-sourcesimporterts).
+
+## YouTube
+
+Many of the library's resources are videos on YouTube. A member can play them without leaving the app.
+
+- **Service:** YouTube's [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference). It's free, and needs no key and no account.
+- **Data exchanged:** nothing until a member presses play, apart from the picture, which comes from YouTube. Then the member's device loads YouTube's player, which gets the app's ID as the address it plays on (`https://app.nouzot.community`). YouTube requires that address, and refuses to play without it (error 153). In Expo Go, it's Expo Go's own ID. We send no name or account, and record nothing.
+- **Code:** `packages/library/src/youtube.ts` says which links can play. `apps/mobile/src/library/VideoPlayer.tsx` is the player on phones, and `VideoPlayer.web.tsx` is the one on the web.
+- **Settings:** none.
+- **Status:** built. A video played on a real Android phone, in Expo Go, on Dec 29, 2026. The emulator can't show it, because YouTube plays nothing for a machine in a data center.
+
+The owner of a video can keep it from playing outside YouTube. The app then says so, and **Open on YouTube** opens it there. A playlist skips such a video. To follow [YouTube's rules for players](https://developers.google.com/youtube/terms/required-minimum-functionality), don't draw anything over the player, make it smaller than 200 by 200 points, or let it play in the background.
 
 ## GitHub for feedback
 

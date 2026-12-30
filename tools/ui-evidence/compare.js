@@ -38,6 +38,7 @@ const SCREENS = {
   people: '/people',
   learning: '/learning',
   resource: '/resource/fake-resource-1',
+  video: '/resource/fake-resource-6',
   feedback: '/feedback',
 };
 

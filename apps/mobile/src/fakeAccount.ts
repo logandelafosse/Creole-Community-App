@@ -172,21 +172,35 @@ function sampleComments(now: Date) {
 }
 
 /** English sample library resources, in title order; examples of each type and language. */
-const SAMPLE_RESOURCES = [
+const SAMPLES: {
+  type_code: string;
+  title: string;
+  languages: string[];
+  url?: string;
+  image_url?: string;
+}[] = [
   { type_code: 'book', title: 'Sample Anthology', languages: ['kouri_vini', 'louisiana_french'] },
   { type_code: 'learning', title: 'Sample Dictionary', languages: ['louisiana_french'] },
   { type_code: 'learning', title: 'Sample Glossary', languages: ['louisiana_spanish'] },
   { type_code: 'learning', title: 'Sample Lessons', languages: ['kouri_vini'] },
   { type_code: 'music', title: 'Sample Playlist', languages: ['kouri_vini'] },
-  { type_code: 'video', title: 'Sample Story Hour', languages: [] },
-].map((r, i) => ({
-  ...r,
+  {
+    type_code: 'video',
+    title: 'Sample Story Hour',
+    languages: [],
+    // The video that YouTube's own guide to its player uses as its example.
+    url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+    image_url: 'https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg',
+  },
+];
+const SAMPLE_RESOURCES = SAMPLES.map((r, i) => ({
   resource_id: `fake-resource-${i + 1}`,
   description: 'A sample resource for device tests.',
   url: 'https://example.com/sample',
   image_url: null,
   post_id: null,
   next_cursor: null,
+  ...r,
 }));
 
 /** The sample resources of a type and a language, or of all; the fake ignores the search. */

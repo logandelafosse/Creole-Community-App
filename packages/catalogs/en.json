@@ -202,7 +202,10 @@
       },
       "back": "Back",
       "open": "Open resource",
-      "openHint": "Opens the resource in your browser"
+      "openHint": "Opens the resource in your browser",
+      "play": "Play video",
+      "openOnYouTube": "Open on YouTube",
+      "cannotPlay": "This video can't play in the app. You can watch it on YouTube."
     },
     "messages": {
       "title": "Messages",

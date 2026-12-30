@@ -194,6 +194,9 @@ look needs to change.
 - Library resources: an icon says what each one is (book, document, video, audio,
   music or website): large on the lavender tile when there is no picture, and in a
   small card-coloured circle on the picture when there is one (Logan, 2026-12-24).
+- Library videos: on its own screen, a YouTube video's whole picture is the play button,
+  with a purple circle and a play sign in the middle. YouTube's player then takes the
+  picture's place, in its own look, with nothing of ours over it and square corners.
 - Toasts (`Toast`): an ink pill above the tab bar with a small gold dot. It
   slides up, stays 8 seconds and leaves on its own; taps go through it.
 - The dev version (`apps/mobile/src/dev/DevVersion.tsx`, never the one members

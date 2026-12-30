@@ -11,6 +11,7 @@ News shows the headlines of Jou Jòrdi, an outside publication. The library list
 - Subscribe to the publication, when a link for it is set.
 - Search the library, and narrow it by language and by type.
 - Open a resource, and open its link in the browser.
+- Play a YouTube video or playlist on its resource's screen, and open it on YouTube instead.
 - Go straight to the lessons with Learn a language, and choose a language there.
 
 ## What has to stay true
@@ -19,7 +20,7 @@ News shows the headlines of Jou Jòrdi, an outside publication. The library list
 - Each article has one post, by the publication's page. Reading the feed again adds no second one, and a corrected headline changes the same post.
 - A story follows the rules for posts. One that a moderator hides leaves News and Home together.
 - The publication's page can't be muted.
-- Only an article's own page opens inside the app, and only from a tap on its card or Read article, never from a notification or a link. Every other link opens in the browser. When something can't open, the screen says so.
+- Only an article's own page and YouTube's player open inside the app. The page opens only from a tap on its card or Read article, never from a notification or a link. The player loads only from a press on play. Every other link opens in the browser. When something can't open, the screen says so.
 - A story that the publication took down keeps its post and comments, says so, and has no Read article.
 - Headlines, section names, titles and descriptions show as their owner wrote them. The app never translates or corrects them.
 - A story shows in the app's language when the publication prints it in that one, else in English, else in the one it has. News, Home and the opened story choose alike, and Read article opens that language's page.
@@ -50,6 +51,7 @@ A new local database has no articles and no resources, so fill it first, from th
 
 - `ann tap "button:Read article"` and `ben tap "button:Open resource"` open another browser tab, so the printed screen stays the same.
 - The local app reads no real feed: Jou Jòrdi's feeds are listed, all paused. Don't expect new stories by themselves.
+- `ben tap "#resource-play"` puts YouTube's player in place of the picture. Where the network doesn't allow YouTube, its frame stays empty. Seven of the library's videos can't play outside YouTube (checked 2026-12-30): there the player says so, and Open on YouTube still works.
 - Pictures come from other sites. Where the network doesn't allow them, a resource shows an icon instead.
 - Subscribe is missing until `sources.subscribe_url` is set in `kernel.config`.
 - A new story is at the top of Home, whatever date it carries. News sorts by the story's own date. Home shows only a few stories a day in Everyone (`feed.source_daily_cap`), and News shows them all.

@@ -5,7 +5,7 @@ import { shownLabel, term } from '@kv/localization';
 import { color } from '@kv/ui';
 import { decorative, useColorScheme } from '@kv/ui/native';
 import { useCallback, useState, type ComponentProps } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 
 import {
   resourceFormat,
@@ -50,11 +50,30 @@ function FormatIcon({ resource, size, onTile }: FormatIconProps) {
   );
 }
 
+/** Over the picture of a video that plays in the app; the whole picture is the button. */
+function PlayMark() {
+  const scheme = useColorScheme();
+  return (
+    <View className="absolute inset-0 items-center justify-center">
+      <View className="bg-primary dark:bg-primary-dark h-16 w-16 items-center justify-center rounded-full pl-1">
+        <Ionicons name="play" size={32} color={color('primary-foreground', scheme)} />
+      </View>
+    </View>
+  );
+}
+
+type ResourceImageProps = {
+  resource: Resource;
+  wide?: boolean;
+  /** Makes the picture a play button. */
+  onPlay?: () => void;
+};
+
 /**
  * The resource's picture with a small icon of its format in the corner, or,
  * with no picture or one that doesn't load, a lavender tile with a large one.
  */
-export function ResourceImage({ resource, wide }: { resource: Resource; wide?: boolean }) {
+export function ResourceImage({ resource, wide, onPlay }: ResourceImageProps) {
   // The picture that failed, so that another resource's picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   const picture = resource.imageUrl !== failed ? resource.imageUrl : null;
@@ -67,6 +86,30 @@ export function ResourceImage({ resource, wide }: { resource: Resource; wide?: b
         accessibilityLabel: shownLabel(formatLabel(resourceFormat(resource))),
       } as const)
     : decorative;
+  if (onPlay) {
+    return (
+      <Pressable
+        testID="resource-play"
+        accessibilityRole="button"
+        accessibilityLabel={shownLabel(term('screens.library.play'))}
+        onPress={onPlay}
+        className="min-h-touch w-full active:opacity-80"
+      >
+        {picture ? (
+          <Image
+            testID={`resource-image-${resource.id}`}
+            source={{ uri: picture }}
+            onError={() => setFailed(picture)}
+            className={box}
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <View testID={`resource-image-${resource.id}-placeholder`} className={box} />
+        )}
+        <PlayMark />
+      </Pressable>
+    );
+  }
   return picture ? (
     <View className={wide ? 'w-full' : 'h-16 w-16'} {...a11y}>
       <Image
