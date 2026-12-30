@@ -161,7 +161,7 @@ ESLint stays on 9, which npm reports as unsupported: `eslint-config-expo` 58 loa
 
 ## Device tests
 
-The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow, the six core journeys (K101), the feedback journey (FB13), the light or dark choice and reading a story. It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.
+The `smoke` workflow (`.github/workflows/smoke.yml`) builds a release APK with the fake account client and runs every Maestro flow in `.maestro/` on one Android emulator: the gate flow, the six core journeys (K101), the feedback journey (FB13), the light or dark choice, reading a story and playing a video. It runs nightly when `main` changed in the last day, by hand (Actions, Smoke, Run workflow), and on PRs that change native config, the fake client or the flows. It is not required: it is a pre-release check. Screenshots of every step, a JUnit report, Maestro's per-flow command logs and, on failure, Maestro's screenshot of the failing screen and the device log are uploaded as the `smoke-screenshots` artifact (kept 14 days) on every run.
 
 A failed nightly run opens a GitHub issue labelled `bug` (or comments on the open one) that names each failed flow, its failed step (the step's label from the flow) and Maestro's message, and lists the failure screenshots. `tools/smoke/report.js` writes that text from the run's output.
 
@@ -181,6 +181,7 @@ A failed nightly run opens a GitHub issue labelled `bug` (or comments on the ope
 | `.maestro/feedback.yaml` | From Settings, send a problem, see its reference and find it under Your feedback; send a second with no connection, see it waiting (and counted in Settings), and send it with Send now |
 | `.maestro/appearance.yaml` | In Settings, choose Dark, go back to Match my phone, choose Dark again, and open the app anew: still dark. The screenshots show the colours and the phone's own bars |
 | `.maestro/article.yaml` | From News, open a story on the publisher's live page inside the app, read the comments' note, switch its language, go Back to News, and open it again in dark. It loads `https://example.com/`, so the emulator needs the internet |
+| `.maestro/library-video.yaml` | From the library, play a YouTube video on its own screen, leave with Back while it plays, and play it again in dark. It loads YouTube's player, so the emulator needs the internet. YouTube can refuse to play for a machine in a data center: look at the screenshots to see whether it did |
 
 - Run them locally on an Android emulator: `cd apps/mobile && EXPO_PUBLIC_FAKE_ACCOUNT=1 npx expo run:android --variant release`, then `maestro test .maestro` (or one file, such as `maestro test .maestro/event-rsvp.yaml`) from the repo root.
 - Maestro's version and checksum are pinned in the workflow; change both together.
@@ -261,6 +262,14 @@ CI does not test iOS. Before a beta build, and after a change to sign-in, the ga
 2. Press Comments. The sheet says that likes and comments stay in Nouzòt. Press Close: the page is still there, not loaded again.
 3. Press the other language. Its page loads. Press Back: you are on News.
 4. In Settings press Dark and open the story again. Our bars are dark; the page keeps its own colours.
+
+**Play a video** (`.maestro/library-video.yaml`)
+
+1. Open the Library tab and press Sample Story Hour. Press its picture. YouTube's player takes its place and the video plays, with sound.
+2. Press the full screen button in the player and turn the phone. Leave the full screen again.
+3. Go to the Home Screen while it plays. The sound stops. Come back: it is paused.
+4. Play it, and press YouTube's name in the player. It opens in YouTube or the browser, not over the player.
+5. Turn on airplane mode, press Back, open it again and press its picture. It says that there is no connection. Turn airplane mode off and press the picture: it plays.
 
 **The keyboard**
 

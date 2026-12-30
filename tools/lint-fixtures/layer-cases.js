@@ -127,7 +127,9 @@ module.exports = [
     ['apps/mobile/src/post/PostDetail.tsx', 'no-restricted-imports'],
     ['apps/mobile/app/index.tsx', 'no-restricted-imports'],
     ['packages/sources/src/components/ArticlePreview.tsx', 'no-restricted-imports'],
+    ['packages/library/src/components/ResourceDetail.tsx', 'no-restricted-imports'],
     ['apps/mobile/src/post/ArticlePage.tsx', null],
+    ['apps/mobile/src/library/VideoPlayer.tsx', null],
   ].map(([file, fails]) => ({
     name: `the web view in ${file}`,
     file,

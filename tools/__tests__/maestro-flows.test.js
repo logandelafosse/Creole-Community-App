@@ -47,6 +47,7 @@ const JOURNEYS = [
   'feedback',
   'appearance',
   'article',
+  'library-video',
 ];
 
 /** A flow file: its header (appId) and its commands. */

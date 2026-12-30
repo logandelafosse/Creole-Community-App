@@ -1,11 +1,12 @@
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { openExternal } from '@kv/kernel/native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { View } from 'react-native';
 
 import { smallTouchTargets, unlabeledControls } from '../../../../../tools/jest/a11y-helpers';
-import { ResourceDetail } from '../../native';
+import { ResourceDetail, type VideoPlayerProps } from '../../native';
 
 jest.mock('@kv/kernel/native', () => ({ openExternal: jest.fn() }));
 const openLink = openExternal as jest.MockedFunction<typeof openExternal>;
@@ -21,13 +22,35 @@ const ROW = {
   languages: ['louisiana_french', 'a_new_one'],
 };
 
+const VIDEO = {
+  ...ROW,
+  type_code: 'video',
+  url: 'https://www.youtube.com/watch?v=abcdefghijk',
+  image_url: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+};
+
+/** The app's player, stood in for: what it was last given. */
+let played: VideoPlayerProps | null = null;
+const Player = (props: VideoPlayerProps) => {
+  played = props;
+  return <View testID="player" />;
+};
+
 const show = (result: Result<unknown> = ok([ROW]), onBack = jest.fn()) => {
   const rpc = jest.fn(async () => result);
   const client = { rpc } as unknown as Client;
-  return { rpc, view: render(<ResourceDetail client={client} resourceId="r1" onBack={onBack} />) };
+  return {
+    rpc,
+    view: render(
+      <ResourceDetail client={client} resourceId="r1" player={Player} onBack={onBack} />,
+    ),
+  };
 };
 
-afterEach(() => openLink.mockReset());
+afterEach(() => {
+  openLink.mockReset();
+  played = null;
+});
 
 describe('ResourceDetail', () => {
   test('shows the resource with its type and description', async () => {
@@ -73,6 +96,85 @@ describe('ResourceDetail', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe('a YouTube video', () => {
+  const play = () => fireEvent.press(screen.getByRole('button', { name: 'Play video' }));
+  const fails = (why: 'offline' | 'refused') => act(async () => played?.onFailed(why));
+
+  test('loads no player until the member presses its picture, then plays there', async () => {
+    const { view } = show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    expect(screen.getByTestId('resource-image-r1')).toBeTruthy();
+    expect(played).toBeNull();
+    const json = (await view).toJSON();
+    expect(unlabeledControls(json)).toEqual([]);
+    expect(smallTouchTargets(json)).toEqual([]);
+    await play();
+    expect(played?.media).toEqual({ kind: 'video', id: 'abcdefghijk' });
+    // Nothing of ours lies over YouTube's player: the picture is gone.
+    expect(screen.queryByTestId('resource-image-r1')).toBeNull();
+    expect(screen.getByText('A title')).toBeTruthy();
+  });
+
+  test('a playlist without a picture plays too', async () => {
+    const list = 'PLabcdefghijklmnop';
+    show(ok([{ ...VIDEO, image_url: null, url: `https://www.youtube.com/playlist?list=${list}` }]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    expect(played?.media).toEqual({ kind: 'playlist', id: list });
+  });
+
+  test('Open on YouTube opens its link, before and while it plays', async () => {
+    openLink.mockResolvedValue(ok(undefined));
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('Open on YouTube')).toBeTruthy());
+    expect(screen.queryByText('Open resource')).toBeNull();
+    await fireEvent.press(screen.getByText('Open on YouTube'));
+    await play();
+    await fireEvent.press(screen.getByText('Open on YouTube'));
+    expect(openLink.mock.calls).toEqual([[VIDEO.url], [VIDEO.url]]);
+  });
+
+  test("a link pressed in the player opens in the phone's browser", async () => {
+    openLink.mockResolvedValue(ok(undefined));
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await act(async () => played?.onOutsideLink('https://www.youtube.com/@someone'));
+    expect(openLink).toHaveBeenCalledWith('https://www.youtube.com/@someone');
+  });
+
+  test('one that YouTube keeps to itself says so, and has no play button', async () => {
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await fails('refused');
+    expect(
+      screen.getByText("This video can't play in the app. You can watch it on YouTube."),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Play video' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open on YouTube' })).toBeTruthy();
+  });
+
+  test('with no connection it says so, and play tries again', async () => {
+    show(ok([VIDEO]));
+    await waitFor(() => expect(screen.getByText('A title')).toBeTruthy());
+    await play();
+    await fails('offline');
+    expect(screen.queryByTestId('player')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await play();
+    expect(screen.getByTestId('player')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('a channel is a page, so it stays a link', async () => {
+    show(ok([{ ...VIDEO, url: 'https://www.youtube.com/@someone' }]));
+    await waitFor(() => expect(screen.getByText('Open resource')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Play video' })).toBeNull();
   });
 });
 

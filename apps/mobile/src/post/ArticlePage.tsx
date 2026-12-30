@@ -1,5 +1,5 @@
-// The publisher's live page, inside the app: the one place that shows a web
-// page. Logan's decision of 2026-12-28: members read without leaving the app,
+// The publisher's live page, inside the app: with YouTube's player in the
+// library (VideoPlayer.tsx), the only place that shows a web page. Logan's decision of 2026-12-28: members read without leaving the app,
 // and the publisher gets the page view. So the page is theirs: it loads once,
 // only when a member opened it, and we add no script or style of our own and
 // take nothing from it. (The package adds one listener of its own on iOS, which

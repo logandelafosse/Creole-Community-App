@@ -132,7 +132,7 @@ The word **user** is banned except for the `auth.users` table. Say account, memb
   - Not: A post. A post announces an event.
 - **RSVP**: A member's "Going" mark on an event.
   - Not: A calendar entry. Adding to the phone calendar is separate.
-- **Resource**: One Nouzòt library entry: title, type, description, link out.
+- **Resource**: One Nouzòt library entry: title, type, description, link out. One that is a YouTube video or playlist also plays in the app, in YouTube's own player.
   - Not: An article.
 - **Library**: The tab that lists resources.
   - Not: The directory.

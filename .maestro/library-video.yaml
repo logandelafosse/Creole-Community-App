@@ -1,0 +1,91 @@
+# Journey: play a YouTube video from the library. YouTube's own player takes the
+# place of the picture on the resource's screen, and Back leaves while it plays.
+# The sample is the video that YouTube's guide to its player uses. The runner
+# needs the internet, and YouTube can refuse to play for a machine in a data
+# center: the screenshots show whether it did, and the flow doesn't depend on it.
+appId: app.nouzot.community.dev
+---
+- runFlow:
+    file: common/sign-up.yaml
+    env:
+      FLOW: library-video
+
+- tapOn:
+    id: 'tab-library'
+- scrollUntilVisible:
+    element: 'Sample Story Hour'
+- tapOn: 'Sample Story Hour'
+- extendedWaitUntil:
+    visible:
+      id: 'resource-play'
+    timeout: 10000
+    label: 'The video shows its picture with a play button'
+- assertVisible: 'Open on YouTube'
+- waitForAnimationToEnd
+- takeScreenshot: library-video-01-ready
+- tapOn:
+    id: 'resource-play'
+- extendedWaitUntil:
+    visible:
+      id: 'video-player'
+    timeout: 10000
+    label: 'The player takes the place of the picture'
+- extendedWaitUntil:
+    notVisible: 'Loading'
+    timeout: 60000
+    label: "YouTube's player loads"
+- assertNotVisible: ".*can't play in the app.*"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: library-video-02-playing
+
+# Leaving while it plays, then once more: a web view that is torn down badly
+# takes the app with it.
+- back
+- extendedWaitUntil:
+    visible: 'Sample Story Hour'
+    timeout: 10000
+    label: 'Back leaves the video for the library'
+
+- tapOn:
+    id: 'header-settings'
+- scrollUntilVisible:
+    element:
+      id: 'appearance-dark'
+- tapOn:
+    id: 'appearance-dark'
+- extendedWaitUntil:
+    visible:
+      id: 'appearance-showing-dark'
+    timeout: 10000
+    label: 'The colours are dark'
+- back
+- scrollUntilVisible:
+    element: 'Sample Story Hour'
+- tapOn: 'Sample Story Hour'
+- extendedWaitUntil:
+    visible:
+      id: 'resource-play'
+    timeout: 10000
+    label: 'The video shows its picture in dark mode'
+- waitForAnimationToEnd
+- takeScreenshot: library-video-03-ready-dark
+- tapOn:
+    id: 'resource-play'
+- extendedWaitUntil:
+    visible:
+      id: 'video-player'
+    timeout: 10000
+    label: 'The player opens in dark mode'
+- extendedWaitUntil:
+    notVisible: 'Loading'
+    timeout: 60000
+    label: "YouTube's player loads again"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: library-video-04-playing-dark
+- back
+- extendedWaitUntil:
+    visible: 'Sample Story Hour'
+    timeout: 10000
+    label: 'Back leaves the player again'
