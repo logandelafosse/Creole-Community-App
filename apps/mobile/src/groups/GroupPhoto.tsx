@@ -1,11 +1,11 @@
 // A group's photo on Manage group, for its owner and organizers: add, change
 // or remove it. Like the other steps there it takes effect at once: a picked
 // photo goes up through media (purpose 'group') and is then set in one call.
-// Removing asks first. A step that fails keeps the photo there was. After a
-// change, or a call with no answer, the screen and the groups lists read again,
-// so what the server says always wins. Leaving the screen doesn't stop an
-// upload: the photo is still set. After a sign-out or a switch of account the
-// server refuses it, as it isn't the new account's upload.
+// Removing asks first. A step that fails keeps the photo there was. The screen
+// holds which photo the group has: this tells it what was set, or that no
+// answer came. Leaving the screen doesn't stop an upload: the photo is still
+// set. After a sign-out or a switch of account the server refuses it, as it
+// isn't the new account's upload.
 import { setGroupPhoto, type GroupView } from '@kv/groups';
 import { isLostAnswer, type Client } from '@kv/kernel';
 import { errorText, t, term } from '@kv/localization';
@@ -20,17 +20,16 @@ import { useAvatarUrls } from '@/media/avatars';
 
 type Props = {
   client: Client;
-  /** The newest read of the group. */
   group: GroupView;
-  /** Read the group again; a read already under way must not land after it. */
-  reload: () => void;
+  /** The group has this photo now, or none. */
+  onSet: (photoId: string | null) => void;
+  /** No answer came: it may have the new photo or the old one. */
+  onUnsure: () => void;
 };
 
-/** A photo set here: its id (null: removed), its file on this device, and the read it changed. */
-type Changed = { id: string | null; uri: string | null; seen: GroupView };
-
-export function GroupPhoto({ client, group, reload }: Props) {
-  const [changed, setChanged] = useState<Changed | null>(null);
+export function GroupPhoto({ client, group, onSet, onUnsure }: Props) {
+  // The file of a photo set here, shown while its link is looked up.
+  const [local, setLocal] = useState<{ id: string; uri: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -38,11 +37,9 @@ export function GroupPhoto({ client, group, reload }: Props) {
   // Set before the call, before busy disables the buttons, so a second quick
   // press sends nothing more.
   const working = useRef(false);
-  // Only until the group is read again: then what it says wins.
-  const id = changed?.seen === group ? changed.id : group.photoMediaId;
+  const id = group.photoMediaId;
   const saved = useAvatarUrls(client, [id]);
-  const file = changed?.id === id ? changed?.uri : null;
-  const uri = picked ?? file ?? (id ? saved(id) : null);
+  const uri = picked ?? (id && local?.id === id ? local.uri : id ? saved(id) : null);
 
   async function run(step: () => Promise<string | null>) {
     if (working.current) return;
@@ -56,14 +53,12 @@ export function GroupPhoto({ client, group, reload }: Props) {
     setError(code);
   }
 
-  async function save(photoId: string | null, local: string | null): Promise<string | null> {
+  async function save(photoId: string | null): Promise<string | null> {
     const res = await setGroupPhoto(client, group.id, photoId);
-    if (res.ok) setChanged({ id: photoId, uri: local, seen: group });
-    // With no answer the photo may be set all the same.
-    if (res.ok || isLostAnswer(res.code)) {
-      groupsChanged();
-      reload();
-    }
+    if (res.ok) onSet(photoId);
+    else if (isLostAnswer(res.code)) onUnsure();
+    else return res.code;
+    groupsChanged();
     return res.ok ? null : res.code;
   }
 
@@ -74,7 +69,9 @@ export function GroupPhoto({ client, group, reload }: Props) {
       if (!photo.value) return null;
       setPicked(photo.value);
       const uploaded = await uploadFromDevice(client, photo.value, 'group');
-      return uploaded.ok ? save(uploaded.value, photo.value) : uploaded.code;
+      if (!uploaded.ok) return uploaded.code;
+      setLocal({ id: uploaded.value, uri: photo.value });
+      return save(uploaded.value);
     });
 
   return (
@@ -122,7 +119,7 @@ export function GroupPhoto({ client, group, reload }: Props) {
           label={term('profile.removePhoto')}
           onPress={() => {
             setAsking(false);
-            void run(() => save(null, null));
+            void run(() => save(null));
           }}
         />
         <Button

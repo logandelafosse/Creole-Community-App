@@ -48,6 +48,11 @@ type State =
 
 const organizes = (g: GroupView) => g.myRole === 'organizer' || g.myRole === 'owner';
 
+const withPhoto = (data: Data, photoMediaId: string | null): Data => ({
+  ...data,
+  group: { ...data.group, photoMediaId },
+});
+
 async function load(client: Client, groupId: string): Promise<Result<Data>> {
   const group = await getGroup(client, groupId);
   if (!group.ok) return group;
@@ -267,13 +272,19 @@ export function ManageGroup({ client, groupId }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  // How often the photo was set here, and the last one if it's known. A read
+  // that began before that has the old photo.
+  const photo = useRef<{ sets: number; id?: string | null }>({ sets: 0 });
 
   useEffect(() => {
     if (!client) return;
     let live = true;
+    const { sets } = photo.current;
     void load(client, groupId).then((res) => {
       if (!live) return;
-      const value = res.ok ? res.value : null;
+      const { id } = photo.current;
+      const old = photo.current.sets !== sets && id !== undefined;
+      const value = res.ok ? (old ? withPhoto(res.value, id) : res.value) : null;
       setState((s) =>
         value
           ? { kind: 'ready', data: value, n: s.kind === 'ready' ? s.n + 1 : 0 }
@@ -301,9 +312,16 @@ export function ManageGroup({ client, groupId }: Props) {
     );
   }
   const { group } = state.data;
-  const reload = (code?: string) => {
-    setNotice(code ?? null);
-    setAttempt((a) => a + 1);
+  // These change the photo alone: the lists, and what is being done in them, stay.
+  const photoSet = (id: string | null) => {
+    photo.current = { sets: photo.current.sets + 1, id };
+    setState((s) => (s.kind === 'ready' ? { ...s, data: withPhoto(s.data, id) } : s));
+  };
+  const photoUnsure = async () => {
+    const sets = photo.current.sets + 1;
+    photo.current = { sets };
+    const res = await getGroup(client, groupId);
+    if (res.ok && photo.current.sets === sets) photoSet(res.value.photoMediaId);
   };
   return (
     <View className="gap-4">
@@ -313,10 +331,24 @@ export function ManageGroup({ client, groupId }: Props) {
             {group.name}
           </Text>
           {/* Outside Ready, which starts afresh with each read, so an upload goes on. */}
-          <GroupPhoto client={client} group={group} reload={reload} />
+          <GroupPhoto
+            client={client}
+            group={group}
+            onSet={photoSet}
+            onUnsure={() => void photoUnsure()}
+          />
         </>
       ) : null}
-      <Ready key={state.n} client={client} data={state.data} notice={notice} reload={reload} />
+      <Ready
+        key={state.n}
+        client={client}
+        data={state.data}
+        notice={notice}
+        reload={(code) => {
+          setNotice(code ?? null);
+          setAttempt((a) => a + 1);
+        }}
+      />
     </View>
   );
 }
