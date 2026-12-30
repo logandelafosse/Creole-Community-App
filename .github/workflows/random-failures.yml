@@ -23,6 +23,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Sentry's address is a secret of `dev`, beside the hosted project's keys. This job asks for
+    # that one only (tools/__tests__/hosted-workflow.test.js), and it deploys nothing.
+    environment:
+      name: dev
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -34,7 +34,8 @@ function places(error: Error): string[] {
           line,
         ) ?? [];
       const place = `${file}:${row}:${column}${name ? ` ${name}` : ''}`;
-      return file && FRAME.test(place) ? [place] : [];
+      // Every call passes through trace.ts, so it says nothing about where one failed.
+      return file && file !== '_shared/trace.ts' && FRAME.test(place) ? [place] : [];
     })
     .slice(0, MAX_FRAMES);
 }

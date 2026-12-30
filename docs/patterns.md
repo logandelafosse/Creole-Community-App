@@ -2,7 +2,7 @@
 
 This document shows how the Nouzòt app does what [Architecture](architecture.md) describes: the technology behind each part, and the code patterns that you meet when you change it. Read [Architecture](architecture.md) first.
 
-Each section has a drawing, the patterns in it with the reason for each, and the files to open. The reasons come from a design decision, another page in `docs/`, or a comment in the code. For a reason marked with \*, we found no record: it's what the code suggests. For the outside services, see [Integrations](integrations.md). For the reasons behind the patterns, see the [design decisions](adr).
+Each section has a drawing, the patterns in it with the reason for each, and the files to open. The reasons come from a design decision, another page in `docs/`, or a comment in the code. For the outside services, see [Integrations](integrations.md). For the reasons behind the patterns, see the [design decisions](adr).
 
 ## The technology
 
@@ -31,16 +31,16 @@ flowchart TD
 
 | Technology | What it does here | Why |
 | --- | --- | --- |
-| [Supabase](https://supabase.com/docs) | Runs the database, sign-in, files, live messages, and Edge Functions | Policies in Postgres can guard tables, files, and live channels alike\* |
+| [Supabase](https://supabase.com/docs) | Runs the database, sign-in, files, live messages, and Edge Functions | Policies in Postgres can guard tables, files, and live channels alike ([ADR 0013](adr/0013-technology-choices.md)) |
 | [Expo](https://docs.expo.dev/) and React Native | One code base for iOS, Android, and the web | One code base is cheaper for a small team than a separate web app ([ADR 0010](adr/0010-expo-web.md)) |
-| Expo Router | Turns the files in `apps/mobile/app/` into screens | A screen's address comes from its file, so there's no separate list of routes to keep in step\* |
-| NativeWind | Styles components with the design tokens in `packages/ui/tailwind.config.js` | Phones and the web take their colors and sizes from the same tokens\* |
+| Expo Router | Turns the files in `apps/mobile/app/` into screens | A screen's address comes from its file, so there's no separate list of routes to keep in step ([ADR 0013](adr/0013-technology-choices.md)) |
+| NativeWind | Styles components with the design tokens in `packages/ui/tailwind.config.js` | Phones and the web take their colors and sizes from the same tokens ([ADR 0013](adr/0013-technology-choices.md)) |
 | supabase-js | Talks to every part of Supabase. In the app, only `packages/kernel/src/supabase.ts` imports it. The Edge Functions and some test tools do too | The wrapper leaves out table writes, so the app's code has to go through the rules in the database ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | PostgREST | Turns the views and functions of the `api` schema into HTTP calls | Only the `api` schema is exposed, so the tables stay private ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | Postgres | Holds the data and the rules | The rules live next to the data, so a mistake in the client can't get round them ([ADR 0006](adr/0006-views-and-rpcs.md)) |
 | `pg_cron`, `pg_net`, and Vault | Start work on a schedule, call an Edge Function over HTTP, and keep the secret for that call | The migrations set up the jobs along with the tables. Jobs that call a function do nothing until the project has its secrets, so a new or local database stays quiet |
-| Deno | Runs the Edge Functions | It's what Supabase runs functions on\* |
-| Jest, pgTAP, and Deno's test runner | Test the client, the database, and the functions | Each part is tested with the tool made for it\*. pgTAP runs in a container that builds the database from zero for each pull request, because a hosted database for each one would cost money ([ADR 0011](adr/0011-no-database-per-pr.md)) |
+| Deno | Runs the Edge Functions | It's what Supabase runs functions on ([ADR 0013](adr/0013-technology-choices.md)) |
+| Jest, pgTAP, and Deno's test runner | Test the client, the database, and the functions | Each part is tested with the tool made for it ([ADR 0013](adr/0013-technology-choices.md)). pgTAP runs in a container that builds the database from zero for each pull request, because a hosted database for each one would cost money ([ADR 0011](adr/0011-no-database-per-pr.md)) |
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ flowchart TD
 
 ### Edge Functions: ports and adapters
 
-<!-- Drawn from: ts supabase/functions/_shared/serve.ts handled; ts supabase/functions/_shared/serve.ts serve. Compared: ca0b2b6d -->
+<!-- Drawn from: ts supabase/functions/_shared/serve.ts handled; ts supabase/functions/_shared/serve.ts serve. Compared: 3e6f62d5 -->
 
 ```mermaid
 flowchart TD
@@ -148,6 +148,7 @@ flowchart TD
   adapter --> db["api functions"]
   adapter --> outside["Outside service"]
   handle -->|Result| status["HTTP status and JSON"]
+  serve -.->|"after the answer: how long<br/>it and its calls took"| sentry["Sentry"]
 ```
 
 | Pattern | How it works | Why |
@@ -199,7 +200,7 @@ flowchart TD
 | --- | --- | --- |
 | **State machine in one function** | Only `identity.advance` changes the state. It locks the account's row, so two steps at once can't both count. The trigger `guard_access_state` refuses a change from anywhere else | The order of the steps is in one place, so no call from the app can skip one |
 | **Observable store** | The controller holds the state outside React. The layouts read it through `useSyncExternalStore` | All layouts read one decision, and it can change while the app is open, as when new rules come out |
-| **Pure decision** | `nextGateStep` maps the state to a screen and has no side effects | It can be tested without a screen or a database\* |
+| **Pure decision** | `nextGateStep` maps the state to a screen and has no side effects | It can be tested without a screen or a database ([ADR 0013](adr/0013-technology-choices.md)) |
 
 **Start in** `supabase/migrations/0004_identity.sql`, `packages/identity/src/gate.ts`, and `apps/mobile/src/gate/controller.ts`.
 
@@ -249,7 +250,7 @@ flowchart TD
 
 | Pattern | How it works | Why |
 | --- | --- | --- |
-| **Upload, then register** | The file goes to Storage first. The database lists it only if the files are there | Files and rows can't share a transaction, and this order never lists a photo that isn't there\* |
+| **Upload, then register** | The file goes to Storage first. The database lists it only if the files are there | Files and rows can't share a transaction, and this order never lists a photo that isn't there ([ADR 0013](adr/0013-technology-choices.md)) |
 | **The path is the permission to upload** | The first folder is the account's ID, so a policy can compare it with `auth.uid()` | Everything that an account uploaded is in one folder, so erasing the account can remove that folder ([ADR 0005](adr/0005-registries.md)) |
 | **The post is the permission to look** | Before Storage signs a link to a post's photo, a policy asks whether the member uploaded it, can see a post that has it, or can open a moderation case that names it | A photo in a private group has to be as private as the post |
 | **Reference by ID** | Other modules keep only the photo's ID, and ask `@kv/media` for its address | Photos have one home, so the privacy rule has one home too |
@@ -282,7 +283,7 @@ flowchart TD
 | **One inbox for each member** | A member has one channel for all conversations. The database picks who gets each message when it's sent | A channel for each conversation would keep delivering for a while to someone who was removed or blocked |
 | **One socket, many listeners** | The hub joins once and shares the channel. It leaves after the last listener stops | Realtime allows one channel for each topic in a client |
 | **Catch up on join** | Each time the channel joins, the listeners read what's new | Signals can be lost while the connection is down |
-| **Folded refreshes** | Signals that arrive during a read cause one more read, not one each | Without it, a busy chat would cause a read for each message\* |
+| **Folded refreshes** | Signals that arrive during a read cause one more read, not one each | Without it, a busy chat would cause a read for each message ([ADR 0013](adr/0013-technology-choices.md)) |
 
 **Start in** `supabase/migrations/0037_messaging_realtime.sql` and `packages/messaging/src/index.ts`.
 
@@ -308,7 +309,7 @@ flowchart TD
 | **The gate isn't in the change** | `pr-gates.yml` and `owner-review.yml` start on `pull_request_target`, which runs the copy on `main`. `ci.yml` runs the branch's own copy, so a change to a workflow file is one of the changes that wait for the owner | A pull request can't change these two workflows for itself |
 | **Approval is an environment** | When the owner must approve, a job in `owner-review.yml` waits on a GitHub environment that has the owner as its reviewer | The required check has to wait itself. Otherwise an older green result on the same commit could stand in for the approval |
 | **Content hash** | The review names the change by a hash of its content. A push that changes the content changes the hash, and the check turns red | A changed line needs a new review. Bringing the branch up to date doesn't, unless `main` changed the lines next to it |
-| **Forward-only migrations** | `scripts/db/migrate.mjs` keeps the text of each migration it applied, and stops if a file changed later | Every database is built by the same steps\* |
+| **Forward-only migrations** | `scripts/db/migrate.mjs` keeps the text of each migration it applied, and stops if a file changed later | Every database is built by the same steps ([ADR 0013](adr/0013-technology-choices.md)) |
 | **Guard job** | Before any secret is in reach, `guard` checks that the environment still allows only `main` | GitHub makes a missing environment by itself, without any rules |
 | **Secrets stay with the job** | The hosted project's secrets are in a GitHub environment that only `main` can use, and each job gets only the ones it needs | `hosted.yml` never runs for a pull request, so a fork never meets a secret |
 

@@ -36,17 +36,20 @@ export const EAS_PROJECT_ID = '596356d0-50f5-4f10-818d-9ad1eac9cc60';
 
 export type Variant = keyof typeof VARIANTS;
 
-// The night blue behind the app icon's iris. The splash uses it in light and
-// dark mode (Logan, 2026-12-23), so opening the app looks like the icon it was
-// opened from. Not a theme token: no screen draws on it.
-// The app config is read by Node at build time and can't load the kit's tokens,
-// and the splash isn't a screen, so the colour is written here once.
-// eslint-disable-next-line no-restricted-syntax
-export const NIGHT_BLUE = '#0E1B5C';
+// The grounds of the app icon in light and dark mode. The splash uses the same
+// two, so opening the app looks like the icon it was opened from (Logan,
+// 2026-12-23). Not theme tokens: no screen draws on them. The app config is
+// read by Node at build time and can't load the kit's tokens, and the splash
+// isn't a screen, so the colours are written here once.
+/* eslint-disable no-restricted-syntax */
+export const ICON_GROUND = '#FFFFFF';
+export const ICON_GROUND_DARK = '#1E1238';
+/* eslint-enable no-restricted-syntax */
 
-// The app icon (Logan, 2026-12-22): a purple Louisiana iris with gold signals
-// on deep blue. iOS swaps to the sand version in dark mode; Android has no dark
-// icon, so its adaptive icon keeps the blue, which its background image holds.
+// The app icon (Logan, 2026-12-29, until an artist's final design): a purple
+// iris with yellow signals, in front of green leaves that make an N, on white.
+// iOS swaps to the dark version in dark mode; Android has no dark icon, so its
+// adaptive icon stays white, which its background image holds.
 
 export function variantOf(value: string | undefined): Variant {
   const v = value ?? 'development';
@@ -171,7 +174,7 @@ export function makeConfig(
           remindersPermission: 'Nouzòt does not read or change your reminders.',
         },
       ],
-      // The iris on night blue while the app starts. Expo Go shows the app icon
+      // The iris on the icon's ground while the app starts. Expo Go shows the app icon
       // instead; check it on a release build (docs.expo.dev, SplashScreen).
       [
         'expo-splash-screen',
@@ -179,8 +182,8 @@ export function makeConfig(
           image: './assets/splash-icon.png',
           imageWidth: 200,
           resizeMode: 'contain',
-          backgroundColor: NIGHT_BLUE,
-          dark: { image: './assets/splash-icon.png', backgroundColor: NIGHT_BLUE },
+          backgroundColor: ICON_GROUND,
+          dark: { image: './assets/splash-icon-dark.png', backgroundColor: ICON_GROUND_DARK },
         },
       ],
       // Photos are picked with the system picker; no camera or microphone. iOS

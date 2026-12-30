@@ -28,7 +28,7 @@ export function AppHeader({ unseen = false }: { unseen?: boolean }) {
       style={{ paddingTop: insets.top + 10 }}
     >
       <View className="min-w-0 flex-1 flex-row items-center gap-2 pl-1.5">
-        {tight ? null : <IrisMark size={28} />}
+        {tight ? null : <IrisMark size={34} />}
         <Text variant={tight ? 'title' : 'heading'} accessibilityRole="header" className="shrink">
           <Term k="app.name" />
         </Text>

@@ -147,7 +147,7 @@ export interface ReportDeps {
 /** Supabase's runtime ends a function once it has answered, except for what it was told of. */
 type Runtime = { EdgeRuntime?: { waitUntil(work: Promise<void>): void } };
 
-const real: ReportDeps = {
+export const realDeps: ReportDeps = {
   env: (name) => Deno.env.get(name),
   fetch: (input, init) => fetch(input, init),
   now: () => new Date(),
@@ -156,7 +156,7 @@ const real: ReportDeps = {
 };
 
 /** `log` writes only to Supabase's logs: a sending that fails must not cause another. */
-export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = real): Logger {
+export function makeLogReport(fn: string, log: Logger, deps: ReportDeps = realDeps): Logger {
   let kept = new Map<string, Line>();
   let leftOut = 0;
   let crashes: string[] = [];

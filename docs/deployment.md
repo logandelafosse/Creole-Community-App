@@ -104,7 +104,7 @@ The **Hosted project** workflow runs these jobs, so that no computer needs the p
 | `sentry-check` | Lists what differs in Sentry from `tools/sentry/definition.mjs`. Runs on `dev` only |
 | `sentry` | Makes Sentry's dashboard and alerts match that file. Runs on `dev` only |
 
-The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and the workflow stops if one is missing:
+The secrets are in two GitHub environments, `dev` and `live`. The repository is public, so each environment needs these rules, and **Hosted project** stops if one is missing:
 
 - **Deployment branches and tags:** selected branches, with `main` as the only one. A pull request or another branch can't use the secrets.
 - **Allow administrators to bypass configured protection rules:** off.
@@ -118,6 +118,7 @@ Each environment has these secrets, with the values of its own Supabase project:
 | `SUPABASE_PUBLISHABLE_KEY` | The publishable key, for the check that only the `api` schema is exposed |
 | `SUPABASE_ACCESS_TOKEN` | A Supabase access token for this project only, with **Read and write** on **Edge Functions** and **Edge function secrets**, and nothing else |
 | `SENTRY_SETUP_TOKEN` | On `dev` only. A Sentry personal token with **Project** and **Organization** on Read, **Alerts** on Read & Write, and nothing else |
+| `SENTRY_DSN` | On `dev` only, and not for these jobs. The app's Sentry address, for the daily look at [tests that fail at random](testing.md#tests-that-fail-at-random). It can only send |
 
 The logs are public. They show file names, error codes, and how many problems `verify` found, and never a secret, a member's data, or which table has a problem. For the full text of a database error, see the project's Postgres logs.
 
