@@ -168,6 +168,25 @@ Deno.test('nothing about a person, and no address, is in a trace', async () => {
   assertEquals(t.sent[0]?.body.includes('supabase.co'), false);
 });
 
+Deno.test('a link that a member made look like our own address keeps its words', async () => {
+  const t = setup();
+  await traced(
+    'unfurl-link',
+    ask(),
+    async () => {
+      // As unfurl-link opens a page: without a method.
+      await t.call(`${PROJECT}/rest/v1/rpc/ann_is_sick`, { redirect: 'manual' });
+      await t.call(new Request(`${PROJECT}/functions/v1/ann-is-sick`));
+      return new Response('{}');
+    },
+    t.deps,
+  );
+  assertEquals(
+    t.events()[0].spans.map((s: { description: string }) => s.description),
+    ['supabase', 'supabase'],
+  );
+});
+
 Deno.test('each service we call has a word', () => {
   const word = (url: string) => requestName(url, 'POST', `${PROJECT}/`);
   assertEquals(word('https://exp.host/--/api/v2/push/send'), 'expo');
@@ -237,6 +256,7 @@ Deno.test('a trace the app or another function started goes on', async () => {
   const { trace } = event.contexts;
   assertEquals([trace.trace_id, trace.parent_span_id], [PARENT.id, PARENT.spanId]);
   assertEquals(trace.data['sentry.sample_rate'], 0.25);
+  assertEquals(JSON.parse(t.sent[0]?.body.split('\n')[0] ?? '').trace.sample_rate, '0.25');
   // Our own function gets the trace, with what it was sent before. Nobody else does.
   const [own, asRequest, other] = t.reached;
   assertEquals(own?.headers.get('sentry-trace'), `${PARENT.id}-${event.spans[0].span_id}-1`);
@@ -255,6 +275,11 @@ Deno.test('a trace the app or another function started goes on', async () => {
 Deno.test('a trace header that is not one is not passed on', () => {
   const read = (value: string) => parentOf(new Headers({ 'sentry-trace': value }));
   assertEquals(read(`${PARENT.id}-${PARENT.spanId}-1`), { ...PARENT, sampled: true, rate: 1 });
+  for (const rate of ['0.000001', '0', '-1', '9', 'x']) {
+    const baggage = `sentry-sample_rate=${rate}`;
+    const headers = { 'sentry-trace': `${PARENT.id}-${PARENT.spanId}-1`, baggage };
+    assertEquals(parentOf(new Headers(headers))?.rate, 1);
+  }
   for (const odd of ['', 'ann@example.com', PARENT.id, `${ID}-${PARENT.spanId}-1`]) {
     assertEquals(read(odd), null);
   }

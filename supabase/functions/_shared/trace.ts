@@ -103,9 +103,10 @@ export function parentOf(
   const [, id, spanId, flag] =
     /^([0-9a-f]{32})-([0-9a-f]{16})-([01])$/.exec(headers.get(HEADER) ?? '') ?? [];
   if (!id || !spanId) return null;
-  const [, rate] =
+  // Sentry counts one request at 0.1 as ten, so a caller can't name a rate that we never use.
+  const [, given] =
     /(?:^|,)\s*sentry-sample_rate=(0?\.\d{1,6}|1)(?:,|$)/.exec(headers.get(BAGGAGE) ?? '') ?? [];
-  return { id, spanId, sampled: flag === '1', rate: Number(rate) || 1 };
+  return { id, spanId, sampled: flag === '1', rate: Number(given) >= 0.01 ? Number(given) : 1 };
 }
 
 /** Sentry's words for how a span ended. */
