@@ -129,6 +129,34 @@ describe('gate controller', () => {
     expect(forgetSentCode).toHaveBeenCalledTimes(2);
   });
 
+  test('a sign-in is told once; a kept session, a renewed one and a sign-out are none', async () => {
+    const fake = fakeAccountClient({ signedIn: true });
+    const gate = createGateController({
+      client: fake.client,
+      languageStore: memoryLanguageStore('en').store,
+    });
+    gate.start();
+    await waitFor(() => expect(gate.decision()).toEqual({ kind: 'app' }));
+    expect(gate.takeSignIn()).toBe(false);
+    fake.setSignedIn(true);
+    expect(gate.takeSignIn()).toBe(false);
+
+    fake.setSignedIn(false);
+    expect(gate.takeSignIn()).toBe(false);
+    fake.setSignedIn(true);
+    expect(gate.takeSignIn()).toBe(true);
+    expect(gate.takeSignIn()).toBe(false);
+    // Another account, with no sign-out between.
+    fake.setSignedIn(true, 'acct-2');
+    expect(gate.takeSignIn()).toBe(true);
+
+    // Signed in and out before anyone asked.
+    fake.setSignedIn(false);
+    fake.setSignedIn(true);
+    fake.setSignedIn(false);
+    expect(gate.takeSignIn()).toBe(false);
+  });
+
   test('signing out goes back to sign-in and forgets the photos, drafts and posts deleted', async () => {
     const clear = jest.spyOn(media, 'clearAvatarCache');
     const forget = jest.spyOn(removed, 'clearRemovedPosts');

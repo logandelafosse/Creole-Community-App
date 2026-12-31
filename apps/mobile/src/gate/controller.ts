@@ -74,6 +74,11 @@ export type GateController = {
   rememberResume(path: string): void;
   resume(): Href | null;
   clearResume(): void;
+  /**
+   * True once after someone signs in, or switches account, while the app runs.
+   * Never for an app that opens with a kept session, or that comes back to the front.
+   */
+  takeSignIn(): boolean;
 };
 
 type Deps = {
@@ -112,6 +117,8 @@ export function createGateController({
   /** The account and day last recorded as active, or being recorded now. */
   let recorded = '';
   let resumePath: Href | null = null;
+  /** Someone signed in, and takeSignIn() hasn't said so yet. */
+  let newSignIn = false;
   let current: Decision = client ? { kind: 'loading' } : { kind: 'open' };
 
   function compute(): Decision {
@@ -254,6 +261,8 @@ export function createGateController({
     if (!switched && now === signedIn && (!now || gate)) return;
     // Not when a phone nobody is signed in on starts: the code may still be typed.
     if (now || signedIn) forgetSentCode();
+    // From null, the app opened with this session: that is no sign-in.
+    newSignIn = now && (newSignIn || switched || signedIn === false);
     signedIn = now;
     if (!now || switched) {
       // Photos were looked up, posts deleted and people blocked as the account
@@ -334,6 +343,11 @@ export function createGateController({
     resume: () => resumePath,
     clearResume() {
       resumePath = null;
+    },
+    takeSignIn() {
+      const was = newSignIn;
+      newSignIn = false;
+      return was;
     },
   };
 }
