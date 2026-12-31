@@ -1839,7 +1839,7 @@
     {
       "external_id": "pr-louisiane-podcast",
       "title": "Louisiane",
-      "type": "learning",
+      "type": "podcast",
       "url": "https://podcasts.apple.com/us/podcast/louisiane/id1843181690",
       "description": "Podcast from Télé-Louisiane on Louisiana culture and French, in French and English",
       "languages": ["louisiana_french"]
@@ -1847,7 +1847,7 @@
     {
       "external_id": "pd-polyglot-kinda",
       "title": "Polyglot…Kinda",
-      "type": "learning",
+      "type": "podcast",
       "url": "https://open.spotify.com/show/0WIGZpglaejGT9o5mv0nCj",
       "description": "Podcast by Jeaux Mayo of Yod University on learning languages, in English and Kouri-Vini",
       "languages": ["kouri_vini"]
@@ -1855,10 +1855,34 @@
     {
       "external_id": "pd-ki-nou-ye",
       "title": "Ki Nou Yê",
-      "type": "learning",
+      "type": "podcast",
       "url": "https://open.spotify.com/show/7AE8J1XDKV7k1Gq8uXV3Sn",
       "description": "Podcast in Kouri-Vini hosted by Taalib Pierre-Auguste and Tégo Holmes",
       "languages": ["kouri_vini"]
+    },
+    {
+      "external_id": "pd-bonjour-louisiane",
+      "title": "Interviews from Bonjour Louisiane on KRVS",
+      "type": "podcast",
+      "url": "https://open.spotify.com/show/50jftM7T4f6jXmNti5vxL4",
+      "description": "Podcast of interviews from the KRVS radio show, mostly in Louisiana French",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pd-charrer-veiller",
+      "title": "Charrer-Veiller",
+      "type": "podcast",
+      "url": "https://open.spotify.com/show/4sTw0pGhRQ9lZPwFQ8yNlK",
+      "description": "Podcast in Louisiana French about everything French in Louisiana, from 2018 and 2019",
+      "languages": ["louisiana_french"]
+    },
+    {
+      "external_id": "pd-louisiane-en-vers",
+      "title": "Louisiane en vers",
+      "type": "podcast",
+      "url": "https://open.spotify.com/show/3EKjhlDGwmj5CDKuS0KXG0",
+      "description": "Podcast by Chase Cormier on Louisiana poetry, in French and English",
+      "languages": ["louisiana_french"]
     },
     {
       "external_id": "pr-en-francais",

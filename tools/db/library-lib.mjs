@@ -16,7 +16,7 @@ export function parseImportArgs(argv) {
   return ENVS.includes(opts.env) ? opts : { error: USAGE };
 }
 
-const TYPES = ['book', 'learning', 'video', 'music'];
+const TYPES = ['book', 'learning', 'podcast', 'video', 'music'];
 const LANGUAGES = ['kouri_vini', 'louisiana_french', 'louisiana_spanish'];
 
 /**

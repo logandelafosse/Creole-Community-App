@@ -1,6 +1,6 @@
 // Library: platform-neutral entry (API client, hooks, types). No react-native imports here.
-// Resources (K77): Nouzòt's catalog of books, learning material, videos and
-// music, each a link out. Titles and descriptions are Nouzòt's own data, shown
+// Resources (K77): Nouzòt's catalog of books, learning material, podcasts, videos
+// and music, each a link out. Titles and descriptions are Nouzòt's own data, shown
 // as supplied. The server stores type codes only; labels are catalog keys (K79).
 import { err, ok, type Client, type Result } from '@kv/kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,9 +10,15 @@ export { spotifyMedia, type SpotifyMedia } from './spotify';
 export { youtubeMedia, type YouTubeMedia } from './youtube';
 
 /** The resource type codes the server stores. */
-export type ResourceType = 'book' | 'learning' | 'video' | 'music';
+export type ResourceType = 'book' | 'learning' | 'podcast' | 'video' | 'music';
 
-export const RESOURCE_TYPES: readonly ResourceType[] = ['book', 'learning', 'video', 'music'];
+export const RESOURCE_TYPES: readonly ResourceType[] = [
+  'book',
+  'learning',
+  'podcast',
+  'video',
+  'music',
+];
 
 export const isResourceType = (v: unknown): v is ResourceType =>
   RESOURCE_TYPES.includes(v as ResourceType);
@@ -40,10 +46,11 @@ const HOST_FORMATS: readonly [RegExp, ResourceFormat][] = [
 ];
 
 /**
- * A resource's format. The type settles books, videos and music; a learning
- * resource can be any of them, so its link does, and a page is a website.
+ * A resource's format. The type settles books, podcasts, videos and music; a
+ * learning resource can be any of them, so its link does, and a page is a website.
  */
 export function resourceFormat({ type, url }: Pick<Resource, 'type' | 'url'>): ResourceFormat {
+  if (type === 'podcast') return 'audio';
   if (type && type !== 'learning') return type;
   const [, host = '', path = ''] = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(url) ?? [];
   if (/\.pdf$/i.test(path)) return 'document';

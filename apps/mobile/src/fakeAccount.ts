@@ -193,7 +193,7 @@ const SAMPLES: {
     image_url: 'https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg',
   },
   {
-    type_code: 'learning',
+    type_code: 'podcast',
     title: 'Sample Talk Show',
     languages: ['kouri_vini'],
     url: 'https://open.spotify.com/show/7AE8J1XDKV7k1Gq8uXV3Sn',
